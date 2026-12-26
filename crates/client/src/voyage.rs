@@ -34,6 +34,18 @@ fn aim_drawn(b: &Rigid, at: (DVec3, DQuat), eye: DVec3, fwd: DVec3, reach: f64) 
     b.aim(b.pos + turn * (eye - at.0), turn * fwd, reach)
 }
 
+/// The ship under way that one told to be at `p` is aboard, with where in its cells it was and is: `was` its last such word. The smallest, where a
+/// ship stands on another; one already aboard stays so in a jump and at a wall.
+pub(crate) fn deck_of(ships: &engine::rigid::Bodies, was: Option<(u32, DVec3, DVec3)>, p: DVec3) -> Option<(u32, DVec3, DVec3)> {
+    let still = was.and_then(|w| ships.get(w.0)).filter(|b| ships.decks.contains(&b.id)).filter(|b| {
+        let l = b.to_local(p);
+        l.cmpgt(DVec3::splat(-1.0)).all() && l.cmplt(b.dims.as_dvec3() + 1.0).all()
+    });
+    let b = ships.deck(p).or(still)?;
+    let is = b.to_local(p);
+    Some((b.id, was.filter(|w| w.0 == b.id).map_or(is, |w| w.2), is))
+}
+
 impl App {
     /// The server's word on the seat or bed aboard this player is in: just lain down, the look goes along it and up.
     pub(crate) fn berthed(&mut self, b: Option<Berth>) {
@@ -99,11 +111,22 @@ impl App {
         Some(o + rot * (c.as_dvec3() + 0.5))
     }
 
-    /// Another player aboard this one's ship as drawn at `now`: as far as it got in there, where the ship is drawn, and its speed in it.
-    pub(crate) fn seen_aboard(&self, s: &crate::looks::Seen, now: Instant) -> Option<(DVec3, f64)> {
+    /// The others aboard a ship are where it is told anew: between two words of them it goes on, a hundred metres a tick at a crossing's speed.
+    pub(crate) fn carry_friends(&mut self, poses: &[(u32, [f64; 3], [f64; 4])]) {
+        for o in &mut self.globe.others {
+            let deck = self.seen.get(&o.id).filter(|s| s.live.is_some()).and_then(|s| s.deck).filter(|d| poses.iter().any(|p| p.0 == d.0));
+            if let Some((b, d)) = deck.and_then(|d| Some((self.world.rigid.get(d.0)?, d))) {
+                o.pos = b.to_world(d.2).to_array();
+            }
+        }
+    }
+
+    /// Another player aboard a ship as drawn at `now`: as far as it got in there, where the ship is drawn, its speed in it, and the
+    /// ship's up. (`World::up_at` between two worlds is away from the nearest one: the friend lay through the floor, unseen.)
+    pub(crate) fn seen_aboard(&self, s: &crate::looks::Seen, now: Instant) -> Option<(DVec3, f64, DVec3)> {
         let (id, was, is) = s.deck?;
         let (o, rot) = self.drawn_deck(id)?;
-        Some((o + rot * was.lerp(is, (now.duration_since(s.at).as_secs_f64() / s.span).min(1.0)), was.distance(is) / s.span))
+        Some((o + rot * was.lerp(is, (now.duration_since(s.at).as_secs_f64() / s.span).min(1.0)), was.distance(is) / s.span, rot * DVec3::Z))
     }
 
     /// One whose feet are drawn at `feet` is in a seat of a ship in flight (`Some(None)`), or in a bed of it: then its figure's feet and the way
@@ -226,6 +249,29 @@ mod tests {
         let (far, cell, before) = aim_drawn(b, at, eye, fwd, 10.0).unwrap();
         assert!((far - 3.5).abs() < 1e-6 && cell == IVec3::new(2, 1, 1) && before == IVec3::new(3, 1, 1), "{far} {cell} {before}");
         assert_eq!(aim_drawn(b, (b.pos, b.rot), eye, fwd, 10.0), None);
+    }
+
+    /// Who is aboard a ship under way is known by the ship alone, whether or not one is in it too; a jump inside does not lose them, the ground does.
+    #[test]
+    fn a_friend_aboard_goes_by_their_ship() {
+        let mut bodies = engine::rigid::Bodies::default();
+        let n = IVec3::new(5, 5, 6);
+        let stone = engine::blocks::BLOCKS.id("stone");
+        let helm = (1..u16::MAX).find(|m| engine::ship::is_helm(*m)).unwrap();
+        let cells = (0..150).map(|k| if k == 0 { helm } else if k < 25 { stone } else { engine::blocks::AIR }).collect();
+        let id = bodies.spawn(n, cells, DVec3::new(1e6, 250.0, 0.0), DQuat::from_rotation_z(0.2), false);
+        let at = |bodies: &engine::rigid::Bodies, l: DVec3| bodies.get(id).unwrap().to_world(l);
+        let feet = DVec3::new(2.5, 2.5, 1.0);
+        assert_eq!(deck_of(&bodies, None, at(&bodies, feet)), None, "no ship under way");
+        bodies.decks.push(id);
+        let first = deck_of(&bodies, None, at(&bodies, feet)).expect("aboard");
+        assert!(first.0 == id && first.1.distance(feet) < 1e-6 && first.2.distance(feet) < 1e-6);
+        // (a tick later, 250 m on)
+        bodies.get_mut(id).unwrap().pos.x += 250.0;
+        let up = feet + DVec3::new(0.3, 0.0, 1.2);
+        let next = deck_of(&bodies, Some(first), at(&bodies, up)).expect("in a jump");
+        assert!(next.1.distance(feet) < 1e-6 && next.2.distance(up) < 1e-6);
+        assert_eq!(deck_of(&bodies, Some(next), at(&bodies, feet - DVec3::Z * 9.0)), None, "got off");
     }
 
     /// A trip from world to world is told of once, by the way across; one to a station, a ship, or on to somewhere else keeps its own line.

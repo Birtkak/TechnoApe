@@ -88,14 +88,13 @@ impl App {
                         if s.hit == Some(now) && m.id != self.globe.id && self.world.frame_at(self.me.pos) == 0 {
                             self.audio.play("hurt", Some(DVec3::from_array(m.pos)), 1.0, 1.0, false);
                         }
-                        // (aboard this player's ship it is drawn where it is in there: both go hundreds of metres a second between two worlds)
-                        let was = self.seen.get(&m.id).and_then(|s| s.deck);
-                        let deck = self.aboard.filter(|a| a.1.elapsed().as_secs_f64() < 0.3).and_then(|a| Some((a.0, self.world.rigid.get(a.0)?))).and_then(|(id, b)| {
-                            let p = b.to_local(DVec3::from_array(m.pos));
-                            let inside = p.cmpgt(DVec3::splat(-1.0)).all() && p.cmplt(b.dims.as_dvec3() + 1.0).all();
-                            inside.then(|| (id, was.filter(|w| w.0 == id).map_or(p, |w| w.2), p))
-                        });
+                        // (aboard a ship under way it is drawn where it is in there: ship and all go hundreds of metres a second between two worlds)
+                        let deck = crate::voyage::deck_of(&self.world.rigid, self.seen.get(&m.id).and_then(|s| s.deck), DVec3::from_array(m.pos));
                         self.seen.insert(m.id, crate::looks::Seen { deck, ..s });
+                        // (the map, the compass and the names go by the roster's, a second old at worst)
+                        if let Some(o) = self.globe.others.iter_mut().find(|o| o.id == m.id) {
+                            o.pos = m.pos;
+                        }
                     }
                 }
                 Recv::Msg(ToClient::Looks(v)) => self.worn = v.into_iter().collect(),
@@ -161,6 +160,7 @@ impl App {
                     // the physics' copy too: the player stands on them and aims at them as the server has them
                     if let ToClient::Rigid { full, poses, gone, .. } = &m {
                         self.carry_news(full, poses, gone);
+                        self.carry_friends(poses);
                     }
                     // (as of the moment this frame's eye was worked out at, aboard a ship by its pose then: some ms later the hull is tens of
                     // metres on, at a crossing's speed)
