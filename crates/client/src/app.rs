@@ -326,6 +326,8 @@ pub(crate) struct App {
     /// Meteorites on their way (ADR 0230): when told, the cell each strikes, direction, speed (m/s), seconds to go,
     /// glow (a lasting effect casting light), size in m, and the rings on the ground where it will land (`strikes`).
     pub(crate) meteors: Vec<Meteor>,
+    /// What the line under the compass has said, and when (`nav::Told`).
+    pub(crate) told: crate::nav::Told,
     /// Compass ground label: column (body, face, i, j), its name (`nav::ground_name`), shown-since time (fade).
     pub(crate) ground_label: ((usize, u8, i32, i32), Option<&'static str>, Instant),
     /// The looks drawn in slots, kept (`look_of`).

@@ -1131,6 +1131,14 @@ out in space there is none.
 - Open: the globe map waits for the bake and the attitude ball for the jetpack [0030]; the look has
   no settings yet (the Interface page) [0030].
 
+### The top of the screen says only what is new or harms [draft, 2026-12-26]
+The developer: "keep text consize", "still a lot of text and clutter". The compass keeps its winds, ticks and marks; its numbers and the
+heading in degrees are gone. The line under it names the world and the season for 6 s when they are new, and the felt temperature only while
+it gets to the body (`vitals::COMFORT`, less the clothes' warmth, past a suit's heater and cooler; a degree of play); with nothing to say it
+is not drawn, and what stands under it stays where it was. The ground's name goes after 6 s too; a vent's or a flood's warning stays.
+Coordinates and height in creative are a setting, "Coordinates in creative", off by default (Claude's pick: the developer had asked for them
+always, 2026-11-11). The goal card says where a thing lies in place of naming it twice ("Flint", "Find: flint").
+
 ### Waypoints: choices drawn, a click away keeps the name [0458, 2026-12-12]
 
 From the developer's reports bugs/2026-12-12_09-16-51, 09-17-04 and 09-17-32.
@@ -1706,6 +1714,8 @@ Rejected: a find for each player (two marks and two cards for friends who play t
 Open: how often, how far and how much, once played; what keeps a trip worth it once drills and robots dig.
 
 ## No longer holds
+- 0199's felt temperature, 0218's season and 0077's coordinates always on the line under the compass, and 0030's heading in degrees: only what
+  is new or harms ([draft, 2026-12-26] The top of the screen).
 - 0298's clothes in a 2 x 2 under the ape and 0402's copper armour in the clothes' slots, as warm as leather: armour's own slots round
   the ape, little warmth (0479).
 
