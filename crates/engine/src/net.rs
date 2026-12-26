@@ -225,6 +225,8 @@ pub enum ToServer {
     Stores(Option<u16>),
     /// Puts what the pack's rows hold away into the chests within `stores::STASH_M` that hold the same ([draft]): answered by a card.
     Stash,
+    /// Brings what the pack lacks for one make of this grid recipe out of the chests within `stores::STASH_M` ([draft]): all of it or nothing.
+    Fetch(String),
     /// Asks what it did in this world so far ([draft], `tally`): answered by `ToClient::Tally`.
     Tally,
     /// This player shows the others the block it looks at, `PING_M` away at most ([draft]): passed on as `ToClient::Ping`.

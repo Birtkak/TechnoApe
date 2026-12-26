@@ -5,7 +5,7 @@
 //! panel throws it. Every move is one `ToServer::Items`, predicted here with the server's rule (ADR 0074).
 use super::*;
 use engine::items::{self, Holder, Slot, Stack, CRAFT, CRAFT_AT, ITEMS, TABS};
-use engine::recipes::{Recipe, RECIPES};
+use engine::recipes::{fill_plan, Recipe, RECIPES};
 
 const SIZE: f32 = 52.0;
 const GAP: f32 = 6.0;
@@ -2436,8 +2436,29 @@ impl App {
         for (a, b, n) in moves {
             self.send_items((Holder::Ape, a as u16), (Holder::Ape, b as u16), n);
         }
+        // (what the pack lacks may lie in the chests round about: `fetched` lays it out then)
+        self.fetching = None;
+        if !lack.is_empty() && !self.creative {
+            self.fetching = Some((k, Instant::now(), engine::recipes::grid(&self.inv)));
+            self.link.send(ToServer::Fetch(r.name.clone()));
+        }
         self.lack = lack;
         self.recipe_view.close();
+    }
+
+    /// New slots from the server: the recipe whose parts were asked for is laid out, if all are here now and its grid is still open.
+    pub(crate) fn fetched(&mut self) {
+        let Some((k, since, grid)) = self.fetching else { return };
+        // (hands off once the player has gone on: a stack lifted, or the grid changed)
+        if since.elapsed().as_secs_f32() > FETCH_S || self.lifted.is_some() || grid != engine::recipes::grid(&self.inv) || self.menu != Some(Menu::Inventory) || !matches!(self.screen(), Screen::Inventory | Screen::Bench) {
+            self.fetching = None;
+        } else if let Some((moves, _)) = fill_plan(&self.inv, &RECIPES.rows[k], self.bench.is_some()).filter(|p| p.1.is_empty()) {
+            self.fetching = None;
+            self.lack.clear();
+            for (a, b, n) in moves {
+                self.send_items((Holder::Ape, a as u16), (Holder::Ape, b as u16), n);
+            }
+        }
     }
 
     /// Whether a row's Fill is drawn for card `c` (a grid recipe on a crafting screen), and whether it can fill
@@ -4644,43 +4665,11 @@ fn a_tooltip_says_a_tools_uses_and_what_a_pack_opens() {
     assert_eq!(tip(Holder::Ground, Stack::new(granite, 1)), None);
 }
 
+/// How long after a recipe's parts were asked for out of the chests they are still laid out as they come, s.
+const FETCH_S: f32 = 3.0;
+
 /// The red of a grid cell, or a pattern's cell, whose item the slots lack.
 const RED: [f32; 4] = [0.5, 0.1, 0.09, 0.9];
-
-/// Fill (ADR 0140): the moves, (from, to, n) within the ape's slots in order, that lay one make of
-/// `r` in the grid from its top left: first what lies in a cell the pattern does not want there goes back into the
-/// usable slots, then one of a wanted item from them into each pattern cell not holding one already. Also the cells
-/// whose items the slots lack; with any lacking nothing moves at all (the developer, 2026-11-30). None when `r` needs the bench and only the 2 x 2 is open.
-pub(crate) fn fill_plan(slots: &[Slot], r: &Recipe, three: bool) -> Option<(Vec<(usize, usize, u16)>, Vec<usize>)> {
-    if r.bench() && !three {
-        return None;
-    }
-    let want = |k: usize| (k / 3 < r.h && k % 3 < r.w).then(|| r.cells[k / 3 * r.w + k % 3].as_ref()).flatten();
-    let (mut s, mut moves, mut lack) = (slots.to_vec(), Vec::new(), Vec::new());
-    for k in 0..CRAFT {
-        let at = CRAFT_AT + k;
-        let Some(st) = s[at].filter(|st| !want(k).is_some_and(|any| any.contains(&st.item))) else { continue };
-        let room = |t: Slot| t.is_some_and(|t| t.item == st.item && t.payload == st.payload && t.n + st.n <= ITEMS.stack(t.item));
-        let to = items::usable(&s).find(|&j| room(s[j])).or_else(|| items::usable(&s).find(|&j| s[j].is_none()));
-        if let Some(j) = to.filter(|&j| items::shift(&mut s, at, None, j, st.n)) {
-            moves.push((at, j, st.n));
-        }
-    }
-    for k in 0..CRAFT {
-        let Some(any) = want(k).filter(|_| s[CRAFT_AT + k].is_none()) else { continue };
-        // (a stack partly used, a full bucket or a drawn-from tank, makes nothing: `recipes::make`)
-        let whole = |t: Stack| t.payload == 0 || items::tool(Some(t)).is_some();
-        match items::usable(&s).find(|&j| s[j].is_some_and(|t| any.contains(&t.item) && whole(t))) {
-            Some(j) if items::shift(&mut s, j, None, CRAFT_AT + k, 1) => moves.push((j, CRAFT_AT + k, 1)),
-            _ => lack.push(k),
-        }
-    }
-    // a piece missing: nothing moved at all, only the lacking cells marked (the developer, 2026-11-30)
-    if !lack.is_empty() {
-        moves.clear();
-    }
-    Some((moves, lack))
-}
 
 #[test]
 fn fill_lays_a_recipe_from_the_slots_and_marks_what_is_lacking() {
@@ -4706,6 +4695,18 @@ fn fill_lays_a_recipe_from_the_slots_and_marks_what_is_lacking() {
     items::give(&mut s, Stack::new(id("copper pick head"), 1));
     s[CRAFT_AT + 4] = Some(Stack::new(id("flint"), 2));
     assert_eq!(fill_plan(&s, pick, false), Some((vec![], vec![3])));
+    // two flint in one cell of the grid do for its two; a cell that can't be cleared is lacking
+    let bench = RECIPES.named("workbench").unwrap();
+    let mut s = items::ape();
+    items::give(&mut s, Stack::new(id("log"), 2));
+    s[CRAFT_AT] = Some(Stack::new(id("flint"), 2));
+    let (moves, lack) = fill_plan(&s, bench, false).unwrap();
+    assert!(lack.is_empty() && moves.contains(&(CRAFT_AT, CRAFT_AT + 1, 1)), "{moves:?}");
+    s[CRAFT_AT] = Some(Stack::new(id("stick"), 1));
+    for k in items::usable(&s.clone()) {
+        s[k] = Some(Stack::new(id("log"), ITEMS.stack(id("log"))));
+    }
+    assert_eq!(fill_plan(&s, bench, false).unwrap(), (vec![], vec![0, 1]));
     // any log for the workbench's two log cells, from two kinds, the flint over them (ADR 0213)
     let mut s = items::ape();
     items::give(&mut s, Stack::new(id("oak log"), 1));

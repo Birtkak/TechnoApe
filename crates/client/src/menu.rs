@@ -1708,6 +1708,7 @@ impl App {
     /// Opens a menu page or closes the menu: the pointer is free while it is open.
     pub(crate) fn set_menu(&mut self, m: Option<Menu>) {
         let m = kept_page(self.dead.is_some(), self.reconnect.is_some(), m);
+        self.fetching = None;
         if m == Some(Menu::Waypoints) && m != self.menu {
             // sorted as the page opens, not while it is open: a row does not move from under the pointer
             let far: Vec<f64> = self.waypoints.iter().map(|p| self.waypoint_far(p).unwrap_or(f64::INFINITY)).collect();
