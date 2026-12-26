@@ -559,4 +559,9 @@ fn fires_give_no_power_on_venus_and_isotopes_do() {
     assert!(gave[0] < 1.0 && gave[1] < 1.0 && gave[3] > 1900.0 && gave[4] > 490.0, "{gave:?}");
     let left = |k: usize| s.furnaces[&key(on[k * 2])].slots[FUEL].map(|s| s.n);
     assert_eq!([left(0), left(1), left(2)], [Some(1); 3], "none of it burnt for nothing");
+    // (a base that goes dark there is told of the reactor's last rod, not of the fires that never burnt)
+    let v = on[0].body;
+    assert_eq!(s.why_no_power(v).map(|w| w.0), Some(Why::NoAir));
+    s.furnaces.insert(key(on[6]), Furnace::default());
+    assert_eq!(s.why_no_power(v), Some((Why::NoFuel, on[6])));
 }
