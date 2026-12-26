@@ -69,7 +69,7 @@ impl App {
         let w = &self.world;
         let Some((b, up)) = self.bed_at() else { return "Esc stays lying awake; then crouch or jump gets up.".into() };
         let t = after(w, self.settings.get(S::SleepHours) as u32);
-        told(w.local_hour(b, w.time, up), w.local_hour(b, t, up), sun_deg(w, b, up, t) >= MORNING_DEG)
+        told(w.local_hour(b, w.time, up), w.local_hour(b, t, up), sun_deg(w, b, up, t) > 0.0)
     }
 }
 
