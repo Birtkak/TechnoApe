@@ -2319,7 +2319,7 @@ impl Gpu {
         let quads = buf("quads", cap as u64 * 8, U::STORAGE | U::COPY_DST);
         let chunks = buf("chunks", (MAX_CHUNKS * std::mem::size_of::<ChunkGpu>()) as u64, U::STORAGE | U::COPY_DST);
         let lamps = buf("lamps", (MAX_LAMPS * std::mem::size_of::<LampGpu>()) as u64, U::STORAGE | U::COPY_DST);
-        let lamp_cells = buf("lamp cells", (LAMP_GRID_LEN * 4) as u64, U::STORAGE | U::COPY_DST);
+        let lamp_cells = buf("lamp cells", ((LAMP_GRID_LEN + crate::hullshade::HULL_LEN) * 4) as u64, U::STORAGE | U::COPY_DST);
         let tl_h = buf("light texels' hashes", (TL_SLOTS as u64 + 1) * 4, U::STORAGE | U::COPY_DST);
         let tl_idx = buf("light texels' slots", TL_SLOTS as u64 * 4, U::STORAGE);
         let tl_ent = buf("light texels", (TL_TEXELS * TL_ENT_BYTES) as u64, U::STORAGE);

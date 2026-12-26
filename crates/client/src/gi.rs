@@ -1060,7 +1060,7 @@ impl Gi {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::{CloudView, Mirrored, PUFF_BYTES, PUFF_GROUP, STRIPS};
     use glam::DVec3;
     use wgpu::util::DeviceExt;
@@ -1077,7 +1077,7 @@ mod tests {
     }
 
     /// Runs `wgsl`'s `main` once a case: `cases` at binding 0, what it writes at 1, the warp's table at 18 if `warp`.
-    fn run_on_gpu<C: bytemuck::Pod, O: bytemuck::Pod>(wgsl: String, cases: &[C], warp: bool) -> Option<Vec<O>> {
+    pub(crate) fn run_on_gpu<C: bytemuck::Pod, O: bytemuck::Pod>(wgsl: String, cases: &[C], warp: bool) -> Option<Vec<O>> {
         let (device, queue) = vulkan()?;
         let module = device.create_shader_module(wgpu::ShaderModuleDescriptor { label: None, source: wgpu::ShaderSource::Wgsl(wgsl.into()) });
         let pipe = device.create_compute_pipeline(&wgpu::ComputePipelineDescriptor { label: None, layout: None, module: &module, entry_point: Some("main"), compilation_options: Default::default(), cache: None });

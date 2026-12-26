@@ -64,6 +64,8 @@ pub(crate) struct Seen {
     lit: f32,
     /// How it burns in the air it falls through (`entry`).
     pub(crate) hot: crate::entry::Hot,
+    /// Its walls as the shader reads them (`hullshade`), worked out when first asked for.
+    walls: std::cell::OnceCell<std::sync::Arc<[u32]>>,
 }
 
 type Model = (IVec3, &'static str, [DVec3; 3], f32, u8);
@@ -149,7 +151,7 @@ impl Seen {
                 }
             }
         }
-        let mut s = Seen { was: (body.pos, body.rot), shell, models, scales: Default::default(), body, at: now, span: 0.0, far: false, yard: false, trail: None, ends: Vec::new(), floats: false, spin: 0.0, lit: 0.0, hot: Default::default() };
+        let mut s = Seen { was: (body.pos, body.rot), shell, models, scales: Default::default(), body, at: now, span: 0.0, far: false, yard: false, trail: None, ends: Vec::new(), floats: false, spin: 0.0, lit: 0.0, hot: Default::default(), walls: Default::default() };
         s.note();
         s
     }
@@ -183,6 +185,7 @@ impl Seen {
             SIDES.iter().flat_map(move |d| (2..=row).map(move |k| *c + *d * k))
         })).collect();
         self.body = body.clone();
+        self.walls = Default::default();
         (self.was, self.span) = ((body.pos, body.rot), 0.0);
         self.shell.retain(|s| !near.contains(&s.0));
         let had = self.models.len();
@@ -224,6 +227,10 @@ impl Seen {
     /// The cells of it that are drawn.
     pub(crate) fn cells(&self) -> impl ExactSizeIterator<Item = IVec3> + '_ {
         self.shell.iter().map(|c| c.0)
+    }
+
+    pub(crate) fn walls(&self) -> &std::sync::Arc<[u32]> {
+        self.walls.get_or_init(|| crate::hullshade::cells(&self.body))
     }
 
     pub(crate) fn floats(&self) -> bool {

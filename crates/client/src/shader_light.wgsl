@@ -217,7 +217,82 @@ fn hit_texel(ci: u32, q: vec2u, prim: u32, bc: vec2f, sn: vec3f) -> vec4f {
 // its middle with sharp shadows, and at a bounce's hit (`one_ray`). `ray_tint` is left the mean tint of the rays
 // that got out. The pairs lie on the disc's diagonals, in a frame of the sun's path over this place (across it and
 // along it, from the local up), so no edge's way is favoured and nothing flips as the sun goes over.
+// ---- the walls of a flying ship ----
+// The walls of the flying ship nearest the eye, whose blocks are not in the traced scene (hullshade.rs): behind the lamp grid in `lamp_cells`,
+// how a point from the camera is turned into its cells (three rows), its box, and two bits a cell: 1 stops the sun, 2 a wall
+// that is no whole block and stops it only for what is inside, 3 air that is shut in.
+const HULL_AT: u32 = 384001u;
+const HULL_HEAD: u32 = 16u;
+fn hull_row(k: u32) -> vec4f {
+    let i = HULL_AT + k * 4u;
+    return bitcast<vec4f>(vec4u(lamp_cells[i], lamp_cells[i + 1u], lamp_cells[i + 2u], lamp_cells[i + 3u]));
+}
+fn hull_cell(c: vec3i, dims: vec3i) -> u32 {
+    if (any(c < vec3i(0)) || any(c >= dims)) { return 0u; }
+    let i = u32((c.z * dims.y + c.y) * dims.x + c.x);
+    return (lamp_cells[HULL_AT + HULL_HEAD + (i >> 4u)] >> ((i & 15u) * 2u)) & 3u;
+}
+// the light of a closed cabin at point p, its face to n: a flying body's own lamps are not among `lamps`, and without it the cabin is black
+// once its walls stop the sun. Most of it from above.
+const CABIN: vec3f = vec3f(0.36, 0.34, 0.31);
+fn cabin_light(p: vec3f, n: vec3f) -> vec3f {
+    let b = HULL_AT + 12u;
+    let dims = vec3i(vec3u(lamp_cells[b], lamp_cells[b + 1u], lamp_cells[b + 2u]));
+    if (dims.x == 0) { return vec3f(0.0); }
+    let r0 = hull_row(0u);
+    let r1 = hull_row(1u);
+    let r2 = hull_row(2u);
+    let up = vec3f(dot(r0.xyz, n), dot(r1.xyz, n), dot(r2.xyz, n));
+    let at = vec3f(dot(r0.xyz, p) + r0.w, dot(r1.xyz, p) + r1.w, dot(r2.xyz, p) + r2.w) + up * 0.02;
+    if (hull_cell(vec3i(floor(at)), dims) != 3u && hull_cell(vec3i(floor(at + up * 0.6)), dims) != 3u) { return vec3f(0.0); }
+    return CABIN * (0.8 + 0.2 * up.z + 0.08 * abs(up.x));
+}
+// whether they stand between point p, its face to n, and the sun
+fn hull_hides(p: vec3f, n: vec3f, sd: vec3f) -> bool {
+    let b = HULL_AT + 12u;
+    let dims = vec3i(vec3u(lamp_cells[b], lamp_cells[b + 1u], lamp_cells[b + 2u]));
+    if (dims.x == 0) { return false; }
+    let r0 = hull_row(0u);
+    let r1 = hull_row(1u);
+    let r2 = hull_row(2u);
+    let up = vec3f(dot(r0.xyz, n), dot(r1.xyz, n), dot(r2.xyz, n));
+    let at = vec3f(dot(r0.xyz, p) + r0.w, dot(r1.xyz, p) + r1.w, dot(r2.xyz, p) + r2.w) + up * 0.02;
+    if (any(at < vec3f(0.0)) || any(at > vec3f(dims))) { return false; }
+    let d = vec3f(dot(r0.xyz, sd), dot(r1.xyz, sd), dot(r2.xyz, sd));
+    var c = vec3i(floor(at));
+    // (a door's or a slope's own cell is no air: the one its face looks into)
+    let inside = hull_cell(c, dims) == 3u || hull_cell(vec3i(floor(at + up * 0.6)), dims) == 3u;
+    let way = select(vec3i(-1), vec3i(1), d > vec3f(0.0));
+    let each = 1.0 / max(abs(d), vec3f(1e-6));
+    var next = select(at - floor(at), floor(at) + 1.0 - at, d > vec3f(0.0)) * each;
+    // (the cell it is in itself hides nothing: a machine's model stands in its own)
+    for (var k = 0; k < 256; k++) {
+        if (next.x <= next.y && next.x <= next.z) {
+            c.x += way.x;
+            next.x += each.x;
+        } else if (next.y <= next.z) {
+            c.y += way.y;
+            next.y += each.y;
+        } else {
+            c.z += way.z;
+            next.z += each.z;
+        }
+        if (any(c < vec3i(0)) || any(c >= dims)) { return false; }
+        let m = hull_cell(c, dims);
+        if (m == 1u || (m == 2u && inside)) { return true; }
+    }
+    return false;
+}
+
+// ---- end of the walls of a flying ship ----
+
 fn sun_seen(p: vec3f, n: vec3f, sd: vec3f, ar: f32, body: u32) -> f32 {
+    if (hull_hides(p, n, sd)) {
+        // (nothing to ask or to keep: a ship moves)
+        sk_tag = 0u;
+        sk_want = false;
+        return 0.0;
+    }
     let asks = sk_tag != 0u;
     if (asks) {
         let kept = sk_find(p, sd);
@@ -793,7 +868,7 @@ fn light_by(p: vec3f, n: vec3f, sn: vec3f, body: u32) -> Light {
     o.day = smoothstep(-0.2 - dip, 0.15 - dip, dot(up, sd)) * ecl;
     let mi = u32(g.moon_col.w);
     let moon = g.moon_col.rgb * select(1.0, 0.0, body == mi);
-    o.l = vec3f(0.0);
+    o.l = cabin_light(p, n);
     let ndl = shade_dot(sn, sd);
     // (the sun's light fades as it nears the horizon on a body with air, ADR 0038 C)
     // (the sunset's fade lowered by the horizon's dip at this height; the own sphere's cover takes the rest)

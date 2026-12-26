@@ -37,7 +37,7 @@ pub struct Leak {
 }
 
 /// The door that shuts as the block `m`, which stands open: a wall once it is shut.
-fn open_door(m: u16) -> Option<u16> {
+pub fn open_door(m: u16) -> Option<u16> {
     let d = BLOCKS.get(m).filter(|d| !d.solid)?;
     d.opens.filter(|o| BLOCKS.solid(*o))
 }
