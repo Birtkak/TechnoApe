@@ -265,8 +265,6 @@ const SORT: &str = "Sort";
 const MAKES: &str = "Recipes";
 /// The button that puts the pack's rows away into the chests round about.
 const STASH: &str = "Stack nearby";
-/// The button over the hotbar that fills its stacks up out of the chests round about.
-const RESTOCK: &str = "Restock";
 /// Two clicks on a slot this close (s) are a double-click.
 pub(crate) const DOUBLE_S: f32 = 0.35;
 /// The hotbar's keys, slot 1 to 9: over a slot of the inventory's screen one swaps it with that hotbar slot.
@@ -522,8 +520,6 @@ pub(crate) struct Layout {
     pub sort: [f32; 4],
     /// "Stack nearby", left of Sort, in the inventory alone (`App::stash`).
     pub stash: [f32; 4],
-    /// "Restock", at the right over the hotbar, in the inventory alone (`App::restock`).
-    pub restock: [f32; 4],
     /// A chest's Sort, left of its Stack (bugs/2026-11-30_20-24-43).
     pub chest_sort: [f32; 4],
     /// A chest's Stack button at the right end of its heading: the pack's items it holds moved in (2026-11-30).
@@ -769,8 +765,6 @@ pub(crate) fn layout(lw: f32, lh: f32, screen: Screen, (grid, scroll): (&[u16], 
             if screen == Screen::Inventory {
                 let w = STASH.len() as f32 * hud::ADV * CARD_PX + 16.0;
                 l.stash = [l.sort[0] - 8.0 - w, l.sort[1], w, 20.0];
-                let w = RESTOCK.len() as f32 * hud::ADV * CARD_PX + 16.0;
-                l.restock = [hx + wide - w, hot_y - HEAD, w, 20.0];
             }
         }
     }
@@ -815,6 +809,12 @@ pub(crate) fn layout(lw: f32, lh: f32, screen: Screen, (grid, scroll): (&[u16], 
     // (the mouse's outline's row: the width is its hints', shown over it on hover)
     l.hint = [x0, ct + ih + 18.0, hw, 20.0];
     l
+}
+
+/// `l` for the slots `inv` of a player drone: it wears no clothes or armour (what was put on it before can still be taken off).
+fn drones(l: &mut Layout, inv: &[Slot]) {
+    let worn = items::worn_slots();
+    l.spots.retain(|s| s.0 != Holder::Ape || !worn.contains(&(s.1 as usize)) || inv.get(s.1 as usize).copied().flatten().is_some());
 }
 
 /// The recipe window (JEI's recipe screen) laid by a `layout`'s `l`, centred between the two docks: header (icon, name,
@@ -996,6 +996,24 @@ fn the_recipe_window_fits_between_the_docks_its_parts_apart() {
 }
 
 #[test]
+fn a_drone_wears_a_pack_and_no_clothes() {
+    let whole = || layout(1280.0, 720.0, Screen::Inventory, (&[], 0), (&[], 0, 8), &[], items::ROWS_AT, None);
+    let wears = |l: &Layout| l.spots.iter().filter(|s| s.0 == Holder::Ape && items::worn_slots().contains(&(s.1 as usize))).map(|s| s.1 as usize).collect::<Vec<_>>();
+    let (mut l, mut inv) = (whole(), vec![None; items::SLOTS]);
+    assert_eq!(wears(&l).len(), items::WEAR.len());
+    let all = l.spots.len();
+    drones(&mut l, &inv);
+    assert!(wears(&l).is_empty() && l.spots.len() == all - items::WEAR.len());
+    assert!([items::WORN, items::OFFHAND, 0].iter().all(|k| l.spots.iter().any(|s| (s.0, s.1 as usize) == (Holder::Ape, *k))), "its pack, its other hand and its hotbar stay");
+    // what it wore before can be taken off
+    let cap = items::wear_slot(0);
+    inv[cap] = Some(Stack::new(ITEMS.named("flint").unwrap(), 1));
+    let mut l = whole();
+    drones(&mut l, &inv);
+    assert_eq!(wears(&l), [cap]);
+}
+
+#[test]
 fn the_viewers_width_follows_its_grip_and_fits_the_usual_screen() {
     use crate::settings::{Kind, DEFS, S};
     let Kind::Steps { lo, hi, .. } = DEFS[S::ViewerCols as usize].kind else { panic!("a steps row") };
@@ -1111,8 +1129,7 @@ fn the_screens_put_every_slot_apart_and_inside_the_panel() {
             // the Sort button on the pack's heading, a chest's Stack on its own (2026-11-30)
             assert_eq!((l.sort[2] > 0.0, l.stack[2] > 0.0), (!creative && open > items::ROWS_AT, chest), "{at}: Sort and Stack");
             assert_eq!(l.stash[2] > 0.0, matches!(screen, Screen::Inventory) && open > items::ROWS_AT, "{at}: Stack nearby");
-            assert_eq!(l.restock[2] > 0.0, l.stash[2] > 0.0, "{at}: Restock");
-            own.extend([l.sort, l.stack, l.stash, l.restock, l.makes].into_iter().filter(|b| b[2] > 0.0));
+            own.extend([l.sort, l.stack, l.stash, l.makes].into_iter().filter(|b| b[2] > 0.0));
             for (k, b) in own.iter().enumerate() {
                 assert!(within(l.panel, *b), "{at}: box {k} {b:?} out of the panel");
                 assert!(own[..k].iter().all(|o| !over(*o, *b)) && l.spots.iter().all(|s| !over(s.2, *b)), "{at}: box {k} over another");
@@ -2402,15 +2419,6 @@ impl App {
         }
     }
 
-    /// The hotbar's stacks filled up out of the chests round about: the server's to do, with a card of what came.
-    pub(crate) fn restock(&mut self) {
-        if self.lifted.is_none() && self.inv_drag.is_none() {
-            self.audio.play("ui.put", None, 1.0, 1.0, false);
-            self.window_moved = true;
-            self.link.send(ToServer::Restock);
-        }
-    }
-
     /// A hotbar key over a slot (the developer, 2026-11-30): the slot under the pointer and hotbar slot `k` swap
     /// (one empty: the other's stack moves over; the same item: as much as fits goes onto the hotbar's). Not
     /// with a stack lifted, nor over creative's grid or under the recipe window.
@@ -2590,29 +2598,8 @@ impl App {
         for (a, b, n) in moves {
             self.send_items((Holder::Ape, a as u16), (Holder::Ape, b as u16), n);
         }
-        // (what the pack lacks may lie in the chests round about: `fetched` lays it out then)
-        self.fetching = None;
-        if !lack.is_empty() && !self.creative {
-            self.fetching = Some((k, Instant::now(), engine::recipes::grid(&self.inv)));
-            self.link.send(ToServer::Fetch(r.name.clone()));
-        }
         self.lack = lack;
         self.recipe_view.close();
-    }
-
-    /// New slots from the server: the recipe whose parts were asked for is laid out, if all are here now and its grid is still open.
-    pub(crate) fn fetched(&mut self) {
-        let Some((k, since, grid)) = self.fetching else { return };
-        // (hands off once the player has gone on: a stack lifted, or the grid changed)
-        if since.elapsed().as_secs_f32() > FETCH_S || self.lifted.is_some() || grid != engine::recipes::grid(&self.inv) || self.menu != Some(Menu::Inventory) || !matches!(self.screen(), Screen::Inventory | Screen::Bench) {
-            self.fetching = None;
-        } else if let Some((moves, _)) = fill_plan(&self.inv, &RECIPES.rows[k], self.bench.is_some()).filter(|p| p.1.is_empty()) {
-            self.fetching = None;
-            self.lack.clear();
-            for (a, b, n) in moves {
-                self.send_items((Holder::Ape, a as u16), (Holder::Ape, b as u16), n);
-            }
-        }
     }
 
     /// Whether a row's Fill is drawn for card `c` (a grid recipe on a crafting screen), and whether it can fill
@@ -2706,7 +2693,7 @@ impl App {
             let parts = self.win_slots(&l).into_iter().map(|s| s.0).chain(l.win_tabs).chain(l.plan_by.into_iter().take(2).filter(|_| v.plan.is_some())).chain(back).chain([l.win_close]).chain(l.cat_tabs.iter().copied()).chain(pages).chain(fills).chain(pins);
             return parts.chain(docks).filter(|b| b[2] > 0.0).find(|b| inside(*b, p));
         }
-        let parts = l.spots.iter().map(|s| s.2).chain(docks).chain([l.out, l.sort, l.stash, l.restock, l.stack, l.chest_sort]).chain(self.makes().map(|_| l.makes)).chain(l.tabs.iter().copied());
+        let parts = l.spots.iter().map(|s| s.2).chain(docks).chain([l.out, l.sort, l.stash, l.stack, l.chest_sort]).chain(self.makes().map(|_| l.makes)).chain(l.tabs.iter().copied());
         parts.filter(|b| b[2] > 0.0).find(|b| inside(*b, p))
     }
 
@@ -2798,6 +2785,9 @@ impl App {
         let (lw, lh) = self.ui_size();
         let cols = self.settings.get(crate::settings::S::ViewerCols) as usize;
         let mut l = layout(lw, lh, self.screen(), (&self.grid_items(), self.inv_scroll), (&self.dock_items(), self.dock_from(), cols), &self.favs, items::open(&self.inv), self.pile_near());
+        if self.avatar.is_some() {
+            drones(&mut l, &self.inv);
+        }
         let v = &self.recipe_view;
         if v.open {
             let cat = v.cat();
@@ -2934,9 +2924,6 @@ impl App {
             }
             if inside(l.stash, p) && self.lifted.is_none() {
                 return self.stash();
-            }
-            if inside(l.restock, p) && self.lifted.is_none() {
-                return self.restock();
             }
             if inside(l.stack, p) && self.lifted.is_none() {
                 return self.quick_stack();
@@ -3118,7 +3105,7 @@ impl App {
             return (asks..c.len()).find(room).or_else(|| (asks..c.len()).find(|k| c[*k].is_none())).map(|k| (Holder::Chest(*b), k as u16));
         }
         // clothes go onto their part, a pack or steam gear on the back, when it is bare (ADR 0298), on the screens that show it
-        if let Some(k) = items::worn_at(st.item).filter(|&k| matches!(self.screen(), Screen::Inventory | Screen::Creative) && (h, i as usize) != (Holder::Ape, k) && self.inv[k].is_none()) {
+        if let Some(k) = self.worn_in(st.item).filter(|&k| matches!(self.screen(), Screen::Inventory | Screen::Creative) && (h, i as usize) != (Holder::Ape, k) && self.inv[k].is_none()) {
             return Some((Holder::Ape, k as u16));
         }
         let hot = (h, (i as usize) < items::HOTBAR) == (Holder::Ape, true);
@@ -3330,9 +3317,6 @@ impl App {
             if l.stash[2] > 0.0 {
                 button(p, l.stash, STASH, false, [1.0; 4], pointer);
             }
-            if l.restock[2] > 0.0 {
-                button(p, l.restock, RESTOCK, false, [1.0; 4], pointer);
-            }
             if l.own[2] > 0.0 {
                 p.rect(l.own[0], l.own[1], l.own[2], l.own[3], INSET, 0);
                 edge(p, l.own, [CYAN[0], CYAN[1], CYAN[2], 0.18]);
@@ -3344,8 +3328,16 @@ impl App {
         if let Some(&(_, _, ob)) = l.spots.iter().find(|s| (s.0, s.1 as usize) == (Holder::Ape, items::OFFHAND)) {
             head_icon(p, ob[0], ob[1], HAND);
         }
-        // the ape and its clothes, in the inventory and creative
-        if l.ape[2] > 0.0 {
+        // the player drone worked through: it, its name and its pack's slot, no body with clothes, warmth and hunger
+        if let Some(w) = self.avatar.as_ref().filter(|_| l.ape[2] > 0.0) {
+            self.drone_draw(p, l, season);
+            let a = l.ape;
+            p.text_px(a[0], a[1] - 18.0, &crate::book::fit(&w.name, (a[2] / (hud::ADV * small)) as usize), [0.55, 0.8, 1.0, 0.85], small);
+            if let Some(&(_, _, wb)) = l.spots.iter().find(|s| (s.0, s.1 as usize) == (Holder::Ape, items::WORN)) {
+                head_icon(p, wb[0], wb[1], PACK);
+            }
+        } else if l.ape[2] > 0.0 {
+            // the ape and its clothes, in the inventory and creative
             self.ape_draw(p, l, season);
             // the heading over the clothes and the armour round it; under it, what they keep off (and in the inventory health and hunger),
             // right of the offhand in creative
@@ -4338,6 +4330,20 @@ impl App {
         }
     }
 
+    /// The player drone on the ape's inset.
+    fn drone_draw(&self, p: &mut hud::Paint, l: &Layout, season: (f64, f64)) {
+        let a = l.ape;
+        p.rect(a[0], a[1], a[2], a[3], [0.0, 0.01, 0.03, 0.55], 0);
+        edge(p, a, [1.0, 1.0, 1.0, 0.1]);
+        let size = a[2] - 24.0;
+        let (x, y) = (a[0] + 12.0, a[1] + (a[3] - size) / 2.0);
+        match (self.models.picture(engine::avatar::MODEL, 1), ITEMS.named(engine::avatar::PAD)) {
+            (Some(fig), _) => fig.draw(&mut |x, y, w, h, c| p.rect(x, y, w, h, c, 0), x, y, size),
+            (None, Some(i)) => self.look_of(p, Stack::new(i, 1), x, y, size, season),
+            _ => {}
+        }
+    }
+
     /// Survival's ape on its dark inset (ADR 0113): its picture standing and facing out, a worn pack's colour
     /// standing out behind its shoulders, the item in hand at its right hand.
     fn ape_draw(&self, p: &mut hud::Paint, l: &Layout, season: (f64, f64)) {
@@ -4882,9 +4888,6 @@ fn a_tooltip_says_a_tools_uses_and_what_a_pack_opens() {
     assert_eq!(tip(Holder::Ground, Stack::new(axe, 1)).as_deref(), Some("Lasts 100 uses"));
     assert_eq!(tip(Holder::Ground, Stack::new(granite, 1)), None);
 }
-
-/// How long after a recipe's parts were asked for out of the chests they are still laid out as they come, s.
-const FETCH_S: f32 = 3.0;
 
 /// The red of a grid cell, or a pattern's cell, whose item the slots lack.
 const RED: [f32; 4] = [0.5, 0.1, 0.09, 0.9];

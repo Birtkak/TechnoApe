@@ -46,7 +46,7 @@ extern crate engine;
 
 use engine::edit::Shape;
 use engine::items::{Holder, Slot, ITEMS};
-use engine::net::{Link, Recv, ToClient, ToServer, TICK_HZ};
+use engine::net::{Link, PingAt, Recv, ToClient, ToServer, TICK_HZ};
 use engine::phys::{self, Input};
 use engine::world::World;
 use glam::DVec3;
@@ -573,7 +573,10 @@ impl Bot {
                     self.notes.push(format!("{{\"bot\":{:?},\"prospect\":[{}],\"reach\":{reach},\"way\":{way}}}", self.name, heard.join(",")));
                     self.asking = None;
                 }
-                Recv::Msg(ToClient::Ping { name, at, .. }) => self.notes.push(format!("{{\"bot\":{:?},\"ping\":{:?},\"by\":{name:?}}}", self.name, at.pos.to_array())),
+                Recv::Msg(ToClient::Ping { name, at, .. }) => self.notes.push(format!("{{\"bot\":{:?},\"ping\":{:?},\"by\":{name:?}}}", self.name, match at {
+                PingAt::Block(b) => b.pos.to_array(),
+                PingAt::Ship(_, cell) => cell,
+            })),
                 Recv::Msg(ToClient::SharedPlan { by, item }) => self.notes.push(format!("{{\"bot\":{:?},\"blueprint\":{:?},\"by\":{by:?}}}", self.name, item.name())),
                 Recv::Msg(ToClient::Shared { by, spot }) => self.notes.push(format!("{{\"bot\":{:?},\"shared\":{:?},\"by\":{by:?}}}", self.name, spot.name)),
                 Recv::Msg(ToClient::Notice(n)) => self.notes.push(format!("{{\"bot\":{:?},\"notice\":{:?}}}", self.name, n.line())),
@@ -715,7 +718,7 @@ impl Bot {
                 self.hand = *k;
                 self.link.send(ToServer::Hand(*k));
             }
-            Cmd::Ping(d) => self.link.send(ToServer::Ping(w.block_at(self.feet() + *d))),
+            Cmd::Ping(d) => self.link.send(ToServer::Ping(PingAt::Block(w.block_at(self.feet() + *d)))),
             Cmd::Share(d, name) => {
                 let at = self.feet() + *d;
                 let body = w.frame_at(at);

@@ -382,7 +382,7 @@ pub fn space_line(w: &engine::world::World, p: DVec3) -> Option<String> {
         h if h <= engine::world::AIR_TOP_M => None,
         // (farther off than some ten bodies' widths it is over none)
         h if h > 200_000.0 => Some("In space".into()),
-        _ => Some(format!("In space, over {name}")),
+        _ => Some(format!("Over {name}")),
     }
 }
 
@@ -736,7 +736,7 @@ mod tests {
         assert_eq!((View::Near(25.0).text(), View::Body.text()), ("within 25 km".to_string(), "on its own body".to_string()));
     }
 
-    /// The bar says "in space" from the end of the air on, over a body with air and one without, and nothing of the kind on the ground.
+    /// The bar says "Over" its world from the end of the air on, over a body with air and one without, and nothing of the kind on the ground.
     #[test]
     fn in_space_the_ground_is_not_told_of() {
         let w = engine::world::World::with_grid(12288, 256, 1, None, None, 0.0, engine::world::GENERATION);
@@ -744,7 +744,7 @@ mod tests {
             let at = |h: f64| w.bodies[b].centre + DVec3::Z * (w.bodies[b].radius + h);
             let near = w.nearest(at(1600.0));
             assert_eq!(space_line(&w, at(2.0)), None, "{}", w.bodies[b].name);
-            assert_eq!(space_line(&w, at(engine::world::AIR_TOP_M + 50.0)), Some(format!("In space, over {}", w.bodies[near].name)));
+            assert_eq!(space_line(&w, at(engine::world::AIR_TOP_M + 50.0)), Some(format!("Over {}", w.bodies[near].name)));
         }
     }
 }
