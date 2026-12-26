@@ -1688,7 +1688,7 @@ The developer's report 39: the journal split by planet and moon, with the Space 
 - Two dozen worlds do not fit a row of tabs: they share one tab, WORLDS, with a list beside the map, planets from the sun outwards
   and moons under them. The tab opens the goal's world, else the first. A world without entries is not listed.
 
-### Rare finds: something worth a walk, for a while ([draft], 2026-12-26)
+### Rare finds: something worth a walk, for a while (ADR 0729, 2026-12-26)
 The developer chose, from six ideas for a more fun loop, finds that show up on the map for a limited time. What they are and every number is Claude's pick
 (`data/finds.toml`, `engine::finds`, `server::finds`):
 - One at a time in the whole world: the first after 10 minutes of play, the next 22 to 38 minutes after the last is over, counted only while somebody who
