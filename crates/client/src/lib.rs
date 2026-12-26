@@ -1469,6 +1469,7 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, mut window: O
         prints: Default::default(),
         ambience: Default::default(),
         living: Default::default(),
+        soarers: Default::default(),
         glints: Default::default(),
         flames: Default::default(),
         watch: Default::default(),
