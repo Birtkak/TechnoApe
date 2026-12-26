@@ -117,6 +117,11 @@ fn jump_held_through_the_lift_off_keeps_the_trip() {
     }
     let (_, said) = told(&l);
     assert!(t < 60.0 && s.ships[0].to == Some(luna as u16), "{t} s, {said:?}");
+    // (nor does it break off a landing)
+    (s.ships[0].to, s.ships[0].landing) = (None, true);
+    run(&mut s, 0.5);
+    assert!(s.ships[0].landing, "{:?}", told(&l).1);
+    (s.ships[0].to, s.ships[0].landing) = (Some(luna as u16), false);
     l.send(keys(false, false));
     run(&mut s, 0.5);
     assert!(s.ships[0].to.is_some());

@@ -2719,7 +2719,9 @@ fn a_ship_on_another_world_says_whether_it_gets_home() {
     assert!(short.go == Go::Care && !list.iter().any(|c| c.name == "Reach"), "{list:?}");
     let n: f64 = short.say.split(' ').nth(1).unwrap().parse().expect("a number of canisters");
     assert!(short.say.contains("more propellant canisters to fly to Terra") && (2.0..296.0).contains(&n), "{short:?}");
-    assert_eq!(home(&sit(250.0 + n * 250.0)).unwrap().go, Go::Go, "so many are enough");
+    let list = sit(250.0 + n * 250.0);
+    assert_eq!(home(&list).unwrap().go, Go::Go, "so many are enough");
+    assert!(!list.iter().any(|c| c.say.contains("not back")), "home is no way out without a way back: {list:?}");
     assert_eq!(home(&sit(250.0 + (n - 1.0) * 250.0)).unwrap().say, "needs 1 more propellant canister to fly to Terra");
 }
 
