@@ -1682,7 +1682,8 @@ choice in the swarm round, not judged by the developer yet.
 
 ### An item's plan: how many machines for so many a minute (ADR 0732, 2026-12-26)
 Changed by the developer the same day, on a picture of it: "Too much text. dont say the machine u need just materials u need". The page lists only materials
-a minute now; machines, how many there are and "comes along from" are gone from it. "Lay out" stays, and still counts the machines itself.
+a minute now; machines, how many there are and "comes along from" are gone from it. "Lay out" stays, and still counts the machines itself. In the same spirit (Claude's reading) its key says "Materials", and an item's page
+has no heading over nothing.
 To build a line, or a bigger one, a player had to work out from sixty recipes how many of each machine it takes. Claude's choice in the swarm round, not
 judged by the developer yet.
 - "Plan how many" on an item's page in the Factory view: a number a minute by - and +, then each step down to what is dug: "4 x electric furnace", "40 iron
