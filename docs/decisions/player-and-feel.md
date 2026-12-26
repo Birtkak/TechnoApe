@@ -1585,6 +1585,12 @@ not judged by the developer yet.
 - What one machine makes a minute stands in its recipe and in its window (at full power there), so how many are needed can be planned.
 - PROTOCOL stays 0x7A_004C, not out yet (`Overview::parts`).
 
+### A card when the machines have made a thousand things ([draft], 2026-12-26)
+The developer wants to feel the impact of huge factories (2026-12-23), and nothing marked how far one had come. Claude's choice, not judged yet.
+- Everyone gets one card when all machines on all worlds together have made 1 000, 10 000, 100 000 things (what drills dig is in it) and so on to a
+  billion: some six cards in a long game, no reward. With nobody there it waits for the first who comes. Not one an item: sixty items would make hundreds.
+- Found from the totals that are saved anyway (`output`), so the save does not change and an old world tells only what it passes from now on.
+
 ### Alarms from far factories (ADR 0663, 2026-12-24)
 The developer's call, 2026-12-24: "Mars has no power" or "Luna's titanium stopped" reaches the player wherever they are, with one press to go there.
 Calm by rule: one line a trouble, said once, and only its root. It is no screen of its own: the lines stand under their worlds in the map's Factory view.

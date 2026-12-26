@@ -311,6 +311,44 @@ fn what_was_made_is_kept_with_the_world() {
     assert_eq!((g.item, g.ever), (iron, (2007, 0)), "what was made just before the save too");
 }
 
+/// Everyone hears it when the machines have made 1,000 things, and ten times that, once each: not again after a load, and what they use is no part of it.
+#[test]
+fn a_thousand_things_made_are_told_once() {
+    let (mut s, l) = server_with(2);
+    let at = key(machines_at(&mut s, &l[0], &[(0, 0, 0, "electric furnace")])[0]);
+    let furnace = BLOCKS.id("electric furnace");
+    let heard = |l: &Link<ToServer, ToClient>| drain(l).into_iter().filter_map(|m| if let ToClient::Notice(n) = m { (n.about == "made").then_some(n.title) } else { None }).collect::<Vec<_>>();
+    let made = |s: &mut Server, n: i64| {
+        s.factory.note(s.tick, at, furnace, &[(item("iron ingot"), n), (item("bog iron"), -5000)]);
+        wait(s, 5.0);
+    };
+    made(&mut s, 999);
+    assert!(heard(&l[0]).is_empty());
+    made(&mut s, 1);
+    assert_eq!([heard(&l[0]), heard(&l[1])], [["1 000 things made and dug"], ["1 000 things made and dug"]]);
+    made(&mut s, 8_999);
+    assert!(heard(&l[0]).is_empty());
+    let save = crate::save::Save::from_bytes(&s.snapshot().to_bytes()).unwrap();
+    drop((s, l));
+    let (tx, rx) = channel();
+    let mut s = Server::from_save(save, rx);
+    let (l, sv) = local();
+    tx.send(sv).unwrap();
+    l.send(ToServer::hello("ape".into()));
+    wait(&mut s, 6.0);
+    assert!(heard(&l).is_empty(), "not again after a load");
+    // (passed while nobody is there: who comes next hears it)
+    drop(l);
+    wait(&mut s, 1.0);
+    assert!(s.clients.is_empty());
+    made(&mut s, 1);
+    let (l, sv) = local();
+    tx.send(sv).unwrap();
+    l.send(ToServer::hello("ape".into()));
+    wait(&mut s, 5.0);
+    assert_eq!(heard(&l), ["10 000 things made and dug"]);
+}
+
 /// What the overview costs with 10,000 machines: a second's look at them all, against one tick of the machines' own work, and the count.
 #[test]
 #[ignore = "a measurement"]

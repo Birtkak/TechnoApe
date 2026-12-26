@@ -2,6 +2,7 @@
 //! machines are looked over, once a second a body, only while a player has the overview open there.
 use super::*;
 use engine::factory::{Count, Overview, Part, Parts, Stuck, Why, BUCKET_S, PARTS, ROWS, SLOW, SPOTS};
+use engine::notice::{Notice, Tone};
 use engine::output::POWER;
 use engine::furnace::{Furnace, Stuck as Lacks, FUEL};
 use engine::power::{Kind, MACHINES};
@@ -17,6 +18,9 @@ const ANSWER: u64 = 10;
 /// How long after it last made or used an item a machine counts as one that does: as long as the count goes back.
 const LATE_S: u64 = 300;
 
+/// So many things made by all machines together is a moment told to everyone, and how it is said: few, and each ten times as far as the last.
+const MOMENTS: [(u64, &str); 7] = [(1_000, "1 000"), (10_000, "10 000"), (100_000, "100 000"), (1_000_000, "1 million"), (10_000_000, "10 million"), (100_000_000, "100 million"), (1_000_000_000, "1 billion")];
+
 /// The kind of machine that block `m` is, as the count has it.
 fn kind(m: u16) -> u16 {
     RECIPES.furnace(m).map(|d| d.block).unwrap_or_else(|| BLOCKS.get(m).map_or(m, |d| d.upright()))
@@ -30,6 +34,8 @@ pub(super) struct Factory {
     done: HashMap<PileKey, u64>,
     /// By machine and item, the tick it last made and used it; 0: never.
     late: HashMap<(PileKey, u16), (u64, u64)>,
+    /// All ever made when the last bucket was full and somebody was there; None before the first, so a load tells nothing twice.
+    all: Option<u64>,
 }
 
 impl Factory {
@@ -110,7 +116,15 @@ impl Server {
             }
         }
         if self.tick.is_multiple_of(hz * BUCKET_S as u64) {
+            // (what a save held is in it before the first turn. shortcut: a moment passed in the 5 s before a save is not told after its load)
+            let was = self.factory.all.unwrap_or_else(|| self.factory.count.long.all());
             self.factory.count.turn();
+            let all = self.factory.count.long.all();
+            // (with nobody there it waits for the first who comes)
+            self.factory.all = Some(if self.clients.is_empty() { was } else { all });
+            if let Some((_, n)) = MOMENTS.iter().rev().find(|m| was < m.0 && m.0 <= all) {
+                self.announce(Notice::new(Tone::Good, "made", format!("{n} things made and dug"), "See by which machines on the map: Factory"));
+            }
             let now = self.tick;
             self.factory.done.retain(|_, t| now.saturating_sub(*t) <= FED_S * hz);
             self.factory.late.retain(|_, t| now.saturating_sub(t.0.max(t.1)) <= LATE_S * hz);
