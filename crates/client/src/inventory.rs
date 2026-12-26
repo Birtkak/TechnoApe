@@ -764,6 +764,12 @@ pub(crate) fn layout(lw: f32, lh: f32, screen: Screen, (grid, scroll): (&[u16], 
     l
 }
 
+/// `l` for the slots `inv` of a player drone: it wears no clothes or armour (what was put on it before can still be taken off).
+fn drones(l: &mut Layout, inv: &[Slot]) {
+    let worn = items::worn_slots();
+    l.spots.retain(|s| s.0 != Holder::Ape || !worn.contains(&(s.1 as usize)) || inv.get(s.1 as usize).copied().flatten().is_some());
+}
+
 /// The recipe window (JEI's recipe screen) laid by a `layout`'s `l`, centred between the two docks: header (icon, name,
 /// Recipes and Uses tabs, Back, close), `cats` category tabs along the top, `catalysts` down the left, the name line
 /// with page arrows, and `fit` rows of category `cat`'s height.
@@ -940,6 +946,24 @@ fn the_recipe_window_fits_between_the_docks_its_parts_apart() {
             }
         }
     }
+}
+
+#[test]
+fn a_drone_wears_a_pack_and_no_clothes() {
+    let whole = || layout(1280.0, 720.0, Screen::Inventory, (&[], 0), (&[], 0, 8), &[], items::ROWS_AT, None);
+    let wears = |l: &Layout| l.spots.iter().filter(|s| s.0 == Holder::Ape && items::worn_slots().contains(&(s.1 as usize))).map(|s| s.1 as usize).collect::<Vec<_>>();
+    let (mut l, mut inv) = (whole(), vec![None; items::APE_SLOTS]);
+    assert_eq!(wears(&l).len(), items::WEAR.len());
+    let all = l.spots.len();
+    drones(&mut l, &inv);
+    assert!(wears(&l).is_empty() && l.spots.len() == all - items::WEAR.len());
+    assert!([items::WORN, items::OFFHAND, 0].iter().all(|k| l.spots.iter().any(|s| (s.0, s.1 as usize) == (Holder::Ape, *k))), "its pack, its other hand and its hotbar stay");
+    // what it wore before can be taken off
+    let cap = items::wear_slot(0);
+    inv[cap] = Some(Stack::new(ITEMS.named("flint").unwrap(), 1));
+    let mut l = whole();
+    drones(&mut l, &inv);
+    assert_eq!(wears(&l), [cap]);
 }
 
 #[test]
@@ -2735,6 +2759,9 @@ impl App {
         let (lw, lh) = self.ui_size();
         let cols = self.settings.get(crate::settings::S::ViewerCols) as usize;
         let mut l = layout(lw, lh, self.screen(), (&self.grid_items(), self.inv_scroll), (&self.dock_items(), self.dock_from(), cols), &self.favs, items::open(&self.inv), self.pile_near());
+        if self.avatar.is_some() {
+            drones(&mut l, &self.inv);
+        }
         let v = &self.recipe_view;
         if v.open {
             let cat = v.cat();
@@ -3052,7 +3079,7 @@ impl App {
             return (asks..c.len()).find(room).or_else(|| (asks..c.len()).find(|k| c[*k].is_none())).map(|k| (Holder::Chest(*b), k as u16));
         }
         // clothes go onto their part, a pack or steam gear on the back, when it is bare (ADR 0298), on the screens that show it
-        if let Some(k) = items::worn_at(st.item).filter(|&k| matches!(self.screen(), Screen::Inventory | Screen::Creative) && (h, i as usize) != (Holder::Ape, k) && self.inv[k].is_none()) {
+        if let Some(k) = items::worn_at(st.item).filter(|&k| (self.avatar.is_none() || k == items::WORN) && matches!(self.screen(), Screen::Inventory | Screen::Creative) && (h, i as usize) != (Holder::Ape, k) && self.inv[k].is_none()) {
             return Some((Holder::Ape, k as u16));
         }
         let hot = (h, (i as usize) < items::HOTBAR) == (Holder::Ape, true);
@@ -3275,8 +3302,16 @@ impl App {
         if let Some(&(_, _, ob)) = l.spots.iter().find(|s| (s.0, s.1 as usize) == (Holder::Ape, items::OFFHAND)) {
             head_icon(p, ob[0], ob[1], HAND);
         }
-        // the ape and its clothes, in the inventory and creative
-        if l.ape[2] > 0.0 {
+        // the player drone worked through: it, its name and its pack's slot, no body with clothes, warmth and hunger
+        if let Some(w) = self.avatar.as_ref().filter(|_| l.ape[2] > 0.0) {
+            self.drone_draw(p, l, season);
+            let a = l.ape;
+            p.text_px(a[0], a[1] - 18.0, &crate::book::fit(&w.name, (a[2] / (hud::ADV * small)) as usize), [0.55, 0.8, 1.0, 0.85], small);
+            if let Some(&(_, _, wb)) = l.spots.iter().find(|s| (s.0, s.1 as usize) == (Holder::Ape, items::WORN)) {
+                head_icon(p, wb[0], wb[1], PACK);
+            }
+        } else if l.ape[2] > 0.0 {
+            // the ape and its clothes, in the inventory and creative
             self.ape_draw(p, l, season);
             // the heading over the clothes and the armour round it; under it, what they keep off (and in the inventory health and hunger),
             // right of the offhand in creative
@@ -4266,6 +4301,20 @@ impl App {
                 let line = format!("Casts {}: {} {}", ITEMS.name(c.out.0), c.input.1, ITEMS.name(c.input.0));
                 p.text_px(h[0], h[1] + h[3] + 12.0, &line, if metal.is_some() { dim } else { faint }, small);
             }
+        }
+    }
+
+    /// The player drone on the ape's inset.
+    fn drone_draw(&self, p: &mut hud::Paint, l: &Layout, season: (f64, f64)) {
+        let a = l.ape;
+        p.rect(a[0], a[1], a[2], a[3], [0.0, 0.01, 0.03, 0.55], 0);
+        edge(p, a, [1.0, 1.0, 1.0, 0.1]);
+        let size = a[2] - 24.0;
+        let (x, y) = (a[0] + 12.0, a[1] + (a[3] - size) / 2.0);
+        match (self.models.picture(engine::avatar::MODEL, 0), ITEMS.named(engine::avatar::PAD)) {
+            (Some(fig), _) => fig.draw(&mut |x, y, w, h, c| p.rect(x, y, w, h, c, 0), x, y, size),
+            (None, Some(i)) => self.look_of(p, Stack::new(i, 1), x, y, size, season),
+            _ => {}
         }
     }
 
