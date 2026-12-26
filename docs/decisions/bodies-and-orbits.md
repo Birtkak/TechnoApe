@@ -1220,6 +1220,9 @@ Damage stays where the map marks it from the start (their rule for Venus). The n
 - **Faults and cracking ice** (`vents::Kind::Slips`, `Cracks`; generation 40 on): marked areas of 60 and 46 m as the vents' are, on the
   steepest and the evenest ground. A fault drops 2 to 3 m about every two hours, five times in all; ice tears open in a line of six pits, two at
   a time, about hourly. Then the place is still. Nothing outside a mark moves. Terra has none.
+- **Only who is close is told** [draft, 2026-12-26]: a vent, a fault, cracking ice or a flood is told ahead to who stands within 150 m of its marks
+  (`vents::TOLD_M`; 1,500 and 500 m before: on Enceladus six cards an hour said "You are safe"). Who walks into the marks while it is about to go, or
+  goes, is told then to leave. Terra's volcanoes are told to who can see the plume (`events::ERUPT_SEEN`), not to the whole planet. Claude's numbers.
 - **Auroras** (`[body.aurora]`, client aurora.rs): drawn for the world the camera is at, round its magnetic poles (`magnet`: Jupiter's stand 10 degrees off
   its own, Uranus's 59, Neptune's 47), Jupiter and Saturn pink to violet, Uranus and Neptune blue, Ganymede red; Io glows over its whole night, and
   Mars, with no field, in a solar storm alone. From farther than 1.6 radii a giant shows the ring its disc had. A solar storm (0185's

@@ -13,7 +13,7 @@ pub const DEFAULT_PORT: u16 = 7777;
 /// told `other_version`'s reason and let go. Raise it with every change to a message's layout,
 /// or to what the ground is made of from it (a melt's stages).
 /// (High, so no player id an older server put first in its Welcome, from 1 up, reads as this one.)
-pub const PROTOCOL: u32 = 0x7A_004E;
+pub const PROTOCOL: u32 = 0x7A_004F;
 
 impl ToServer {
     /// This build's first message.
@@ -215,6 +215,8 @@ pub enum ToServer {
     Sight(Option<(u32, [i32; 3])>),
     /// What the sign in a cell is to say (`signs`): its lines with `|` between them, empty ones wipe it.
     Sign(Block, String),
+    /// The look this player takes, by its model's name (`LOOKS`), as on the page of its ape; one the server has not is refused.
+    Appear(String),
     /// Speaks to somebody (`people`, by the `Animal::id` they are sent as): answered by a card with what they say.
     Talk(u32),
     /// The overlays this player has on, a bit each (`overlay::Layer::bit`), answered by `ToClient::Overlay`.

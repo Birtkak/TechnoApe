@@ -134,8 +134,8 @@ impl LiftOff {
         self.counting(Some(own), now) || matches!(&self.shown, Some((body, Shown::Off(_), t)) if *body == own && now.saturating_duration_since(*t).as_secs_f32() < OFF_S)
     }
 
-    /// `own`: the ship one sits at the helm of, `start`: how the count is started, `down`: the key that stops it, for the line under the list.
-    fn draw(&self, p: &mut Paint, now: Instant, own: Option<u32>, start: &str, down: &str) {
+    /// `bars`: how high what stands over the hotbar reaches, px. `own`: the ship one sits at the helm of, `start`: how the count is started, `down`: the key that stops it, for the line under the list.
+    fn draw(&self, p: &mut Paint, now: Instant, own: Option<u32>, start: &str, down: &str, bars: f32) {
         let since = |t: &Instant| now.saturating_duration_since(*t).as_secs_f32();
         let foot = self.list.as_ref().filter(|l| since(&l.1) < LIST_S).map_or(0.0, |(v, _)| list(p, v, self.counting(own, now), start, down));
         self.foot.set(foot);
@@ -163,19 +163,19 @@ impl LiftOff {
                 centred(p, side, p.h * 0.4 + 84.0, line, c(WHITE), 2.0);
             }
             // (under the middle: over it stand the name of what is looked at and the strips)
-            Shown::Arrived(world, line, outside) if t < THERE_S => arrived(p, world, line, outside, t),
+            Shown::Arrived(world, line, outside) if t < THERE_S => arrived(p, world, line, outside, t, bars),
             _ => {}
         }
     }
 }
 
-/// How high the hotbar and the bars over it stand, px.
+/// How high the hotbar stands with the name of what is held over it, px: creative's.
 const BAR: f32 = 124.0;
 /// How far from the left the cards of what just happened reach, px: 33 letters and their frame.
 const CARDS: f32 = 33.0 * hud::ADV * hud::PX + 40.0;
 
 /// A world reached: its name large under the middle, a line under it, and what waits outside in a panel, `t` s after it came.
-fn arrived(p: &mut Paint, world: &str, line: &str, outside: &[Check], t: f32) {
+fn arrived(p: &mut Paint, world: &str, line: &str, outside: &[Check], t: f32, bars: f32) {
     let a = (t / 0.6).min(1.0) * (THERE_S - t).clamp(0.0, 1.0);
     let c = |c: [f32; 4]| [c[0], c[1], c[2], c[3] * a];
     let px = (p.w * 0.8 / (hud::ADV * world.chars().count().max(1) as f32)).clamp(3.0, 6.0).floor();
@@ -183,10 +183,10 @@ fn arrived(p: &mut Paint, world: &str, line: &str, outside: &[Check], t: f32) {
     let name = outside.iter().map(|c| hud::text_width(&c.name)).fold(0.0, f32::max) + 16.0;
     let cols = (((p.w * 0.9 - 24.0 - name) / hud::text_width("n")) as usize).clamp(8, 46);
     let rows: Vec<(&Check, Vec<String>)> = outside.iter().map(|c| (c, hud::wrap(&c.say, cols))).collect();
-    let h = rows.iter().map(|r| r.1.len() as f32 * LINE + 4.0).sum::<f32>() + LINE + 20.0;
+    let h = if rows.is_empty() { 0.0 } else { rows.iter().map(|r| r.1.len() as f32 * LINE + 4.0).sum::<f32>() + LINE + 20.0 };
     // (higher where there is more to say than fits over the hotbar)
     let head = 10.0 * px + 6.0 + 20.0 * lines + 12.0;
-    let mut y = (p.h * 0.54).min(p.h - BAR - head - h).max(8.0).round();
+    let mut y = (p.h * 0.54).min(p.h - bars - head - h).max(8.0).round();
     centred(p, MIDDLE, y, &world.to_uppercase(), c(WHITE), px);
     centred(p, MIDDLE, y + 10.0 * px + 6.0, line, c(AMBER), 2.0);
     y += head;
@@ -333,7 +333,14 @@ impl App {
 
     pub(crate) fn liftoff_draw(&self, p: &mut Paint) {
         let key = |k: &str| crate::guide::keyed(k, &self.settings);
-        self.liftoff.draw(p, Instant::now(), self.helm.as_ref().map(|h| h.body), &key("{jump} starts the countdown. {map}: pick a world"), &key("{sprint}"));
+        // (in survival the reading of the radiation is the highest there)
+        let bars = if self.creative || self.spectator || self.avatar.is_some() {
+            BAR
+        } else {
+            let panes = engine::items::suit_worn(&self.inv).is_some() as usize + engine::items::steam_worn(&self.inv).is_some() as usize;
+            p.h - hud::radiation_y(p.h, self.rad.2.is_some(), panes) + 8.0
+        };
+        self.liftoff.draw(p, Instant::now(), self.helm.as_ref().map(|h| h.body), &key("{jump} starts the countdown. {map}: pick a world"), &key("{sprint}"), bars);
     }
 }
 
@@ -385,10 +392,35 @@ mod tests {
                 l.told(Told::List(v.clone()), t);
                 l.told(m, t);
                 let mut p = Paint::new(w, h);
-                l.draw(&mut p, t + Duration::from_secs(1), Some(1), "Space", "Left shift");
+                l.draw(&mut p, t + Duration::from_secs(1), Some(1), "Space", "Left shift", 240.0);
                 assert!(!p.out.is_empty() && p.out.iter().all(|r| r.xy.iter().all(|c| (-1.0..=1.0).contains(c))), "{w} x {h}");
             }
         }
+    }
+
+    /// In survival the landing panel ends over the reading of the radiation, on a small screen too; with nothing to list the name of the world keeps its place.
+    #[test]
+    fn the_landing_panel_ends_over_the_radiation() {
+        let v: Vec<Check> = ["Air", "Cold", "Weight", "Way home"].iter().map(|n| Check::new(n, Go::Care, "needs 132 more propellant canisters to fly to Terra")).collect();
+        for (w, h) in [(1024.0, 600.0), (1280.0, 720.0), (1920.0, 1080.0)] {
+            for (storm, panes) in [(false, 0), (false, 1), (true, 2)] {
+                let top = hud::radiation_y(h, storm, panes);
+                let ends = |v: &[Check]| {
+                    let mut p = Paint::new(w, h);
+                    arrived(&mut p, "Luna", "Touchdown", v, 1.0, h - top + 8.0);
+                    let y = |r: &hud::Rect| (1.0 - r.xy[1].min(r.xy[3])) / 2.0 * h;
+                    p.out.iter().map(y).fold(0.0, f32::max)
+                };
+                assert!(ends(&v) <= top - 3.0, "{w} x {h}, {panes} panes: {} over {top}", ends(&v));
+                assert!(ends(&[]) <= top - 3.0);
+            }
+        }
+        let first = |bars: f32| {
+            let mut p = Paint::new(1280.0, 720.0);
+            arrived(&mut p, "Luna", "Touchdown", &[], 1.0, bars);
+            p.out[0].xy
+        };
+        assert_eq!(first(BAR), first(720.0 - hud::radiation_y(720.0, false, 0) + 8.0));
     }
 
     #[test]
