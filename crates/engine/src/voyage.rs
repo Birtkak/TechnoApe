@@ -36,6 +36,7 @@ pub struct Voyage {
     pub pods: Pods,
     pub garden: Garden,
     pub telescope: Sight,
+    pub boost: crate::boost::Boosts,
 }
 
 impl Voyage {
@@ -47,6 +48,9 @@ impl Voyage {
         }
         if !(1.0..=1000.0).contains(&p.most) || !(t.far_blocks.is_finite() && t.far_blocks >= t.near_blocks) {
             return Err("data/voyage.toml: most in 1..=1000, far_blocks no less than near_blocks".into());
+        }
+        if let Some(w) = v.boost.wrong() {
+            return Err(format!("data/voyage.toml: {w}"));
         }
         Ok(v)
     }
@@ -131,7 +135,7 @@ mod tests {
     fn the_data_parses_and_its_ranges_hold() {
         let text = include_str!("../../../data/voyage.toml");
         assert!(Voyage::parse(text).is_ok());
-        for (a, b) in [("trip_s = 30.0", "trip_s = 0.0"), ("most = 100.0", "most = 0.5"), ("faster = 2.0", "faster = nan"), ("far_blocks = 1500.0", "far_blocks = 4.0")] {
+        for (a, b) in [("trip_s = 30.0", "trip_s = 0.0"), ("most = 100.0", "most = 0.5"), ("faster = 2.0", "faster = nan"), ("far_blocks = 1500.0", "far_blocks = 4.0"), ("most = 6.0", "most = 0.5"), ("cool_s = 8.0", "cool_s = 4.0"), ("red = [0.62, 0.94]", "red = [0.62, 1.2]"), ("quiet_s = 45.0", "quiet_s = 5.0")] {
             assert!(text.contains(a) && Voyage::parse(&text.replace(a, b)).is_err(), "{b}");
         }
     }

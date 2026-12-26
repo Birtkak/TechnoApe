@@ -1120,6 +1120,59 @@ fn there_and_back(world: &str, build: impl Fn(&mut Server, &Link<ToServer, ToCli
     }
 }
 
+/// The ready-made ship from the pad to Luna or Mars, its engines boosted whenever they can be, by a pilot who keeps out of the red: there in far less time than
+/// without, unharmed. With `short` it sets out with little more than the landing takes, boosts that down to the last it may, and still lands softly.
+fn boosted_there(world: &str, boost: bool, short: bool) -> (f64, f64) {
+    let (mut s, l, luna) = ship_for_luna();
+    let to = s.world.rows.iter().position(|r| r.name == world).unwrap();
+    if to != luna {
+        s.clients[0].creative = true;
+    }
+    l.send(ToServer::Bound(Some(to as u16)));
+    s.tick();
+    s.clients[0].creative = false;
+    assert!(s.ships[0].to.is_some(), "{:?}", chat(&l));
+    let (mut t, mut across, mut dry) = (0.0, false, false);
+    while !s.ships.is_empty() && t < 2400.0 {
+        let k = &s.ships[0];
+        let b = k.trip.boost;
+        let on = k.cross.is_some_and(|c| c.from != c.to);
+        if on && !across && short {
+            let need = |fuel: f64| k.craft.dry * ((s.arrives(&k.craft, k.craft.dry + fuel, to) * 1.3 / (k.craft.thrust / k.craft.flow)).exp() - 1.0);
+            let fuel = (0..20).fold(500.0, |f, _| need(f)) + 60.0;
+            println!("sets out with {fuel:.0} of {:.0} kg", k.flight.fuel);
+            s.ships[0].flight.fuel = fuel.min(s.ships[0].flight.fuel);
+        }
+        across |= on;
+        dry |= s.ships[0].trip.shut == Some(engine::boost::Shut::Dry);
+        l.send(ToServer::Input(Input { jump: boost && on && b.heat < b.red() - 0.08, ..Default::default() }));
+        run(&mut s, 0.2);
+        t += 0.2;
+        s.ships.iter_mut().for_each(|k| k.hurts = Default::default());
+    }
+    let c = &s.clients[0];
+    let left = s.tanks.values().sum::<f64>();
+    println!("{world}, boost {boost}, short {short}: {t:.0} s, {left:.0} kg left, dry {dry}");
+    assert!(s.ships.is_empty() && s.world.nearest(c.phys.pos) == to, "{t} s, {:?}", chat(&l));
+    assert!(c.vitals.dead.is_none() && c.vitals.health == engine::vitals::MAX && left > 0.0 && dry == short, "{:?}", chat(&l));
+    (t, left)
+}
+
+#[test]
+fn a_boosted_ship_is_on_luna_sooner() {
+    let (t, left) = boosted_there("Luna", false, false);
+    let (hot, less) = boosted_there("Luna", true, false);
+    assert!(hot < t - 60.0 && less < left && less > 0.5 * left, "{hot} of {t} s, {less} of {left} kg");
+}
+#[test]
+fn a_boosted_ship_is_on_mars_in_half_the_time() {
+    assert!(boosted_there("Mars", true, false).0 < 700.0);
+}
+#[test]
+fn a_boost_leaves_what_the_landing_takes() {
+    boosted_there("Luna", true, true);
+}
+
 /// Venus's air is 90 times Terra's: the ready-made fusion ship climbs out of it slowly, and comes back as the autopilot said it would.
 #[test]
 fn a_fusion_ship_comes_back_from_venus() {

@@ -2796,13 +2796,25 @@ impl Server {
             let spot = *s.spot.get_or_insert_with(|| self.lands_at(here, c.from as usize, body.pos, r, from_it));
             world.to_inertial(spot)
         };
+        if !hop {
+            // (the rest of its burns, and what landing takes)
+            let t = c.to as usize;
+            let (to_go, mass) = (1.0 - c.burnt(c.gone), s.craft.dry + s.flight.fuel);
+            let ends = s.ends.unwrap_or_default();
+            let ((g, r), (gt, rt)) = (self.ball(c.from as usize), self.ball(t));
+            let out = if ends.go == DVec3::ZERO { ship::escape(g, r, c.off.length().max(r + ship::CLEAR)) } else { 0.0 };
+            let caught = if ends.came == DVec3::ZERO { ship::away(gt, rt) * (1.0 - to_go) } else { 0.0 };
+            let throw = s.aim.filter(|a| a.0 == c.to).map_or(0.0, |a| self.throw_cost(t, body.pos, a.1));
+            let ahead = (out * to_go + self.arrives(&s.craft, mass, t) - caught + throw) * SPARE;
+            self.boost(s, &c, ahead);
+        }
         // (one that will circle a body with ground ends its way over the air)
         let circles = !docks && s.craft.orbit && !world.bodies[c.to as usize].gas;
         let over = if circles { self.ring(c.to as usize).1 - ship::CLEAR } else { 0.0 };
         let at = |t: f64| if hop { c.round(t, world.pose(c.from as usize, world.time).centre, end, docks) } else { c.way(world, t, over, s.ends.as_ref()) };
         let was = c.gone;
-        // (its own time, which its sleeping crew has faster, `voyage`; slower while its engines run hot)
-        let slow = s.hurts.slow();
+        // (its own time, which its sleeping crew has faster, `voyage`; slower while its coolant leaks, faster on hot engines)
+        let slow = s.hurts.slow() * s.trip.boost.pace;
         let step = self.dt * s.trip.pace * slow;
         let now = (was + step).min(c.all);
         s.trip.step = now - was;
@@ -2831,7 +2843,7 @@ impl Server {
         let dv = cost * (c.burnt(now) - c.burnt(was));
         let mass = s.craft.dry + s.flight.fuel;
         s.flight.fuel = (s.flight.fuel - mass * (1.0 - (-dv * s.craft.flow / s.craft.thrust).exp())).max(0.0);
-        s.flight.burn = if dv > 0.0 { 1.0 } else { 0.0 };
+        s.flight.burn = if dv > 0.0 { 1.0 } else { s.trip.boost.flow };
         let (from, to) = (world.pose(f, world.time).rot, world.pose(x.1, world.time).rot.inverse());
         body.rot = to * from * body.rot;
         body.pos = x.0;
@@ -3044,18 +3056,20 @@ impl Server {
             let at = self.world.rigid.get(s.body).map_or(DVec3::ZERO, |b| self.world.to_inertial(b.pos));
             let far = |b: u16| self.world.pose(b as usize, self.world.time).centre.distance(at);
             let gone = (far(c.from) / (far(c.from) + far(c.to)).max(1.0)) as f32;
-            let word = ToClient::Voyage { to, eta: ((c.all - c.gone) / s.hurts.slow()) as f32, pace: s.trip.pace as f32, pods: s.trip.pods, way: [c.from, c.to], gone };
+            let word = ToClient::Voyage { to, eta: self.left_s(s, &c) as f32, pace: s.trip.pace as f32, pods: s.trip.pods, way: [c.from, c.to], gone };
             // (those in a small ship that stands on it are on the same way)
             self.hands(k).into_iter().for_each(|i| self.clients[i].link.send(word.clone()));
         }
         let (Some(c), Some(b)) = (s.pilot.and_then(|p| self.clients.iter().find(|c| c.player.id == p)), self.world.rigid.get(s.body)) else { return };
-        if !self.tick.is_multiple_of(TICK_HZ as u64 / 4) {
+        // (a pilot who boosts watches a needle)
+        let boost = self.boosts(s);
+        if !self.tick.is_multiple_of(if boost.is_some() { 2 } else { TICK_HZ as u64 / 4 }) {
             return;
         }
         // (aboard, up is the way its floor points: what its height changes by is another)
         let up = self.world.up_at(b.pos);
         let g = self.world.gravity(b.pos).length();
-        let eta = s.cross.map_or(0.0, |c| ((c.all - c.gone) / s.hurts.slow()) as f32);
+        let eta = s.cross.map_or(0.0, |c| self.left_s(s, &c) as f32);
         let bag = self.bags.get(&s.body).map(|a| {
             let rho = self.air_at(b.pos).map_or(0.0, |a| a.rho);
             (a.reading(s, rho, self.air_burns(self.world.nearest(b.pos)), self.free_fire(s)), a.rig.lifts(rho, a.rig.heats <= 0.0) / a.rig.kg.max(1.0))
@@ -3089,6 +3103,7 @@ impl Server {
             steer: s.steer,
             way: self.way_of(b.pos, s.flight.v).as_vec3().to_array(),
             nose: s.nose.to_array(),
+            boost,
         })));
     }
 

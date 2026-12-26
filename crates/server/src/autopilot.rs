@@ -207,7 +207,7 @@ impl Server {
     }
 
     /// What it takes ship `c` weighing `mass` to be caught by body `t` and land there, m/s.
-    fn arrives(&self, c: &Craft, mass: f64, t: usize) -> f64 {
+    pub(super) fn arrives(&self, c: &Craft, mass: f64, t: usize) -> f64 {
         let (g, r) = (self.world.surface_g(t), self.world.bodies[t].radius);
         ship::away(g, r) + if self.world.bodies[t].gas || c.orbit { 0.0 } else { ship::well(c, mass, g, 0.0, true) }
     }
