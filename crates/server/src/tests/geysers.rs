@@ -24,6 +24,7 @@ fn turbines_share_the_geyser_they_stand_on() {
     s.tick();
     assert_eq!(machines_at(&mut s, &l, &put), b);
     assert_eq!(b.iter().map(|b| s.geyser_share(*b)).collect::<Vec<_>>(), [0.5, 0.5, 0.0]);
+    assert_eq!(b.iter().map(|b| s.stands_still(*b).map(|w| w.0)).collect::<Vec<_>>(), [None, None, Some(engine::factory::Why::NoGeyser)], "one off it says what it needs");
     // what it stands for on the wire: a heater beside it runs at full power, blow or rest
     let h = Block { pos: b[0].pos - glam::IVec3::X, ..b[0] };
     s.world.set_block(h, BLOCKS.id("electric heater"));

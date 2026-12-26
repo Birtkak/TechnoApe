@@ -25,6 +25,34 @@ const GLYPH_DISC: u32 = 201;
 const GLOBE_PX: f64 = 24.0;
 /// Your ship and you are one mark on the map when they are nearer each other than this, px.
 const ONE_PX: f32 = 14.0;
+
+/// The names written beside the marks on the globe, so none is written over another: the upper left corner and the width of each.
+#[derive(Default)]
+struct Names(Vec<[f32; 3]>);
+
+impl Names {
+    /// A name's height with its ground, and how far under each other two are.
+    const HIGH: f32 = 16.0;
+    const LINE: f32 = 17.0;
+
+    /// The height to write a name `w` wide at, which would stand at (x, y): there, or the first line under it that is free.
+    fn free(&mut self, x: f32, y: f32, w: f32) -> f32 {
+        let mut top = y;
+        while let Some(o) = self.0.iter().find(|o| x < o[0] + o[2] && o[0] < x + w && (o[1] - top).abs() < Self::HIGH) {
+            top = o[1] + Self::LINE;
+        }
+        self.0.push([x, top, w]);
+        top
+    }
+
+    /// `t` on a dark ground at (x, y), or under the names that are there.
+    fn write(&mut self, p: &mut hud::Paint, x: f32, y: f32, t: &str, ink: [f32; 4]) {
+        let w = hud::text_width(t) * hud::SMALL / hud::PX + 4.0;
+        let y = self.free(x, y, w);
+        p.rect(x, y, w, Self::HIGH, [0.0, 0.0, 0.0, 0.55 * ink[3]], 0);
+        p.text_px(x + 2.0, y + 2.0, t, ink, hud::SMALL);
+    }
+}
 const MARKS_PX: f64 = 40.0;
 /// The most satellites whose next round is drawn on the map, the newest.
 const TRACKS: usize = 24;
@@ -1280,6 +1308,8 @@ impl App {
             self.quake_draw(p, &at);
             self.floods_draw(p, &at);
         }
+        // (players, ships and waypoints often stand at one spot, as at a base or the station: one name under the other)
+        let mut names = Names::default();
         // the other players on this body, with their names
         for o in &g.others {
             let pos = DVec3::from_array(o.pos);
@@ -1290,7 +1320,7 @@ impl App {
                 let c = crate::friends::colour(o.id);
                 hud::icon(p, x + 1.0, y + 1.0, 6.0, hud::PERSON, [0.0, 0.0, 0.0, 0.8]);
                 hud::icon(p, x, y, 6.0, hud::PERSON, [c[0], c[1], c[2], 1.0]);
-                p.text_px(x + 9.0, y - 6.0, &o.name, [1.0, 1.0, 1.0, 0.85], hud::SMALL);
+                names.write(p, x + 7.0, y - 8.0, &o.name, [1.0, 1.0, 1.0, 0.85]);
             }
         }
         // the ground each satellite passes over in its next round (ADR 0611): dots a second or more apart, so far apart where it is fast, fading ahead
@@ -1315,7 +1345,7 @@ impl App {
                 p.rect(x - 2.0, y - 3.0, 4.0, 6.0, [0.95, 0.78, 0.25, 1.0], 0);
                 let name = &engine::orbit::of(s.kind).name;
                 let name = if s.id == engine::orbit::PLANNED { format!("planned: {name}") } else { name.clone() };
-                p.text_px(x + 10.0, y - 6.0, &name, [0.75, 0.87, 1.0, 0.9], hud::SMALL);
+                names.write(p, x + 8.0, y - 8.0, &name, [0.75, 0.87, 1.0, 0.9]);
             }
         }
         // home, the ships and the station as the list has them (ADR 0608)
@@ -1337,8 +1367,7 @@ impl App {
                 }
                 hud::icon(p, x + 1.5, y + 1.5, 8.0, kind, [0.0, 0.0, 0.0, 0.8]);
                 hud::icon(p, x, y, 8.0, kind, [c[0], c[1], c[2], 1.0]);
-                p.rect(x + 10.0, y - 8.0, hud::text_width(&r.name) + 4.0, 16.0, [0.0, 0.0, 0.0, 0.55], 0);
-                p.text_px(x + 12.0, y - 6.0, &r.name, [c[0], c[1], c[2], 1.0], hud::SMALL);
+                names.write(p, x + 10.0, y - 8.0, &r.name, [c[0], c[1], c[2], 1.0]);
             }
         }
         // what the prospecting drills found (ADR 0475): a blotch in its ores' colours on a dark edge, faint once mined out; a hole that
@@ -1372,8 +1401,7 @@ impl App {
                     hud::icon(p, x, y, 8.0, wp.icon, [c[0], c[1], c[2], a]);
                     let far = self.waypoint_far(wp).map_or(String::new(), |m| format!("  {}", nav::far_text(m)));
                     let t = format!("{}{far}", wp.name);
-                    p.rect(x + 10.0, y - 8.0, hud::text_width(&t) * hud::SMALL / hud::PX + 4.0, 16.0, [0.0, 0.0, 0.0, 0.55 * a], 0);
-                    p.text_px(x + 12.0, y - 6.0, &t, [c[0], c[1], c[2], a], hud::SMALL);
+                    names.write(p, x + 10.0, y - 8.0, &t, [c[0], c[1], c[2], a]);
                 }
             }
         }
@@ -1395,9 +1423,7 @@ impl App {
                 }
                 p.rect(x - 9.0, y - 9.0, 18.0, 18.0, [0.0, 0.0, 0.0, 0.7], 0);
                 hud::icon(p, x, y, 8.0, 3, [1.0, 0.85, 0.2, 1.0]);
-                let (name, down) = if flies { ("You, in your ship", 0.0) } else { ("You", 17.0) };
-                p.rect(x + 13.0, y - 8.0 + down, hud::text_width(name) * hud::SMALL / hud::PX + 4.0, 16.0, [0.0, 0.0, 0.0, 0.55], 0);
-                p.text_px(x + 15.0, y - 6.0 + down, name, [1.0, 0.85, 0.2, 1.0], hud::SMALL);
+                names.write(p, x + 13.0, y - 8.0, if flies { "You, in your ship" } else { "You" }, [1.0, 0.85, 0.2, 1.0]);
             }
         }
         if sys {
@@ -1564,4 +1590,19 @@ fn the_legend_has_room_for_its_words() {
         assert!(pw <= room && 12.0 + cols as f32 * col <= pw, "{room}: {pw}");
     }
     assert_eq!(legend_size("Rock provinces", "", ["titania bright crater"].into_iter(), 400.0).1, 1, "a narrow window: one under the other");
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Names;
+
+    #[test]
+    fn names_at_one_spot_stand_under_each_other() {
+        let mut n = Names::default();
+        assert_eq!(n.free(100.0, 50.0, 80.0), 50.0);
+        assert_eq!(n.free(103.0, 50.0, 30.0), 67.0);
+        assert_eq!(n.free(101.0, 52.0, 60.0), 84.0, "under both, though it began between them");
+        assert_eq!(n.free(190.0, 50.0, 60.0), 50.0, "beside them it stays");
+        assert_eq!(n.free(100.0, 20.0, 80.0), 20.0, "and over them");
+    }
 }
