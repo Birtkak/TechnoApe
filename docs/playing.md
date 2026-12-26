@@ -75,9 +75,9 @@ Moved out of CLAUDE.md (principle 15) so a feature's keys do not touch the file 
   which machines wait for it; and which machines make it and use it, how much each kind: click one to find the nearest. "Too few make it: build more"
   stands there when all that make it work, all of it is used and others still wait. When all your machines together have made and dug 1 000 things a card says so to
   everyone, and again at each ten times that. The watts at its top right open the same page for power: made, used, how long the batteries last, and what takes the most.
-  "Plan how many" on an item's page: set how many you want a minute with - and +, and it lists the machines that takes, step by step down to the ore, with how many
-  of each you have. It goes by the machines you already use; fuel and power are not in it.
-  "Lay out" at one of its rows ([draft]) puts the machines you still miss in your hand as a blueprint, in a line with chests, belts and sorters: set it down as
+  "Plan how many" on an item's page: set how many you want a minute with - and +, and it lists the materials that takes a minute, step by step down to the ore.
+  It goes by the machines you already use; fuel and power are not in it.
+  "Lay out" at the item or at one of its rows ([draft]) puts the machines you still miss for it in your hand as a blueprint, in a line with chests, belts and sorters: set it down as
   ghosts, build them, bring one cable to it and fill the chests at its start. Not for fires, sun
   furnaces and what wants water to cool it, a vacuum pump or another world's air. It can be turned, not flipped: a sorter only gives to its left.
   Off-screen: `acts="1:say:/start compute,6:factory"`, `globe:mode:factory`; `factory:plan:9` the open item's plan at 60 a minute, `factory:lay:1` its second row laid out; `factory:0` clicks the first row,

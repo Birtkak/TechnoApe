@@ -158,12 +158,16 @@ pub(crate) fn layout(frame: [f32; 4], o: Option<&Overview>, page: &Page) -> Layo
         let wish = page.wish.unwrap_or_else(|| wish_for(0.0)).min(WISHES.len() - 1);
         let y = top + 96.0;
         let list = y + KEY + 8.0 + TITLE;
-        let from = page.needs.min(n.saturating_sub(room(list)));
+        // (the first is what is wished for itself: it is named above the list)
+        let from = 1 + page.needs.min(n.saturating_sub(1 + room(list)));
         let mut rows = rows(list, &mut (from..n.min(from + room(list))));
+        let short = |k: usize| lineup::holds(&o.needs[k], o.needs[k].count(WISHES[wish]).saturating_sub(o.needs[k].have));
         let mut lays = Vec::new();
+        if n > 0 && short(0) > 0 {
+            lays.push((0, short(0), [x + w - 12.0 - LAY, top + 48.0, LAY, ROW - 4.0]));
+        }
         for (k, r) in &mut rows {
-            let need = &o.needs[*k];
-            let some = lineup::holds(need, need.count(WISHES[wish]).saturating_sub(need.have));
+            let some = short(*k);
             if some > 0 {
                 r[2] -= LAY + 4.0;
                 lays.push((*k, some, [r[0] + r[2] + 4.0, r[1], LAY, r[3]]));
@@ -216,19 +220,10 @@ fn wish_for(made: f32) -> usize {
     WISHES.iter().position(|w| *w >= made).unwrap_or(WISHES.len() - 1)
 }
 
-/// What a row of a plan says for `rate` a minute: by how many of which machine, how many of what, how many of the machines there are, and whether that is
-/// enough.
-fn need(n: &Need, rate: f32) -> (String, String, String, bool) {
-    let what = format!("{} {}", count(n.items * rate), ITEMS.name(n.item));
-    match BLOCKS.get(n.machine).filter(|_| n.machine != 0).map(|d| d.name.as_str()) {
-        Some(name) if n.busy > 0.0 => {
-            let wants = n.count(rate);
-            (format!("{wants} x {name}"), what, if n.have == 0 { "none yet".into() } else { format!("have {}", n.have) }, n.have >= wants)
-        }
-        Some(name) if n.comes_along() => (what, format!("comes along from the {name}"), String::new(), true),
-        Some(name) => (what, format!("dug by {} x {name}", n.have), String::new(), true),
-        None => (what, "dug or brought".into(), String::new(), true),
-    }
+/// What a row of a plan says for `rate` a minute: how much of what, and no word of the machines (the developer, 2026-12-26: "dont say the machine u need just
+/// materials u need").
+fn need(n: &Need, rate: f32) -> String {
+    format!("{} {}", count(n.items * rate), ITEMS.name(n.item))
 }
 
 /// What the chests of row `n`, laid out, are to be filled with: two things a chest each, more of them all in each.
@@ -458,34 +453,30 @@ pub(crate) fn draw(p: &mut Paint, l: &Layout, name: &str, o: Option<&Overview>, 
         key(p, Key::Back, i.back, &fit(&format!("Back to {}", ITEMS.name(i.item)), i.back[2] - 16.0, px), false);
         p.rect(x + 12.0, y + 46.0, 40.0, 40.0, [0.0, 0.0, 0.0, 0.35], 0);
         look(p, i.item, x + 16.0, y + 50.0, 32.0);
-        p.text_px(x + 62.0, y + 56.0, &fit(ITEMS.name(i.item), w - 74.0, px * 1.5), INK, px * 1.5);
+        let own = if i.lays.first().is_some_and(|l| l.0 == 0) { LAY + 8.0 } else { 0.0 };
+        p.text_px(x + 62.0, y + 56.0, &fit(ITEMS.name(i.item), w - 74.0 - own, px * 1.5), INK, px * 1.5);
         key(p, Key::Wish(false), i.less, "-", false);
         key(p, Key::Wish(true), i.more, "+", false);
         let s = format!("{} a minute", count(rate));
         p.text_px((x + (w - hud::text_width(&s) * 1.5) / 2.0).round(), i.less[1] + 3.0, &s, GOOD, px * 1.5);
         let y = i.less[1] + KEY + 8.0;
-        title(p, y, "IT TAKES");
+        title(p, y, "MATERIALS A MINUTE");
         if i.rows.is_empty() {
-            return p.text_px(x + 12.0, y + TITLE + 10.0, "Working it out...", DIM, px);
+            p.text_px(x + 12.0, y + TITLE + 10.0, if o.needs.first().is_some_and(|n| n.item == i.item) { "Nothing: it is dug or brought." } else { "Working it out..." }, DIM, px);
         }
-        bar(p, &i.rows, o.needs.len());
+        bar(p, &i.rows.iter().map(|r| (r.0 - 1, r.1)).collect::<Vec<_>>(), o.needs.len().saturating_sub(1));
         for (k, r) in &i.rows {
             let n = &o.needs[*k];
             if lit == Some(Key::Item(n.item)) {
                 p.rect(r[0], r[1], r[2], r[3], [0.16, 0.20, 0.27, 1.0], 0);
             }
             slot(p, r);
-            look(p, if n.busy > 0.0 { n.machine } else { n.item }, r[0] + 3.0, r[1] + 3.0, 32.0);
-            let (a, b, have, enough) = need(n, rate);
-            p.text_px(r[0] + 44.0, r[1] + 2.0, &fit(&a, r[2] - 52.0, px), INK, px);
-            right(p, r[0] + r[2] - 8.0, r[1] + 20.0, &have, if enough { GOOD } else { USED });
-            p.text_px(r[0] + 44.0, r[1] + 20.0, &fit(&b, r[2] - 60.0 - hud::text_width(&have), px), DIM, px);
+            look(p, n.item, r[0] + 3.0, r[1] + 3.0, 32.0);
+            p.text_px(r[0] + 44.0, r[1] + 11.0, &fit(&need(n, rate), r[2] - 52.0, px), INK, px);
         }
-        for (k, n, r) in &i.lays {
+        for (k, _, r) in &i.lays {
             key(p, Key::Lay(*k), *r, "", false);
-            for (dy, s, c) in [(3.0, "Lay out".to_string(), INK), (20.0, format!("{n} more"), GOOD)] {
-                p.text_px((r[0] + (r[2] - hud::text_width(&s)) / 2.0).round(), r[1] + dy, &s, c, px);
-            }
+            p.text_px((r[0] + (r[2] - hud::text_width("Lay out")) / 2.0).round(), r[1] + 11.0, "Lay out", INK, px);
         }
         return;
     }
@@ -755,7 +746,7 @@ impl App {
         // (from the row seen first: a list grown shorter meanwhile takes no turns in vain)
         let go = |from: Option<usize>, n: usize, shown: usize| (from.unwrap_or(0) as f64 + rows).clamp(0.0, n.saturating_sub(shown) as f64) as usize;
         if let Some(p) = &l.plan {
-            page.needs = go(p.rows.first().map(|r| r.0), n.2, p.rows.len());
+            page.needs = go(p.rows.first().map(|r| r.0 - 1), n.2.saturating_sub(1), p.rows.len());
         } else if page.item.is_some() {
         } else if l.stuck.last().is_some_and(|r| py < r.1[1] + ROW) {
             page.stuck = go(l.stuck.first().map(|r| r.0), n.0, l.stuck.len());
@@ -867,7 +858,7 @@ impl App {
 /// What the overview's rows do when clicked; with no row to click, how the globe turns.
 fn foot(l: &Layout) -> &'static str {
     if let Some(p) = &l.plan {
-        return if p.lays.is_empty() { "Wheel for the rest, click a row for its item." } else { "Lay out puts a row of machines in your hand, to set down as ghosts." };
+        return if p.lays.is_empty() { "Wheel for the rest, click a row for its item." } else { "Lay out: what makes it, in your hand as ghosts." };
     }
     match (l.stuck.is_empty(), l.rates.is_empty()) {
         (false, false) => "Click a machine to find it, an item to see its graph.",
@@ -955,21 +946,15 @@ pub(crate) mod tests {
         assert_eq!([0, 999, 1000, 99_999_999, 45_678_901_234].map(all_of), ["0", "999", "1 000", "99 999 999", "45678 M"]);
     }
 
-    /// An item's plan: its rows and keys in the panel and apart at the smallest page, words cut to it, the wheel's last row; machines rounded up to whole
-    /// ones, and whether there are enough.
+    /// An item's plan: its rows and keys in the panel and apart at the smallest page, words cut to it, the wheel's last row; materials only.
     #[test]
-    fn a_plan_says_how_many_machines() {
+    fn a_plan_says_what_materials_it_takes() {
         let (iron, ore) = (ITEMS.named("iron ingot").unwrap(), ITEMS.named("bog iron").unwrap());
         let (furnace, drill) = (BLOCKS.id("electric furnace"), BLOCKS.id("mining drill"));
         let of = |i: &str, m: &str| engine::needs::needs(ITEMS.named(i).unwrap(), &Default::default(), &[BLOCKS.id(m)].into())[0];
         let row = Need { busy: 1.0 / 12.0, have: 3, ..of("iron ingot", "electric furnace") };
         assert_eq!((row.item, row.machine, row.items), (iron, furnace, 1.0));
-        assert_eq!(need(&row, 30.0), ("3 x electric furnace".into(), "30 iron ingot".into(), "have 3".into(), true));
-        assert_eq!(need(&row, 40.0), ("4 x electric furnace".into(), "40 iron ingot".into(), "have 3".into(), false));
-        assert_eq!(need(&Need { have: 0, ..row }, 0.1).2, "none yet");
-        assert_eq!(need(&Need { item: ore, machine: drill, busy: 0.0, have: 2, ..row }, 30.0), ("30 bog iron".into(), "dug by 2 x mining drill".into(), "".into(), true));
-        assert_eq!(need(&Need { item: ore, machine: 0, busy: 0.0, have: 0, ..row }, 30.0).1, "dug or brought");
-        assert_eq!(need(&Need { busy: 0.0, ..row }, 30.0).1, "comes along from the electric furnace");
+        assert_eq!(need(&row, 30.0), "30 iron ingot");
         assert_eq!([0.0, 0.05, 1.0, 100.0, 1e9].map(|m| WISHES[wish_for(m)]), [1.0, 0.1, 1.0, 120.0, 16000.0]);
         let long = Need { item: ITEMS.named("liquid oxygen canister").unwrap(), machine: BLOCKS.id("industrial assembler"), items: 12_345.0, busy: 9999.0, have: 99_999, way: 0 };
         let o = Overview { needs: std::iter::once(row).chain([long; 60]).collect(), ..full() };
