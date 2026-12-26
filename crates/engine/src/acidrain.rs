@@ -75,6 +75,11 @@ pub fn at(w: &World, b: usize, t: f64) -> Storm {
     row(w, b).map_or(Storm::Calm, |r| r.at(w.bodies[0].baked_seed().unwrap_or(0), t))
 }
 
+/// Seconds from time `t` until the next acid rain on world body `b`, if it has any.
+pub fn next_in(w: &World, b: usize, t: f64) -> Option<f64> {
+    row(w, b).map(|r| crate::duststorm::until(w.bodies[0].baked_seed().unwrap_or(0) ^ 0x4143_4944, r.window(), r.length(), r.warn_s, t))
+}
+
 /// How hard it rains acid on body `b` at time `t`, 0 to 1.
 pub fn hard(w: &World, b: usize, t: f64) -> f64 {
     if let Storm::On { thick, .. } = at(w, b, t) { thick } else { 0.0 }

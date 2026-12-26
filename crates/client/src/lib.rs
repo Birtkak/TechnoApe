@@ -61,10 +61,13 @@ mod minimap;
 mod modes;
 pub mod models;
 mod photo;
+mod gather;
+mod locks;
 mod pins;
 mod planner;
 mod stores;
 mod tally;
+mod boosts;
 mod piles;
 mod ragdoll;
 mod rigid;
@@ -73,6 +76,7 @@ mod pov;
 mod proxy;
 mod play;
 mod nav;
+mod notes;
 mod notices;
 mod sights;
 mod rt;
@@ -176,7 +180,7 @@ impl App {
         self.last_frame = Instant::now();
         // (the mouse moved over the loading screen turns no head)
         self.mouse = Default::default();
-        hud::set_contrast(self.settings.on(S::Contrast));
+        hud::set_look(&self.settings);
         if play && (self.settings.on(S::Vsync) || self.settings.on(S::LowLatency)) {
             self.apply_present();
         }
@@ -953,6 +957,8 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, mut window: O
         let _ = std::fs::create_dir_all("saves/servers");
     }
     let waypoint_file = save_path.as_ref().map(|s| format!("{s}.waypoints")).or(remote);
+    // the player's own to-do list beside them
+    let notes_file = waypoint_file.as_ref().and_then(|f| f.strip_suffix(".waypoints")).map(|f| format!("{f}.notes"));
     // the server spawns players on the +y pole; the client starts its prediction there too
     let spawn = world.bodies[0].spawn_point();
     // run=sim stands at the spawn, among its players (sim.rs)
@@ -1060,6 +1066,16 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, mut window: O
             Default::default()
         }
         _ => pins::Pins { file: pins_file, ..Default::default() },
+    };
+    // and the pack's locked places
+    let locks_file = favs_file.as_ref().map(|f| std::path::Path::new(f).with_file_name("locked.txt").to_string_lossy().into_owned());
+    let locks = match locks_file.as_ref().map(std::fs::read_to_string) {
+        Some(Ok(s)) => locks::Locks { file: locks_file, ..locks::Locks::parse(&s) },
+        Some(Err(e)) if e.kind() != std::io::ErrorKind::NotFound => {
+            eprintln!("[technoape] locked places {}: {e}; not kept this session", locks_file.unwrap_or_default());
+            Default::default()
+        }
+        _ => locks::Locks { file: locks_file, ..Default::default() },
     };
     if let Some(d) = args.0.get("sound_dir") {
         let _ = audio::DIR.set(d.into());
@@ -1247,6 +1263,7 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, mut window: O
         vote_btns: [[0.0; 4]; 2],
         ghost_pile: None,
         ghost_slots: 0,
+        told: Default::default(),
         ground_label: ((usize::MAX, 0, 0, 0), None, Instant::now()),
         spectator: false,
         seat: None,
@@ -1382,6 +1399,7 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, mut window: O
         blowing: Default::default(),
         recipe_view: Default::default(),
         favs,
+        locks,
         favs_unknown,
         favs_file,
         pins,
@@ -1474,6 +1492,7 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, mut window: O
         home: waypoint_file.as_deref().and_then(|f| std::fs::read_to_string(f).ok()).and_then(|t| nav::parse_home(&t)),
         waypoints: waypoint_file.as_deref().and_then(|f| std::fs::read_to_string(f).ok()).map_or(Vec::new(), |t| nav::parse(&t)),
         marks: Vec::new(),
+        find: None,
         pings: Vec::new(),
         ping_due: false,
         ping_told: false,
@@ -1485,6 +1504,7 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, mut window: O
         tally: None,
         tally_asked: None,
         alarms: Default::default(),
+        notes: notes_file.map_or(Default::default(), |f| notes::Notes { list: std::fs::read_to_string(&f).map_or(Vec::new(), |t| notes::Notes::parse(&t)), file: Some(f) }),
         waypoint_file,
         waypoints_back: Menu::Pause,
         waypoint_from_list: false,

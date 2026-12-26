@@ -127,6 +127,7 @@ impl App {
                 // the jetpack's steam counted as the server counts it (`tick::jet`)
                 inp.jet = engine::items::jets(&self.inv);
                 inp.wings = engine::items::wings(&self.inv);
+                inp.haste = self.own().haste();
                 inp.hook = self.hook_held(&inp);
                 if self.avatar.is_some() {
                     inp = engine::avatar::steer(inp);
@@ -138,7 +139,7 @@ impl App {
                 }
                 let f0 = self.world.frame_at(self.me.pos);
                 let in_air = !self.me.on_ground;
-                let drains = !self.creative && !self.spectator && self.avatar.is_none() && self.dead.is_none();
+                let drains = self.drains();
                 let rode = self.rides().is_some();
                 self.sprinted = crate::play::predict(&mut self.world, &mut self.me, &mut self.hunger, (self.creative, self.spectator), drains, &inp, &mut self.seat);
                 if let Some(a) = &self.avatar {
@@ -304,7 +305,7 @@ impl App {
             self.loading_screen();
         } else if !self.models.stand_spans.is_empty() && self.ghost_n == 0 {
             // (strung=1 off-screen, [draft]: the line the stand looks at outlined, as play outlines the one aimed at)
-            if let Some(((a, b), _)) = self.world.lines.ray(p.pos, p.fwd, crate::app::AIM_REACH) {
+            if let Some(((a, b), _)) = self.world.lines.ray(p.pos, p.fwd, self.own().reach()) {
                 let verts = hud::line_ghost(&self.world, a, b, crate::settings::outline_colour(&self.settings));
                 let gpu = self.gpu.as_ref().unwrap();
                 gpu.queue.write_buffer(&gpu.ghost_buf, 0, bytemuck::cast_slice(&verts));

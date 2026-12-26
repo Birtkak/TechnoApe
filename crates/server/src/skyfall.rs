@@ -195,7 +195,7 @@ impl Server {
     }
 
     /// Whether nothing built, dug, parked or dropped is within `clear` m of `p` on body `b`: any cell not as the world made it counts.
-    fn untouched(&self, b: usize, p: DVec3, clear: f64) -> bool {
+    pub(super) fn untouched(&self, b: usize, p: DVec3, clear: f64) -> bool {
         let at = |face: u8, pos: glam::IVec3| self.world.block_centre(Block { body: b as u16, face, pos });
         self.none_parked(p, clear)
             && self.world.edits.iter().filter(|(k, _)| k.body as usize == b).all(|(k, m)| {
@@ -204,7 +204,7 @@ impl Server {
     }
 
     /// Whether no ship, empty rover or dropped thing is within `clear` m of `p` (a ship's middle, and half a huge one's length more).
-    fn none_parked(&self, p: DVec3, clear: f64) -> bool {
+    pub(super) fn none_parked(&self, p: DVec3, clear: f64) -> bool {
         self.world.rigid.list.iter().filter(|r| !r.debris).all(|r| r.pos.distance(p) > clear + if r.loose.is_none() { 30.0 } else { 0.0 })
             && self.rovers.list.iter().filter(|r| r.seats.iter().all(Option::is_none)).all(|r| r.at.pos.distance(p) > clear)
     }
@@ -259,10 +259,10 @@ impl Server {
     /// Whether a block was put within `clear` m of `p` on body `body`: a chunk is looked through only when a cell lies
     /// within `clear` and `CHUNK_REACH`. A put block is one a recipe or work makes; ejecta and hand-moved ground are
     /// not. shortcut: a base of dug ground and laid stone is not seen.
-    fn built_near(&self, body: u16, p: DVec3, clear: f64) -> bool {
+    pub(super) fn built_near(&self, body: u16, p: DVec3, clear: f64) -> bool {
         let at = |face: u8, pos: glam::IVec3| self.world.block_centre(Block { body, face, pos });
-        // (a block a recipe or a work makes: the ground's own kinds, a crater's rock, rubble and iron, are not)
-        let made = |v: u16| BLOCKS.solid(v) && (engine::recipes::RECIPES.making(v).is_some() || engine::recipes::RECIPES.work_making(v).is_some());
+        // (a block a recipe or a work makes, a torch or a rail too: the ground's own kinds, a crater's rock, rubble and iron, are not)
+        let made = |v: u16| v != AIR && (engine::recipes::RECIPES.making(v).is_some() || engine::recipes::RECIPES.work_making(v).is_some());
         (self.world.edits.iter().filter(|(k, _)| k.body == body)).any(|(k, m)| {
             m.keys().next().is_some_and(|q| at(k.face, *q).distance(p) <= clear + CHUNK_REACH)
                 && m.iter().any(|(q, &v)| made(v) && at(k.face, *q).distance(p) <= clear)

@@ -83,7 +83,7 @@ impl Default for Furnace {
 
 /// Whether `out` can take `s` whole (one stack of its item).
 /// Whether a work only empties a full bucket (a boiler's): its output is the empty bucket its input is the full row of.
-fn empties(w: &Work) -> bool {
+pub fn empties(w: &Work) -> bool {
     ITEMS.get(w.input.0).and_then(|d| d.full.as_ref()).is_some_and(|f| f.1 == w.out.0)
 }
 

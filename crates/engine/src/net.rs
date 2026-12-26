@@ -13,7 +13,7 @@ pub const DEFAULT_PORT: u16 = 7777;
 /// told `other_version`'s reason and let go. Raise it with every change to a message's layout,
 /// or to what the ground is made of from it (a melt's stages).
 /// (High, so no player id an older server put first in its Welcome, from 1 up, reads as this one.)
-pub const PROTOCOL: u32 = 0x7A_0053;
+pub const PROTOCOL: u32 = 0x7A_0055;
 
 impl ToServer {
     /// This build's first message.
@@ -223,12 +223,16 @@ pub enum ToServer {
     Overlays(u8),
     /// Asks what the chests of the world it is on hold together, or where this item lies ([draft], `stores`): answered by `ToClient::Stores`.
     Stores(Option<u16>),
-    /// Puts what the pack's rows hold away into the chests within `stores::STASH_M` that hold the same ([draft]): answered by a card.
-    Stash,
+    /// Puts what the pack's rows hold away into the chests within `stores::STASH_M` that hold the same ([draft]), but for the slots
+    /// whose bit is set (the player's locked places): answered by a card.
+    Stash(u64),
     /// The pack's next row into the hotbar, the rows going round, or the one before (`back`) ([draft], `items::turn_rows`): alive, no window open.
     Rows { back: bool },
     /// Asks what it did in this world so far ([draft], `tally`): answered by `ToClient::Tally`.
     Tally,
+    /// Makes the next step of this upgrade out of what is in the pack (`boosts`): alive, itself and no drone. Answered by `ToClient::Boosts` and a card.
+    /// The number is of the steps it has as it asks, so that a second press before the answer buys nothing more.
+    Boost(crate::boosts::Kind, u8),
     /// This player shows the others what it looks at, `PING_M` away at most ([draft]): passed on as `ToClient::Ping`.
     Ping(PingAt),
     /// This player shares a waypoint with everyone playing ([draft]): passed on as `ToClient::Shared`.
@@ -556,12 +560,16 @@ pub enum ToClient {
     Stores(crate::stores::Told),
     /// What this player did in this world ([draft], `tally`), as asked.
     Tally(crate::tally::Tally),
+    /// The upgrades this player made for itself (`boosts`): once it has its name, and as they change.
+    Boosts(crate::boosts::Boosts),
     /// Player `id`, called `name`, shows everyone what is at `at` ([draft]), its own ping told back to it too.
     Ping { id: u32, name: String, at: PingAt },
     /// The player called `by` shares a waypoint ([draft]): it is this player's own from now on.
     Shared { by: String, spot: Spot },
-    /// The player called `by` gives this player a blueprint or a book of them ([draft]), to keep. Last variant.
+    /// The player called `by` gives this player a blueprint or a book of them ([draft]), to keep.
     SharedPlan { by: String, item: crate::blueprint::Item },
+    /// The rare find that lies somewhere ([draft], `finds`), or none any more; to everyone as that changes and every ten seconds. Last variant.
+    Find(Option<crate::finds::Told>),
 }
 
 impl ToClient {
@@ -881,10 +889,12 @@ pub fn fits(world: &crate::world::World, m: &ToClient) -> bool {
         ToClient::Signal(t) => ok(&t.at) && t.full.is_finite() && t.set.goods.iter().map(|g| g.0).chain(t.has.iter().copied()).all(|i| crate::items::ITEMS.known(i)),
         ToClient::Held(v) => v.iter().all(|h| ok(&h.0)),
         ToClient::Stores(t) => t.fits(world.bodies.len()) && !matches!(t, crate::stores::Told::Found(f) if !f.spots.iter().all(|s| ok(&s.0))),
+        ToClient::Boosts(b) => b.fits(),
         ToClient::Tally(t) => t.secs.is_finite() && t.walked.is_finite(),
         ToClient::Ping { at: PingAt::Block(b), .. } => ok(b),
         ToClient::Shared { spot, .. } => spot.fits(world),
         ToClient::SharedPlan { item, .. } => item.may_pass().is_ok(),
+        ToClient::Find(f) => f.is_none_or(|f| ok(&f.at)),
         ToClient::Aways(v) => v.iter().all(|a| ok(&a.pad) && a.from.as_ref().is_none_or(ok) && a.fits()),
         ToClient::Launches(o) => o.fits(world.bodies.len()) && o.gantries.iter().flat_map(|g| std::iter::once(&g.at).chain(&g.pad)).chain(o.pads.iter().map(|p| &p.at)).chain(o.flights.iter().map(|f| &f.from)).all(ok),
         ToClient::Site(t) => match t {
@@ -1163,6 +1173,9 @@ pub const HELP: &[&str] = &[
     "                       at rest, a build stays a body",
     "  /fall                the clock to a second before the next",
     "                       meteorite that falls by itself",
+    "  /find [meteorite     a rare find near you now, marked",
+    "    hollow vein]       on the map",
+    "  /find go             beside it; again: into it",
     "  /shiphit             a meteoroid at the ship you fly in,",
     "                       told ahead as any is",
     "  /shipfault [coolant  something broken aboard it, for you",
@@ -1669,7 +1682,7 @@ mod tests {
     fn commands_complete() {
         let c = |l: &str| complete(l);
         // every command /help names (bugs/2026-11-25_20-15-07: /erupt, /look and others were missing)
-        let all = ["time", "sleep", "sign", "playmode", "give", "place", "grow", "structure", "start", "spawn", "goto", "deliver", "timewarp", "weather", "heat", "sea", "fluid", "body", "fall", "shiphit", "shipfault", "meteor", "dust", "erupt", "quake", "ignite", "elevator", "robots", "heal", "feed", "hurt", "journal", "look", "players", "help"];
+        let all = ["time", "sleep", "sign", "playmode", "give", "place", "grow", "structure", "start", "spawn", "goto", "deliver", "timewarp", "weather", "heat", "sea", "fluid", "body", "fall", "find", "shiphit", "shipfault", "meteor", "dust", "erupt", "quake", "ignite", "elevator", "robots", "heal", "feed", "hurt", "journal", "look", "players", "help"];
         assert_eq!(c("/"), (1, all.map(String::from).to_vec()));
         assert_eq!(c("/e"), (1, vec!["erupt".to_string(), "elevator".to_string()]));
         assert_eq!(c("/h"), (1, ["heat", "heal", "hurt", "help"].map(String::from).to_vec()));

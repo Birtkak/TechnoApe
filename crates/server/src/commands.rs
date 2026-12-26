@@ -1397,6 +1397,24 @@ usage: /timewarp <1 to {MAX_WARP}|up|down>"),
                 self.fall_asker = Some(self.clients[i].player.id);
                 "the clock is a second before the next meteorite fall".into()
             }
+            Some("find") => {
+                // the rare finds' playtest ([draft]): one now, near the asker (`finds`)
+                let c = &self.clients[i];
+                if !c.creative && !c.spectator {
+                    return "/find is a playtest's: /playmode creative or spectator first".into();
+                }
+                use engine::finds::Kind;
+                let kind = match w.get(1).map(|s| s.to_lowercase()).as_deref() {
+                    None => None,
+                    Some("meteorite") => Some(Kind::Meteorite),
+                    Some("hollow") => Some(Kind::Hollow),
+                    Some("vein") => Some(Kind::Vein),
+                    Some("go") => return self.go_to_find(i),
+                    Some(_) => return "usage: /find [meteorite|hollow|vein], then /find go".into(),
+                };
+                self.finds.asked = Some((self.clients[i].player.id, kind));
+                "a find comes near you; the map marks it".into()
+            }
             Some("shiphit") => {
                 // the dangers of space, to be tried (ADR 0610, `dangers`): one at the ship the asker is aboard, at its warning's time
                 let c = &self.clients[i];

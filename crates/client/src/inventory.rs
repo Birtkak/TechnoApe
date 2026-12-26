@@ -564,7 +564,7 @@ fn the_wheel_pulls_from_where_a_shift_click_would_send() {
     assert!(!wheel_pulls((Holder::Chest(b), 4), Some(row), hot));
 }
 
-fn inside(b: [f32; 4], (x, y): (f32, f32)) -> bool {
+pub(crate) fn inside(b: [f32; 4], (x, y): (f32, f32)) -> bool {
     x >= b[0] && x < b[0] + b[2] && y >= b[1] && y < b[1] + b[3]
 }
 
@@ -2366,7 +2366,7 @@ impl App {
         if self.lifted.is_some() || self.inv_drag.is_some() {
             return;
         }
-        for (a, b, n) in items::sort_moves(&self.inv) {
+        for (a, b, n) in items::sort_moves(&self.inv, self.locks.set) {
             self.send_items((Holder::Ape, a as u16), (Holder::Ape, b as u16), n);
         }
     }
@@ -2401,7 +2401,7 @@ impl App {
         let Some((b, held)) = self.chest.clone().filter(|_| self.lifted.is_none() && self.inv_drag.is_none()) else { return };
         // (never into what a request chest asks for)
         let asks = engine::robots::asks(self.store_block(b));
-        let moves = items::stack_moves(&self.inv, &held[asks..]);
+        let moves = items::stack_moves(&self.inv, &held[asks..], self.locks.set);
         if !moves.is_empty() {
             self.audio.play("ui.put", None, 1.0, 1.0, false);
         }
@@ -2415,7 +2415,7 @@ impl App {
         if self.lifted.is_none() && self.inv_drag.is_none() {
             self.audio.play("ui.put", None, 1.0, 1.0, false);
             self.window_moved = true;
-            self.link.send(ToServer::Stash);
+            self.link.send(ToServer::Stash(self.locks.set));
         }
     }
 
@@ -2797,7 +2797,7 @@ impl App {
     }
 
     /// The pointer in the layout's pixels (`Layout::k`).
-    fn inv_pointer(&self, l: &Layout) -> (f32, f32) {
+    pub(crate) fn inv_pointer(&self, l: &Layout) -> (f32, f32) {
         (self.pointer.0 / l.k, self.pointer.1 / l.k)
     }
 
@@ -3436,6 +3436,9 @@ impl App {
                     hover = Some((h, s, b));
                 }
             }
+            if h == Holder::Ape && self.locks.has(i as usize) {
+                crate::locks::padlock(p, b[0] + 5.0, b[1] + 5.0);
+            }
         }
         // the mouse's hints behind a mouse's outline, shown over it while the pointer is on it
         let mb = [l.hint[0], l.hint[1], 24.0, 20.0];
@@ -3489,6 +3492,10 @@ impl App {
                 use crate::settings::Act;
                 let key = |a: Act| self.settings.binds[a as usize].iter().flatten().next().map(|b| b.label());
                 key_hints(of, [key(Act::Recipes), key(Act::Uses), key(Act::Favourite), key(Act::Pin).filter(|_| !self.creative), key(Act::Find)], self.favs.contains(&s.item), crate::book::way_card(s.item).is_some_and(|c| self.pins.has(c)))
+            } else if let Some(i) = l.spots.iter().find(|v| h == Holder::Ape && v.0 == h && v.2 == b).map(|v| v.1).filter(|&i| crate::locks::Locks::can(i as usize)) {
+                // (a place of the pack: its lock)
+                let key = self.settings.binds[crate::settings::Act::Lock as usize].iter().flatten().next().map(|b| b.label());
+                key.map(|k| if self.locks.has(i as usize) { format!("{k}: unlock this place") } else { format!("{k}: lock it in place") }).into_iter().collect()
             } else {
                 Vec::new()
             };
@@ -4516,6 +4523,7 @@ pub(crate) fn inv_key_acts(code: winit::keyboard::KeyCode, text: Option<&str>, f
             Act::Pin => Some("pin".to_string()),
             Act::Find => Some("find".to_string()),
             Act::Sort => Some("sort".to_string()),
+            Act::Lock => Some("lock".to_string()),
             Act::Drop => Some("drop".to_string()),
             // over an item: the journal's entry about it (ADR 0403)
             Act::Journal => Some("journal".to_string()),

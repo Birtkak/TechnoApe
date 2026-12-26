@@ -15,12 +15,17 @@ pub(crate) fn pods_line(pace: f32, pods: [u8; 2], mine: bool, up: &str) -> Optio
     let [lie, all] = pods;
     match (lie, mine) {
         (0, _) => None,
-        _ if pace > 1.0 && mine => Some(format!("Asleep, the trip goes by quickly. {up} gets you up")),
+        _ if pace > 1.0 && mine => Some(format!("Asleep: {up} gets you up")),
         _ if pace > 1.0 => Some("Everybody sleeps".into()),
-        (_, true) if lie < all => Some(format!("{lie} of {all} in a pod: all must lie down to skip the trip")),
+        (_, true) if lie < all => Some(format!("{lie} of {all} in pods: waiting for the rest")),
         (_, true) => Some(format!("{up} gets you up")),
-        (_, false) => Some(format!("{lie} of {all} in a pod: lie down in one too to skip the trip")),
+        (_, false) => Some(format!("{lie} of {all} in pods: lie down to skip the trip")),
     }
+}
+
+/// Whether the way across to world `over` (None: no such way) tells of a trip to `to` whole: not of one to a station or another ship.
+fn told_by_way(to: u16, over: Option<u16>) -> bool {
+    over.is_some() && engine::ship::Goal::of(to) == engine::ship::Goal::Body(over.unwrap_or_default())
 }
 
 /// `Rigid::aim` at body `b` drawn at `at` and so turned.
@@ -126,10 +131,10 @@ impl App {
         let trip = self.voyage.filter(|v| v.2.elapsed().as_secs() < 3);
         let y = match (self.helm.is_some(), trip) {
             (true, _) => crate::ways::UNDER_STRIP,
-            (_, Some(_)) => crate::ways::STRIP_Y + crate::ways::TRIP_LINE,
+            (_, Some(_)) if !self.way_tells() => crate::ways::STRIP_Y + crate::ways::TRIP_LINE,
             _ => crate::ways::STRIP_Y,
         };
-        let y = y + if self.way_across().is_some() { crate::ways::ACROSS } else { 0.0 };
+        let y = y + if self.way_across().is_some() { crate::ways::TRIP_LINE } else { 0.0 };
         let line = trip.and_then(|v| pods_line(v.3, v.4, self.in_pod(), &crate::guide::keyed("{down}", &self.settings)));
         let foot = y + if line.is_some() { crate::ways::TRIP_LINE } else { 0.0 };
         (line.map(|l| (l, y)), foot)
@@ -140,17 +145,25 @@ impl App {
         self.voyage.is_some_and(|v| v.2.elapsed().as_secs() < 3) && self.crossed.0[0] != self.crossed.0[1]
     }
 
-    /// The way the ship this player is in is on between two worlds: their names, how much of it is behind (`ways::across`), and where the one ahead lies.
-    fn way_across(&self) -> Option<(&str, &str, f32, String)> {
+    /// The way the ship this player is in is on between two worlds: their names and how much of it is behind (`ways::across`).
+    fn way_across(&self) -> Option<(&str, &str, f32)> {
         if !self.crosses() {
             return None;
         }
         let ([from, to], gone) = self.crossed;
         let name = |b: u16| self.world.rows.get(b as usize).map(|r| r.name.as_str());
-        let up = phys::up(&self.world, self.me.pos);
-        let way = (self.world.place(to as usize, self.world.frame_at(self.me.pos)).1 - self.me.pos).normalize_or(up);
-        let look = phys::tangent(self.me.fwd, up, DVec3::X);
-        Some((name(from)?, name(to)?, gone, crate::ways::lies(name(to)?, way.dot(up), way.dot(look), way.dot(look.cross(up)))))
+        Some((name(from)?, name(to)?, gone))
+    }
+
+    /// The trip of who walks about in the ship: where to, and the seconds left. None: at its helm, whose strip says so, or no trip.
+    fn trip_about(&self) -> Option<(u16, f32)> {
+        let (to, eta, told, pace, _) = self.voyage.filter(|v| self.helm.is_none() && v.2.elapsed().as_secs() < 3)?;
+        Some((to, (eta - told.elapsed().as_secs_f32() * pace).max(0.0)))
+    }
+
+    /// Whether the way across says the whole of that trip, so it has no line of its own.
+    fn way_tells(&self) -> bool {
+        self.trip_about().is_some_and(|(to, _)| told_by_way(to, self.way_across().is_some().then_some(self.crossed.0[1])))
     }
 
     /// The dark over the world while the crew sleeps, under the HUD's words (`hud::Under`).
@@ -160,10 +173,16 @@ impl App {
         }
     }
 
-    pub(crate) fn pods_draw(&self, p: &mut hud::Paint) {
-        if let Some((from, to, gone, look)) = self.way_across() {
-            let y = if self.helm.is_some() { crate::ways::UNDER_STRIP } else { crate::ways::STRIP_Y + crate::ways::TRIP_LINE };
-            crate::ways::across(p, y, from, to, gone, &look);
+    /// What is told of a trip aboard: where to and how long yet, the way between two worlds, and the crew's pods.
+    pub(crate) fn trip_draw(&self, p: &mut hud::Paint) {
+        let (about, whole) = (self.trip_about(), self.way_tells());
+        if let Some((to, left)) = about.filter(|_| !whole) {
+            crate::ways::voyage(p, to, left, |b| self.world.rows.get(b as usize).map_or("?".to_string(), |r| r.name.clone()));
+        }
+        if let Some((from, to, gone)) = self.way_across() {
+            let y = if self.helm.is_some() { crate::ways::UNDER_STRIP } else if whole { crate::ways::STRIP_Y } else { crate::ways::STRIP_Y + crate::ways::TRIP_LINE };
+            let left = about.filter(|_| whole).map(|(_, s)| crate::ways::clock(s));
+            crate::ways::across(p, y, from, to, gone, left.as_deref());
         }
         if let Some((line, y)) = self.trip_foot().0 {
             crate::ways::under(p, &line, y);
@@ -209,12 +228,22 @@ mod tests {
         assert_eq!(aim_drawn(b, (b.pos, b.rot), eye, fwd, 10.0), None);
     }
 
+    /// A trip from world to world is told of once, by the way across; one to a station, a ship, or on to somewhere else keeps its own line.
+    #[test]
+    fn a_trip_is_told_of_once() {
+        use engine::ship::{Goal, STATION};
+        assert!(told_by_way(Goal::Body(2).code(), Some(2)));
+        for (to, over) in [(Goal::Body(2).code(), None), (Goal::Body(2).code(), Some(1)), (Goal::Via(2).code(), Some(2)), (STATION, Some(2))] {
+            assert!(!told_by_way(to, over), "{to} {over:?}");
+        }
+    }
+
     /// The line says what to do next, and nothing while nobody uses a pod; at every size of the screen it fits.
     #[test]
     fn the_pods_line_says_what_is_missing() {
         assert_eq!(pods_line(1.0, [0, 3], false, "Space"), None);
         assert!(pods_line(1.0, [1, 3], true, "Space").unwrap().starts_with("1 of 3"));
-        assert!(pods_line(1.0, [2, 3], false, "Space").unwrap().contains("lie down in one too"));
+        assert!(pods_line(1.0, [2, 3], false, "Space").unwrap().contains("lie down to skip"));
         assert!(pods_line(8.0, [3, 3], true, "Space").unwrap().contains("Space gets you up"));
         for (_, _, _, w, h) in crate::ui_fit::ui_sizes() {
             let mut p = hud::Paint::new(w, h);

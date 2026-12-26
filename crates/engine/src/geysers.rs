@@ -46,6 +46,12 @@ impl Jet {
         (at / RAMP).min((self.blow - at) / RAMP).clamp(0.0, 1.0)
     }
 
+    /// Seconds from world time `t` until it blows next; none while it blows.
+    pub fn next_in(&self, t: f64) -> Option<f64> {
+        let at = (t + self.phase).rem_euclid(self.period);
+        (at >= self.blow).then_some(self.period - at)
+    }
+
     /// How far a place `r` (from the body's centre) stands from the column's axis, and how high over the mouth's floor, m.
     pub fn place(&self, r: DVec3) -> (f64, f64) {
         let up = r.dot(self.mouth);
@@ -179,6 +185,11 @@ mod tests {
         assert!(at(0.0, 80.0, 5.0) < 13.0 && at(8.0, 80.0, 5.0) > 12.9, "it leans with the wind");
         for (x, y, t) in [(6.0, 0.0, 5.0), (16.0, 161.0, 5.0), (0.0, -2.0, 5.0), (0.0, 0.0, 40.0)] {
             assert_eq!(at(x, y, t), 0.0, "{x} {y} {t}");
+        }
+        for t in 0..200 {
+            let t = t as f64 + 0.5;
+            assert_eq!(j.next_in(t).is_none(), j.blows(t) > 0.0, "{t}");
+            assert!(j.next_in(t).is_none_or(|s| j.next_in(t + s - 0.1).is_some() && j.next_in(t + s + 0.1).is_none()), "{t}");
         }
         assert!(j.under(DVec3::new(2.0, 500.5, 0.0)) && !j.under(DVec3::new(4.0, 500.5, 0.0)) && !j.under(DVec3::new(0.0, 507.0, 0.0)));
     }

@@ -133,9 +133,9 @@ sound in space. The other rows arrive with their sounds.
 |---|---|---|---|
 | UI scale | 75 to 200 % | by the screen's height | *now*; ADR 0023 lists it as a shortcut to pay |
 | Hide the interface | a key | – | *now*, for screenshots |
-| Crosshair | shape, size, colour | small cyan cross | *now* |
+| Crosshair | shape, size, colour | white cross and dot | built, 2026-12-26 (Accessibility) |
 | Hotbar | always / fades when idle | always | *now* |
-| Chat | lines shown, seconds they stay, width, opacity | 10, 10 s | *now* (ADR 0023) |
+| Chat | lines shown, seconds they stay, width, opacity | 10, 10 s | the seconds built, 2026-12-26 (Accessibility); the rest *now* (ADR 0023) |
 | Block outline and the hammer's ghost | colour, thickness | cyan | *now* |
 | Names over players | always / when aimed at / never | always | with player models |
 | Units | metric; a 24 hour or 12 hour clock | 24 hour | *now* for the clock |
@@ -233,7 +233,7 @@ Each is an existing argument or overlay given a row; a tester should not need th
 
 ## Decided by the developer, 2026-11-11
 - **High is the default preset and what ADR 0004 is measured at.**
-- **A compass and coordinates are earned in survival and always shown in creative.**
+- **A compass and coordinates are earned in survival and always shown in creative.** Since 2026-12-26 off until asked for: the setting "Coordinates in creative" ([draft], decisions/player-and-feel.md).
 - **Sound in space is realistic by default:** only what you touch and your suit carry it.
 - **A world's owner may change most world rows at any time, for now.** It is for playtesting and is looked
   at again later; the rows marked "no" stay fixed because the bake or the sky hangs on them.

@@ -308,6 +308,12 @@ impl crate::world::World {
         let v = self.valleys(b).get(k)?;
         (!self.valley_quiet(b, v)).then(|| flood(self.bodies[b].map().map_or(0, |m| m.seed as u64), v.with, self.time))
     }
+    /// Seconds until valley `k` of body `b` floods next; None for one that never does.
+    pub fn flood_in(&self, b: usize, k: usize) -> Option<f64> {
+        let (now, t) = (self.flood_now(b, k)?, self.time);
+        let next = || flood(self.bodies[b].map().map_or(0, |m| m.seed as u64), self.valleys(b)[k].with, (now.window + 1) as f64 * EVERY_S);
+        Some(if now.start > t { now.start } else { next().start } - t)
+    }
     /// The valley on whose marked ground unit direction `d` of body `b` lies, whether it floods or not.
     pub fn valley_of(&self, b: usize, d: DVec3) -> Option<usize> {
         self.bodies.get(b).filter(|_| b > 0)?.floods()?.valley(d)

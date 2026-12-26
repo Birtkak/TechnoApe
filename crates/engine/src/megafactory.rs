@@ -326,6 +326,8 @@ fn chain(through: &[&str], plan: &Plan, of: usize) -> Piece {
     let mut p = Piece { name: name(item(through[through.len() - 1])), port: PIT / 2, ..Piece::default() };
     let mid = PIT / 2;
     p.put(0, mid, 0, BLOCKS.id("quarry 2"));
+    // (its 40 kW heat it: with none of these it digs at a quarter of its speed)
+    [(-1, 0), (1, 0), (0, 1)].iter().for_each(|&(y, z)| p.put(0, mid + y, z, BLOCKS.id("ammonia radiator")));
     p.put(0, mid, -1, ids().cable);
     p.put(1, mid, 0, BLOCKS.id("chest"));
     p.put(1, mid, -1, ids().cable);

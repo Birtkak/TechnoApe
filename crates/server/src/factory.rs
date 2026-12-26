@@ -2,6 +2,7 @@
 //! machines are looked over, once a second a body, only while a player has the overview open there.
 use super::*;
 use engine::factory::{Count, Overview, Part, Parts, Stuck, Why, BUCKET_S, PARTS, ROWS, SLOW, SPOTS};
+use engine::needs::{Maker, Need};
 use engine::notice::{Notice, Tone};
 use engine::output::POWER;
 use engine::furnace::{Furnace, Stuck as Lacks, FUEL};
@@ -266,6 +267,7 @@ impl Server {
         o.spots = spots.into_iter().map(|s| s.1).collect();
         if let Some(item) = item.filter(|i| *i != POWER && !o.asleep) {
             o.parts = self.parts_of(body, item, near, all);
+            o.needs = self.needs_of(item, all);
         }
         self.clients[i].factory_told = self.tick;
         self.clients[i].link.send(ToClient::Factory(o));
@@ -309,6 +311,38 @@ impl Server {
         let short = at_work && !made.0.is_empty() && sum.0 <= sum.1 * 1.1 && all.iter().any(|a| a.1 == Does::Waits(Why::NoInput, item) && !engine::robots::is_station(self.world.block(a.0)));
         let short = short && !all.iter().any(|a| a.1 != Does::Works && of.contains_key(&(kind(self.world.block(a.0)), false)));
         Parts { made: made.0, used: used.0, more: (made.1, used.1), short }
+    }
+
+    /// What one `item` a minute takes, made as the machines `all` of a planet make it now, else in what stands there.
+    pub(super) fn needs_of(&self, item: u16, all: &[(Block, Does)]) -> Vec<Need> {
+        // by item and kind of machine: how many make it, and what the first of them took for it
+        let mut of: BTreeMap<(u16, u16), (u32, Vec<u16>)> = BTreeMap::new();
+        let mut stands = std::collections::HashSet::new();
+        for &(at, _) in all {
+            let (k, m) = (key(at), self.world.block(at));
+            stands.insert(kind(m));
+            for &i in self.makes_now(k, m) {
+                of.entry((i, kind(m))).or_insert_with(|| (0, self.takes_now(k, m, i))).0 += 1;
+            }
+        }
+        let mut makers: HashMap<u16, Maker> = HashMap::new();
+        for ((i, machine), (n, used)) in of {
+            let m = makers.entry(i).or_default();
+            // (the kind there are most of: another kind has another speed)
+            if n > m.n {
+                *m = Maker { machine, used, n };
+            }
+        }
+        engine::needs::needs(item, &makers, &stands)
+    }
+
+    /// What the machine `m` at `k`, which makes `item`, takes for it: what it took last, else what the recipe chosen in it asks for.
+    fn takes_now(&self, k: PileKey, m: u16, item: u16) -> Vec<u16> {
+        if let Some(l) = self.factory.last(k, m).filter(|l| l.made.contains(&item)) {
+            return l.used.clone();
+        }
+        let chosen = self.furnaces.get(&k).and_then(|f| RECIPES.assembly.get(f.choice.as_ref()?)?.first());
+        chosen.map_or(Vec::new(), |w| w.inputs().map(|i| i.0).collect())
     }
 
     /// Every machine of `body` and how it does.
