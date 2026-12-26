@@ -71,6 +71,7 @@ mod luna;
 mod elevator;
 mod balloons;
 mod dangers;
+mod rocks;
 mod ships;
 mod autopilot;
 mod sites;

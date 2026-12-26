@@ -1967,6 +1967,8 @@ impl Server {
             }
             self.gear(k);
             self.air_ship(k);
+            self.rock_struck(k);
+            self.rock_ahead(k);
             self.endanger(k);
             self.grow_aboard(k);
             self.sleep_away(k);
@@ -2544,6 +2546,9 @@ impl Server {
             s.flight.v = keep;
             body.pos += keep * (dt / n as f64);
         }
+        if !land && !floats {
+            self.meet_rocks(s, body);
+        }
         s.sunk &= high < floor + OVER_AIR;
         if s.craft.orbit && !in_gas && !a.round && !s.sunk && world.bodies[near].air && high < floor + 50.0 {
             s.sunk = true;
@@ -2629,7 +2634,11 @@ impl Server {
         s.trip.step = now - was;
         // (over a whole tick: the last may be a sliver of one)
         let v = (at(now) - at((now - step).max(0.0))) / step.min(now).max(1e-9) * slow;
-        let (f, x) = (world.frame_at(body.pos), world.locate(at(now)));
+        // (round the rocks on its way: at the speed it really goes, with the world it is by)
+        let by = if now * 2.0 < c.all { c.from } else { c.to } as usize;
+        let past = v * s.trip.pace + world.frame_vel(by, world.nominal(by));
+        let aside = engine::rocks::round(world, at(now), past, body.reach());
+        let (f, x) = (world.frame_at(body.pos), world.locate(at(now) + aside));
         let ((g, r), (gt, rt)) = (self.ball(c.from as usize), self.ball(c.to as usize));
         // (from higher up less: the station's gain)
         let from = c.off.length().max(r + ship::CLEAR);
