@@ -1048,17 +1048,32 @@ def crystals_of(m, dust):
     return draw
 
 
-def grain(k):
-    """A small sack of wheat, fallen open, grains run out of it."""
-    c = Carve(k).fill((7, 0, 6), (25, 16, 22), lambda x, y, z: ("cord rich", 5) if (abs(x - 16) / (8 - abs(y - 6) * 0.16)) ** 3 + (abs(z - 14) / (7 - abs(y - 6) * 0.16)) ** 3 < 1 and y < 13 else None)
-    c.fill((9, 10, 8), (23, 13, 20), lambda x, y, z: "cut" if (abs(x - 16) / 6) ** 3 + (abs(z - 14) / 5) ** 3 < 1 else None)
-    for (x, y, z) in list(c.cell):
-        if (x + y) % 4 == 0 and (z + y) % 3 == 0:
-            c.cell[x, y, z] = ("cord rich", 3)
-    heap(c, ("straw rich", 6), (16, 10, 14), 6, 5, ("straw rich", 4))
-    c.put()
-    c = heap(Carve(k), ("straw rich", 6), (21, 0, 22), 5, 2.4, ("straw rich", 4))
-    c.put()
+def wheat_ears(k):
+    """Three golden ears on short stalks that cross, laid down as a fan."""
+    cross = (27.5, 15.5)
+    for a, lift, pairs in ((33, 0.0, 6), (-31, 0.45, 6), (1, 1.2, 7)):
+        cos, sin = math.cos(math.radians(a)), math.sin(math.radians(a))
+
+        def lay(along, side, y, size, turn, m):
+            """A block whose middle is `along` the ear from where the stalks cross, and to its `side`."""
+            x, z = cross[0] - along * cos + side * sin, cross[1] + along * sin + side * cos
+            at = [round(v) for v in (x - size[0] / 2, 0, z - size[2] / 2)]
+            by = (x - size[0] / 2 - at[0], y + lift + 0.013 * (len(k.boxes) % 13), z - size[2] / 2 - at[2])
+            Carve(k).block(at, size, lambda u, v, w: m(math.floor(u) - at[0])).put((0, a + turn, 0), [at[q] + size[q] / 2 for q in range(3)], by)
+
+        lay(3.5, 0, 1, (17, 1, 1), 0, lambda u: ("straw rich", 4 + (u % 4 > 0)))
+        # grains in pairs, each turned out from the stem over the foot of the next, and a row along the top between them
+        for n in range(pairs):
+            along, last = 13 + 2.7 * n, n >= pairs - 2
+            for side in (-1, 1):
+                wide = 1.1 if last else 1.6
+                lay(along + 0.5 * side, side * wide, 0.4, (4, 2, 2), side * 27, lambda u: ("fallen leaves rich", (6, 5, 4, 2)[u]))
+                if n % 2 == (side > 0):
+                    # (its beard)
+                    lay(along + 3.4, side * (wide + 1.6), 1, (3, 1, 1), side * 20, lambda u: ("straw rich", 5))
+            lay(along + 1.2, 0, 1.4, (3, 2, 2), 0, lambda u: ("fallen leaves rich", (6, 5, 3)[u]))
+        lay(13 + 2.7 * pairs + 0.6, 0, 0.6, (4, 2, 2), 0, lambda u: ("fallen leaves rich", (6, 6, 5, 3)[u]))
+        lay(13 + 2.7 * pairs + 3.4, 0, 1, (3, 1, 1), 0, lambda u: ("straw rich", 6))
 
 
 # --- The suits, standing up with their faces to +z, each with a shape of its own: a white one with a glass bowl, a red one with filters, a
@@ -2105,7 +2120,7 @@ MODELS = {
     "ball bearing": ("two bright rings with steel balls between them", bearing, "0.18"),
     "iron rivet": ("three rivets with round heads", rivets, "0.12"),
     "sulfur": ("a heap of yellow powder with crystals in it", crystals_of(("yellow petal rich", 5), ("sulfur", 3)), "0.26"),
-    "wheat grain": ("a small sack of wheat, open, grains run out of it", grain, "0.21"),
+    "wheat grain": ("three golden ears of wheat on short stalks that cross", wheat_ears, "0.36"),
     "aluminium case": ("a ribbed metal case with black corners, two latches and a handle", flight_case, 0.5),
     "blown glass": ("a clear glass bulb on its neck", bulb, 0.35),
     "cobalt": ("broken plates of a blue grey metal", cobalt_chips, "0.3"),

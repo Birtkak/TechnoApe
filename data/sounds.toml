@@ -1371,6 +1371,30 @@ duck = 9
 from = [{ base = "base.thud" }, { base = "base.crack", gain = 0.9 }, { base = "base.whoosh", gain = 0.9, delay = 0.05 }, { base = "base.ring", gain = 0.5, delay = 0.12 }]
 chain = [{ pitch = -9 }, { drive = 4 }, { lowpass = 3000 }, { reverb = 0.8, damping = 0.5, mix = 0.35 }]
 
+# a cargo pod or rocket down on its pad, a hut of steel
+[[sound]]
+name = "pod.land"
+bus = "world"
+reach = 120
+gain = 0.9
+variants = 2
+pitch = 0.05
+mix = 3
+from = [{ base = "base.thud" }, { base = "base.ring", gain = 0.5, delay = 0.04 }]
+chain = [{ pitch = -9 }, { lowpass = 2500 }]
+
+# a mass driver's pack in its catcher
+[[sound]]
+name = "pack.catch"
+bus = "world"
+reach = 70
+gain = 0.8
+variants = 2
+pitch = 0.05
+mix = -3
+from = [{ base = "base.thud", gain = 0.7 }, { base = "base.ring" }]
+chain = [{ pitch = -4 }, { lowpass = 3500 }]
+
 # a mass driver's shot (played higher): the boiler's burst as it was, short and no big moment, for it comes again and again
 [[sound]]
 name = "driver.shot"
@@ -2059,6 +2083,17 @@ loop = 5.0
 mix = -9
 layer = [{ wave = "sine", freq = [110, 110], gain = 0.4 }, { wave = "noise", freq = [400, 400], q = 0.8, gain = 0.4 }]
 chain = [{ lowpass = 2200 }]
+
+# what climbs the space elevator's tower: climbers and the cabin
+[[sound]]
+name = "climber.run"
+bus = "world"
+reach = 120
+gain = 0.3
+loop = 5.0
+mix = -3
+layer = [{ wave = "sine", freq = [180, 180], gain = 0.4 }, { wave = "noise", freq = [600, 600], q = 0.8, gain = 0.4 }]
+chain = [{ lowpass = 3000 }]
 
 # Small things in a room (docs/design/sound.md, "Machines"): heard from a few steps off, never over what works.
 # a fan on a desk

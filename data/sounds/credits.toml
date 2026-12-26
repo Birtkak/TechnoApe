@@ -3165,3 +3165,38 @@ source = "https://www.npmjs.com/package/game-sound-effects/v/0.2.6"
 licence = "CC0"
 author = "Kenney and authors on OpenGameArt and Freesound, collected by Anvol"
 title = "cloth3, whoosh-1 (tools/machine-sounds.py)"
+
+[[credit]]
+name = "climber.run.wav"
+source = "https://www.npmjs.com/package/game-sound-effects/v/0.2.6"
+licence = "CC0"
+author = "Kenney and authors on OpenGameArt and Freesound, collected by Anvol"
+title = "generator-2, engineCircular_002, airplane-1, impactMetal_light (tools/machine-sounds.py)"
+
+[[credit]]
+name = "pod.land.wav"
+source = "https://www.npmjs.com/package/game-sound-effects/v/0.2.6"
+licence = "CC0"
+author = "Kenney and authors on OpenGameArt and Freesound, collected by Anvol"
+title = "ground_slam-2, impactPlate_heavy_000 and 002, lowFrequency_explosion_001, creak2, hiss-1 and 2 (tools/machine-sounds.py)"
+
+[[credit]]
+name = "pod.land.1.wav"
+source = "https://www.npmjs.com/package/game-sound-effects/v/0.2.6"
+licence = "CC0"
+author = "Kenney and authors on OpenGameArt and Freesound, collected by Anvol"
+title = "ground_slam-2, impactPlate_heavy_000 and 002, lowFrequency_explosion_001, creak2, hiss-1 and 2 (tools/machine-sounds.py)"
+
+[[credit]]
+name = "pack.catch.wav"
+source = "https://www.npmjs.com/package/game-sound-effects/v/0.2.6"
+licence = "CC0"
+author = "Kenney and authors on OpenGameArt and Freesound, collected by Anvol"
+title = "forceField_000, impactMetal_heavy_000 and 001, ground_slam-3, metalLatch (tools/machine-sounds.py)"
+
+[[credit]]
+name = "pack.catch.1.wav"
+source = "https://www.npmjs.com/package/game-sound-effects/v/0.2.6"
+licence = "CC0"
+author = "Kenney and authors on OpenGameArt and Freesound, collected by Anvol"
+title = "forceField_000, impactMetal_heavy_000 and 001, ground_slam-3, metalLatch (tools/machine-sounds.py)"
