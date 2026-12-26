@@ -454,7 +454,7 @@ impl App {
                     self.models.lines = pole_lines(&self.world, &all);
                     self.world.set_spans(all);
                 }
-                Recv::Msg(ToClient::Doing { at, line }) => self.doing = Some((at, line)),
+                Recv::Msg(ToClient::Doing { at, line, name }) => self.doing = Some((at, line, name)),
                 Recv::Msg(ToClient::Chest { at, slots }) => {
                     if self.chest.as_ref().is_some_and(|o| o.0 == at) {
                         self.chest = Some((at, slots));

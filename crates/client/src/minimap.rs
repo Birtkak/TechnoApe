@@ -9,8 +9,8 @@ use crate::{globe, hud, nav};
 use glam::DVec3;
 
 /// Its side and its distance from the screen's corner, UI pixels; and the metres of ground in one.
-const SIDE: f32 = 176.0;
-const EDGE: f32 = 12.0;
+pub(crate) const SIDE: f32 = 176.0;
+pub(crate) const EDGE: f32 = 12.0;
 const M_PX: f64 = 1.0;
 /// Where it is on the screen: left, top, width, height.
 pub const WINDOW: [f64; 4] = [EDGE as f64, EDGE as f64, SIDE as f64, SIDE as f64];
@@ -37,19 +37,26 @@ fn spot(v: &View, d: DVec3, zero: DVec3, r: f32) -> Option<(f32, f32)> {
 }
 
 impl App {
-    /// The body and view the minimap shows now, if it shows: in plain play over a body with a map, from the ground up to
+    /// Whether the corner at the top left is the minimap's and the clock's now: in plain play over a body, from the ground up to
     /// where the top bar says space; not beside F3's numbers an open chat, or another's eyes or an instrument's picture.
-    pub(crate) fn minimap(&self) -> Option<(usize, View)> {
+    pub(crate) fn corner(&self) -> bool {
         let eye = self.me.pos;
         let b = self.world.frame_at(eye);
-        let play = self.spawned && self.menu.is_none() && !self.f3 && self.home() != crate::menu::Menu::Title && self.settings.on(S::Minimap);
+        let play = self.spawned && self.menu.is_none() && !self.f3 && self.home() != crate::menu::Menu::Title;
         let own_view = self.scope.is_some() || self.looking || self.drone.is_some() || self.helm.is_some() || self.watched_id().is_some();
         let (lw, lh) = self.ui_size();
         // (an open chat's older lines reach up to it)
         let room = fits(lw, lh) && self.typing.is_none();
-        if !play || own_view || !room || b >= self.world.bodies.len() || nav::space_line(&self.world, eye).is_some() {
+        play && !own_view && room && b < self.world.bodies.len() && nav::space_line(&self.world, eye).is_none()
+    }
+
+    /// The body and view the minimap shows now, if it shows: in its corner, over a body with a map.
+    pub(crate) fn minimap(&self) -> Option<(usize, View)> {
+        if !self.settings.on(S::Minimap) || !self.corner() {
             return None;
         }
+        let eye = self.me.pos;
+        let b = self.world.frame_at(eye);
         let body = &self.world.bodies[b];
         self.globe.slots.get(b)?.as_ref()?;
         Some((b, view(eye - body.centre, self.globe.zeros[b], body.radius)))

@@ -60,6 +60,8 @@ mod maker;
 mod meals;
 mod menu;
 mod minimap;
+mod labels;
+mod clock;
 mod modes;
 pub mod models;
 mod photo;
@@ -1519,6 +1521,8 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, mut window: O
         tally_asked: None,
         alarms: Default::default(),
         pickups: Default::default(),
+        dusk: Default::default(),
+        naming: None,
         news: news::News::read(news_file),
         notes: notes_file.map_or(Default::default(), |f| notes::Notes { list: std::fs::read_to_string(&f).map_or(Vec::new(), |t| notes::Notes::parse(&t)), file: Some(f) }),
         waypoint_file,
@@ -1594,6 +1598,7 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, mut window: O
         dev: Default::default(),
         sprint_latch: false,
         strides: Default::default(),
+        keys_shown: Default::default(),
         focused: true,
         audio: audio::Audio::new(),
         walked: 0.0,

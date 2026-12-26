@@ -5,7 +5,7 @@ use engine::world::World;
 use glam::DVec3;
 
 /// The sun this far over the horizon is morning, degrees.
-const MORNING_DEG: f64 = 2.0;
+pub(crate) const MORNING_DEG: f64 = 2.0;
 /// The most hours a sleep lasts, as the server has it.
 const MOST: u32 = 24;
 
@@ -26,13 +26,13 @@ fn after(w: &World, h: u32) -> f64 {
 }
 
 /// How high the sun stands at `t` where up is `up` on body `b`, degrees.
-fn sun_deg(w: &World, b: usize, up: DVec3, t: f64) -> f64 {
+pub(crate) fn sun_deg(w: &World, b: usize, up: DVec3, t: f64) -> f64 {
     let p = w.pose(b, t);
     let s = p.rot.inverse() * (w.sky.sun(t) - p.centre);
     s.normalize().dot(up.normalize()).clamp(-1.0, 1.0).asin().to_degrees()
 }
 
-fn clock(hour: f64) -> String {
+pub(crate) fn clock(hour: f64) -> String {
     let m = (hour * 60.0).round() as u32 % (24 * 60);
     format!("{:02}:{:02}", m / 60, m % 60)
 }
