@@ -1,0 +1,71 @@
+# "What's new" on the title screen: what an update brought that a player will notice, the newest day first (crates/client/src/news.rs).
+# One line a thing, 48 letters at the most, in plain words; {act} becomes that action's key (its name in crates/client/src/settings.rs).
+# Several branches write here: git keeps the lines of both (.gitattributes). A new day goes on top.
+
+[[day]]
+date = "26 December"
+lines = [
+  "{eat}: eat from your pack, whatever you hold",
+  "What you pick up shows at the bottom right",
+  "Esc, To-do list: your own notes for a world",
+  "Choose your crosshair (Settings, Accessibility)",
+  "Pack: {pin} on an item pins its recipe",
+  "Pack: {find} on an item shows what holds it",
+  "Pack: {lock_slot} on a place locks it against Sort",
+  "{auto_run}: walk on by yourself",
+  "{hotbar_row}: the pack's next row in the hotbar",
+  "{copy_settings} and {paste_settings}: copy a machine's settings",
+  "{gas_overlay}: see power, pipes, belts and gases",
+  "{ping}: show your friends a place",
+  "Small upgrades to make for your ape",
+  "Rare finds on the map, for a while",
+  "Decoration of its own for every age",
+  "Choose your ape's look (Esc, Your ape)",
+  "Beds: sleep until morning",
+  "Signs are written on a page of their own",
+  "Robots mend what a meteorite broke",
+  "Asteroids are solid: steer round them",
+  "See where your ship's cabin leaks",
+  "Acid rain on Venus, hurricanes on Titan",
+  "A voice for every machine and more animals",
+]
+
+[[day]]
+date = "25 December"
+lines = [
+  "{blueprints}: copy, paste and upgrade what you built",
+  "Switches that stop machines and send rockets",
+  "Word of far factories that lost power",
+  "Factories on every world, for the way to fusion",
+  "Fly ships by hand, your path drawn in the sky",
+  "Long flights: trouble, a garden, a telescope",
+  "A drone to work through on far worlds",
+  "Caves on every world with ground",
+  "Quakes, auroras and hazes, world by world",
+  "A living sea under Europa's ice",
+  "Seas to sail and ice volcanoes on Titan",
+]
+
+[[day]]
+date = "24 December"
+lines = [
+  "Every planet and round moon to visit",
+  "Flowers, forage and fruit trees",
+  "Crystals, glowing fungus and lakes in caves",
+  "Dive into the gas planets",
+  "Huge ships carry small ones",
+  "Ships glow, burn and break up",
+  "Rings of ice, and belts of asteroids",
+  "Fog, rainbows, hail and shooting stars",
+]
+
+[[day]]
+date = "23 December"
+lines = [
+  "A rover for two, for Luna and Mars",
+  "Huge ships, built in a shipyard in orbit",
+  "{photo_mode}: photo mode. {emotes}: wave, point and sit",
+  "Choose the ore you prospect for",
+  "Music for every world, sounds for each place",
+  "Seventeen more animals, and birds that fly",
+]

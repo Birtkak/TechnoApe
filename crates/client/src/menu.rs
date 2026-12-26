@@ -424,7 +424,8 @@ pub(crate) enum TitleRow {
     Worlds,
     Online,
     Settings,
-    Credits,
+    /// What each update brought; the credits stand under it (a seventh row has no room on a UI 600 high).
+    News,
     Quit,
 }
 
@@ -433,7 +434,7 @@ pub(crate) enum TitleRow {
 pub(crate) fn title_rows(notes: &[String], reading: bool) -> Vec<TitleRow> {
     let last = notes.iter().position(|n| !n.starts_with(OLD_WORLD));
     let last = (reading || last.is_some()).then_some(TitleRow::Continue(last));
-    last.into_iter().chain([TitleRow::Worlds, TitleRow::Online, TitleRow::Settings, TitleRow::Credits, TitleRow::Quit]).collect()
+    last.into_iter().chain([TitleRow::Worlds, TitleRow::Online, TitleRow::Settings, TitleRow::News, TitleRow::Quit]).collect()
 }
 
 /// The row that goes on with the last world: its name and when it was played, from its note.
@@ -522,6 +523,8 @@ pub(crate) enum Menu {
     Pause,
     /// All the waypoints, nearest first: make one, open one, hide or show it, go back to where the list was opened.
     Waypoints,
+    /// What each update brought (`news`).
+    News,
     /// The player's own to-do list of this world (`notes`).
     Notes,
     /// Waypoint k's own page: its name, colour, icon and where it shows (bugs/2026-11-11_13-15-26).
@@ -816,6 +819,9 @@ impl App {
         if self.menu == Some(Menu::Overlays) {
             return self.overlay_rows().into_iter().map(|r| r.1).collect();
         }
+        if self.menu == Some(Menu::News) {
+            return self.news_rows().into_iter().map(|r| r.1).collect();
+        }
         if self.menu == Some(Menu::Credits) {
             return credits(crate::upscale::DLSS_BUILT).into_iter().map(|r| r.1).collect();
         }
@@ -842,12 +848,13 @@ impl App {
                     TitleRow::Worlds if self.worlds.is_empty() && self.reading.is_none() => "Singleplayer:   make your first world".into(),
                     TitleRow::Worlds => "Singleplayer:   your worlds, or a new one".into(),
                     TitleRow::Online => self.tower.row().0,
+                    TitleRow::News => self.news_row(),
                     TitleRow::Settings => "Settings".into(),
-                    TitleRow::Credits => "Credits".into(),
                     TitleRow::Quit => "Quit game".into(),
                 });
                 rows.collect()
             }
+            Some(Menu::News) => self.news_rows().into_iter().map(|r| r.0).collect(),
             Some(Menu::Credits) => credits(crate::upscale::DLSS_BUILT).into_iter().map(|r| r.0.to_string()).chain(["Back".into()]).collect(),
             Some(Menu::Worlds) => {
                 let names = self.worlds.iter().zip(&self.world_notes).map(|(p, n)| format!("{}:   {n}", world_name(p)));
@@ -1244,8 +1251,8 @@ impl App {
                     let name = self.args.0.get("name").cloned().or_else(|| std::env::var("USERNAME").ok()).unwrap_or("player".into());
                     self.start_again(vec![format!("connect={TOWER}"), format!("name={name}")]);
                 }
+                Some(TitleRow::News) => self.news_open(),
                 Some(TitleRow::Settings) => self.set_menu(Some(Menu::Page(0))),
-                Some(TitleRow::Credits) => self.set_menu(Some(Menu::Credits)),
                 Some(TitleRow::Quit) => self.finish(),
                 None => {}
             },
@@ -1253,6 +1260,11 @@ impl App {
             (Some(Menu::Pause), 1) => self.set_menu(Some(Menu::Page(0))),
             (Some(Menu::Credits), k) if k == credits(crate::upscale::DLSS_BUILT).len() => self.set_menu(Some(self.home())),
             (Some(Menu::Credits), _) => {}
+            (Some(Menu::News), k) => match self.menu_items().len() - k {
+                1 => self.set_menu(Some(self.home())),
+                2 => self.set_menu(Some(Menu::Credits)),
+                _ => {}
+            },
             (Some(Menu::Pause), 7) => self.finish(),
             (Some(Menu::Pause), 2) => {
                 self.waypoints_back = Menu::Pause;

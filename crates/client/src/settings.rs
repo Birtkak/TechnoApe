@@ -138,6 +138,8 @@ settings! {
     // first-hour hints (tips.rs): shown or not, and which were shown, a bit a trigger (on no page)
     Hints "hints" "First-hour hints" Kind::Choice(OFF_ON), 1.0;
     HintsSeen "hints_seen" "Hints shown" Kind::Slider { lo: 0.0, hi: 127.0, step: 1.0, max: 127.0, unit: Unit::Pct }, 0.0;
+    // how many lines of "What's new" were seen (news.rs; on no page)
+    NewsSeen "news_seen" "News seen" Kind::Slider { lo: 0.0, hi: 9999.0, step: 1.0, max: 9999.0, unit: Unit::Pct }, 0.0;
     // the ore a prospecting tool looks for: 0 any, else its place in `ore::SOUGHT` and one (Shift and the wheel, on no page)
     SeekOre "prospect_for" "Prospecting for" Kind::Slider { lo: 0.0, hi: 99.0, step: 1.0, max: 99.0, unit: Unit::Pct }, 0.0;
     // the aimed-at outline's rainbow wave (ADR 0073); still holds its colours where they are
@@ -523,6 +525,7 @@ pub fn help(row: Row) -> &'static str {
         S::Pickups => "Shows what goes into your pack at the bottom right: its picture, how many came in, and how many you have now.",
         S::Coords => "Shows your latitude, longitude and height under the compass in creative. F3 always has them.",
         S::Hints => "Short tips under the compass the first time something happens, such as your first night.",
+        S::NewsSeen => "How much of What's new was read. Kept by the game itself.",
         S::HintsSeen => "Which first-hour hints have been shown already. Kept by the game itself.",
         S::SeekOre => "The ore your hammer or flint pick looks for. Changed with Shift and the wheel while you hold one.",
         S::Outline => "The outline round the block you aim at: a moving rainbow, a still one, or plain black.",
@@ -1159,7 +1162,7 @@ mod tests {
         // every setting is on a page, but for width and height, which the resolution row holds, and the sleep panel's hours
         let on_pages: Vec<Row> = (0..PAGES.len()).flat_map(page_rows).collect();
         for (i, d) in DEFS.iter().enumerate() {
-            assert!(i < 2 || [S::SleepHours, S::HintsSeen, S::SeekOre].iter().any(|s| *s as usize == i) || on_pages.iter().any(|r| matches!(r, Row::Set(s) if *s as usize == i)), "{} is on no page", d.key);
+            assert!(i < 2 || [S::SleepHours, S::HintsSeen, S::NewsSeen, S::SeekOre].iter().any(|s| *s as usize == i) || on_pages.iter().any(|r| matches!(r, Row::Set(s) if *s as usize == i)), "{} is on no page", d.key);
         }
     }
 
