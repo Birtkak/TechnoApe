@@ -229,7 +229,7 @@ impl Field {
 
     /// The caret and selection on `t` as drawn: a text no key has been on yet (a field just opened) has its caret
     /// at the end.
-    fn place(&self, t: &str) -> (usize, Option<(usize, usize)>) {
+    pub(crate) fn place(&self, t: &str) -> (usize, Option<(usize, usize)>) {
         if t == self.seen {
             (self.caret, self.selection())
         } else {
