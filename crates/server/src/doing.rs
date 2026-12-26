@@ -19,7 +19,8 @@ fn lasting(s: f64) -> String {
     match s {
         s if s < 60.0 => "less than a minute".into(),
         s if s < 7200.0 => plural((s / 60.0) as usize, "minute"),
-        s => plural((s / 3600.0) as usize, "hour"),
+        s if s < 360_000.0 => plural((s / 3600.0) as usize, "hour"),
+        _ => "over 100 hours".into(),
     }
 }
 
@@ -141,7 +142,7 @@ impl Server {
         let kg: f64 = units().filter(|c| !s.hurts.burnt(c.0) && feeds(c.0)).map(|c| luna::oxygen(&c.1).max(0.0)).sum();
         let inside = self.clients.iter().filter(|c| c.vitals.dead.is_none() && !c.creative && !c.spectator && ships::breathes(body, &cabin, c.phys.pos)).count();
         let each_s = inside.max(1) as f64 * luna::BREATH_KG + self.leaks(s, &cabin);
-        format!("Keeps the cabin in air: oxygen for {}", lasting(kg / each_s))
+        format!("Keeps the cabin in air for {}", lasting(kg / each_s))
     }
 
     /// Whether robots come to the robot chest at `b`.
@@ -188,7 +189,7 @@ impl Server {
 mod tests {
     #[test]
     fn time_is_told_in_whole_minutes_or_hours() {
-        assert_eq!([20.0, 60.0, 7100.0, 7200.0, 90_000.0].map(super::lasting), ["less than a minute", "1 minute", "118 minutes", "2 hours", "25 hours"]);
+        assert_eq!([20.0, 60.0, 7100.0, 7200.0, 90_000.0, 4e6].map(super::lasting), ["less than a minute", "1 minute", "118 minutes", "2 hours", "25 hours", "over 100 hours"]);
     }
 
     #[test]

@@ -136,9 +136,7 @@ fn a_life_support_aboard_says_how_long_its_air_lasts() {
     let id = s.ships[0].body;
     let unit = engine::trim::cells(s.world.rigid.get(id).unwrap()).find(|c| engine::ship::is_air(c.1)).unwrap().0;
     let says = |s: &Server| s.doing_aboard(0, unit);
-    let hours = |line: String| line.strip_prefix("Keeps the cabin in air: oxygen for ").and_then(|t| t.strip_suffix(" hours")).and_then(|t| t.parse::<usize>().ok()).unwrap_or_else(|| panic!("{line}"));
-    let one = hours(says(&s));
-    assert!(one >= 2, "a tank for {one} hours");
+    assert_eq!(says(&s), "Keeps the cabin in air for over 100 hours", "on a full tank");
     // over the wire, to who opens it
     let at = engine::ship::aboard_cell(&s.world, id, unit);
     s.clients[0].phys.pos = s.world.rigid.get(id).unwrap().to_world(unit.as_dvec3() + 0.5);
@@ -167,7 +165,12 @@ fn a_life_support_aboard_says_how_long_its_air_lasts() {
     let kept = std::mem::take(&mut s.ships[0].cabin);
     assert!(says(&s).starts_with("Needs a fuller oxygen tank"), "{}", says(&s));
     s.ships[0].cabin = kept;
-    hours(says(&s));
+    // by a hole it is minutes
+    let side = *s.ships[0].cabin.iter().next().unwrap();
+    let wall = (1..).map(|k| side + IVec3::X * k).find(|c| !s.ships[0].cabin.contains(c)).unwrap();
+    s.ships[0].hurts.holes.insert(wall.to_array());
+    assert!(says(&s).ends_with("minutes") || says(&s).ends_with("hours") && !says(&s).contains("over"), "{}", says(&s));
+    s.ships[0].hurts.holes.clear();
     let hatch = engine::trim::cells(s.world.rigid.get(id).unwrap()).filter(|c| BLOCKS.get(c.1).is_some_and(|d| d.name.starts_with("airlock hatch"))).collect::<Vec<_>>();
     for (c, m) in hatch {
         s.world.rigid.get_mut(id).unwrap().set_cell(c, BLOCKS.get(m).unwrap().opens.unwrap());
