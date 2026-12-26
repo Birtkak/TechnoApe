@@ -43,6 +43,18 @@ impl App {
         self.docking.station.is_some()
     }
 
+    /// Whether the ship of helm `h` comes to its berth in the yard it was built in, or on a huge ship: near there it is brought in, by no engine.
+    pub(crate) fn berths(&self, h: &engine::ship::Helm) -> bool {
+        let Some(ship) = self.rigid.get(&h.body) else { return false };
+        let goal = h.to.map(Goal::of);
+        let is = |s: &crate::rigid::Seen| match goal {
+            Some(Goal::Host(_)) => goal == Some(Goal::host(s.body.id)),
+            Some(Goal::Station | Goal::Via(_)) => h.yard && s.yard,
+            _ => false,
+        };
+        self.rigid.values().any(|s| is(s) && s.body.pos.distance(ship.body.pos) < SEEN_M + s.body.dims.max_element() as f64)
+    }
+
     /// The look `dt` on while the ship docks; `moved`: the mouse turned it.
     pub(crate) fn dock_look(&mut self, moved: bool, dt: f64) {
         let ship = self.helm.filter(|h| h.dock == Dock::Away && !h.yard && !self.crosses() && h.to.is_some_and(|t| matches!(Goal::of(t), Goal::Station | Goal::Via(_))));

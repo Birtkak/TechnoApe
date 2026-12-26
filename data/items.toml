@@ -818,12 +818,12 @@ grade = 3
 uses = 1600
 prospect = 40
 
-# Steel (ADR 0402): iron's grade, since grade 4 waits for core mining (ADR 0284); faster, and it lasts as long (iron: the developer, 2026-12-26).
+# Steel (ADR 0402): iron's grade, since grade 4 waits for core mining (ADR 0284); faster, and it lasts twice as long.
 [[material]]
 name = "steel"
 speed = 8.0
 grade = 3
-uses = 1600
+uses = 3200
 prospect = 48
 
 # The steam drill's bit (ADR 0402): twice steel's speed, `draws` the seconds of the steam worn a block takes (a steam tank's 20 s: 200
@@ -1228,7 +1228,7 @@ leaves = "stick"
 name = "star iron"
 speed = 11.0
 grade = 3
-uses = 2400
+uses = 4800
 
 [[item]]
 name = "star iron pick"
