@@ -1,7 +1,7 @@
 //! The friends' build updates itself from the Tower (ADR 0130; it replaced Join Tower.bat, 2026-11-29): a folder
 //! with `version.txt` beside the exe (the zip `tools/deploy.sh` makes) asks the Tower's page for its own at a
 //! double-click's start; another one is downloaded under the title's bar, laid over the folder and started, before
-//! any button answers. A build without version.txt (the repository's build/ and target/) never updates.
+//! any button answers. The same when the server turns out to be updated while the game runs (`refused`), which then joins it again. A build without version.txt (the repository's build/ and target/) never updates.
 use std::io::{BufRead, Read, Write};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
@@ -150,10 +150,10 @@ pub(crate) fn lay_over(from: &Path, to: &Path, exe: &str) -> Result<(), String> 
     Ok(())
 }
 
-/// Starts the folder's exe (the new one) as a double-click does, for `main` to end this one.
-pub(crate) fn restart(dir: &Path, exe: &str) {
+/// Starts the folder's exe (the new one) as a double-click does, or with `args` (a server to join again), for `main` to end this one.
+pub(crate) fn restart<'a>(dir: &Path, exe: &str, args: impl Iterator<Item = &'a String>) {
     crate::console::release();
-    if let Err(e) = std::process::Command::new(dir.join(exe)).current_dir(dir).spawn() {
+    if let Err(e) = std::process::Command::new(dir.join(exe)).args(args).current_dir(dir).spawn() {
         eprintln!("[technoape] the updated game did not start: {e}");
     }
 }

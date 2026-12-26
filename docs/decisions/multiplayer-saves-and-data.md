@@ -587,6 +587,8 @@ Windows' own `tar` into `update.new/`, each file moved over the folder (the runn
 started; no button answers meanwhile. A build without `version.txt` (the repository's) never updates. The title's
 Multiplayer row joins the server (`menu::TOWER`) and says whether it is up, its players and whether its build is
 this one. `crates/client/src/update.rs`.
+Since 2026-12-26 also while the game runs: refused by the home server as another build, it takes the update the same way and the new exe
+joins as the same player (`refused`, `join_after`); with none handed out yet the title says to try again in a few minutes.
 Alternatives rejected: a separate launcher window (a second binary and UI for one bar and a button).
 Replaces: 0130's launcher (`Join Tower.bat`).
 Open: a file the new build dropped stays in the folder; the Tower's address is in the client (`menu::TOWER`), not
