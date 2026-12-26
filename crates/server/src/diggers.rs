@@ -135,7 +135,7 @@ impl Server {
             let (item, n) = drills::mined(m);
             // (booked as a hand's dig books what it takes)
             *self.item_made.entry(item).or_default() += n as i64;
-            self.factory.note(self.tick, k, &[(item, n as i64)]);
+            self.factory.note(self.tick, k, self.world.block(unkey(k)), &[(item, n as i64)]);
             self.alarms.made(self.tick, k, &[(item, n as i64)]);
             let behind = self.behind(b);
             let left = self.fill(self.down_chutes(behind), Stack::new(item, n));

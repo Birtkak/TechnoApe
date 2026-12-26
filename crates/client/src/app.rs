@@ -448,6 +448,8 @@ pub(crate) struct App {
     pub(crate) flash: [(Instant, u8); 2],
     /// The clock when food was last eaten (bugs/2026-11-29_08-19-37).
     pub(crate) ate_at: f64,
+    /// The crumbs of the food at the mouth, how many bites have shed them, and the slot it came from (`crumbs`).
+    pub(crate) bitten: Option<(&'static str, u8, usize)>,
     pub(crate) dead: Option<String>,
     /// The mesh of the tiles that hold stored water, and how many of its quads the GPU has.
     pub(crate) water: water::WaterMesh,

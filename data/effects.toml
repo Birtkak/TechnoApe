@@ -1666,3 +1666,95 @@ shrink = 0.4
 look = "square"
 face = "puff"
 gradient = [[0.0, "snow light"], [1.0, "stone light"]]
+
+# Eating: crumbs off each bite, in the colour nearest to the food's (crates/client/src/crumbs.rs).
+[[effect]]
+name = "crumbs red"
+count = 7
+start = "point"
+speed = [0.15, 0.55]
+up = 0.35
+drag = 0.6
+ground = "stop"
+life = [0.5, 0.9]
+size = [0.008, 0.018]
+shrink = 0.3
+look = "square"
+spin = 8.0
+gradient = [[0.0, "berry r7"], [1.0, "berry r5"]]
+
+[[effect]]
+name = "crumbs orange"
+count = 7
+start = "point"
+speed = [0.15, 0.55]
+up = 0.35
+drag = 0.6
+ground = "stop"
+life = [0.5, 0.9]
+size = [0.008, 0.018]
+shrink = 0.3
+look = "square"
+spin = 8.0
+gradient = [[0.0, "ember r7"], [1.0, "ember r5"]]
+
+[[effect]]
+name = "crumbs yellow"
+count = 7
+start = "point"
+speed = [0.15, 0.55]
+up = 0.35
+drag = 0.6
+ground = "stop"
+life = [0.5, 0.9]
+size = [0.008, 0.018]
+shrink = 0.3
+look = "square"
+spin = 8.0
+gradient = [[0.0, "gold nugget r7"], [1.0, "gold nugget r5"]]
+
+[[effect]]
+name = "crumbs brown"
+count = 7
+start = "point"
+speed = [0.15, 0.55]
+up = 0.35
+drag = 0.6
+ground = "stop"
+life = [0.5, 0.9]
+size = [0.008, 0.018]
+shrink = 0.3
+look = "square"
+spin = 8.0
+gradient = [[0.0, "bakelite r7"], [1.0, "bakelite r5"]]
+
+[[effect]]
+name = "crumbs pale"
+count = 7
+start = "point"
+speed = [0.15, 0.55]
+up = 0.35
+drag = 0.6
+ground = "stop"
+life = [0.5, 0.9]
+size = [0.008, 0.018]
+shrink = 0.3
+look = "square"
+spin = 8.0
+gradient = [[0.0, "fat r8"], [1.0, "fat r6"]]
+
+[[effect]]
+name = "crumbs blue"
+count = 7
+start = "point"
+speed = [0.15, 0.55]
+up = 0.35
+drag = 0.6
+ground = "stop"
+life = [0.5, 0.9]
+size = [0.008, 0.018]
+shrink = 0.3
+look = "square"
+spin = 8.0
+gradient = [[0.0, "mandrill blue r7"], [1.0, "mandrill blue r5"]]
+

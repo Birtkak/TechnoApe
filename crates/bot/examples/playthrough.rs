@@ -1115,6 +1115,7 @@ impl Run {
 
     fn take(&mut self, b: Block, slot: usize, n: u16) -> Res {
         let item = self.fire(b).and_then(|f| f.slots[slot]).map(|s| s.item);
+        self.tidy(1, |_| false);
         let to = (0..CRAFT_AT).find(|&s| self.b.slots[s].is_some_and(|t| Some(t.item) == item && t.n + n <= ITEMS.stack(t.item))).or_else(|| engine::items::usable(&self.b.slots).find(|&s| self.b.slots[s].is_none())).ok_or("the pack is full")?;
         self.act(Cmd::Take(self.at(b), slot as u16, to as u16, n));
         self.wait(0.1);

@@ -69,7 +69,9 @@ Moved out of CLAUDE.md (principle 15) so a feature's keys do not touch the file 
   of the planet work, which stand still and why, and what is made and used a minute; on the globe a red square on each that stands still.
   Click a row to see its nearest machine on the map and have it marked in the world until you are there. Another planet's factory:
   its row in the list. The wheel goes through a list; click an item for its graph over 10 minutes, 1 hour or 10 hours, how much was ever made of it, and
-  which machines wait for it. The watts at its top right open the same page for power: made, used, how long the batteries last, and what takes the most.
+  which machines wait for it; and which machines make it and use it, how much each kind: click one to find the nearest. "Too few make it: build more"
+  stands there when all that make it work, all of it is used and others still wait. When all your machines together have made and dug 1 000 things a card says so to
+  everyone, and again at each ten times that. The watts at its top right open the same page for power: made, used, how long the batteries last, and what takes the most.
   Off-screen: `acts="1:say:/start compute,6:factory"`, `globe:mode:factory`; `factory:0` clicks the first row,
   `factory:item:iron ingot` opens an item and `factory:item:power` the power, `factory:span:1` shows its hour, `factory:rows:8` turns the list.
 - Signal lights ([draft]): every machine has a small light on top. Green: it works. Amber, slowly breathing: it waits (nothing to do, or full; a battery or flywheel: nearly empty). Red, blinking twice: it is stuck
@@ -822,6 +824,9 @@ Moved out of CLAUDE.md (principle 15) so a feature's keys do not touch the file 
   with every gantry and landing pad, what a gantry still lacks, what flies and what is in orbit. **Stop its launches** holds a gantry's rockets back, **Land on any
   pad** picks the landing pad when there are more. Zoomed out, lines show the cargo routes and dots what flies along them. The map key shows the same from anywhere.
 - A gantry is set on its card there: at its lit mission control, or from anywhere once a **relay satellite** is over that world.
+  Nobody having set it, it flies to a world with ground in reach. From the moons of Jupiter, Saturn, Uranus and Neptune, from Pluto and
+  Ceres no rocket reaches Terra, and picking a destination there says so: a mass driver throws cargo home where there is no air, your ship takes it from
+  everywhere ([draft], 2026-12-26). Check: `cargo test -p server what_is_mined`.
 - Put a carrier rocket, propellant canisters and one payload in the gantry (by hand, chute or belt) and close it: it launches after ten
   seconds. Open it again to stop the count.
 - Payloads: survey, mapping, weather, relay and power satellite (the last needs a **rectenna** on the ground), luna probe, and after a probe has landed, supply pod
@@ -872,6 +877,8 @@ Moved out of CLAUDE.md (principle 15) so a feature's keys do not touch the file 
   4096 blocks); used on a ship's cockpit it saves the whole ship on its pad at once, and says how many of each block it takes; the place button with the **drawn plan** lays it out on the block looked at, turned with you, and again takes it back. The
   robots take the blocks from the chests, or fill the ghosts in by hand: each block goes down turned as its ghost, and the plan says what you still need. A **clearing plan** on two corners marks what is to go, and again unmarks it.
 - Repair: what a fire, an impact or a melt takes within a station's reach is laid out to be built again by itself.
+- When builder robots can't go on with what is laid out, the nearest robot station says why ([draft]): no builder robot, or how many of which
+  block its chests are short of, as soon as it is laid out. It stands in the map's Factory view too (P): click it to find the station.
 - `/robots` says how the networks stand; `/robots cancel` drops all work laid out.
 
 ## Blueprints ([draft])
@@ -1035,6 +1042,7 @@ ordinary and `play` builds have no hooks at all.
 - A chest's lid is up while you have it open. Others' chests are not seen to open yet.
 - Emotes (2026-12-23): hold V, move the mouse to Wave, Point or Sit and let go; the others near you see it. A wave lasts 3 s, pointing 6 s along your look, sitting until you walk, jump or crouch (or Sit again); you can wave or point sitting down, and working with your hands ends a wave or a point. A chair, a stool or a bench is sat on. Off-screen: `acts="1:emote:wave"` (`point`, `sit`), the wheel `emotes`, let go `emotes-`; a bot `gesture sit wave`, `gesture off`. Check: `cargo test -p server gestures`.
 - Ping (2026-12-26): look at a place within 512 m and press the key left of 1 (`` ` ``, rebindable: "Ping: show others a place"). Everyone sees your name and how far it is over that place, through what stands between, and on the compass, for 12 s; your arm points at it. One a player, the last. Off-screen `acts="1:ping"`; a bot `ping dx dy dz`. Check: `cargo test -p server a_ping`.
+- Finding a friend (2026-12-26): everyone on your world is on the compass, a small figure in the colour of their pings; look their way and their name and distance stand under it. K hides them with the waypoints. On the map they are in the list under their world (Land and Travel), with a card and "Make a waypoint". Off-screen `globe:pick:<name>`.
 - Sharing a waypoint (2026-12-26): "Share with friends" on a waypoint's card on the map, or on its page. Everyone else playing then has it among their own waypoints, to rename, hide or delete as they like; one that stands there already is not doubled. A card says with whom it is shared. A bot `share dx dy dz <name>`; `sharerow <n> <block>` shares a blueprint. Check: `cargo test -p server a_waypoint_is`.
 - Photo mode (2026-12-23): F6. The interface is gone and the camera leaves your eyes: the walk keys, jump and crouch move it (sprint faster), the mouse turns it, Q and E tilt it, the wheel zooms 1x to 3x, F5 goes to your face, your back or your own eyes, V held gives the emotes. Left click or F2 saves the picture to `screenshots/<UTC time>.png` in the game's folder; F6 or Esc leaves. The camera stays within 6 m of your head and where your head can see it, so not behind a wall. The world runs on and you stand still: being hurt ends it. Off-screen: `acts="1:photo,3:photo:1,0.3,2.5,5:screenshot"` (metres to the right, up and ahead of you).
 - F2 saves the screen as it is, the interface with it, at any time (2026-12-23). Off-screen `screenshot`.

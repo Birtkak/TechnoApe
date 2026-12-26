@@ -6195,7 +6195,7 @@ want {want:?}");
     }
 
     /// A model of `data/models` loaded as `load` loads it: its painting, its boxes, its pictures.
-    pub(super) fn shipped(name: &str) -> Loaded {
+    pub(crate) fn shipped(name: &str) -> Loaded {
         let pal = engine::palette::Palette::parse(include_str!("../../../data/palette.toml")).unwrap();
         let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data/models");
         let text = std::fs::read_to_string(dir.join(format!("{name}.toml"))).unwrap();

@@ -1595,6 +1595,33 @@ Claude's choice in the same round, not judged by the developer yet.
 - Kept as the line of item 0 (`output::POWER`) in kJ, so the save's part `output` needs no change; the server adds each body's step once a second.
 - PROTOCOL 0x7A_004C (`Overview::power` and `grid`; `ToServer::Factory::item` may be 0).
 
+### Who makes and who uses an item (ADR 0724, 2026-12-26)
+An item's page said that iron ran short, not where it is made, nor what eats it, nor whether more smelters would help. Claude's choice in the same round,
+not judged by the developer yet.
+- Under the graph, side by side: the two kinds of machine that make the most of it and the two that use the most, how many of each worked in the last 5 minutes
+  and what they do a minute together; "(+3 more)" counts the kinds left out. A click finds the nearest, as a row of the machines that stand still does.
+- "Too few make it: build more" only when it is true: every machine that made it works, none of their kind stands still, next to nothing is left over and
+  another machine waits for it. In any other case the trouble is power, room or a belt, and the rows under it say which.
+- A kind's numbers are counted by kind in the same buckets as the item's (`Count::kinds`), so they add up to the number above them.
+- What one machine makes a minute stands in its recipe and in its window (at full power there), so how many are needed can be planned.
+- On the wire: `Overview::parts`, for the round that joins it.
+
+### Robots say what they lack (ADR 0726, 2026-12-26)
+A blueprint of hundreds of blocks stopped half way with no word: the robots lay at home, and only counting chests told that conveyors had run out. Claude's
+choice in the swarm round, not judged by the developer yet.
+- It is a reason like any machine's (`Why::NoInput` with the block), so the Factory view, the panel and the light of the station all have it, and the item's
+  page lists it under what it holds up. No new screen, nothing on the wire.
+- Told by one station a network, the one nearest to most of the blocks that wait, of the thing it lacks most of, and before the chests run out: what is
+  laid out less what the chests and the robots hold. Its window has the number. Counted 2,048 blocks each half second, so the biggest plan takes half a minute.
+- A station with cargo robots alone asks for builder robots when something is laid out in its reach, also what a hand is to fill.
+- Not told: a request chest nobody can fill, as those stand empty by design, and blocks out of every station's reach.
+
+### A card when the machines have made a thousand things (ADR 0725, 2026-12-26)
+The developer wants to feel the impact of huge factories (2026-12-23), and nothing marked how far one had come. Claude's choice, not judged yet.
+- Everyone gets one card when all machines on all worlds together have made 1 000, 10 000, 100 000 things (what drills dig is in it) and so on to a
+  billion: some six cards in a long game, no reward. With nobody there it waits for the first who comes. Not one an item: sixty items would make hundreds.
+- Found from the totals that are saved anyway (`output`), so the save does not change and an old world tells only what it passes from now on.
+
 ### Alarms from far factories (ADR 0663, 2026-12-24)
 The developer's call, 2026-12-24: "Mars has no power" or "Luna's titanium stopped" reaches the player wherever they are, with one press to go there.
 Calm by rule: one line a trouble, said once, and only its root. It is no screen of its own: the lines stand under their worlds in the map's Factory view.
