@@ -98,6 +98,15 @@ impl Notice {
     }
 }
 
+/// Things told in a row: "a, b and c".
+pub fn and(list: &[String]) -> String {
+    match list {
+        [] => String::new(),
+        [one] => one.clone(),
+        [most @ .., last] => format!("{} and {last}", most.join(", ")),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

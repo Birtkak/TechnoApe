@@ -10,7 +10,7 @@ Players of a small game cannot look up a guide, so each system says itself what 
 | What players type, answers to commands, who joins or leaves, deaths, sleep | The chat | `Server::say`, `ToClient::Chat` |
 | Something just happened, or a press was refused | A card at the bottom left | `engine::notice::Notice`, `Client::tell` (one player), `Server::announce` (all) |
 | Why a machine stands still | The panel of the machine looked at, as what it needs next | `engine::factory::Why::needs` |
-| What a holder of things (a robot chest, a fuel loader, a mass driver) needs, or that it works | A line over its open window, kept up to date | `server::doing`, `ToClient::Doing` |
+| What a holder of things (a robot chest, a fuel loader, a mass driver, a space elevator, a pod pad) needs, or that it works | A line over its open window, kept up to date | `server::doing`, `ToClient::Doing` |
 | The player's own body: hunger, cold, heat, bad air, a suit running empty, radiation | A card before it hurts, and one as it turns deadly | `engine::vitals::Unwell`, `Harm::says` |
 | A tool that will not do | A card as the dig begins | `engine::edit::wrong_tool` |
 | What the factories made while a player was away from a server | One card, 20 s after they are in again | `server::away` |

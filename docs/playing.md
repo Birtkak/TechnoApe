@@ -1063,8 +1063,9 @@ ordinary and `play` builds have no hooks at all.
 
 ## The space elevator ([draft])
 - Build the anchor within 10 degrees of the equator (on Luna: of the middle of her near side): 7 x 7 x 3 `anchor footing`, with a `space
-  elevator interface`, an `elevator desk` and an `elevator cabin` among them; the journal's entry has the shape. A right click on the desk says what
-  it still takes, its charge, or how far off the equator it stands and which way to go.
+  elevator interface`, an `elevator desk` and an `elevator cabin` among them; the journal's entry has the shape. A right click on the desk lists what
+  the next stage still takes, how the elevator does and what it waits for, or how far off the equator it stands and which way to go. The line over the
+  anchor's hold says as much, and the one over a pod pad why no pod comes.
 - Feed `tether spool`s (8 steel ingots in the wire drawer) and the stage's parts by belt through any wall. Wire goes to any wall too.
 - `pod pad`: put one of each thing you want in it. An anchor with a tether, power, `cargo pod`s and those things in its hold sends them; from
   the second stage to pads on other bodies too. A belt from the pad always leaves one of each behind.
