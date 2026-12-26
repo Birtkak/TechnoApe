@@ -156,6 +156,7 @@ impl Server {
             falls: Default::default(),
             meteors: Vec::new(),
             shelter: None,
+            stowed: Vec::new(),
             fall_t: None,
             shower_t: None,
             shower_asker: None,

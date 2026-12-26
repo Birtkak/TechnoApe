@@ -1954,6 +1954,7 @@ impl Server {
         // (a carried ship after the one that carries it: it stands where that one is now)
         self.ships.sort_by_key(|s| s.aboard.is_some());
         self.loose_berths();
+        self.stow();
         // (who floated into a ship is aboard it from here on, before any ship moves: moved with it once)
         for c in self.clients.iter_mut().filter(|c| c.phys.beside.is_some()) {
             if let Some(d) = self.world.rigid.deck(c.phys.pos).map(|b| b.id) {
@@ -2109,6 +2110,7 @@ impl Server {
             self.tell_helm(k);
             k += 1;
         }
+        self.carry_stowed();
         self.gaze_ahead();
         self.tell_burns();
     }
@@ -3007,6 +3009,8 @@ impl Server {
         // the rovers lashed down in it stand where they stood
         let (mid, q) = (self.world.block_centre(helm), rot * DQuat::from_rotation_z(quarter as f64 * std::f64::consts::FRAC_PI_2));
         self.unload_rovers(s.body, |l| mid + q * (l - (s.helm.as_dvec3() + 0.5)), q);
+        let from = s.helm.as_dvec3() + 0.5;
+        self.unstow(s.body, |l| mid + q * (l - from));
         // who left the server aboard comes back to it here
         for (name, l) in &s.riders {
             if let Some(a) = self.absent.get_mut(name) {

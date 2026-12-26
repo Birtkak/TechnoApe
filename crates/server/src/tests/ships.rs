@@ -568,6 +568,38 @@ fn a_big_wreck_costs() {
     assert!(s.ships.is_empty());
 }
 
+/// What was dropped in a ship before it lifts off lies on its floor in the air, and in its cabin where it stands again.
+#[test]
+fn what_lies_in_a_ship_is_in_it_still_where_it_lands() {
+    let (mut s, l) = server_with(1);
+    let helm = built(&mut s);
+    let iron = engine::items::ITEMS.named("iron ingot").unwrap();
+    let cell = Block { pos: helm.pos - IVec3::X, ..helm };
+    s.lay(cell, vec![engine::items::Stack::new(iron, 9)], (9, u64::MAX));
+    run(&mut s, 1.0);
+    l[0].send(ToServer::Use(helm));
+    s.tick();
+    assert_eq!(s.ships.len(), 1, "{:?}", chat(&l[0]));
+    s.ships[0].launch = Default::default();
+    let lies = |s: &Server| s.world.rigid.list.iter().find(|b| b.loose.is_some_and(|x| x.stack.item == iron)).map(|b| b.pos);
+    let from = s.world.rigid.get(s.ships[0].body).unwrap().to_local(lies(&s).unwrap());
+    l[0].send(ToServer::Input(Input { jump: true, ..Default::default() }));
+    run(&mut s, 6.0);
+    let up = s.world.rigid.get(s.ships[0].body).unwrap().to_local(lies(&s).unwrap());
+    assert!(up.distance(from) < 0.5 && s.world.altitude(lies(&s).unwrap()) > 10.0, "{from} then {up}, {} m up", s.world.altitude(lies(&s).unwrap()));
+    s.clients[0].vitals.dead = Some("a test".into());
+    let mut t = 0;
+    while !s.ships.is_empty() && t < 180 {
+        run(&mut s, 1.0);
+        t += 1;
+    }
+    run(&mut s, 3.0);
+    let (at, seat) = (lies(&s).unwrap(), s.clients[0].phys.pos);
+    let under = s.world.block(s.world.block_at(at - phys::up(&s.world, at) * 0.5));
+    assert!(s.ships.is_empty() && at.distance(seat) < 5.0, "landed after {t} s: {} m off", at.distance(seat));
+    assert!(BLOCKS.get(under).is_some_and(|d| d.name.contains("hull")), "on the cabin's floor: {:?}", BLOCKS.get(under).map(|d| &d.name));
+}
+
 /// The review of 2026-12-22: a ship too wide is refused, not a crash; one who leaves the server in flight comes back aboard; a battery keeps
 /// its charge; a dead pilot's helm is let go and the ship lands; a tank that stands alone takes its propellant with it.
 #[test]

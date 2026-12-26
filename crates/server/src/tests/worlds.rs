@@ -740,3 +740,103 @@ fn a_closed_room_is_a_home_on_every_world() {
     }
     assert!(bad.is_empty(), "{bad:?}");
 }
+
+/// Dying far from home, on every world with ground: what was carried lies where it fell ten minutes on, still marked, and one wakes on one's bed there and lives
+/// while its room holds air. The room holed, the bed would only kill again and again: one wakes at the start, told so, and the bed stays home until it is mended.
+#[test]
+fn who_dies_on_any_world_wakes_where_there_is_air_and_finds_its_things() {
+    let only = std::env::var("WORLDS_ONLY").unwrap_or_default();
+    let (mut s, c) = sky(1536, 1);
+    let iron = ITEMS.named("iron ingot").unwrap();
+    let mut bad = Vec::new();
+    for i in 1..s.world.bodies.len() {
+        let name = s.world.bodies[i].name.clone();
+        if s.world.bodies[i].gas || !only.is_empty() && !only.split(',').any(|o| o == name) {
+            continue;
+        }
+        bring(&mut s, i);
+        let g = place(&s, i, true);
+        let last = s.world.bodies[i].n - 5;
+        let feet = Block { pos: glam::IVec3::new(g.pos.x.clamp(4, last - 14), g.pos.y.clamp(4, last), g.pos.z + 4), ..g };
+        let mut put: Vec<(i32, i32, i32, &str)> = Vec::new();
+        for k in 0..125 {
+            let (x, y, z) = (k % 5 - 2, k / 5 % 5 - 2, k / 25 - 1);
+            put.push((x, y, z, if x.abs() == 2 || y.abs() == 2 || z == -1 || z == 3 { "steel" } else { "air" }));
+        }
+        put.extend([(2, 0, 1, "habitat air unit"), (3, 0, 1, "electric flywheel"), (1, 1, 0, "bed")]);
+        let on = set_up(&mut s, feet, &put);
+        let (unit, bed) = (on[125], on[127]);
+        s.chests.insert(key(unit), vec![Some(Stack::new(ITEMS.named("oxygen tank").unwrap(), 1)); items::CHEST_SLOTS]);
+        s.put(0, s.world.block_centre(feet) - phys::up(&s.world, s.world.block_centre(feet)) * 0.49, DVec3::X);
+        wait(&mut s, 3.0);
+        c.send(ToServer::Use(bed));
+        wait(&mut s, 0.2);
+        s.clients[0].seat = None;
+        if s.clients[0].marks.home != Some(bed) {
+            bad.push(format!("{name}: the bed is no home"));
+        }
+        // out in the open, 12 blocks off, in its suit, ore in its pack
+        let out = s.world.air_over_ground(i, (s.world.block_centre(Block { pos: feet.pos + glam::IVec3::new(12, 0, 0), ..feet }) - s.world.bodies[i].centre).normalize());
+        let die = |s: &mut Server, at: Block| {
+            s.clients[0].creative = false;
+            s.put(0, s.world.block_centre(at) - phys::up(&s.world, s.world.block_centre(at)) * 0.49, DVec3::X);
+            c.send(ToServer::Chat("/hurt 40".into()));
+            s.tick();
+            assert!(s.clients[0].vitals.dead.is_some(), "dead");
+            drain(&c);
+            c.send(ToServer::Respawn);
+            s.tick();
+            drain(&c).iter().filter_map(|m| m.told()).collect::<Vec<_>>()
+        };
+        let mend = |s: &mut Server, m: u16| {
+            s.world.set_block(Block { pos: feet.pos + glam::IVec3::new(0, 0, 3), ..feet }, m);
+            wait(s, 1.5);
+        };
+        s.clients[0].slots.fill(None);
+        s.clients[0].slots[items::WEAR_AT + 1] = Some(Stack::new(suit_for(&name), 1));
+        s.clients[0].slots[0] = Some(Stack::new(iron, 9));
+        if !die(&mut s, out).iter().any(|t| t.contains("You have no suit on")) {
+            bad.push(format!("{name}: not told to put a suit on"));
+        }
+        let woke = s.clients[0].phys.pos.distance(vitals::wake_at(&s.world, bed));
+        let mut ids: Vec<u32> = s.world.rigid.list.iter().filter(|b| b.loose.is_some()).map(|b| b.id).collect();
+        ids.sort_unstable();
+        let mut died = None;
+        for t in 0..600 * TICK_HZ as usize {
+            s.tick();
+            if s.clients[0].vitals.dead.is_some() {
+                died = Some(format!("after {} s: {:?}", t / TICK_HZ as usize, s.clients[0].vitals.dead));
+                break;
+            }
+        }
+        let far = ids.iter().filter_map(|id| s.world.rigid.get(*id)).map(|b| b.pos.distance(s.world.block_centre(out))).fold(0.0, f64::max);
+        let left = ids.iter().filter(|id| s.world.rigid.get(**id).is_some()).count();
+        let marked = !s.clients[0].marks.death.is_empty();
+        println!("{name}: woke {woke:.1} m from the bed, died there {died:?}; {left} of {} stacks, at most {far:.1} m off, marked {marked}", ids.len());
+        if woke > 0.1 || died.is_some() || left != 2 || ids.len() != 2 || far > 8.0 || !marked {
+            bad.push(format!("{name}: wakes {woke:.1} m off, {died:?}, {left} stacks, {far:.1} m, {marked}"));
+        }
+        // a hole in the roof
+        mend(&mut s, AIR);
+        s.clients[0].vitals = vitals::Vitals::default();
+        let told = die(&mut s, out);
+        let start = s.clients[0].phys.pos.distance(s.spawn());
+        if start > 0.1 || s.clients[0].marks.home != Some(bed) || !told.iter().any(|t| t.contains("no air to breathe at your bed")) {
+            bad.push(format!("{name}, holed: {start:.1} m from the start, {told:?}"));
+        }
+        if !s.home_line(bed).contains("there is no air") {
+            bad.push(format!("{name}, holed: a home like any"));
+        }
+        // and mended
+        mend(&mut s, BLOCKS.id("steel"));
+        die(&mut s, out);
+        let woke = s.clients[0].phys.pos.distance(vitals::wake_at(&s.world, bed));
+        if woke > 0.1 {
+            bad.push(format!("{name}, mended: wakes {woke:.1} m off"));
+        }
+        s.clients[0].creative = true;
+        s.clients[0].vitals = vitals::Vitals::default();
+        s.world.rigid.list.retain(|b| b.loose.is_none());
+    }
+    assert!(bad.is_empty(), "{}", bad.join("\n"));
+}

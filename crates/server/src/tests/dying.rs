@@ -224,6 +224,8 @@ fn a_bed_on_a_world_not_loaded_yet_stays_home_and_its_world_loads_at_the_death()
         s.world.set_block(Block { pos: bed.pos + glam::IVec3::Z * z, ..bed }, AIR);
     }
     assert!(vitals::sleeping_place(&s.world, bed), "a bed one can lie on");
+    // (in a room that keeps air, else none wakes there)
+    s.world.rooms.extend((1..4).map(|z| Block { pos: bed.pos + glam::IVec3::Z * z, ..bed }));
     s.clients[0].marks.home = Some(bed);
     l.send(ToServer::Respawn);
     s.tick();
