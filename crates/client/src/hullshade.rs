@@ -2,6 +2,7 @@
 //! fell through them into a closed cabin. The shader walks the sun's ray through that one body's cells instead (shader_light.wgsl `hull_hides`),
 //! which lie behind the lamp grid in its buffer. A body's lamps light nothing either, so its closed rooms have a light of their own there
 //! (`cabin_light`), or they would be black.
+// shortcut: the ground in a flying ship's box takes its shadow, that beyond the box none.
 // shortcut: one body, the nearest to the eye; another ship beside it is lit through as before. When two are looked at from close by, more of them.
 use crate::app::App;
 use crate::gpu::LAMP_GRID_LEN;
@@ -54,21 +55,23 @@ pub(crate) fn cells(b: &Rigid) -> Arc<[u32]> {
         engine::pipes::FACES.iter().map(|f| c + *f).filter(within).for_each(|c| come(c, &mut todo));
     }
     let open = |c: IVec3| !within(&c) || out[at(c)];
+    // what stands in a cell beside shut-in air and lets the sun by is of that room: its faces are lit as the room is
+    let in_room = |c: IVec3| if engine::pipes::FACES.iter().any(|f| within(&(c + *f)) && !shut(c + *f) && !open(c + *f)) { INSIDE } else { 0 };
     let mut words = vec![0u32; b.cells.len().div_ceil(16)];
     for c in every() {
         let m = b.cell(c);
         let code = if !shut(c) {
             if open(c) { 0 } else { INSIDE }
         } else if !BLOCKS.opaque(m) {
-            // (glass, a ship's window: of the room behind it, as its frame is)
-            if engine::pipes::FACES.iter().any(|f| within(&(c + *f)) && !shut(c + *f) && !open(c + *f)) { INSIDE } else { 0 }
+            // (glass, a ship's window: its frame is the room's)
+            in_room(c)
         } else if BLOCKS.get(m).is_none_or(|d| d.model.is_none()) {
             STOPS
         } else if engine::pipes::FACES.iter().any(|f| open(c + *f)) {
             WALL
         } else {
-            // (a machine in the cabin)
-            0
+            // (a machine or a seat in the cabin)
+            in_room(c)
         };
         words[at(c) / 16] |= code << (2 * (at(c) % 16));
     }
@@ -95,7 +98,11 @@ impl App {
             let p = rot.inverse() * (eye - pos) + com;
             p.distance(p.clamp(DVec3::ZERO, s.body.dims.as_dvec3()))
         };
-        let near = self.rigid.values().filter(|s| s.body.loose.is_none() && !s.yard && self.scoped() != Some(s.body.id)).map(|s| (far(s), s)).filter(|s| s.0 < NEAR && !s.1.walls().is_empty()).min_by(|a, b| a.0.total_cmp(&b.0));
+        let near = self.rigid.values().filter(|s| s.body.loose.is_none() && !s.yard && self.scoped() != Some(s.body.id)).map(|s| (far(s), s)).filter(|s| s.0 < NEAR && !s.1.walls().is_empty()).min_by(|a, b| {
+            // (its own ship first, then of two whose boxes it is in the small one, on the other's deck)
+            let key = |s: &(f64, &crate::rigid::Seen)| (self.aboard.map(|a| a.0) != Some(s.1.body.id), s.0, s.1.body.cells.len());
+            key(a).partial_cmp(&key(b)).expect("no such distance is NaN")
+        });
         let Some(gpu) = self.gpu.as_ref() else { return };
         let mut told = self.hull_told.borrow_mut();
         let put = |at: usize, w: &[u32]| gpu.queue.write_buffer(&gpu.lamp_cells, ((LAMP_GRID_LEN + at) * 4) as u64, bytemuck::cast_slice(w));
@@ -147,7 +154,7 @@ mod tests {
         let (slope, pane, planter) = (IVec3::new(0, 2, 2), IVec3::new(4, 2, 2), IVec3::new(2, 2, 1));
         let w = cells(&room(&[(slope, "ship hull slope"), (pane, "ship window"), (planter, "chest")]));
         assert_eq!([IVec3::ZERO, slope, pane, IVec3::splat(2)].map(|c| code(&w, c)), [STOPS, WALL, INSIDE, INSIDE]);
-        assert!(code(&w, planter) != WALL, "what stands in the cabin is no wall");
+        assert_eq!(code(&w, planter), INSIDE, "what stands in the cabin is no wall, and lit as the cabin is");
     }
 
     #[test]
