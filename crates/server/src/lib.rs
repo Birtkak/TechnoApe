@@ -43,6 +43,7 @@ mod stage;
 mod cutter;
 mod factory;
 mod acidrain;
+mod hurricane;
 mod alarms;
 mod lights;
 mod overlay;
@@ -114,6 +115,7 @@ mod tide;
 mod weight;
 mod arrival;
 mod stores;
+mod tally;
 mod street;
 pub use replay::*;
 
@@ -514,6 +516,8 @@ struct Client {
     vent: Option<(usize, usize)>,
     /// The world and what it was told of the acid rain there (`acid_rain`): 0 nothing or over, 1 it rains, 2 it comes.
     acid: (usize, u32),
+    /// What it was told of a hurricane where it is (`hurricanes`): 0 nothing or past, 1 it comes, 2 it blows.
+    gale: u8,
     /// The valley that floods on whose ground it is, by body and valley (`run_floods`): told as it comes in.
     valley: Option<(usize, usize)>,
     sent_rad: Option<(u32, u32, Option<(bool, u32)>)>,
@@ -572,6 +576,8 @@ struct Client {
     gazes: Option<voyage::Gazes>,
     /// In a space elevator's cabin ([draft], `elevator`), shut and heated: where it got in, and is saved. Not saved itself.
     aboard: Option<DVec3>,
+    /// Where it stood last tick, from the middle of the body it stood on; None while it is not on foot (`tally`).
+    trod: Option<(usize, DVec3)>,
     /// Whether it is where a station or a capsule keeps air, warmth and the sun's rays right ([draft], `station`).
     aired: bool,
     /// Told that the water is near what its suit holds (`engine::depths`).
@@ -851,6 +857,8 @@ pub struct Server {
     /// before funnels that still wait for theirs (saved).
     funnels: BTreeSet<PileKey>,
     takers: Vec<chutes::Taker>,
+    /// The belt ends whose item found no room, by lane: what it was, and the tick it is asked for again.
+    full_ends: HashMap<(Block, usize), (Stack, u64)>,
     old_ends: chutes::OldEnds,
     split: BTreeSet<PileKey>,
     belts_told: bool,
@@ -1005,6 +1013,8 @@ pub struct Server {
     street: street::Street,
     /// The worlds a ship's crew has reached, by name, and whether on its ground (`arrival`).
     reached: BTreeSet<(String, bool)>,
+    /// What each player did here, by name (`tally`).
+    tallies: BTreeMap<String, engine::tally::Tally>,
 }
 
 #[cfg(test)]

@@ -919,6 +919,8 @@ pub struct Fx {
     /// The planet's wind where the camera is, its frame, m/s (ADR 0076): a particle of the planet with drag
     /// slows toward it rather than to rest, so leaves, smoke and snow drift with the weather.
     pub wind: Vec3,
+    /// The body whose wind that is.
+    pub wind_on: u16,
     pool: Vec<P>,
     out: Vec<FxGpu>,
     /// `gas_last`'s billows by the square of their distance; kept to reuse its room.
@@ -1054,6 +1056,7 @@ impl Fx {
         Fx {
             on,
             wind: Vec3::ZERO,
+            wind_on: 0,
             pool: Vec::with_capacity(cap),
             out: Vec::with_capacity(cap + CRACKS),
             gas: Vec::with_capacity(cap),
@@ -1585,7 +1588,7 @@ impl Fx {
             q.age += dt;
             if !q.rest && q.age < q.life {
                 let up = q.p.normalize();
-                let air = if q.body == 0 { self.wind } else { Vec3::ZERO };
+                let air = if q.body == self.wind_on { self.wind } else { Vec3::ZERO };
                 let pull = if gas { 0.0 } else { r.gravity + (1.0 - r.gravity) * thin };
                 let pull = if thin > 0.0 { pull } else { r.gravity };
                 q.v += (up * (-g0 * pull) + (air * r.wind - q.v) * r.drag * (1.0 - thin)) * dt;

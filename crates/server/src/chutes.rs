@@ -22,8 +22,13 @@ const RUN: usize = 64;
 
 /// The longest belt followed to its end.
 const LONG: usize = 256;
-/// Ticks between looks at where belts start and at what lies loose on them, and between tellings of all that is near.
+/// Ticks between looks at where belts start and at what lies loose on them.
 const LOOK: u64 = TICK_HZ as u64 / 4;
+/// The tick of a `LOOK` it is done at.
+const LATE: u64 = 3;
+/// Up to so many ticks more than one a thing waits at the end of a belt before what had no room for it is asked again.
+const AGAIN: u64 = TICK_HZ as u64 / 5;
+/// Ticks between tellings of all that is near.
 const TELL: u64 = 2 * TICK_HZ as u64;
 /// How far from a player belts are told, m: further than a pile is drawn.
 const TOLD_M: f64 = 80.0;
@@ -315,7 +320,8 @@ impl Server {
         let mut did = Did::default();
         if !self.world.turning.is_empty() || !self.world.belts.is_empty() {
             let mut belts = std::mem::take(&mut self.world.belts);
-            if self.tick.is_multiple_of(LOOK) {
+            // (off the ticks at which the power, the furnaces and all else that goes by the second are stepped)
+            if self.tick % LOOK == LATE {
                 self.look_at_belts(&mut belts, &mut did);
             }
             let told = std::cell::RefCell::new(&mut did);
@@ -330,9 +336,17 @@ impl Server {
                 if s.gate {
                     self.sort(&mut belts, &mut did, s, i, d);
                 } else {
+                    // (hundreds stand at the ends of a big factory, and each asking costs what the holder has slots)
+                    if self.full_ends.get(&(s.at, s.lane)).is_some_and(|e| e.0 == i.stack && self.tick < e.1) {
+                        continue;
+                    }
                     let ahead: Vec<Block> = self.ahead(s.at, d).collect();
                     if ahead.into_iter().any(|h| self.fill(h, i.stack) == 0) {
                         did.take(&mut belts, s.at, s.lane, s.k);
+                    } else {
+                        // (each its own while, another every time: not all on one tick, and of two at one holder neither always first)
+                        let wait = 2 + cell_hash(s.at, 2 * self.tick + s.lane as u64) % AGAIN;
+                        self.full_ends.insert((s.at, s.lane), (i.stack, self.tick + wait));
                     }
                 }
             }
@@ -450,32 +464,33 @@ impl Server {
         none.into_iter().for_each(|id| drop(rigid.remove(id)));
         less.into_iter().for_each(|id| rigid.changed(id));
         self.world.rigid = rigid;
-        if !self.tick.is_multiple_of(2 * LOOK) {
+        if self.tick % (2 * LOOK) != LATE {
             return;
         }
+        self.full_ends.retain(|_, e| e.1 > self.tick);
         // (a tunnel's way out starts at its way in, whatever stands behind it)
         let begins = |m: u16| runs(m).filter(|_| engine::belt::tunnel(m) != Some(true));
-        let mut starts: Vec<(Block, glam::IVec3)> = self.world.turning.keys().filter_map(|b| Some((*b, begins(self.world.block(*b))?))).collect();
-        // (in the same order on every run)
-        starts.sort_unstable_by_key(|b| key(b.0));
         let loader = |at: Block, d: glam::IVec3, from: [Option<Block>; 2], (s, side, lane): (f32, i8, Option<usize>)| {
             from.iter().flatten().next()?;
             let to = self.belt_end(at, d);
             Some(Loader { at, from, s, side, lane, to, may: to.and_then(|t| self.may_bring(belts, at, d, from, t)), idle: false })
         };
-        let mut loaders: Vec<Loader> = starts
-            .into_iter()
-            .filter_map(|(at, d)| {
+        // (what stands behind it first, air or a belt behind most: few are left to put in order)
+        let mut starts: Vec<(Block, glam::IVec3, [Option<Block>; 2])> = (self.world.turning.keys())
+            .filter_map(|&at| {
+                let d = begins(self.world.block(at))?;
                 let old = || self.old_ends.contains(&(key(at), true));
-                // (air and belts first: that is all there is behind most)
                 let from = [0, 1].map(|z| Block { pos: at.pos - d + glam::IVec3::Z * z, ..at }).map(|c| {
                     let m = self.world.block(c);
                     let some = m != AIR && runs(m).is_none() && (!stores(m) || old());
                     some.then(|| engine::multiblocks::of(&self.world, c).unwrap_or(c)).filter(|c| self.holds(*c).is_some())
                 });
-                loader(at, d, from, (0.0, 0, None))
+                from.iter().any(Option::is_some).then_some((at, d, from))
             })
             .collect();
+        // (in the same order on every run)
+        starts.sort_unstable_by_key(|b| key(b.0));
+        let mut loaders: Vec<Loader> = starts.into_iter().filter_map(|(at, d, from)| loader(at, d, from, (0.0, 0, None))).collect();
         let mut takers = Vec::new();
         for k in &self.funnels {
             // (one a signal holds lets all by, and gives nothing)

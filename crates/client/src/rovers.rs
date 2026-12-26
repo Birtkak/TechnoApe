@@ -181,7 +181,9 @@ impl App {
         let still = self.menu.is_some() || self.typing.is_some();
         let empty = self.rovers.near.get(&id).is_some_and(|n| n.seen.empty);
         let row = self.rovers.near.get(&id).map_or(&r::KINDS[0], row);
-        let stick = if still { Stick::default() } else { Stick { go: k(Act::Forward) - k(Act::Back) + self.act_walk as i32 as f64, left: k(Act::Left) - k(Act::Right) + self.rovers.film, rise: k(Act::Jump) + self.act_jump as i32 as f64 - self.settings.sinks(&self.keys, true) as i32 as f64, brake: self.settings.held(&self.keys, Act::Jump) || self.act_jump, empty } };
+        // (in a menu a boat holds its brake while a hurricane would take it along)
+        let blown = still && row.floats && self.rovers.near.get(&id).and_then(|n| self.rover_at(n)).is_some_and(|d| engine::hurricane::wind(&self.world, d.pos) != DVec3::ZERO);
+        let stick = if still { Stick { brake: blown, ..Stick::default() } } else { Stick { go: k(Act::Forward) - k(Act::Back) + self.act_walk as i32 as f64, left: k(Act::Left) - k(Act::Right) + self.rovers.film, rise: k(Act::Jump) + self.act_jump as i32 as f64 - self.settings.sinks(&self.keys, true) as i32 as f64, brake: self.settings.held(&self.keys, Act::Jump) || self.act_jump, empty } };
         if let Some(n) = self.rovers.near.get(&id).filter(|n| flown(&self.world, &n.seen) && n.seen.seats[0] == Some(self.globe.id)) {
             self.rovers.mine = None;
             let lamp = self.rovers.lamp.unwrap_or(n.seen.lamp);
