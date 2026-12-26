@@ -773,6 +773,10 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, mut window: O
                 // saves (ADR 0016): play keeps one per seed and planet under saves/, save= names another, save=0 none
                 // (creatures=0 keeps no save: its empty herds would be written over the save's)
                 let save = args.0.get("save").cloned().or((run == "play").then(|| format!("saves/seed-{seed}-planet-{planet}.sav"))).filter(|s| s != "0" && args.get("creatures", 1) != 0);
+                // (the first time this build opens it the world is set aside as it was: an update that spoils it can be taken back)
+                if let Some(Err(e)) = save.as_deref().filter(|_| run == "play").map(|p| worlds::back_up(std::path::Path::new(p), gpu::BUILD)) {
+                    eprintln!("[technoape] the world could not be backed up before this update: {e}");
+                }
                 let mut server = match save.as_deref().map(std::path::Path::new).filter(|p| p.exists()) {
                     Some(p) => {
                         // a save this build cannot read stops the game rather than being overwritten
@@ -1493,6 +1497,7 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, mut window: O
         title_note: None,
         copying: None,
         world_told: String::new(),
+        world_backups: Vec::new(),
         chat: Vec::new(),
         notices: Default::default(),
         typing: None,

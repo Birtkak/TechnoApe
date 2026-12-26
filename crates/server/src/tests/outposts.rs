@@ -31,4 +31,7 @@ fn the_sun_is_as_strong_as_the_journal_says() {
     assert!((250.0..270.0).contains(&(luna * panel)) && (8.0..9.5).contains(&(night / 3600.0)));
     assert!((30.0..35.0).contains(&(watts("regolith harvester") / (luna * panel))));
     assert!(watts("sabatier reactor") / (mars * panel) > 200.0);
+    // (a fortieth of what is over her clouds, some 2,600 W/m2)
+    let (venus, _) = sun("venus");
+    assert!((55.0..75.0).contains(&venus), "Venus {venus:.0} W/m2");
 }
