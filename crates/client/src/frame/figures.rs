@@ -426,7 +426,7 @@ impl App {
             let (me_id, dead) = (self.globe.id, self.dead.is_some());
             let alive = |o: &&engine::net::Player| !(o.id == me_id && dead) && self.seen.get(&o.id).is_none_or(|s| s.hurt < 255);
             let eased = self.globe.others.iter().filter(alive).cloned().map(|mut o| {
-                if let Some((feet, fwd, _)) = self.seen.get(&o.id).map(|s| s.at(at)) {
+                if let Some((feet, fwd)) = self.seen.get(&o.id).map(|s| (self.seen_feet(s, at), s.at(at).1)) {
                     let fwd = crate::watch::facing(&self.turned, o.id, self.world.frame_at(feet), fwd);
                     (o.pos, o.fwd) = (feet.to_array(), fwd.as_vec3().to_array());
                 }

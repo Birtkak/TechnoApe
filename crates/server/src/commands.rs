@@ -763,13 +763,15 @@ impl Server {
 
     /// A place to stand next to one whose feet are at `at` and who looks along `look`: at their side first, on a floor if they are on one, with
     /// nothing between. In their own place they would only see the inside of each other's head, and aboard a ship nothing shoves them apart.
-    fn next_to(&self, at: DVec3, look: DVec3) -> Option<DVec3> {
+    pub(super) fn next_to(&self, at: DVec3, look: DVec3) -> Option<DVec3> {
         let up = phys::up(&self.world, at);
         let ahead = phys::tangent(look, up, DVec3::X);
         let floor = |p: DVec3| phys::blocked(&self.world, p - up * 0.6);
         let free = |to: DVec3| (1..=4).all(|k| !phys::blocked(&self.world, at + (to - at) * (k as f64 / 4.0)));
         let spots = [1.5, 1.0].into_iter().flat_map(|r| [2, -2, 1, -1, 0, 3, -3, 4].map(|k| at + glam::DQuat::from_axis_angle(up, k as f64 * std::f64::consts::FRAC_PI_4) * ahead * r + up * 0.05));
-        spots.into_iter().find(|p| free(*p) && (floor(*p) || !floor(at)))
+        // (and aboard a ship not over its edge, one in a jump there has no floor under them: it would go on without who came)
+        let within = |p: DVec3| self.world.rigid.deck(at).is_none_or(|b| b.aboard(b.to_local(p)));
+        spots.into_iter().find(|p| free(*p) && within(*p) && (floor(*p) || !floor(at)))
     }
 
     /// Where /goto takes a player (ADR 0023): Terra's spawn, another body (Luna) where the sun is 45 degrees up,

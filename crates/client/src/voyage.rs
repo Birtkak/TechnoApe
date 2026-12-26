@@ -114,7 +114,7 @@ impl App {
     /// The others aboard a ship are where it is told anew: between two words of them it goes on, a hundred metres a tick at a crossing's speed.
     pub(crate) fn carry_friends(&mut self, poses: &[(u32, [f64; 3], [f64; 4])]) {
         for o in &mut self.globe.others {
-            let deck = self.seen.get(&o.id).filter(|s| s.live.is_some()).and_then(|s| s.deck).filter(|d| poses.iter().any(|p| p.0 == d.0));
+            let deck = self.seen.get(&o.id).and_then(|s| s.deck).filter(|d| poses.iter().any(|p| p.0 == d.0));
             if let Some((b, d)) = deck.and_then(|d| Some((self.world.rigid.get(d.0)?, d))) {
                 o.pos = b.to_world(d.2).to_array();
             }
@@ -127,6 +127,11 @@ impl App {
         let (id, was, is) = s.deck?;
         let (o, rot) = self.drawn_deck(id)?;
         Some((o + rot * was.lerp(is, (now.duration_since(s.at).as_secs_f64() / s.span).min(1.0)), was.distance(is) / s.span, rot * DVec3::Z))
+    }
+
+    /// Where the feet of another player are drawn at `now`, aboard a ship or not.
+    pub(crate) fn seen_feet(&self, s: &crate::looks::Seen, now: Instant) -> DVec3 {
+        self.seen_aboard(s, now).map_or_else(|| s.at(now).0, |a| a.0)
     }
 
     /// One whose feet are drawn at `feet` is in a seat of a ship in flight (`Some(None)`), or in a bed of it: then its figure's feet and the way

@@ -460,6 +460,24 @@ fn going_to_a_friend_leads_aboard_their_ship() {
     assert!((0.7..2.0).contains(&apart.length()), "beside them, not in their face: {apart}");
     assert!(s.clients[1].phys.fwd.dot(-apart.normalize()) > 0.8, "looking at them");
     assert!(!phys::blocked(&s.world, s.clients[1].phys.pos) && s.world.rigid.deck(s.clients[1].phys.pos).is_some(), "aboard too");
+    // (to one in a jump, on the roof as well: aboard too, or the ship goes on without them)
+    let b = s.world.rigid.get(s.ships[0].body).unwrap();
+    let d = b.dims;
+    let jumps: Vec<IVec3> = (0..d.x * d.y * (d.z + 1)).map(|k| IVec3::new(k % d.x, k / d.x % d.y, k / (d.x * d.y))).filter(|c| b.aboard(c.as_dvec3() + DVec3::new(0.5, 0.5, 0.9))).collect();
+    let mut tried = 0;
+    for c in jumps {
+        let b = s.world.rigid.get(s.ships[0].body).unwrap();
+        let p = b.to_world(c.as_dvec3() + DVec3::new(0.5, 0.5, 0.9));
+        if phys::blocked(&s.world, p) || s.world.rigid.deck(p).is_none() {
+            continue;
+        }
+        for look in [DVec3::X, DVec3::Y] {
+            let Some(to) = s.next_to(p, s.world.rigid.get(s.ships[0].body).unwrap().rot * look) else { continue };
+            tried += 1;
+            assert!(s.world.rigid.deck(to).is_some(), "over the edge from {c}");
+        }
+    }
+    assert!(tried > 20, "{tried}");
     say(&mut s, &l[1], "/playmode survival");
     say(&mut s, &l[1], "/hurt 100");
     let told = say(&mut s, &cy, "/goto bob");

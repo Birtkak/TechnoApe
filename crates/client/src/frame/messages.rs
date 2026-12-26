@@ -76,7 +76,14 @@ impl App {
                 Recv::Msg(ToClient::Players(ps)) => {
                     // each one's figure sets off from where it is to where this roster puts it (ADR 0209)
                     let now = Instant::now();
-                    self.seen = ps.iter().map(|p| (p.id, crate::looks::Seen::roster(self.seen.get(&p.id).copied(), (DVec3::from_array(p.pos), DVec3::from_array(p.fwd.map(f64::from))), now))).collect();
+                    let seen = ps.iter().map(|p| {
+                        let (was, at) = (self.seen.get(&p.id).copied(), DVec3::from_array(p.pos));
+                        let s = crate::looks::Seen::roster(was, (at, DVec3::from_array(p.fwd.map(f64::from))), now);
+                        // (out of a `Near`'s sight: aboard by this word alone, or who got off there would be drawn in the ship for ever)
+                        let deck = if s.live.is_some() { s.deck } else { crate::voyage::deck_of(&self.world.rigid, was.and_then(|w| w.deck), at) };
+                        (p.id, crate::looks::Seen { deck, ..s })
+                    });
+                    self.seen = seen.collect();
                     (self.players, self.globe.others) = (ps.len(), ps);
                 }
                 // those near, ten times a second, with what they do (ADR 0212)

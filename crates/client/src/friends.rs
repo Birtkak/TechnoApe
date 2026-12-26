@@ -57,7 +57,7 @@ impl App {
         let (b, now) = (self.world.frame_at(eye), Instant::now());
         let them = self.globe.others.iter().filter(|o| o.id != self.globe.id && Some(o.id) != self.watched_id() && !o.name.is_empty());
         // (where their figures are drawn: aboard a ship under way they go with it)
-        let at = |o: &Player| self.seen.get(&o.id).map(|s| self.seen_aboard(s, now).map_or_else(|| s.at(now).0, |a| a.0)).filter(|p| self.world.frame_at(*p) == b);
+        let at = |o: &Player| self.seen.get(&o.id).map(|s| self.seen_feet(s, now)).filter(|p| self.world.frame_at(*p) == b);
         marks(&them.filter_map(|o| Some((o.id, o.name.clone(), at(o)? + up * engine::phys::EYE - eye))).collect::<Vec<_>>(), up, heading)
     }
 }
