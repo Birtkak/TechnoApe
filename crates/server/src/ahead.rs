@@ -7,8 +7,6 @@ use engine::ship::Goal;
 use engine::site::Told;
 use engine::voyage::VOYAGE;
 
-/// The places scanned that are kept for each pilot, the newest.
-const KEPT: usize = 64;
 /// A scan its pilot's map has not asked about for so long is let go, s (it asks once a second).
 const LEFT_S: f64 = 3.0;
 
@@ -82,7 +80,7 @@ impl Server {
             }
             let c = &mut self.clients[i];
             c.scanned.push((s.to, d));
-            if c.scanned.len() > KEPT {
+            if c.scanned.len() > engine::site::KEPT {
                 c.scanned.remove(0);
             }
             c.link.send(ToClient::Site(Told::Scanned(s.dir)));

@@ -87,6 +87,8 @@ pub(crate) struct Hand {
     /// As it is turned: that, its cells and its columns with the lowest cell of each.
     now: Blueprint,
     columns: BTreeMap<(i32, i32), i32>,
+    /// Those the map shows: all, or of a big one its rim.
+    shown: Vec<((i32, i32), i32)>,
     /// The column its middle is over, and the first free cell of each looked at so far.
     at: Option<Block>,
     tops: HashMap<Column, i32>,
@@ -107,7 +109,7 @@ struct Seen {
 
 impl Hand {
     fn new(print: Blueprint) -> Hand {
-        let mut h = Hand { now: print.clone(), print, told: false, turn: 0, flip: false, columns: BTreeMap::new(), at: None, tops: HashMap::new(), seen: None };
+        let mut h = Hand { now: print.clone(), print, told: false, turn: 0, flip: false, columns: BTreeMap::new(), shown: Vec::new(), at: None, tops: HashMap::new(), seen: None };
         h.shape();
         h
     }
@@ -119,6 +121,9 @@ impl Hand {
             let z = self.columns.entry((c.at[0] as i32, c.at[1] as i32)).or_insert(c.at[2] as i32);
             *z = (*z).min(c.at[2] as i32);
         }
+        let big = self.columns.len() > RIM;
+        let rim = |(x, y): (i32, i32)| [(1, 0), (-1, 0), (0, 1), (0, -1)].iter().any(|d| !self.columns.contains_key(&(x + d.0, y + d.1)));
+        self.shown = self.columns.iter().filter(|(k, _)| !big || rim(**k)).map(|(k, z)| (*k, *z)).collect();
         self.seen = None;
     }
 
@@ -138,11 +143,13 @@ impl Hand {
         let on = |k: &Column| (0..b.n).contains(&k.2) && (0..b.n).contains(&k.3);
         let mid = |k: &Column| b.dir(k.1 as usize, k.2 as f64 + 0.5, k.3 as f64 + 0.5);
         let all: Vec<(Column, i32)> = self.under(at).collect();
-        for (n, (k, _)) in all.iter().enumerate() {
+        let mut n = 0;
+        for (k, _) in &all {
             if on(k) && !self.tops.contains_key(k) {
-                if n % 16 == 0 && Instant::now() > until {
+                if n % 8 == 7 && Instant::now() > until {
                     return None;
                 }
+                n += 1;
                 let over = b.centre + mid(k) * (b.radius + engine::world::AMP + engine::world::BUILD_HEADROOM);
                 self.tops.insert(*k, engine::landing::top(w, over).z);
             }
@@ -151,23 +158,25 @@ impl Hand {
         let low: Vec<i32> = all.iter().filter(|(k, z)| *z == 0 && on(k)).map(|(k, _)| self.tops[k]).collect();
         let z = most(low.iter().step_by(low.len() / SAMPLE + 1).copied())?;
         let blocked = all.iter().filter(|(k, up)| !on(k) || self.tops[k] > z + up).count();
-        let ship = land.is_some_and(|(d, reach)| all.iter().any(|(k, _)| on(k) && mid(k).angle_between(d) * b.radius < reach + ASIDE));
-        self.seen = Some(Seen { z, blocked, ship, known: scanned(b.dir(at.face as usize, at.pos.x as f64 + 0.5, at.pos.y as f64 + 0.5)) });
+        let middle = mid(&(at.body, at.face, at.pos.x, at.pos.y));
+        let far = self.now.size().as_dvec3().length() * 2.0;
+        // (a big one far from there is not gone through)
+        let ship = land.is_some_and(|(d, reach)| {
+            let near = |m: DVec3, r: f64| m.angle_between(d) * b.radius < reach + ASIDE + r;
+            near(middle, far) && all.iter().any(|(k, _)| on(k) && near(mid(k), 0.0))
+        });
+        self.seen = Some(Seen { z, blocked, ship, known: scanned(middle) });
         self.seen
     }
 
-    /// The columns it colours on the map: all, or of a big one its rim.
+    /// The columns it colours on the map.
     fn tints(&self) -> BTreeMap<Column, [f32; 3]> {
         let Some(at) = self.at else { return BTreeMap::new() };
-        let rim = |k: &Column| {
-            let o = self.now.corner(at, 0).pos;
-            let (x, y) = (k.2 - o.x, k.3 - o.y);
-            [(1, 0), (-1, 0), (0, 1), (0, -1)].iter().any(|d| !self.columns.contains_key(&(x + d.0, y + d.1)))
-        };
-        let big = self.columns.len() > RIM;
+        let o = self.now.corner(at, 0);
         let seen = self.seen;
         let wrong = |k: &Column, up: i32| seen.is_some_and(|s| s.ship || !s.known || self.tops.get(k).is_none_or(|t| *t > s.z + up));
-        self.under(at).filter(|(k, _)| !big || rim(k)).map(|(k, up)| (k, if wrong(&k, up) { WRONG } else { GHOST })).collect()
+        let shown = self.shown.iter().map(|((x, y), up)| ((o.body, o.face, o.pos.x + x, o.pos.y + y), *up));
+        shown.map(|(k, up)| (k, if wrong(&k, up) { WRONG } else { GHOST })).collect()
     }
 }
 
@@ -185,8 +194,7 @@ fn says(seen: Option<Seen>) -> Option<Line> {
         Some(Seen { known: false, .. }) => Some(line(Sign::Warn, "Not scanned yet", RED)),
         Some(Seen { ship: true, .. }) => Some(line(Sign::Warn, "Your ship lands here", RED)),
         Some(Seen { blocked: 0, .. }) => None,
-        Some(Seen { blocked: 1, .. }) => Some(line(Sign::Warn, "Ground in the way at 1 place", RED)),
-        Some(Seen { blocked, .. }) => Some(line(Sign::Warn, format!("Ground in the way at {blocked} places"), RED)),
+        Some(Seen { blocked, .. }) => Some(line(Sign::Warn, format!("Ground in the way: {blocked}"), RED)),
     }
 }
 
@@ -242,8 +250,12 @@ impl App {
         }
         let b = self.globe.body;
         // (the trip is over, or another world or view is looked at)
-        if self.menu != Some(Menu::Globe) || self.globe.page != View::Travel || self.world_ahead() != Some(b) || !self.world.loaded(b) {
+        if self.menu != Some(Menu::Globe) || self.globe.page != View::Travel || self.world_ahead() != Some(b) {
             self.lay_stop();
+            return;
+        }
+        // (its ground is on its way in: `frame::edits`)
+        if !self.world.loaded(b) {
             return;
         }
         let (lw, lh) = self.ui_size();
@@ -328,7 +340,7 @@ impl App {
     pub(crate) fn lay_card(&self) -> Option<Card> {
         let h = self.lay_held()?;
         let keys = [("Click: lay it out", WHITE), ("R: turn   F: flip", WHITE), ("Ctrl+Z: undo", WHITE)];
-        let lines = keys.into_iter().map(|(t, c)| line(Sign::Bare, t, c)).chain(h.at.and_then(|_| says(h.seen))).collect();
+        let lines = keys.into_iter().map(|(t, c)| line(Sign::Bare, t, c)).chain(h.at.map_or(!self.world.loaded(self.globe.body), |_| true).then(|| says(h.seen)).flatten()).collect();
         Some(Card { title: h.print.name.clone(), lines, acts: vec![(Act::Lay, "Take another".into()), (Act::Done, "Done".into())], pic: None })
     }
 }
@@ -368,6 +380,29 @@ mod tests {
         h.turn = 1;
         h.shape();
         assert!(h.seen.is_none() && h.tints().into_keys().filter(|k| !flat.contains(k)).count() == 4);
+    }
+
+    /// The largest there may be costs a frame little: only its rim is shown, and its ground is looked at a bit at a time.
+    #[test]
+    fn a_huge_one_in_hand_holds_no_frame_up() {
+        let w = world();
+        let chest = BLOCKS.id("chest");
+        let cells = (0..128 * 128 * 2).map(|k| engine::blueprint::Cell { at: [(k % 128) as i16, (k / 128 % 128) as i16, (k / 16384) as i16], block: chest, sets: None }).collect();
+        let mut h = Hand::new(Blueprint::of("floor", cells, Vec::new()));
+        let b = &w.bodies[0];
+        h.at = Some(Block { body: 0, face: 2, pos: IVec3::new(b.n / 2, b.n / 2, 0) });
+        let (mut longest, mut frames) = (Duration::ZERO, 0);
+        while h.seen.is_none() && frames < 20_000 {
+            let t = Instant::now();
+            h.look(&w, None, |_| true, t + BUDGET);
+            longest = longest.max(t.elapsed());
+            frames += 1;
+        }
+        let t = Instant::now();
+        let n = h.tints().len();
+        println!("{frames} frames, the longest {longest:?}; its {n} columns shown in {:?}", t.elapsed());
+        assert!(h.seen.is_some() && n == 4 * 127);
+        assert!(t.elapsed() < Duration::from_millis(100) && longest < Duration::from_millis(200));
     }
 
     /// A column shows its highest ghost, the one in hand over it, and nothing once both are gone.

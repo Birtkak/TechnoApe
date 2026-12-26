@@ -433,6 +433,10 @@ impl App {
 
     /// The finding drawn nearest the pointer, within its blotch.
     fn globe_finding_under(&self) -> Option<&Finding> {
+        // (a base in hand hides under its words)
+        if self.lay_held().is_some() {
+            return None;
+        }
         let far = |f: &Finding| self.globe_blotch(f).map(|(x, y, r)| ((x - self.pointer.0).hypot(y - self.pointer.1), r));
         let near = self.globe_blotches().into_iter().filter_map(|(f, _)| far(f).filter(|d| d.0 < d.1 + 2.0).map(|d| (f, d.0)));
         near.min_by(|a, b| a.1.total_cmp(&b.1)).map(|f| f.0)
@@ -1332,8 +1336,8 @@ impl App {
         // met none is grey
         for (f, ores) in self.globe_blotches() {
             let Some((x, y, r)) = self.globe_blotch(f).filter(|&(x, y, r)| on_screen(x as f64, y as f64, r as f64)) else { continue };
-            // (faint under a base being laid out)
-            let a = if f.mined || self.lay_held().is_some() { 0.3 } else { 1.0 };
+            // (in the Travel view faint: a base may be laid out over it)
+            let a = if f.mined || g.page == View::Travel { 0.3 } else { 1.0 };
             let c = r / 2.5;
             let cells = (0..25usize).map(|k| (k % 5, k / 5)).filter(|(i, j)| (i % 4, j % 4) != (0, 0));
             for (i, j) in cells.clone() {

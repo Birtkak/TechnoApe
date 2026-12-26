@@ -60,9 +60,9 @@ impl App {
 
     /// The world ahead of the ship flown, while it is between two.
     pub(crate) fn world_ahead(&self) -> Option<usize> {
-        self.helm.filter(|h| h.bag.is_none())?;
-        let v = self.voyage.filter(|v| v.2.elapsed().as_secs() < 3)?;
-        engine::ship::Goal::of(v.0).body().map(|b| b as usize).filter(|b| *b < self.world.bodies.len())
+        // (not on a hop round the world it is at, nor in a small ship on one that is under way)
+        self.helm.filter(|h| h.bag.is_none() && h.eta > 0.0 && self.crosses())?;
+        engine::ship::Goal::of(self.voyage?.0).body().map(|b| b as usize).filter(|b| *b < self.world.bodies.len())
     }
 
     /// Whether the ground at `dir` of body `b` was scanned on this trip.
@@ -79,22 +79,19 @@ impl App {
         g.aim.filter(|a| a.0 == b).map(|a| (a.1, ship())).or_else(|| g.site.as_ref().filter(|s| s.body == b).map(|s| (s.dir(), s.reach)))
     }
 
+    /// What is scanned on the world ahead, `b`: round the place pointed at, or else the one the ship flies to.
+    fn site_asked(&self, b: usize) -> Option<DVec3> {
+        let g = &self.globe;
+        g.site.as_ref().filter(|s| s.body == b).map(|s| s.dir).or_else(|| g.aim.filter(|a| a.0 == b).map(|a| a.1))
+    }
+
     /// The scan of the place shown on the world ahead: asked for each second till it is done.
     fn site_scan(&mut self) {
         let Some(b) = self.world_ahead() else {
-            if self.globe.scan.take().is_some() || self.voyage.is_none() {
-                self.globe.scanned.clear();
-            }
+            self.globe.scan = None;
             return;
         };
-        let g = &self.globe;
-        let dir = match &g.site {
-            Some(s) if s.body == b => s.dir,
-            _ => match g.aim.filter(|a| a.0 == b) {
-                Some(a) => a.1,
-                None => return,
-            },
-        };
+        let Some(dir) = self.site_asked(b) else { return };
         if self.site_scanned(b, dir) {
             return;
         }
@@ -147,6 +144,10 @@ impl App {
             Told::Scanned(dir) => {
                 let (Some(b), Some(d)) = (self.world_ahead(), DVec3::from_array(dir).try_normalize()) else { return };
                 self.globe.scanned.push((b, d));
+                // (as many as the server keeps)
+                if self.globe.scanned.len() > site::KEPT {
+                    self.globe.scanned.remove(0);
+                }
                 self.globe.scan = None;
                 // (seen from here, it is on the player's map)
                 let (zero, rho) = (self.globe.zeros[b], VOYAGE.scan.reach(self.world.bodies[b].radius) / self.world.bodies[b].radius);
@@ -244,7 +245,7 @@ impl App {
         let bound = self.site_bound();
         let mut lines = if bound { vec![line(Sign::Do, "Your ship lands here", hud::CYAN)] } else { Vec::new() };
         let mut acts = if !bound && self.site_key(b) { vec![(Act::Land, "Land here".into())] } else { Vec::new() };
-        if self.site_scanned(b, dir) {
+        if self.site_asked(b).is_some_and(|d| self.site_scanned(b, d)) {
             lines.push(self.site_ores(b, dir));
             acts.push((Act::Lay, "Lay out a base".into()));
         } else {

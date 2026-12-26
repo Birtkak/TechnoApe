@@ -10,6 +10,8 @@ pub const ROUND: i32 = 48;
 const STEP: i32 = 2;
 /// The room left round a hull, m: it comes down turned any way.
 const ROOM: f64 = 1.0;
+/// The places a ship scanned on its way (`Told::Scanned`) that server and map keep for each pilot, the newest.
+pub const KEPT: usize = 64;
 /// What a look at a new column counts for of `Search::step`'s work, one seen before being 1; a new one takes some 5 us.
 pub const NEW: usize = 16;
 /// The widest hull a place is looked for, as the distance from its middle, m.

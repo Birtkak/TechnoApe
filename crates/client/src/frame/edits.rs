@@ -158,7 +158,10 @@ impl App {
     /// The bodies in view loaded, and finished meshes to the GPU, `upload_mb` MB of them at the most.
     pub(super) fn apply_meshes(&mut self, p: &Pose, upload_mb: f64) -> FrameStats {
         // Bodies streamed by screen size (6b): wanted ones load on threads; far-left ones go out before the apply.
-        let want = self.streamer.seen(&self.world, &View::new(p.pos, [Vec4::ZERO; 6], &self.world), self.fov().to_radians() / h() as f64);
+        let mut want = self.streamer.seen(&self.world, &View::new(p.pos, [Vec4::ZERO; 6], &self.world), self.fov().to_radians() / h() as f64);
+        // (the world ahead too, while its pilot has the map open: a base is laid out on its real ground; it stays in as long)
+        let map = self.menu == Some(crate::menu::Menu::Globe) || self.lay_choosing();
+        want.extend(self.world_ahead().filter(|b| map && !self.world.bodies[*b].gas && !want.contains(b)));
         self.bodies_in(&want);
 
         let gpu = self.gpu.as_ref().unwrap();

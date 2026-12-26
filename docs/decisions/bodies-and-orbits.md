@@ -1150,7 +1150,7 @@ The developer: "We still dont really have anything to do during spaceflights unt
 - **The landing spot** can be picked and changed until the ship arrives. Early on its way in is bent to come in over it; later the ship goes round to it once it is there, so it never jumps.
 - **The base** (`client::lay`) is an ordinary blueprint, laid out as ordinary ghosts, only where the ship has scanned (`Server::may_lay`) and not under the ship. The map paints ghosts blue, those of robots too.
 - Left out: a whole base out of nothing for who keeps no blueprints (the window then shows single blocks).
-- Formats: `site::Told::Scanned` on the wire, nothing saved: what was scanned is forgotten with the trip, its finds and ghosts stay.
+- Formats: `site::Told::Scanned` on the wire, nothing saved: a pilot's 64 newest places are kept until they leave the server, finds and ghosts stay.
 
 ### Before lift-off only what is wrong is written (ADR 0730, 2026-12-26)
 The developer, of the screen at the helm with the picture above: "Better but still a lot of text and clutter". So:
