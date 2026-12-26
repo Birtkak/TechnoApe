@@ -1607,7 +1607,7 @@ not judged by the developer yet.
 - What one machine makes a minute stands in its recipe and in its window (at full power there), so how many are needed can be planned.
 - On the wire: `Overview::parts`, for the round that joins it.
 
-### What to mend first stands on top ([draft], 2026-12-26)
+### What to mend first stands on top (ADR 0727, 2026-12-26)
 When a big factory stopped, the Factory view told the reasons by how many machines each had: forty that wait for iron, above the one dry drill that caused
 it. Claude's choice in the swarm round, not judged by the developer yet.
 - Each row is followed from what its machines made last to the rows that wait for that, and on from there; a generator, reactor or steam boiler to the

@@ -734,4 +734,4 @@ States: `in force`; `amended by NNNN` (the topic document states the current for
 | 0724 | An item's page says which machines make and use it and when more would help; a recipe says what one machine makes a minute | [player-and-feel.md](player-and-feel.md) - Who makes and who uses an item | in force |
 | 0725 | One card for everyone when all machines have made 1 000 things, and at each ten times that | [player-and-feel.md](player-and-feel.md) - A card when the machines have made a thousand things | in force |
 | 0726 | A robot station says what its builder robots lack for what is laid out | [player-and-feel.md](player-and-feel.md) - Robots say what they lack | in force |
-| [draft] | The Factory view puts first what holds other machines up, and says how many wait on it | [player-and-feel.md](player-and-feel.md) - What to mend first stands on top | in force |
+| 0727 | The Factory view puts first what holds other machines up, and says how many wait on it | [player-and-feel.md](player-and-feel.md) - What to mend first stands on top | in force |
