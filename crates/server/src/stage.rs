@@ -17,6 +17,8 @@ const DROP: f64 = 60.0;
 /// How far behind them it is built, m.
 const BEHIND: f64 = 40.0;
 const HARD: f64 = 45.0;
+/// How far before an asteroid one is that drifts at it, m.
+const ROCK: f64 = 400.0;
 /// How far on its trip one is that is on its way to another world, s.
 const OUT_S: f64 = 60.0;
 
@@ -32,9 +34,9 @@ const HUGE: (f64, f64, f64) = (330.0, 1280.0, 130.0);
 impl Server {
     /// `/stage pad` puts client i (in creative) in the ready-made ship's seat on its pad, `orbit`, `fall` or `hand` in it up there, `entry` as it comes in through the air, `burn`
     /// going round just before the place to burn for the next world, by hand, `auto` the same with the autopilot; `trip` [a world] in one with pods, a garden and a
-    /// telescope aboard, on its way there, `arrive` [a world] the same at the end of its trip; `crash` [m/s] lets one fall ahead of it, `streak` [m/s] burn across its sky, `huge` one too big to land break up there.
+    /// telescope aboard, on its way there, `arrive` [a world] the same at the end of its trip; `rock` [m/s] in one that drifts at an asteroid; `crash` [m/s] lets one fall ahead of it, `streak` [m/s] burn across its sky, `huge` one too big to land break up there.
     pub(super) fn stage(&mut self, i: usize, what: &str, speed: Option<&str>, changed: &mut Vec<(Block, u16)>) -> String {
-        const USAGE: &str = "usage: /stage pad   in a ship ready to lift off; /stage orbit, fall, hand, burn, auto or entry   in a ship high up; /stage trip or arrive [Mars]   on its way there, or almost there; /stage crash or streak [m/s], or huge   one that comes down ahead of you";
+        const USAGE: &str = "usage: /stage pad   in a ship ready to lift off; /stage orbit, fall, hand, burn, auto or entry   in a ship high up; /stage rock [m/s]   on its way into an asteroid; /stage trip or arrive [Mars]   on its way there, or almost there; /stage crash or streak [m/s], or huge   one that comes down ahead of you";
         // (the world it goes to: Mars, a trip long enough for all there is to do on it)
         let to = ["trip", "arrive"].contains(&what).then(|| self.world.rows.iter().position(|r| r.name.eq_ignore_ascii_case(speed.unwrap_or("Mars"))));
         if to == Some(None) {
@@ -46,7 +48,7 @@ impl Server {
             Some(Ok(v)) if (1.0..=300.0).contains(&v) => v,
             _ => return USAGE.into(),
         };
-        if !["pad", "orbit", "fall", "hand", "burn", "auto", "trip", "arrive", "entry", "crash", "streak", "huge"].contains(&what) {
+        if !["pad", "orbit", "fall", "hand", "burn", "auto", "trip", "arrive", "entry", "rock", "crash", "streak", "huge"].contains(&what) {
             return USAGE.into();
         }
         let c = &self.clients[i];
@@ -157,6 +159,20 @@ impl Server {
             }
             self.sit_helm(i, k);
             return format!("on the way to {}: the crouch key gets you up", self.world.rows[to].name);
+        }
+        if what == "rock" {
+            let Some((_, way)) = self.before_rock(k, ROCK, speed) else { return "this world has no asteroid belt".into() };
+            // (its nose at the rock, upright)
+            let up = phys::up(&self.world, self.world.rigid.get(body).map_or(feet, |b| b.pos));
+            if let Some(b) = self.world.rigid.get_mut(body) {
+                b.rot = DQuat::from_rotation_arc(b.rot * DVec3::Z, up) * b.rot;
+                let nose = b.rot * self.ships[k].nose;
+                b.rot = (DQuat::from_rotation_arc(nose, way) * b.rot).normalize();
+                let at = b.pos;
+                self.put(i, at, way);
+            }
+            self.sit_helm(i, k);
+            return format!("an asteroid {ROCK:.0} m ahead, at {speed:.0} m/s");
         }
         let entry = what == "entry";
         b.pos = mid + (b.pos - mid).normalize() * (self.world.bodies[near].radius + if entry { ENTRY.0 } else { HIGH });

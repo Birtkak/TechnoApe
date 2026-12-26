@@ -32,6 +32,7 @@ pub mod bodies;
 pub mod belt;
 pub mod belts;
 pub mod ringrocks;
+pub mod rocks;
 pub mod boiler;
 pub mod caves;
 pub mod clutter;

@@ -1245,6 +1245,23 @@ Rejected: only real sizes (flashes, seen in the numbers); rocks that travel alon
 Open: a ship that keeps pace with a belt far from any world may see its rocks smear a little while the picture is built up over frames; they cast no
 shadow; the drone and the telescope see them as the eye does.
 
+### Rocks are solid for ships ([draft] solid rocks, 2026-12-26)
+The developer, 2026-12-25: "all these astroids are fake", and of the two ways offered to make them real the first: hitting one damages the ship, and the autopilot
+steers around them. Not landing on them, nor mining. Ends "scenery: nothing meets them" of 0675 and 0676. The rest are taste defaults.
+- **What is met is what is drawn** (`engine::rocks`): at the place, the size and the turn it shows at the ship's speed, made of the same 44 cubes a side. So the
+  larger rocks that stand in for the small ones at a crossing's speed are as solid as the real ones.
+- **The autopilot goes round them** (`rocks::round`): on a crossing the ship swings out and keeps three radii off each. That offset is worked out from its
+  place alone, so nothing is saved or sent, and it lies on top of the way `transfer` has.
+  It comes on over a trip's first 12 seconds and goes over its last, so a ship that sets out right among rocks may pass through one then.
+- **By hand** a ship strikes them: it bounces off, and by how fast it closed the hull gets holes, one from 6 m/s and one more each 20, the engines leak coolant
+  from 25, those aboard are hurt as by a fall. A meteor shield where it strikes takes it. The pilot is told up to 8 s ahead.
+- It never breaks a ship up or kills anyone, unlike a crash on a world: out there no one could gather the pieces or walk home. Nothing is damaged while someone aboard is
+  logged off, as with the other dangers of space (0610).
+- **A ring's ice** under 2.4 m in radius stays something a ship goes through: it is too thick to steer in.
+- The large real rocks turn slower than before (by their class), or their skin would go by at a crash's speed.
+- Rejected: only the real sizes solid (what one sees on a trip would stay fake); balls for shapes (a ship would stop hundreds of metres off a large one).
+- Open: a player outside a ship floats through them (their place would have to be foretold on the client); match speed does not hold a ship beside one.
+
 ### Rings are ice and dust, down to the single rock (ADR 0676, 2026-12-24)
 The developer: "make rings and dust rings look better". Looks alone, in every world that has the planet: nothing is saved, sent or met.
 - **From afar** (`ring_at`, `gi_rings` in the sky's shader): ringlets in ringlets, each size left out before it is finer than a pixel, so none springs up; the
