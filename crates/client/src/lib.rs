@@ -27,6 +27,7 @@ mod clip;
 mod console;
 mod devtools;
 mod dials;
+mod docking;
 mod entry;
 mod boot;
 mod deep;
@@ -1286,6 +1287,7 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, mut window: O
         voyage: None,
         crossed: ([0; 2], 0.0),
         risen: 0.0,
+        docking: Default::default(),
         berth: None,
         dozed: 0.0,
         helm: None,
