@@ -553,8 +553,9 @@ struct Client {
     last: Input,
     /// What its body does for others to see (`ToServer::Gesture`). Not saved.
     gesture: u8,
-    /// The tick of its last ping (`ping`).
+    /// The ticks of its last ping and of the last waypoint it shared (`pings`).
     pinged: Option<u64>,
+    shared: Option<u64>,
     /// Seated on a chair (ADR 0216): its feet on the seat and where it stands up (`phys::sit`);
     /// what its client was last told. Not saved: a load stands.
     seat: Option<(DVec3, DVec3)>,

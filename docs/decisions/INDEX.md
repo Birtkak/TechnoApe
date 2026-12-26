@@ -725,3 +725,5 @@ States: `in force`; `amended by NNNN` (the topic document states the current for
 | 0715 | Glass takes any lime: limestone, marble or shells | [items-and-crafting.md](items-and-crafting.md) - Glass takes any lime: limestone, marble or shells | in force |
 | 0716 | Overlays: chosen on a page (F7), on until switched off: power, turning shafts, pipes, belts, machines, gases, heat | [player-and-feel.md](player-and-feel.md) - Overlays: chosen on a page, on until switched off | in force |
 | 0717 | A dust storm jams the machines that have no roof | [bodies-and-orbits.md](bodies-and-orbits.md) - A dust storm jams the machines that have no roof | in force |
+| [draft] | A ping shows the others a place: a block, for 12 s, up to 512 m off (`ToServer::Ping`, `ToClient::Ping`) | [player-and-feel.md](player-and-feel.md) - A ping shows the others a place | in force |
+| [draft] | A waypoint is shared by giving a copy to everyone playing (`ToServer::Share`, `ToClient::Shared`); the server keeps none | [player-and-feel.md](player-and-feel.md) - A waypoint is shared by giving a copy | in force |
