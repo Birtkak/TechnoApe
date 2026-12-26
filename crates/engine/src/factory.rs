@@ -138,6 +138,20 @@ impl Why {
     }
 }
 
+/// Whether the server is asked how block `m` does while it is looked at: a machine by wire or shaft, what turns a line (a water wheel, a windmill),
+/// what a hand feeds, and a chest. A block with a `Why` of its own belongs here, or its words are never seen.
+pub fn asks(m: u16) -> bool {
+    use crate::{power::Kind, shaft};
+    matches!(crate::power::MACHINES.of(m).map(|m| m.kind), Some(Kind::Use { .. } | Kind::Dynamo { .. } | Kind::Panel { .. }))
+        || matches!(shaft::SHAFTS.of(m).map(|p| p.kind), Some(shaft::Kind::Load { .. } | shaft::Kind::Engine { .. } | shaft::Kind::Wheel { .. }))
+        || crate::blocks::BLOCKS.get(m).is_some_and(|d| d.name == "chip fab body")
+        || crate::recipes::RECIPES.furnace(m).is_some()
+        || crate::belt::tunnel(m).is_some()
+        || crate::boiler::formed(m)
+        || crate::multiblocks::formed(m).is_some()
+        || crate::stores::is_chest(m)
+}
+
 /// What the light on a machine shows, the same on every machine ([draft], one light language): green and still, it works; amber and slowly
 /// breathing, it waits its turn (for goods, room, a recipe, the sun, more power); red and blinking, it is stuck until someone comes.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -420,6 +434,18 @@ impl Count {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Every machine that says why it stands still when it is looked at is one the server is asked about, either way it is turned.
+    #[test]
+    fn what_says_why_it_stands_still_is_asked() {
+        let id = |n: &str| crate::blocks::BLOCKS.id(n);
+        for m in ["water wheel", "water wheel 1", "windmill bearing", "windmill bearing 1", "pump", "electric pump", "geyser turbine", "belt tunnel", "crusher", "solar panel", "campfire"] {
+            assert!(asks(id(m)), "{m}");
+        }
+        for m in ["granite", "wooden shaft", "windmill blade"] {
+            assert!(!asks(id(m)), "{m}");
+        }
+    }
 
     fn of(c: &Count, item: u16) -> (f32, f32) {
         c.rates(0).iter().find(|r| r.item == item).map_or((0.0, 0.0), |r| (r.made, r.used))
