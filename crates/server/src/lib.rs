@@ -434,6 +434,8 @@ struct Client {
     told_gauge: Option<engine::cooling::Gauge>,
     /// Why the machine it looks at stands still, as last sent (`ToClient::Needs`).
     told_needs: Option<(engine::factory::Why, u16)>,
+    /// The same of a chest: what it holds.
+    told_inside: Option<engine::stores::Inside>,
     /// The overlays it has on ([draft], `overlay`).
     shown: overlay::Shown,
     /// The screen whose panel it has open ([draft], `ToClient::Screen`).
