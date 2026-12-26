@@ -16,6 +16,7 @@ mod falls;
 mod ball;
 mod path;
 mod signals;
+mod signs;
 mod watch;
 mod body;
 mod book;
@@ -1342,6 +1343,7 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, mut window: O
         store: None,
         drill: None,
         signals: Default::default(),
+        signs: Default::default(),
         screen: None,
         cutter: None,
         designs: Vec::new(),

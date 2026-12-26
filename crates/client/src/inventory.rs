@@ -2005,7 +2005,7 @@ impl App {
         // (a power pole with the line coil or a pick in hand: strung or taken down, [draft])
         let held = self.inv.get(self.slot).copied().flatten();
         let stringing = held.is_some_and(|s| engine::items::ITEMS.named(engine::power::COIL) == Some(s.item) || engine::items::tool(Some(s)).is_some_and(|t| t.kind.as_deref() == Some("pick")));
-        (near && BLOCKS.get(self.world.block(hit)).is_some_and(|d| stringing && engine::power::is_pole(d.id) || d.window.is_some() || plan(d.id) || door(d) || !d.shows.is_empty() || engine::phys::is_lift(d.id) || engine::phys::used_bare(d.id) && !block_in_hand || d.seat && !(on_top && block_in_hand) || d.dial.is_some_and(|k| !engine::dials::rules(k).is_empty()) && !block_in_hand)).then_some(hit).or(shaft)
+        (near && BLOCKS.get(self.world.block(hit)).is_some_and(|d| stringing && engine::power::is_pole(d.id) || d.window.is_some() || d.sign.is_some() && !self.spectator || plan(d.id) || door(d) || !d.shows.is_empty() || engine::phys::is_lift(d.id) || engine::phys::used_bare(d.id) && !block_in_hand || d.seat && !(on_top && block_in_hand) || d.dial.is_some_and(|k| !engine::dials::rules(k).is_empty()) && !block_in_hand)).then_some(hit).or(shaft)
     }
 
     /// The bed aimed at that the place button would claim with the hand empty (draft death's cost; the server
@@ -2021,6 +2021,9 @@ impl App {
         let Some(b) = self.use_target() else { return };
         if let Some((p, _, false)) = engine::multiblocks::heart(self.world.block(b)) {
             return self.guide_open(&p.name.replace(' ', "-"));
+        }
+        if crate::signs::is_sign(self.world.block(b)) {
+            return self.sign_open(b);
         }
         // a star telescope ([draft]): the view through it, the client's alone
         if BLOCKS.get(self.world.block(b)).is_some_and(|d| d.window.as_deref() == Some("telescope")) {

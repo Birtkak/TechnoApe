@@ -775,6 +775,9 @@ impl App {
                         if !crate::console::captured() {
                             eprintln!("[chat] {line}");
                         }
+                        if self.sign_answer(line) {
+                            continue;
+                        }
                         self.chat_line(line.to_string());
                     }
                 }

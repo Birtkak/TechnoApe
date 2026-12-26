@@ -1207,6 +1207,22 @@ fn sought(lw: f32, set: Option<usize>) -> (String, &'static str, f32) {
     (s, how, x)
 }
 
+/// How high over the foot of the view a note over the hotbar's right end stands: clear of survival's `bars`, and of what a tool looks for (`seeks`).
+fn over_bars(bars: bool, seeks: bool) -> f32 {
+    match (bars, seeks) {
+        (_, true) => SOUGHT_UP + 24.0,
+        (true, false) => SOUGHT_UP,
+        (false, false) => 112.0,
+    }
+}
+
+/// A note over the hotbar's right end, whose pane ends 268 px right of the middle, on a pane of its own as it is read over any ground.
+fn right_note(p: &mut hud::Paint, y: f32, s: &str) {
+    let x = p.w / 2.0 + 268.0 - s.len() as f32 * hud::ADV * hud::SMALL;
+    p.rect(x - 8.0, y - 4.0, p.w / 2.0 + 276.0 - x, 22.0, [0.03, 0.06, 0.09, 0.8], 0);
+    p.text_px(x, y, s, [1.0, 1.0, 1.0, 0.9], hud::SMALL);
+}
+
 /// The drawing eye within this many metres of the point: the server is sent it as the watch point, so the live
 /// things there come (players, animals and events within `SEE`; the developer's call 3: by themselves).
 pub(crate) const SCOPE_LIVE: f64 = 150.0;
@@ -1826,6 +1842,8 @@ impl App {
                 self.zoomed &= self.settings.at(S::ZoomMode) == 1;
                 self.hands_off();
             }
+            // a sign's lines are typed one after the other
+            "enter" | "tab" | "later" | "earlier" if self.menu == Some(Menu::Sign) && self.edit.is_some() && self.bug.is_none() => self.sign_next(a != "earlier", a == "enter"),
             "enter" => {
                 self.submit();
                 // the console's line stays open for the next command
@@ -1911,7 +1929,7 @@ impl App {
             }
             "esc" => self.set_menu(match self.menu {
                 None => Some(Menu::Pause),
-                Some(Menu::Inventory) | Some(Menu::Book) | Some(Menu::Prints) | Some(Menu::Guide) | Some(Menu::Sleep) | Some(Menu::Drill) | Some(Menu::Signal) | Some(Menu::Screen) => None,
+                Some(Menu::Inventory) | Some(Menu::Book) | Some(Menu::Prints) | Some(Menu::Guide) | Some(Menu::Sleep) | Some(Menu::Drill) | Some(Menu::Signal) | Some(Menu::Screen) | Some(Menu::Sign) => None,
                 Some(Menu::Console) => (self.home() == Menu::Title).then_some(Menu::Title),
                 Some(Menu::Pause) | Some(Menu::Confirm) => None,
                 Some(Menu::Page(_) | Menu::Credits) => Some(self.home()),
@@ -2090,6 +2108,7 @@ impl App {
         use crate::textedit::Key;
         // a slider's number takes digits and a point only; the keys' search and a waypoint's name take words
         let words = matches!(self.menu, Some(Menu::Waypoint(_) | Menu::NewWorld)) || self.page_row(0) == Some(Row::Search);
+        let sign = self.menu == Some(Menu::Sign);
         let any: fn(char) -> bool = |_| true;
         let number: fn(char) -> bool = |c| c.is_ascii_digit() || c == '.';
         // the chat's line and the form are held to what a person writes (a pasted megabyte would be sent, wrapped
@@ -2099,7 +2118,7 @@ impl App {
         } else if let Some(t) = self.typing.as_mut() {
             (2, t, 1000, any)
         } else if let Some((k, t)) = self.edit.as_mut() {
-            (4 + *k, t, if words { 32 } else { 6 }, if words { any } else { number })
+            (4 + *k, t, if sign { engine::signs::WIDTH } else if words { 32 } else { 6 }, if sign { crate::signs::takes } else if words { any } else { number })
         } else if let Some(c) = self.cutter.as_mut().filter(|c| c.naming && self.search_on && self.menu == Some(Menu::Inventory)) {
             (9, &mut c.name, engine::cut::NAME, any)
         } else if self.search_on && self.menu == Some(Menu::Inventory) {
@@ -2478,6 +2497,13 @@ impl App {
                 w.name = name;
                 self.save_waypoints();
             }
+            return;
+        }
+        if let (Some((k, t)), Some((_, lines)), Some(Menu::Sign)) = (&self.edit, &mut self.signs.page, self.menu) {
+            if let Some(l) = lines.get_mut(*k) {
+                *l = t.trim_end().to_string();
+            }
+            self.edit = None;
             return;
         }
         if let (Some((k, t)), Some(Menu::NewWorld)) = (&self.edit, self.menu) {
@@ -3388,6 +3414,9 @@ impl App {
         self.send_steps();
         self.edit_after = self.next_step.wrapping_sub(1);
         self.link.send(ToServer::Edit { seq, shape: *s, material: item, put: (!dig).then_some(m) });
+        if !dig && s.min == s.max && turned.is_none() {
+            self.sign_put(Block { body: s.body, face: s.face, pos: s.min }, m);
+        }
     }
 
     /// The survival dig (ADR 0034): the held dig gathers time on its shape (`edit::Hold`, as the server
@@ -3748,6 +3777,7 @@ impl App {
         if let Some(b) = take {
             self.take(b);
         }
+        self.sign_frame();
         // a workbench gone or left out of reach closes its screen (ADR 0140)
         if self.menu == Some(Menu::Inventory) && self.bench_left() {
             self.set_menu(None);
@@ -4225,8 +4255,10 @@ impl App {
             }
         }
         if self.looking && !title {
-            let s = format!("Telescope {:.0}x", self.glass);
-            paint.text_px(lw / 2.0 + 268.0 - s.len() as f32 * hud::ADV * hud::SMALL, lh - 126.0, &s, [1.0, 1.0, 1.0, 0.9], hud::SMALL);
+            let up = over_bars(!self.creative && !self.spectator, false);
+            // (over how fast one flies)
+            let up = if self.flying && self.drone.is_none() && self.avatar.is_none() { up + 24.0 } else { up };
+            right_note(&mut paint, lh - up, &format!("Telescope {:.0}x", self.glass));
         }
         if let Some(k) = self.dev_tool().filter(|_| !title) {
             let s = crate::devtools::label(k, self.dev.power[k]);
@@ -4250,8 +4282,8 @@ impl App {
         if self.flying && self.drone.is_none() && self.avatar.is_none() && !title {
             let most = engine::items::drives(&self.inv).filter(|_| !self.creative && !self.spectator).map_or(f64::MAX, |d| d.speed);
             let s = format!("{} {:.0} m/s", if self.spectator { "Spectator, flying" } else { "Flying" }, self.fly_speed.min(most));
-            // over the hotbar's right end (hud::layer: its pane ends 268 px right of the middle)
-            paint.text_px(lw / 2.0 + 268.0 - s.len() as f32 * hud::ADV * hud::SMALL, lh - 110.0, &s, [1.0, 1.0, 1.0, 0.9], hud::SMALL);
+            let seeks = self.seeking().is_some() && !self.looking && self.scope.is_none();
+            right_note(&mut paint, lh - over_bars(!self.creative && !self.spectator, seeks), &s);
         }
         if !title {
             self.gesture_draw(&mut paint);
@@ -4340,6 +4372,7 @@ impl App {
                 Menu::Signal => ("Automatic switch", switched.as_str()),
                 Menu::Drill => ("Prospecting drill", drilled.as_str()),
                 Menu::Screen => (screen_title.as_str(), screened.as_str()),
+                Menu::Sign => ("Sign", crate::signs::HINT),
                 Menu::Sleep => ("Sleep", "How long to sleep. Esc stays lying awake; then crouch or jump gets up."),
             };
             let (items, sliders, tones, pics) = (self.menu_items(), self.menu_sliders(), self.menu_tones(), self.menu_pics());

@@ -454,6 +454,8 @@ pub(crate) enum Menu {
     Drill,
     /// An automatic switch's settings ([draft], `signals`).
     Signal,
+    /// What a sign says, line by line (`signs`).
+    Sign,
     /// A screen's panel ([draft]): its network's power, drawn by `hud::screen`; Back.
     Screen,
     /// A remote server's connection lost (reconnect.rs): tried again on its own; the one button goes to the title.
@@ -709,6 +711,7 @@ impl App {
             Some(Menu::Drill) => self.drill_rows().into_iter().map(|r| r.0).collect(),
             Some(Menu::Signal) => self.signal_rows().into_iter().map(|r| r.0).collect(),
             Some(Menu::Screen) => vec!["Back".into()],
+            Some(Menu::Sign) => self.signs.page.as_ref().map_or(vec!["Back".into()], |(_, l)| crate::signs::rows(l, self.edit.as_ref().map(|e| (e.0, self.field.label(&e.1))))),
             Some(Menu::Globe) => self.globe_items(),
             Some(Menu::Pause) => vec!["Back to game".into(), "Settings".into(), "Waypoints".into(), "Credits".into(), "Main menu".into(), "Quit game".into()],
             Some(Menu::Waypoints) => {
@@ -1098,6 +1101,7 @@ impl App {
             (Some(Menu::Drill), k) if k + 1 == self.drill_rows().len() => self.set_menu(None),
             (Some(Menu::Signal), k) => self.signal_press(k, back),
             (Some(Menu::Screen), _) => self.set_menu(None),
+            (Some(Menu::Sign), k) => self.sign_press(k),
             (Some(Menu::Drill), 0) => {
                 if let Some((at, _, _, saved @ false)) = &mut self.drill {
                     *saved = true;
