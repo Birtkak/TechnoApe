@@ -391,7 +391,7 @@ impl App {
         // (every satellite is drawn, and those of a kind share a row)
         let sats = g.sats.iter().filter(|s| g.page == View::Launches && s.id != engine::orbit::PLANNED && s.orbit.body as usize == b).map(|s| (Pick::Sats(s.kind), s.orbit.at(&self.world, self.world.time) - self.world.bodies[b].centre));
         let rows = self.globe_things(b).into_iter().filter(|r| !matches!(r.pick, Pick::Finding(_) | Pick::Sats(_) | Pick::You)).filter_map(|r| Some((r.pick, r.at?)));
-        rows.chain(sats).filter_map(|(p, rel)| Some((p, far(rel)?))).min_by(|a, b| a.1.total_cmp(&b.1)).map(|p| p.0)
+        crate::friends::under(rows.chain(sats).filter_map(|(p, rel)| Some((p, far(rel)?))))
     }
 
     /// Where a finding is drawn (ADR 0475) and half its blotch's width: the hole's reach, or enough to see; none in the system.
@@ -647,7 +647,7 @@ impl App {
         match pick {
             Pick::World(_) => None,
             Pick::You => Some(w.whereabouts(self.me.pos)),
-            Pick::Friend(id) => g.others.iter().find(|o| o.id == id).map(|o| w.whereabouts(DVec3::from_array(o.pos))).filter(|s| s.0 < w.bodies.len()),
+            Pick::Friend(id) => crate::friends::spot(w, &g.others, id),
             Pick::Site => self.site_spot(),
             Pick::Mark(k) => self.marks.iter().find(|m| m.colour == k).and_then(|m| on(m.body, m.rel)),
             Pick::Waypoint(k) => self.waypoints.get(k).and_then(|p| on(p.body, p.rel)),
@@ -768,7 +768,8 @@ impl App {
                 let (b, rel) = self.globe_spot(Pick::Friend(id))?;
                 let name = g.others.iter().find(|o| o.id == id)?.name.clone();
                 let lines = vec![line(Sign::Ape, format!("On {}", w.bodies[b].name), WHITE), line(Sign::Do, far(b, rel), GREY)];
-                Some(Card { title: name, lines, acts: vec![act(Act::Mark, "Make a waypoint")], pic: None })
+                let acts = land(b).into_iter().chain([act(Act::Mark, "Make a waypoint")]).collect();
+                Some(Card { title: name, lines, acts, pic: None })
             }
             Some(Pick::Site) => {
                 let (b, rel) = self.site_spot()?;

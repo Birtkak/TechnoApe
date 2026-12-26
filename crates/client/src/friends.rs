@@ -1,6 +1,7 @@
 //! Where the others playing are: on the compass from any distance, named when one looks their way, and in the map's list under the
 //! world they are on. Their names over their heads end at 64 m (`play::build`).
 use crate::hud::PERSON;
+use crate::places::Pick;
 use crate::{nav, App};
 use engine::net::Player;
 use engine::world::World;
@@ -16,6 +17,20 @@ const AHEAD_DEG: f64 = 6.0;
 pub(crate) fn on(w: &World, players: &[Player], me: u32, b: usize) -> Vec<(u32, String, DVec3)> {
     let there = players.iter().filter(|o| o.id != me && !o.name.is_empty()).map(|o| (o, DVec3::from_array(o.pos)));
     there.filter(|(_, p)| w.frame_at(*p) == b).map(|(o, p)| (o.id, o.name.clone(), p - w.bodies[b].centre)).collect()
+}
+
+/// The world player `id` is on and where from its centre; none out in space, where nothing can be marked or landed on.
+pub(crate) fn spot(w: &World, players: &[Player], id: u32) -> Option<(usize, DVec3)> {
+    let p = DVec3::from_array(players.iter().find(|o| o.id == id)?.pos);
+    let b = w.frame_at(p);
+    Some((b, p - w.bodies.get(b)?.centre))
+}
+
+/// What a click on the map means of the things under it, each with how far it is from the pointer: the nearest, a friend only where there is
+/// nothing else (one in a ship or at home stands on its mark, which can do more).
+pub(crate) fn under(things: impl Iterator<Item = (Pick, f64)>) -> Option<Pick> {
+    let friend = |p: &Pick| matches!(p, Pick::Friend(_));
+    things.min_by(|a, b| friend(&a.0).cmp(&friend(&b.0)).then(a.1.total_cmp(&b.1))).map(|t| t.0)
 }
 
 /// The mark of player `id`: the colour its pings have.
@@ -41,8 +56,8 @@ impl App {
     pub(crate) fn friends_marks(&self, eye: DVec3, up: DVec3, heading: f64) -> Marks {
         let (b, now) = (self.world.frame_at(eye), Instant::now());
         let them = self.globe.others.iter().filter(|o| o.id != self.globe.id && Some(o.id) != self.watched_id() && !o.name.is_empty());
-        // (as smoothly as their figures go)
-        let at = |o: &Player| self.seen.get(&o.id).map(|s| s.at(now).0).filter(|p| self.world.frame_at(*p) == b);
+        // (where their figures are drawn: aboard a ship under way they go with it)
+        let at = |o: &Player| self.seen.get(&o.id).map(|s| self.seen_aboard(s, now).map_or_else(|| s.at(now).0, |a| a.0)).filter(|p| self.world.frame_at(*p) == b);
         marks(&them.filter_map(|o| Some((o.id, o.name.clone(), at(o)? + up * engine::phys::EYE - eye))).collect::<Vec<_>>(), up, heading)
     }
 }
@@ -64,6 +79,18 @@ mod tests {
         let there = on(&w, &all, 1, 0);
         assert_eq!(there.len(), 1, "{there:?}");
         assert!(there[0].1 == "ann" && (there[0].2 + DVec3::X * r).length() < 1e-6);
+        assert_eq!(spot(&w, &all, 2), Some((0, there[0].2)));
+        assert_eq!(spot(&w, &all, 4), None, "out in space there is nothing to mark");
+        assert_eq!(spot(&w, &all, 9), None, "one who left");
+    }
+
+    /// A friend aboard a ship does not take the click meant for it, be they a pixel nearer.
+    #[test]
+    fn a_click_takes_a_friend_only_where_nothing_else_is() {
+        let (friend, ship, home) = (Pick::Friend(2), Pick::Place(7), Pick::Mark(0));
+        assert_eq!(under([(friend, 0.2), (ship, 0.9), (home, 6.0)].into_iter()), Some(ship));
+        assert_eq!(under([(friend, 5.0), (Pick::Friend(3), 2.0)].into_iter()), Some(Pick::Friend(3)));
+        assert_eq!(under(std::iter::empty()), None);
     }
 
     /// A mark for each friend on the compass, none for one beside you; the one looked at is named with how far it is.
