@@ -289,6 +289,9 @@ pinger's name and the distance, a mark on the compass, a chime, and the pinger's
 The waypoints' switch (K) leaves pings on. Key, time and reach are Claude's picks, not judged by the developer yet.
 A ping on a ship under way is on the cell of the ship looked at (`PingAt::Ship`, its body and the cell) and goes along with it, between two
 worlds too (2026-12-26: it used to stay behind, and was refused in space). It is gone when the ship lands and is blocks again.
+The look at a ship's blocks, the outline, the marks of leaks and faults and the pings go by where the ship is drawn (`App::aim_bodies`,
+`ship_cell`), up to a tick behind its newest place: 12 m at 250 m/s. Open: a block set at a build's low side within the 12 s numbers its cells
+anew, and the ping stands a cell off.
 
 ### A waypoint is shared by giving a copy (ADR 0718, 2026-12-26)
 "Share with friends" on a waypoint sends it (`ToServer::Share`: name, body, place in the body's frame, colour, icon) and the server passes it to

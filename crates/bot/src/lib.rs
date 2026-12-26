@@ -68,7 +68,7 @@ pub enum Cmd {
     Report,
     /// A chat line or a '/' command (ADR 0023): the rest of the line.
     Say(String),
-    /// Shows the others the block, or the ship's cell, at this offset (`ToServer::Ping`).
+    /// Shows the others the block at this offset (`ToServer::Ping`).
     Ping(DVec3),
     /// Shares a waypoint at this offset with the others, named by the rest of the line (`ToServer::Share`).
     Share(DVec3, String),
@@ -718,10 +718,7 @@ impl Bot {
                 self.hand = *k;
                 self.link.send(ToServer::Hand(*k));
             }
-            Cmd::Ping(d) => self.link.send(ToServer::Ping(match w.rigid.aim(self.feet() + *d, DVec3::X, 0.1) {
-                Some((id, _, cell, _)) => PingAt::Ship(id, cell.to_array()),
-                None => PingAt::Block(w.block_at(self.feet() + *d)),
-            })),
+            Cmd::Ping(d) => self.link.send(ToServer::Ping(PingAt::Block(w.block_at(self.feet() + *d)))),
             Cmd::Share(d, name) => {
                 let at = self.feet() + *d;
                 let body = w.frame_at(at);

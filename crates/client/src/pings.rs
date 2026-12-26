@@ -6,6 +6,8 @@ use engine::notice::{Notice, Tone};
 
 /// How long a ping stands, seconds.
 const LASTS_S: f32 = 12.0;
+/// A ping on a ship farther off than ships are drawn is not told, m.
+const SHIP_M: f64 = 2500.0;
 /// Its icon: a ring (`nav::ICONS`).
 const RING: usize = 3;
 
@@ -35,10 +37,20 @@ pub(crate) fn standing(list: &[Ping], now: Instant) -> impl Iterator<Item = &nav
     list.iter().filter(move |p| p.ship.is_none() && p.stands(now)).map(|p| &p.mark)
 }
 
-/// What the look from `eye` along `fwd` meets within `PING_M`: a block of the ground or something built, or a cell of a ship before it; in space
-/// ships alone.
-fn looked_at(world: &World, eye: DVec3, fwd: DVec3) -> Option<PingAt> {
-    let ship = world.rigid.aim(eye, fwd, PING_M);
+/// A cell of a body that a look meets: the body, how far, the cell and the one before it (`App::aim_bodies`).
+type Hit = (u32, f64, IVec3, IVec3);
+
+/// What a look meets by `aim`, asked from so many metres on along it: past the bed or seat the eye itself is in (`own`), as on the ground
+/// (`edit::aim`).
+fn past_bed(aim: impl Fn(f64) -> Option<Hit>, own: impl Fn(&Hit) -> bool) -> Option<Hit> {
+    let from = |k: u32| k as f64 * 0.25;
+    let hits = (0..12).map(|k| aim(from(k)).map(|h| (h.0, h.1 + from(k), h.2, h.3, h.1 <= 0.0)));
+    hits.map(|h| h.map(|(id, t, c, n, inside)| ((id, t, c, n), inside))).find(|h| !h.is_some_and(|(h, inside)| inside && own(&h))).flatten().map(|h| h.0)
+}
+
+/// What the look from `eye` along `fwd` meets within `PING_M`: a block of the ground or something built, or the cell of a ship it meets, `ship`, if
+/// that is before it; in space ships alone.
+fn looked_at(world: &World, eye: DVec3, fwd: DVec3, ship: Option<Hit>) -> Option<PingAt> {
     let space = world.frame_at(eye) == engine::world::INERTIAL;
     let ground = if space { None } else { edit::aim(world, eye, fwd, ship.map_or(PING_M, |s| s.1)).map(|a| a.0) };
     ground.map(PingAt::Block).or(ship.map(|(id, _, cell, _)| PingAt::Ship(id, cell.to_array())))
@@ -47,7 +59,9 @@ fn looked_at(world: &World, eye: DVec3, fwd: DVec3) -> Option<PingAt> {
 impl App {
     /// The key's press, with the eye's place and look: the server is asked to show it, and answers this player as the others.
     pub(crate) fn ping(&mut self, eye: DVec3, fwd: DVec3) {
-        match looked_at(&self.world, eye, fwd) {
+        let seat = |h: &Hit| self.world.rigid.get(h.0).and_then(|b| BLOCKS.get(b.cell(h.2))).is_some_and(|d| d.seat);
+        let ship = past_bed(|on| self.aim_bodies(eye + fwd * on, fwd, PING_M), seat);
+        match looked_at(&self.world, eye, fwd, ship) {
             Some(b) => {
                 self.link.send(ToServer::Ping(b));
                 self.gestures.point();
@@ -64,6 +78,11 @@ impl App {
         let now = Instant::now();
         let on = self.pings.iter().enumerate().filter(|(_, p)| p.stands(now)).filter_map(|(k, p)| Some((k, p.ship?)));
         on.filter_map(|(k, (id, c))| Some((k, self.ship_cell(id, c)?))).collect()
+    }
+
+    /// Whether ship `id` is in this player's frame `here` and near enough to be drawn, by its newest place as `me` is.
+    fn sees_ship(&self, id: u32, here: usize) -> bool {
+        self.world.rigid.get(id).is_some_and(|b| self.world.frame_at(b.pos) == here && b.pos.distance(self.me.pos) < SHIP_M)
     }
 
     /// Whether `m` is a ping on a ship.
@@ -95,7 +114,7 @@ impl App {
         let here = self.world.frame_at(self.me.pos);
         let (body, rel, ship) = match at {
             PingAt::Block(b) if b.body as usize == here => (here, self.world.block_centre(b) - self.world.bodies[here].centre, None),
-            PingAt::Ship(id, cell) if self.ship_cell(id, IVec3::from_array(cell)).is_some_and(|p| p.distance(self.me.pos) < 2.0 * PING_M) => (0, DVec3::Z, Some((id, IVec3::from_array(cell)))),
+            PingAt::Ship(id, cell) if self.sees_ship(id, here) => (0, DVec3::Z, Some((id, IVec3::from_array(cell)))),
             _ => return,
         };
         let mine = id == self.globe.id;
@@ -114,6 +133,22 @@ impl App {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn look(w: &World, eye: DVec3, fwd: DVec3) -> Option<PingAt> {
+        looked_at(w, eye, fwd, w.rigid.aim(eye, fwd, PING_M))
+    }
+
+    /// Who lies in a pod points past it, at the first thing after; one whose eye is in no bed at what is met first, a bed too.
+    #[test]
+    fn a_look_from_a_bed_goes_past_it() {
+        // (cells a metre long: a pod of two at 0 and 1, a hull at 5)
+        let aim = |on: f64| (0..8).map(|k| (k as f64, k)).filter(|c| [0, 1, 5].contains(&c.1) && c.0 + 1.0 > on + 0.5).map(|c| (7, (c.0 - on - 0.5).max(0.0), IVec3::X * c.1, IVec3::ZERO)).next();
+        let hit = past_bed(aim, |h| h.2.x < 2).unwrap();
+        assert_eq!((hit.2.x, hit.1), (5, 4.5));
+        assert_eq!(past_bed(aim, |_| false).unwrap().2.x, 0, "buried in the hull it is the hull");
+        assert_eq!(past_bed(|_| Some((7, 3.0, IVec3::ZERO, IVec3::ZERO)), |_| true).unwrap().1, 3.0, "a bed across the cabin");
+        assert_eq!(past_bed(|_| None, |_| true), None);
+    }
 
     #[test]
     fn a_player_has_one_ping_and_it_goes() {
@@ -136,20 +171,20 @@ mod tests {
         let w = World::new(512, 32, 5);
         let up = DVec3::X;
         let eye = w.bodies[0].centre + up * (w.bodies[0].height(up) + 40.0);
-        let Some(PingAt::Block(b)) = looked_at(&w, eye, -up) else { panic!("the ground below") };
+        let Some(PingAt::Block(b)) = look(&w, eye, -up) else { panic!("the ground below") };
         assert!((w.block_centre(b).distance(eye) - 40.0).abs() < 2.0);
-        assert!(looked_at(&w, eye, up).is_none(), "nothing in the sky");
-        assert!(looked_at(&w, eye + up * PING_M, -up).is_none(), "too far");
+        assert!(look(&w, eye, up).is_none(), "nothing in the sky");
+        assert!(look(&w, eye + up * PING_M, -up).is_none(), "too far");
         // a ship is pinged by its cell, so that the ping goes along: over the highest layer, and in space
         let mut w = w;
         let top = w.bodies[0].centre + up * (w.bodies[0].layer_r(w.bodies[0].layers as f64) + 60.0);
         w.rigid.spawn(glam::IVec3::splat(3), vec![1; 27], top, glam::DQuat::IDENTITY, false);
         let id = w.rigid.list[0].id;
-        assert!(matches!(looked_at(&w, top + up * 20.0, -up), Some(PingAt::Ship(s, c)) if s == id && w.rigid.list[0].cell(IVec3::from_array(c)) == 1));
+        assert!(matches!(look(&w, top + up * 20.0, -up), Some(PingAt::Ship(s, c)) if s == id && w.rigid.list[0].cell(IVec3::from_array(c)) == 1));
         let out = w.bodies[0].centre + up * w.soi(0) * 1.6;
         assert_eq!(w.frame_at(out), engine::world::INERTIAL);
-        assert_eq!(looked_at(&w, out, -up), None, "no ground is pinged from space");
+        assert_eq!(look(&w, out, -up), None, "no ground is pinged from space");
         w.rigid.spawn(glam::IVec3::splat(3), vec![1; 27], out - up * 20.0, glam::DQuat::IDENTITY, false);
-        assert!(matches!(looked_at(&w, out, -up), Some(PingAt::Ship(s, _)) if s != id));
+        assert!(matches!(look(&w, out, -up), Some(PingAt::Ship(s, _)) if s != id));
     }
 }

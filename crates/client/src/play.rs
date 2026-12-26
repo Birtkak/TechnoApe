@@ -3927,7 +3927,7 @@ impl App {
         self.aim = if idle { None } else { edit::aim(&self.world, p.pos, p.fwd, AIM_REACH) };
         // a rigid body in front of the aimed block takes the aim (bugs/2026-11-26_14-51-04); shortcut: no outline of
         // its cell yet, the planet's outline goes instead
-        self.aim_body = self.world.rigid.aim(p.pos, p.fwd, AIM_REACH).filter(|b| !idle && self.aim.is_none_or(|(hit, _)| b.1 < (self.world.block_centre(hit) - p.pos).length() - 0.5));
+        self.aim_body = self.aim_bodies(p.pos, p.fwd, AIM_REACH).filter(|b| !idle && self.aim.is_none_or(|(hit, _)| b.1 < (self.world.block_centre(hit) - p.pos).length() - 0.5));
         if self.aim_body.is_some() {
             self.aim = None;
         }
@@ -4026,7 +4026,7 @@ impl App {
             let colour = crate::settings::outline_colour(&self.settings);
             let mut verts = match (body, thing) {
                 _ if line.is_some() => line.map(|(a, b)| hud::line_ghost(&self.world, a, b, colour)).unwrap_or_default(),
-                (Some((b, hit)), _) => hud::body_ghost(&self.world, b, hit, colour),
+                (Some((b, hit)), _) => hud::body_ghost(&self.world, b, self.drawn(b), hit, colour),
                 (None, Some((b, th))) => hud::thing_ghost(&self.world, &gpu.still, b, &th, crate::settings::outline_colour(&self.settings)),
                 (None, None) if pile.is_some() => pile.map(|b| hud::slab(&self.world, b, 0.4, crate::settings::outline_colour(&self.settings))).unwrap_or_default(),
                 // (with the build hammer the aimed block is outlined too: the box of what it would place, before it, read as the block's
