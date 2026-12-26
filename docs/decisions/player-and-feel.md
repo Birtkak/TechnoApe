@@ -1576,7 +1576,7 @@ the developer asked for, not judged by them yet.
   them as the named part `output`. Its seconds are its own: setting the world's clock moves nothing. A graph is sent only of the item asked for.
 - PROTOCOL 0x7A_004A (`ToServer::Factory::item`, `Overview::graph`).
 
-### Power has its page in the Factory view ([draft], 2026-12-26)
+### Power has its page in the Factory view (ADR 0719, 2026-12-26)
 The view said only what was drawn now. Whether a factory lives on its batteries, what eats the power and since when took a screen a network and a walk.
 Claude's choice in the same round, not judged by the developer yet.
 - The watts at the panel's top right are a key to it. It stands there once something makes, takes or stores power; a stone age base sees nothing new.
