@@ -234,6 +234,9 @@ impl App {
                         // (a slot used up in the world is filled from the pack; what a window moves stays as put)
                         let window = std::mem::take(&mut self.window_moved);
                         let refill = if told && !window && self.menu.is_none() && !self.creative && self.avatar.is_none() && self.settings.on(crate::settings::S::Refill) { crate::inventory::refills(&self.inv, &slots) } else { Vec::new() };
+                        // (not of a stack a window moves: a worn one put where a new one lay)
+                        let worn = if told && !window && !self.creative { crate::inventory::wearing(&self.inv, &slots) } else { None };
+                        worn.into_iter().for_each(|n| self.notice(n));
                         self.inv = slots;
                         for (from, to, n) in refill {
                             self.send_items((engine::items::Holder::Ape, from as u16), (engine::items::Holder::Ape, to as u16), n);
@@ -329,6 +332,7 @@ impl App {
                             let m = if BLOCKS.get(m).is_some_and(|d| d.solid && d.radiates == 0.0) { m } else { BLOCKS.id("basalt") };
                             self.fx.throw_blocks(&fx::At { block: m, ..here }, *radius);
                             self.fx.start_scaled("impact fireball", &here, 1.0, kf);
+                            self.fall.burst(*at, kf);
                             self.fx.start_scaled("impact cloud", &here, 8.0, kc);
                             // (told within ERUPT_SEEN since bugs/2026-11-29_15-27-54; heard, as an eruption, within ERUPT_HEARD)
                             if far <= engine::events::ERUPT_HEARD {
@@ -346,6 +350,7 @@ impl App {
                             self.fx.start_scaled("impact dust", &here, 1.0, dust);
                             if fire > 0.0 {
                                 self.fx.start_scaled("impact fireball", &here, 0.6, fire);
+                                self.fall.burst(*at, fire);
                             }
                             let loud = crate::liftoff::crash_loud(*speed, far);
                             self.audio.play("ship.crash", Some(self.world.block_centre(*at)), 0.5 + 0.5 * (*speed / 60.0).min(1.0), 1.0, false);
@@ -433,6 +438,7 @@ impl App {
                     self.models.lines = pole_lines(&self.world, &all);
                     self.world.set_spans(all);
                 }
+                Recv::Msg(ToClient::Doing { at, line }) => self.doing = Some((at, line)),
                 Recv::Msg(ToClient::Chest { at, slots }) => {
                     if self.chest.as_ref().is_some_and(|o| o.0 == at) {
                         self.chest = Some((at, slots));
@@ -487,6 +493,7 @@ impl App {
                         } else if aboard.is_some_and(|a| engine::recipes::RECIPES.furnace(a.1).is_some()) {
                             self.furnace = Some((at, Default::default()));
                         } else {
+                            self.doing = None;
                             self.chest = Some((at, vec![None; engine::items::CHEST_SLOTS]));
                         }
                         (self.store, self.store_aboard) = (Some(by.into()), aboard);
@@ -495,6 +502,12 @@ impl App {
                     }
                 }
                 Recv::Msg(ToClient::Stores(t)) => self.stores_told(t),
+                // (one made is heard; the first word since the join is no news)
+                Recv::Msg(ToClient::Boosts(b)) => {
+                    if self.book.boosts.replace(b).is_some_and(|had| b.count().0 > had.count().0) {
+                        self.audio.play("ui.done", None, 1.0, 1.0, false);
+                    }
+                }
                 Recv::Msg(ToClient::Tally(t)) => self.tally = Some(t),
                 Recv::Msg(ToClient::Factory(o)) => self.factory.told = Some(o),
                 Recv::Msg(ToClient::Signs(v)) => {
@@ -504,6 +517,13 @@ impl App {
                 Recv::Msg(ToClient::Alarms(v)) => self.alarms.list = v,
                 Recv::Msg(ToClient::Ping { id, name, at }) => self.pinged(id, name, at),
                 Recv::Msg(ToClient::Shared { by, spot }) => self.shared(by, spot),
+                Recv::Msg(ToClient::SharedPlan { by, item }) => self.print_shared(by, item),
+                Recv::Msg(ToClient::Find(f)) => {
+                    self.find = f;
+                    self.marks.retain(|m| m.colour != crate::nav::FIND_K);
+                    // (told anew every ten seconds: the minutes on it need no clock of their own)
+                    self.marks.extend(f.map(|f| crate::nav::find_mark(&self.world, &f)));
+                }
                 Recv::Msg(ToClient::Tethers(v)) => {
                     self.world.set_frames(&v);
                     self.models.tethers.told(v, std::time::Instant::now());
@@ -513,7 +533,9 @@ impl App {
                 // what this player charted before, kept by the server (bugs/2026-11-30_20-01-19)
                 Recv::Msg(ToClient::Charts(b)) => self.globe.merge(&b),
                 Recv::Msg(ToClient::Marks { death, home }) => {
+                    let find = self.marks.iter().position(|m| m.colour == crate::nav::FIND_K).map(|k| self.marks.remove(k));
                     self.marks = crate::nav::game_marks(&self.world, death);
+                    self.marks.extend(find);
                     let home = home.map(|b| (b.body as usize, self.world.block_centre(b) - self.world.bodies[b.body as usize].centre));
                     if crate::nav::home_moved(&mut self.waypoints, &mut self.home, home) {
                         self.save_waypoints();
@@ -780,6 +802,13 @@ impl App {
                         self.world.told_needs = why.map(|(w, item)| (at, w, item));
                     }
                 }
+                Recv::Msg(ToClient::Inside { at, inside }) => {
+                    if self.sensed.cable == Some(at) {
+                        self.world.told_inside = Some((at, inside));
+                        // (on the panel at once)
+                        self.sensed.at = None;
+                    }
+                }
                 Recv::Msg(ToClient::Notice(n)) => self.notice(n),
                 Recv::Msg(ToClient::Chat(text)) => {
                     for line in text.lines() {
@@ -823,7 +852,9 @@ impl App {
                 eprintln!("[technoape] {addr} answers again: joining");
                 // the same name the first join gave (`Hello`), and the tries used so far
                 let (name, used) = (self.args.s("name", "player"), self.rejoin_used + r.tries);
-                self.start_again(vec![format!("connect={addr}"), format!("name={name}"), format!("rejoin={used}")]);
+                // (and as before without files of its own, if it had none)
+                let bare = (self.args.s("save", "") == "0").then(|| "save=0".to_string());
+                self.start_again([format!("connect={addr}"), format!("name={name}"), format!("rejoin={used}")].into_iter().chain(bare).collect());
                 return false;
             }
         }

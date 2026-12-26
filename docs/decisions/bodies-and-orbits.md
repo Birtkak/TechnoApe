@@ -1134,6 +1134,24 @@ sank to the bed. Even ground lay within 48 m of nearly every one of those places
 - The first probe looks for a place with the most kinds of the body's ores within 600 m of it among 256 dry and level ones (4 m) on the side facing its planet, then for the levellest,
   and tells of the nearest body of each ore before a second of any. On Luna it was the levellest place alone, with whatever lay there.
 
+### The craft's picture is its own blocks, cut open (ADR 0728, 2026-12-26)
+The developer: the screen with the sides of your balloon or spacecraft "is super ugly and unclear". So the coloured squares of 0614's ship check are gone (`shipcheck.rs`):
+- **A picture made from its blocks and models**, on the CPU off the frame thread, by the drawing of the guides' dioramas (`guide::shot`), once a craft. It is cut open through the middle of its
+  blocks; what stands before the cut with nothing behind it stays (legs, a ladder); what flies it shows through everything, framed and named.
+- **One picture**, from the side, or from behind when the weight is off to a side, which only that shows (amended by [draft] below).
+- **Airships have it too**, on the ground at the wheel. They get no balance: their weight hangs under the bag wherever it is.
+- No arrows under main engines or side thrusters: the picture shows them.
+
+### Before lift-off only what is wrong is written (ADR 0730, 2026-12-26)
+The developer, of the screen at the helm with the picture above: "Better but still a lot of text and clutter". So:
+- **The list** (`client::liftoff`) is one word, READY or NOT READY, the key that lifts off, and under it only what is not all right, what keeps the ship down first. The server
+  still sends every line; the client leaves out the fine ones.
+- **The picture** (`client::shipcheck`) has the names of what flies the craft in the colours of their frames, and nothing else: no title, sizes, second picture, lines to the names or "balanced".
+- **The balance is told once**: by the picture, only when it is off (the middle of the weight, the line it belongs on, "Move weight left"); the list has it where no picture fits.
+- **A craft that cannot fly has the picture too** (`Told::Unfit`, after its list), with the blocks at fault framed red and named in a word or two: "No fuel", "Too weak", "Two seats", "Wrong
+  kind", "Not empty", "Not whole", or "No pad" on what stands where the launch pad belongs. A part that is missing is marked nowhere; the list says it. It stays blocks in the grid: the picture is
+  made from a copy of them. Its list no longer says one fault twice.
+
 ### Engines count where they stand, mildly, and the pilot sees it on the pad (ADR 0614, 2026-12-23)
 The developer's call (2026-12-23), of the proposals for flight: the ship check, match speed, the landing view, and engines that push the way they point, in the mild form.
 - `engine::trim`: the middle of a ship's weight against the middle of its engines' push. Up to 0.15 of its half width off costs nothing (the ready-made ships all do); farther off it handles slower, down to
@@ -1141,7 +1159,7 @@ The developer's call (2026-12-23), of the proposals for flight: the ship check, 
 - Forward a ship pushes with all its engines have left. Braking and sliding by hand it only leans, 8 m/s2, and turns at 0.45 rad/s. The `side thruster` (ids 3450 to 3453, 100 kN, 120 kg, on
   the ship's own propellant and at no cost of its own) adds its push to the way it points, and turns the ship faster. With more than 40 m/s to shed, and whenever it lands
   itself, a ship swings its engines round and brakes with all of them, as before.
-- On the pad the checklist says "Balance" and "Reach", never no go, and a drawing shows the weight and an arrow for every engine (`client::shipcheck`).
+- On the pad the checklist says "Balance" and "Reach", never no go, and a picture shows the weight (`client::shipcheck`; amended by [draft] above).
 - Match speed (`ToServer::Match`, `ship::Beside`): the server finds what the pilot looks at, within 3 km and 0.15 rad of the middle of the view or anywhere on a big one near by, and the computer
   holds that thing's velocity; nothing there: it stands still over the ground, which takes propellant. A new push on the stick, a trip or an empty seat ends it. Not saved.
 - The landing view (`engine::landing`, `client::landing`): under 300 m, the columns under the ship from above, even when they differ by 2 layers at most. The client looks at them itself,
@@ -1220,6 +1238,9 @@ Damage stays where the map marks it from the start (their rule for Venus). The n
 - **Faults and cracking ice** (`vents::Kind::Slips`, `Cracks`; generation 40 on): marked areas of 60 and 46 m as the vents' are, on the
   steepest and the evenest ground. A fault drops 2 to 3 m about every two hours, five times in all; ice tears open in a line of six pits, two at
   a time, about hourly. Then the place is still. Nothing outside a mark moves. Terra has none.
+- **Only who is close is told** [draft, 2026-12-26]: a vent, a fault, cracking ice or a flood is told ahead to who stands within 150 m of its marks
+  (`vents::TOLD_M`; 1,500 and 500 m before: on Enceladus six cards an hour said "You are safe"). Who walks into the marks while it is about to go, or
+  goes, is told then to leave. Terra's volcanoes are told to who can see the plume (`events::ERUPT_SEEN`), not to the whole planet. Claude's numbers.
 - **Auroras** (`[body.aurora]`, client aurora.rs): drawn for the world the camera is at, round its magnetic poles (`magnet`: Jupiter's stand 10 degrees off
   its own, Uranus's 59, Neptune's 47), Jupiter and Saturn pink to violet, Uranus and Neptune blue, Ganymede red; Io glows over its whole night, and
   Mars, with no field, in a solar storm alone. From farther than 1.6 radii a giant shows the ring its disc had. A solar storm (0185's
@@ -1300,6 +1321,14 @@ dust is at least half its thickest (`jams` in `data/duststorms.toml`), a machine
 with no whole block or glass in the 32 blocks over it. It
 is not harmed and runs on by itself, so nobody loses anything while away. What carries, serves a player or keeps them alive runs on, and no
 alarm is raised for it. The card before the storm says so, the machine's panel says "put a roof over it". Nothing is saved: it follows from the clock.
+
+### Machines on Venus are built for her heat (ADR 0723, 2026-12-26)
+Her air, 460 C, was over the 120 C at which a casing cuts its machine out (0515), and nothing there can cool below it: water boils, a radiator gives
+to the same air. So every machine worked in fits, half the time, a thorium reactor left its lamps dark while it burnt its rods, and the card said
+to pipe water. In air of 10 bar or more (`cooling::DENSE_PA`) a casing's heat now counts over the air's: what warms by its own work slows there as at
+home, no sooner. Airless worlds keep their noon: Luna's and Mercury's stops what has no roof, and now for as long as it lasts: a stopped machine
+forgot its heat as soon as it was the ground's, and ran every other second. Found by leaving bases alone for hours
+(`the_power_lasts_for_hours_on_every_world`). Claude's choice; the other was machines that need a cooled house there.
 
 ### Acid rain on Venus burns and stops machines without a roof (ADR 0720, 2026-12-26)
 The second of the three bigger dangers, picked for the developer by the coordinator, so theirs to change. Once a day it rains acid all over Venus

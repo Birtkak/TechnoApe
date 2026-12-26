@@ -6,7 +6,7 @@ fn told(l: &Link<ToServer, ToClient>) -> Told {
 }
 
 /// The chests of the player's world counted together, and one item's chests, the nearest first; a sign's text, what a request chest asks for
-/// and what lies on another world are none of them.
+/// and what lies on another world are none of them. A machine that holds some is found with them.
 #[test]
 fn the_stores_are_counted_and_an_item_is_found_the_nearest_first() {
     let (mut s, links) = server_with(1);
@@ -28,15 +28,23 @@ fn the_stores_are_counted_and_an_item_is_found_the_nearest_first() {
     let far = Block { body: 1, face: 0, pos: glam::IVec3::new(4, 4, 40) };
     s.world.set_block(far, BLOCKS.id("chest"));
     s.chests.insert(key(far), full(&[Stack::new(stick, 30)]));
+    // and one stands on a shelf, which has no window
+    s.world.set_block(at(8), BLOCKS.id("wall shelf"));
+    s.chests.insert(key(at(8)), vec![Some(Stack::new(stick, 1)), None, None]);
+    // a machine holds some too: found, but not in the list of what the chests hold
+    s.world.set_block(at(6), BLOCKS.id("bloomery"));
+    let mut fire = engine::furnace::Furnace::default();
+    fire.slots[0] = Some(Stack::new(stick, 6));
+    s.furnaces.insert(key(at(6)), fire);
     l.send(ToServer::Stores(None));
     (0..5).for_each(|_| s.tick());
     let all = told(l);
-    assert_eq!(all, Told::All { body: feet.body, items: vec![(stick, 11), (flint, 9)] });
+    assert_eq!(all, Told::All { body: feet.body, items: vec![(stick, 12), (flint, 9)] });
     assert!(engine::net::fits(&s.world, &ToClient::Stores(all)));
     l.send(ToServer::Stores(Some(stick)));
     (0..5).for_each(|_| s.tick());
     let found = told(l);
-    assert_eq!(found, Told::Found(Found { item: stick, spots: vec![(at(3), 4), (at(9), 7)], chests: 2, n: 11, away: vec![(1, 30)], aboard: 0 }));
+    assert_eq!(found, Told::Found(Found { item: stick, spots: vec![(at(3), 4), (at(6), 6), (at(8), 1), (at(9), 7)], chests: 4, n: 18, away: vec![(1, 30)], aboard: 0 }));
     assert!(engine::net::fits(&s.world, &ToClient::Stores(found)));
     // an item there is not: no answer, and no harm
     drain(l);
@@ -87,7 +95,7 @@ fn the_pack_is_put_away_into_the_chests_that_hold_the_same() {
     c[items::ROWS_AT + 3] = Some(Stack::new(twig, 6));
     let n = |s: &Server, d: i32| s.chests[&key(at(d))].iter().flatten().filter(|s| s.item == stick).map(|s| s.n).sum::<u16>();
     drain(l);
-    l.send(ToServer::Stash);
+    l.send(ToServer::Stash(0));
     s.tick();
     assert_eq!((n(&s, 2), n(&s, 5), n(&s, 3)), (most, 4 + 9, 1));
     let c = &s.clients[0].slots;
@@ -97,7 +105,7 @@ fn the_pack_is_put_away_into_the_chests_that_hold_the_same() {
     // nothing more to put away; the item list, asked for in the same tick, does not swallow the press
     (0..5).for_each(|_| s.tick());
     l.send(ToServer::Stores(None));
-    l.send(ToServer::Stash);
+    l.send(ToServer::Stash(0));
     s.tick();
     assert!(drain(l).into_iter().any(|m| matches!(m, ToClient::Notice(n) if n.title == "Nothing put away" && n.todo.chars().count() <= engine::notice::TODO)));
     // chests that hold the same, but full
@@ -106,8 +114,84 @@ fn the_pack_is_put_away_into_the_chests_that_hold_the_same() {
     }
     s.clients[0].slots[items::ROWS_AT] = Some(Stack::new(stick, 3));
     (0..5).for_each(|_| s.tick());
-    l.send(ToServer::Stash);
+    l.send(ToServer::Stash(0));
     s.tick();
     assert!(drain(l).into_iter().any(|m| matches!(m, ToClient::Notice(n) if n.todo.contains("are full"))));
+    // room again, but the place is locked: it stays, and the card says why
+    s.chests.insert(key(at(2)), chest(&[Stack::new(stick, 1)], items::CHEST_SLOTS));
+    (0..5).for_each(|_| s.tick());
+    l.send(ToServer::Stash(1 << items::ROWS_AT));
+    s.tick();
+    assert!(drain(l).into_iter().any(|m| matches!(m, ToClient::Notice(n) if n.todo.contains("locked places") && n.todo.chars().count() <= engine::notice::TODO)));
     assert_eq!(s.clients[0].slots[items::ROWS_AT].map(|s| s.n), Some(3));
+}
+
+/// Looking at a chest tells its player what is in it, at once and again as it changes; not from far off, and nobody else.
+#[test]
+fn a_chest_looked_at_says_what_it_holds() {
+    let (mut s, links) = server_with(2);
+    let (pole, _) = on_land(&s);
+    for l in &links {
+        l.send(ToServer::Move { pos: pole.to_array(), fwd: [1.0, 0.0, 0.0], pitch: 0.0 });
+    }
+    s.tick();
+    let feet = s.world.block_at(s.clients[0].phys.pos);
+    let at = Block { pos: feet.pos + glam::IVec3::new(2, 0, 1), ..feet };
+    let far = Block { pos: feet.pos + glam::IVec3::new(40, 0, 6), ..feet };
+    let flint = ITEMS.named("flint").unwrap();
+    for b in [at, far] {
+        s.world.set_block(b, BLOCKS.id("chest"));
+    }
+    let told = |l: &engine::net::Link<ToServer, ToClient>| drain(l).into_iter().filter_map(|m| if let ToClient::Inside { at, inside } = m { Some((at, inside.items.first().map_or(inside.room(), |i| format!("{} {}", i.1, ITEMS.name(i.0))))) } else { None }).collect::<Vec<_>>();
+    links.iter().for_each(|l| _ = told(l));
+    links[0].send(ToServer::Look(Some(at)));
+    s.tick();
+    assert_eq!(told(&links[0]), [(at, "Empty".to_string())], "a chest nobody put anything in");
+    let mut slots = vec![None; items::CHEST_SLOTS];
+    slots[3] = Some(Stack::new(flint, 7));
+    s.chests.insert(key(at), slots);
+    (0..TICK_HZ as u32 + 1).for_each(|_| s.tick());
+    let news = told(&links[0]);
+    assert_eq!(news.len(), 1, "{news:?}");
+    assert_eq!(news[0].1, "7 flint");
+    (0..TICK_HZ as u32 + 1).for_each(|_| s.tick());
+    assert!(told(&links[0]).is_empty(), "told again only as it changes");
+    links[0].send(ToServer::Look(Some(far)));
+    (0..TICK_HZ as u32 + 1).for_each(|_| s.tick());
+    assert!(told(&links[0]).is_empty(), "too far");
+    // (the same one, stood beside; then another that holds the same)
+    s.clients[0].phys.pos = s.world.block_centre(Block { pos: far.pos + glam::IVec3::X, ..far });
+    links[0].send(ToServer::Look(None));
+    links[0].send(ToServer::Look(Some(far)));
+    s.tick();
+    assert_eq!(told(&links[0]), [(far, "Empty".to_string())]);
+    let next = Block { pos: far.pos + glam::IVec3::Z, ..far };
+    s.world.set_block(next, BLOCKS.id("chest"));
+    links[0].send(ToServer::Look(Some(next)));
+    s.tick();
+    assert_eq!(told(&links[0]), [(next, "Empty".to_string())]);
+    assert!(told(&links[1]).is_empty(), "the other looked at nothing");
+}
+
+/// A press turns the rows by what the server holds, whole; a dead player's turns nothing.
+#[test]
+fn the_rows_turn_on_the_server() {
+    let (mut s, links) = server_with(1);
+    s.tick();
+    let [flint, log] = ["flint", "log"].map(|n| ITEMS.named(n).unwrap());
+    s.clients[0].slots.fill(None);
+    (s.clients[0].slots[0], s.clients[0].slots[items::ROWS_AT]) = (Some(Stack::new(flint, 7)), Some(Stack::new(log, 3)));
+    let was = s.clients[0].slots.clone();
+    drain(&links[0]);
+    links[0].send(ToServer::Rows { back: false });
+    s.tick();
+    assert_eq!(s.clients[0].slots[0], Some(Stack::new(log, 3)));
+    assert!(drain(&links[0]).into_iter().any(|m| matches!(m, ToClient::Inventory { slots, .. } if slots == s.clients[0].slots)), "told");
+    links[0].send(ToServer::Rows { back: true });
+    s.tick();
+    assert_eq!(s.clients[0].slots, was);
+    s.clients[0].vitals.dead = Some(Default::default());
+    links[0].send(ToServer::Rows { back: false });
+    s.tick();
+    assert_eq!(s.clients[0].slots, was, "dead");
 }

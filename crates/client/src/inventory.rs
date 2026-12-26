@@ -5,7 +5,7 @@
 //! panel throws it. Every move is one `ToServer::Items`, predicted here with the server's rule (ADR 0074).
 use super::*;
 use engine::items::{self, Holder, Slot, Stack, CRAFT, CRAFT_AT, ITEMS, TABS};
-use engine::recipes::{Recipe, RECIPES};
+use engine::recipes::{fill_most, fill_plan, Recipe, RECIPES};
 
 const SIZE: f32 = 52.0;
 const GAP: f32 = 6.0;
@@ -73,6 +73,53 @@ fn pick_block_takes_from_the_hotbar_then_the_pack() {
     let turned = (0..4096).filter_map(|m| BLOCKS.get(m)).find(|d| d.turn != 0 && engine::robots::made_of(d.id) != d.id && ITEMS.known(engine::robots::made_of(d.id))).expect("a turned block");
     s[items::ROWS_AT] = Some(Stack::new(engine::robots::made_of(turned.id), 1));
     assert_eq!(picked(&s, 4, &had_as(turned.id)), Some((4, Some((items::ROWS_AT, 1)))));
+}
+
+/// The card for a tool in the hotbar that comes down to a tenth of its uses (twenty at the most) between `was` and `now`: once, as it passes
+/// that mark, so there is time to make the next. More uses gone at once is another tool in that slot (a drone's hotbar for one's own),
+/// and so it is when the tool that lay there is still held (the pack's rows turned).
+pub(crate) fn wearing(was: &[Slot], now: &[Slot]) -> Option<engine::notice::Notice> {
+    use engine::notice::{Notice, Tone};
+    (0..items::HOTBAR.min(was.len()).min(now.len())).find_map(|k| {
+        let (before, after) = (items::left(was[k])?, items::left(now[k])?);
+        let held = |s: &[Slot], t: Slot| s.iter().filter(|&&x| x == t).count();
+        let item = now[k]?.item;
+        let mark = (items::tool(now[k])?.uses / 10).min(20);
+        let passed = was[k]?.item == item && before > mark && (1..=mark).contains(&after) && before - after < 5 && held(now, was[k]) < held(was, was[k]);
+        passed.then(|| Notice::new(Tone::Care, "wear", "A tool is almost worn out", format!("{}: {after} use{} left, make another", cap(ITEMS.name(item)), if after == 1 { "" } else { "s" })))
+    })
+}
+
+#[test]
+fn a_tool_says_once_that_it_is_almost_worn_out() {
+    let id = |n: &str| ITEMS.named(n).unwrap();
+    let pick = id("copper pick");
+    let uses = items::tool(Some(Stack::new(pick, 1))).unwrap().uses;
+    let at = |left: u16| {
+        let mut s = items::ape();
+        s[2] = Some(Stack { payload: (uses - left) as u64, ..Stack::new(pick, 1) });
+        s
+    };
+    let mark = (uses / 10).min(20);
+    assert!(wearing(&at(uses), &at(mark + 1)).is_none());
+    let said = wearing(&at(mark + 1), &at(mark)).unwrap();
+    assert_eq!(said.todo, format!("Copper pick: {mark} uses left, make another"));
+    assert!(wearing(&at(mark), &at(mark - 1)).is_none(), "once");
+    // put away and taken up again, or swapped for a worn one: nothing wore
+    assert!(wearing(&items::ape(), &at(3)).is_none());
+    let mut other = at(uses);
+    other[2] = Some(Stack::new(id("flint pick"), 1));
+    assert!(wearing(&other, &at(3)).is_none());
+    assert!(wearing(&at(uses), &at(3)).is_none(), "another pick");
+    // the rows turned: the pick that lay there is still held, below
+    let (mut up, mut down) = (at(mark + 1), at(mark));
+    up[items::ROWS_AT] = at(mark)[2];
+    down[items::ROWS_AT] = at(mark + 1)[2];
+    assert!(wearing(&up, &down).is_none(), "turned");
+    // the longest name a tool has fits the card
+    for d in ITEMS.all().filter_map(|i| ITEMS.get(i)).filter(|d| d.tool.is_some()) {
+        assert!(d.name.chars().count() + ": 20 uses left, make another".len() <= 60, "{}", d.name);
+    }
 }
 
 /// The moves (from, to, how many) that fill the hotbar's slots used up between `was` and `now` with the next stack of the same out of
@@ -299,6 +346,30 @@ fn a_machine_with_a_shaft_and_a_wire_names_both() {
     assert_eq!(runs_on(true, false, false, false), "Runs on sunlight");
 }
 
+/// The room over a holder's window for the line that says how it does, two rows of it, and a row's height.
+const DOING_H: f32 = 2.0 * DOING_ROW + 14.0;
+const DOING_ROW: f32 = 20.0;
+
+/// `line` in rows as wide as the window `panel`, and the box they stand in, on top of it.
+fn doing_box(panel: [f32; 4], line: &str) -> (Vec<String>, [f32; 4]) {
+    let rows = hud::wrap(line, ((panel[2] - 24.0) / (hud::ADV * hud::SMALL)) as usize);
+    let h = rows.len() as f32 * DOING_ROW + 10.0;
+    (rows, [panel[0], panel[1] - h - 4.0, panel[2], h])
+}
+
+#[test]
+fn how_a_holder_does_stands_over_its_window_on_every_screen() {
+    let at = Block { body: 0, face: 0, pos: glam::IVec3::ONE };
+    for (w, h) in [(800.0, 600.0), (1280.0, 720.0), (1920.0, 1080.0)] {
+        for open in [items::ROWS_AT, items::APE_SLOTS] {
+            let l = layout(w, h, Screen::Chest(at), (&[], 0), (&[], 0, 8), &[], open, None);
+            let (rows, b) = doing_box(l.panel, "Needs a cargo catcher with power, on another world or a ship over this one");
+            assert!(rows.len() == 2 && b[1] >= 0.0 && b[1] + b[3] <= l.panel[1], "{w} x {h}, {open} slots: {rows:?} {b:?} over {:?}", l.panel);
+            assert!((l.panel[1] + l.panel[3]) * l.k <= h, "{w} x {h}, {open} slots: the window off the screen");
+        }
+    }
+}
+
 /// The heading over what a chest or the like holds: what goes in one that is for something, in the room left of its buttons.
 fn holds(m: u16) -> &'static str {
     match BLOCKS.get(m).and_then(|d| BLOCKS.get(d.upright())).map_or("", |d| d.name.as_str()) {
@@ -493,7 +564,7 @@ fn the_wheel_pulls_from_where_a_shift_click_would_send() {
     assert!(!wheel_pulls((Holder::Chest(b), 4), Some(row), hot));
 }
 
-fn inside(b: [f32; 4], (x, y): (f32, f32)) -> bool {
+pub(crate) fn inside(b: [f32; 4], (x, y): (f32, f32)) -> bool {
     x >= b[0] && x < b[0] + b[2] && y >= b[1] && y < b[1] + b[3]
 }
 
@@ -604,13 +675,15 @@ pub(crate) fn layout(lw: f32, lh: f32, screen: Screen, (grid, scroll): (&[u16], 
     let (dw, dh) = (dock_w(cols), TITLE_H + VROWS as f32 * vstep - VGAP + 8.0 + 30.0 + VPAD);
     // a UI too small for the window (a small window at a large interface scale) draws all of it smaller, so every
     // slot stays on the screen and takes its click
-    l.k = (lw / (pw + 16.0 + dw + fav_w(1))).min(lh / (ph.max(dh) + 16.0)).min(1.0);
+    // (over a holder's window two lines' room for how it does)
+    let band = if matches!(screen, Screen::Chest(_)) { DOING_H } else { 0.0 };
+    l.k = (lw / (pw + 16.0 + dw + fav_w(1))).min(lh / ((ph + band).max(dh) + 16.0)).min(1.0);
     let (lw, lh) = (lw / l.k, lh / l.k);
     // the favourites as wide as the list, or as the room left of the window lets them
     let fcols = (1..=cols).rev().find(|&c| fav_w(c) <= lw - pw - 16.0 - dw).unwrap_or(1);
     let fw = fav_w(fcols);
     // the window in the middle of the room between the favourites and the list
-    let (left, top_y) = ((fw + (lw - dw - fw - pw) / 2.0).floor(), ((lh - ph) / 2.0).max(8.0).floor());
+    let (left, top_y) = ((fw + (lw - dw - fw - pw) / 2.0).floor(), ((lh - ph - band) / 2.0).max(8.0).floor() + band);
     l.panel = [left, top_y, pw, ph];
     if matches!(screen, Screen::Furnace(..)) {
         let w = MAKES.len() as f32 * hud::ADV * CARD_PX + 16.0;
@@ -736,6 +809,12 @@ pub(crate) fn layout(lw: f32, lh: f32, screen: Screen, (grid, scroll): (&[u16], 
     // (the mouse's outline's row: the width is its hints', shown over it on hover)
     l.hint = [x0, ct + ih + 18.0, hw, 20.0];
     l
+}
+
+/// `l` for the slots `inv` of a player drone: it wears no clothes or armour (what was put on it before can still be taken off).
+fn drones(l: &mut Layout, inv: &[Slot]) {
+    let worn = items::worn_slots();
+    l.spots.retain(|s| s.0 != Holder::Ape || !worn.contains(&(s.1 as usize)) || inv.get(s.1 as usize).copied().flatten().is_some());
 }
 
 /// The recipe window (JEI's recipe screen) laid by a `layout`'s `l`, centred between the two docks: header (icon, name,
@@ -914,6 +993,24 @@ fn the_recipe_window_fits_between_the_docks_its_parts_apart() {
             }
         }
     }
+}
+
+#[test]
+fn a_drone_wears_a_pack_and_no_clothes() {
+    let whole = || layout(1280.0, 720.0, Screen::Inventory, (&[], 0), (&[], 0, 8), &[], items::ROWS_AT, None);
+    let wears = |l: &Layout| l.spots.iter().filter(|s| s.0 == Holder::Ape && items::worn_slots().contains(&(s.1 as usize))).map(|s| s.1 as usize).collect::<Vec<_>>();
+    let (mut l, mut inv) = (whole(), vec![None; items::SLOTS]);
+    assert_eq!(wears(&l).len(), items::WEAR.len());
+    let all = l.spots.len();
+    drones(&mut l, &inv);
+    assert!(wears(&l).is_empty() && l.spots.len() == all - items::WEAR.len());
+    assert!([items::WORN, items::OFFHAND, 0].iter().all(|k| l.spots.iter().any(|s| (s.0, s.1 as usize) == (Holder::Ape, *k))), "its pack, its other hand and its hotbar stay");
+    // what it wore before can be taken off
+    let cap = items::wear_slot(0);
+    inv[cap] = Some(Stack::new(ITEMS.named("flint").unwrap(), 1));
+    let mut l = whole();
+    drones(&mut l, &inv);
+    assert_eq!(wears(&l), [cap]);
 }
 
 #[test]
@@ -1133,6 +1230,13 @@ fn the_screens_put_every_slot_apart_and_inside_the_panel() {
             }
         }
     }
+}
+
+/// What one machine of speed `speed` makes of `w` in a minute, and of what: how many of them a line needs is then a sum, no trial.
+fn each_minute(w: &engine::recipes::Work, speed: f32) -> String {
+    let n = w.a_minute(speed);
+    let list = |v: &mut dyn Iterator<Item = (u16, u16)>| v.map(|(i, k)| format!("{} {}", crate::factory::count(n * k as f32), ITEMS.name(i))).collect::<Vec<_>>().join(", ");
+    format!("One machine makes, each minute: {}\nfrom {}", list(&mut w.outputs()), list(&mut w.inputs()))
 }
 
 /// `s` in lines of at most `cols` characters, broken between words (a word longer than a line cut).
@@ -1775,6 +1879,60 @@ fn a_rows_fill_fills_that_rows_recipe() {
     assert_eq!(RECIPES.matched(&slots, true).map(|r| r.name.as_str()), Some("copper pick"));
 }
 
+/// Shift's Fill: every cell gets as many as the slots make, whole makes only, and a tool that stays is laid once.
+#[test]
+fn shift_fills_for_as_many_as_the_slots_make() {
+    let id = |n: &str| ITEMS.named(n).unwrap();
+    let laid = |s: &mut Vec<Slot>, r: &Recipe| {
+        for (a, b, n) in fill_most(s, r, true).unwrap() {
+            assert!(items::shift(s, a, None, b, n) && items::ape_fits(s), "{a} to {b}, {n}");
+        }
+        (0..r.cells.len()).filter(|c| r.cells[*c].is_some()).map(|c| s[items::CRAFT_AT + c / r.w * 3 + c % r.w].map_or(0, |t| t.n)).collect::<Vec<_>>()
+    };
+    let bench = RECIPES.named("workbench").unwrap();
+    // seven flint and nine logs: three benches, one flint and three logs left
+    let mut s = items::ape();
+    items::give(&mut s, Stack::new(id("flint"), 7));
+    items::give(&mut s, Stack::new(id("log"), 9));
+    assert_eq!(laid(&mut s, bench), [3, 3, 3, 3]);
+    assert_eq!((items::count(&s, id("flint")), items::count(&s, id("log"))), (1, 3));
+    assert_eq!(laid(&mut s, bench), [3, 3, 3, 3], "pressed again: the same");
+    // kinds that do as well: one log and ten birch logs, or three of each, make three benches
+    for (log, birch) in [(1, 10), (3, 3)] {
+        let mut s = items::ape();
+        items::give(&mut s, Stack::new(id("flint"), 6));
+        items::give(&mut s, Stack::new(id("log"), log));
+        items::give(&mut s, Stack::new(id("birch log"), birch));
+        assert_eq!(laid(&mut s, bench), [3, 3, 3, 3], "{log} and {birch}");
+    }
+    // all of it lying in one cell of the grid each, and a stick in the way
+    let mut s = items::ape();
+    s[CRAFT_AT] = Some(Stack::new(id("flint"), 16));
+    s[CRAFT_AT + 3] = Some(Stack::new(id("log"), 20));
+    s[CRAFT_AT + 2] = Some(Stack::new(id("stick"), 3));
+    assert_eq!(laid(&mut s, bench), [8, 8, 8, 8]);
+    assert_eq!((items::count(&s, id("log")), items::count(&s, id("stick"))), (4, 3));
+    // no cell over its stack: flint goes by sixteens
+    let mut s = items::ape();
+    (0..4).for_each(|_| _ = items::give(&mut s, Stack::new(id("flint"), 16)));
+    items::give(&mut s, Stack::new(id("log"), 64));
+    assert_eq!(laid(&mut s, bench), [16, 16, 16, 16]);
+    // a flint short: nothing is laid
+    let mut s = items::ape();
+    items::give(&mut s, Stack::new(id("flint"), 1));
+    items::give(&mut s, Stack::new(id("log"), 9));
+    assert_eq!(fill_most(&s, bench, true), Some(vec![]));
+    // a recipe with a tool that stays: the tool once, the rest filled up
+    let r = RECIPES.rows.iter().find(|r| !r.assembler && r.kept.iter().filter(|k| **k).count() == 1 && r.cells.iter().flatten().count() == 2 && r.cells.iter().zip(&r.kept).any(|(c, k)| !k && c.as_ref().is_some_and(|c| ITEMS.stack(c[0]) > 4))).expect("a recipe with a tool");
+    let mut s = items::ape();
+    for (c, k) in r.cells.iter().zip(&r.kept).filter_map(|(c, k)| c.as_ref().map(|c| (c, k))) {
+        items::give(&mut s, Stack::new(c[0], if *k { 1 } else { 4 }));
+    }
+    let mut n = laid(&mut s, r);
+    n.sort();
+    assert_eq!(n, [1, 4], "{}", r.name);
+}
+
 /// Every way `item` is made: its grid recipes, then the furnace works that give it.
 pub(crate) fn recipes_of(item: u16) -> Vec<Card> {
     let crafts = RECIPES.rows.iter().enumerate().filter(|r| r.1.out.0 == item).map(|r| Card::Craft(r.0));
@@ -2178,6 +2336,7 @@ impl App {
         if RECIPES.furnace(self.world.block(b)).is_some() {
             self.furnace = Some((b, Default::default()));
         } else if BLOCKS.get(self.world.block(b)).is_some_and(|d| d.window.as_deref() == Some("chest")) {
+            self.doing = None;
             self.chest = Some((b, vec![None; items::CHEST_SLOTS]));
         } else if BLOCKS.get(self.world.block(b)).is_some_and(|d| d.window.as_deref() == Some("cutter")) {
             self.cutter = Some(crate::cutter::Cutter::new(b));
@@ -2207,7 +2366,7 @@ impl App {
         if self.lifted.is_some() || self.inv_drag.is_some() {
             return;
         }
-        for (a, b, n) in items::sort_moves(&self.inv) {
+        for (a, b, n) in items::sort_moves(&self.inv, self.locks.set) {
             self.send_items((Holder::Ape, a as u16), (Holder::Ape, b as u16), n);
         }
     }
@@ -2242,7 +2401,7 @@ impl App {
         let Some((b, held)) = self.chest.clone().filter(|_| self.lifted.is_none() && self.inv_drag.is_none()) else { return };
         // (never into what a request chest asks for)
         let asks = engine::robots::asks(self.store_block(b));
-        let moves = items::stack_moves(&self.inv, &held[asks..]);
+        let moves = items::stack_moves(&self.inv, &held[asks..], self.locks.set);
         if !moves.is_empty() {
             self.audio.play("ui.put", None, 1.0, 1.0, false);
         }
@@ -2256,7 +2415,7 @@ impl App {
         if self.lifted.is_none() && self.inv_drag.is_none() {
             self.audio.play("ui.put", None, 1.0, 1.0, false);
             self.window_moved = true;
-            self.link.send(ToServer::Stash);
+            self.link.send(ToServer::Stash(self.locks.set));
         }
     }
 
@@ -2419,7 +2578,7 @@ impl App {
         }
     }
 
-    /// A row's Fill ("+", JEI's): its recipe laid out in the grid from what the slots hold, one make's worth,
+    /// A row's Fill ("+", JEI's): its recipe laid out in the grid from what the slots hold, one make's worth (with Shift as many as they hold),
     /// through the ordinary moves (`fill_plan`); the cells it found nothing for are drawn red, and the window
     /// closes onto the grid, as JEI's does. Only where a crafting grid is open, a grid recipe that fits it.
     pub(crate) fn fill_card(&mut self, c: Card) {
@@ -2432,7 +2591,10 @@ impl App {
             return;
         }
         let r = &RECIPES.rows[k];
-        let Some((moves, lack)) = fill_plan(&self.inv, r, self.bench.is_some()) else { return };
+        let Some((mut moves, lack)) = fill_plan(&self.inv, r, self.bench.is_some()) else { return };
+        if self.shift {
+            moves = fill_most(&self.inv, r, self.bench.is_some()).unwrap_or(moves);
+        }
         for (a, b, n) in moves {
             self.send_items((Holder::Ape, a as u16), (Holder::Ape, b as u16), n);
         }
@@ -2623,6 +2785,9 @@ impl App {
         let (lw, lh) = self.ui_size();
         let cols = self.settings.get(crate::settings::S::ViewerCols) as usize;
         let mut l = layout(lw, lh, self.screen(), (&self.grid_items(), self.inv_scroll), (&self.dock_items(), self.dock_from(), cols), &self.favs, items::open(&self.inv), self.pile_near());
+        if self.avatar.is_some() {
+            drones(&mut l, &self.inv);
+        }
         let v = &self.recipe_view;
         if v.open {
             let cat = v.cat();
@@ -2632,7 +2797,7 @@ impl App {
     }
 
     /// The pointer in the layout's pixels (`Layout::k`).
-    fn inv_pointer(&self, l: &Layout) -> (f32, f32) {
+    pub(crate) fn inv_pointer(&self, l: &Layout) -> (f32, f32) {
         (self.pointer.0 / l.k, self.pointer.1 / l.k)
     }
 
@@ -2831,7 +2996,7 @@ impl App {
                 // held until let go: a release here puts as the click did, a drag over more slots spreads
                 self.inv_drag = Some((right, vec![(h, i)]));
             }
-            (Some((fh, fi, n)), None) if !inside(l.panel, p) && !inside(l.dock, p) => {
+            (Some((fh, fi, n)), None) if !inside(l.panel, p) && !inside(l.dock, p) && !self.doing_shown().is_some_and(|d| inside(doing_box(l.panel, d).1, p)) => {
                 let k = if right { 1 } else { n };
                 self.put_items((fh, fi), (Holder::Ground, 0), k);
                 self.lifted = (right && n > 1).then_some((fh, fi, n - 1));
@@ -2940,7 +3105,7 @@ impl App {
             return (asks..c.len()).find(room).or_else(|| (asks..c.len()).find(|k| c[*k].is_none())).map(|k| (Holder::Chest(*b), k as u16));
         }
         // clothes go onto their part, a pack or steam gear on the back, when it is bare (ADR 0298), on the screens that show it
-        if let Some(k) = items::worn_at(st.item).filter(|&k| matches!(self.screen(), Screen::Inventory | Screen::Creative) && (h, i as usize) != (Holder::Ape, k) && self.inv[k].is_none()) {
+        if let Some(k) = self.worn_in(st.item).filter(|&k| matches!(self.screen(), Screen::Inventory | Screen::Creative) && (h, i as usize) != (Holder::Ape, k) && self.inv[k].is_none()) {
             return Some((Holder::Ape, k as u16));
         }
         let hot = (h, (i as usize) < items::HOTBAR) == (Holder::Ape, true);
@@ -3163,8 +3328,16 @@ impl App {
         if let Some(&(_, _, ob)) = l.spots.iter().find(|s| (s.0, s.1 as usize) == (Holder::Ape, items::OFFHAND)) {
             head_icon(p, ob[0], ob[1], HAND);
         }
-        // the ape and its clothes, in the inventory and creative
-        if l.ape[2] > 0.0 {
+        // the player drone worked through: it, its name and its pack's slot, no body with clothes, warmth and hunger
+        if let Some(w) = self.avatar.as_ref().filter(|_| l.ape[2] > 0.0) {
+            self.drone_draw(p, l, season);
+            let a = l.ape;
+            p.text_px(a[0], a[1] - 18.0, &crate::book::fit(&w.name, (a[2] / (hud::ADV * small)) as usize), [0.55, 0.8, 1.0, 0.85], small);
+            if let Some(&(_, _, wb)) = l.spots.iter().find(|s| (s.0, s.1 as usize) == (Holder::Ape, items::WORN)) {
+                head_icon(p, wb[0], wb[1], PACK);
+            }
+        } else if l.ape[2] > 0.0 {
+            // the ape and its clothes, in the inventory and creative
             self.ape_draw(p, l, season);
             // the heading over the clothes and the armour round it; under it, what they keep off (and in the inventory health and hunger),
             // right of the offhand in creative
@@ -3263,6 +3436,9 @@ impl App {
                     hover = Some((h, s, b));
                 }
             }
+            if h == Holder::Ape && self.locks.has(i as usize) {
+                crate::locks::padlock(p, b[0] + 5.0, b[1] + 5.0);
+            }
         }
         // the mouse's hints behind a mouse's outline, shown over it while the pointer is on it
         let mb = [l.hint[0], l.hint[1], 24.0, 20.0];
@@ -3316,6 +3492,10 @@ impl App {
                 use crate::settings::Act;
                 let key = |a: Act| self.settings.binds[a as usize].iter().flatten().next().map(|b| b.label());
                 key_hints(of, [key(Act::Recipes), key(Act::Uses), key(Act::Favourite), key(Act::Pin).filter(|_| !self.creative), key(Act::Find)], self.favs.contains(&s.item), crate::book::way_card(s.item).is_some_and(|c| self.pins.has(c)))
+            } else if let Some(i) = l.spots.iter().find(|v| h == Holder::Ape && v.0 == h && v.2 == b).map(|v| v.1).filter(|&i| crate::locks::Locks::can(i as usize)) {
+                // (a place of the pack: its lock)
+                let key = self.settings.binds[crate::settings::Act::Lock as usize].iter().flatten().next().map(|b| b.label());
+                key.map(|k| if self.locks.has(i as usize) { format!("{k}: unlock this place") } else { format!("{k}: lock it in place") }).into_iter().collect()
             } else {
                 Vec::new()
             };
@@ -3343,6 +3523,12 @@ impl App {
         }
     }
 
+    /// The line over the open window of a holder, when there is one.
+    fn doing_shown(&self) -> Option<&str> {
+        let at = self.chest.as_ref()?.0;
+        self.doing.as_ref().filter(|d| d.0 == at && !d.1.is_empty()).map(|d| d.1.as_str())
+    }
+
     /// A window's crafting part: the grid's heading, its arrow and output (what the cells hold now); a furnace's
     /// window instead (`furnace_draw`). A new block window's kind draws its top part here.
     fn top_draw(&self, p: &mut hud::Paint, l: &Layout, season: (f64, f64), pointer: (f32, f32)) {
@@ -3361,7 +3547,16 @@ impl App {
             // (a yard's store has no block of its own where it is kept; it works as a pod pad does)
             let yard = self.store_aboard.is_none() && self.store.is_some() && c.is_some_and(|c| engine::rover::of_rack(c).is_none());
             let m = if yard { BLOCKS.id("pod pad") } else { c.map_or(engine::blocks::AIR, |c| self.store_block(c)) };
-            return head(p, l.craft[0], l.craft[1], holds(m));
+            head(p, l.craft[0], l.craft[1], holds(m));
+            if let Some(line) = self.doing_shown() {
+                let (rows, b) = doing_box(l.panel, line);
+                hud::cut(p, b[0], b[1], b[2], b[3], [0.03, 0.05, 0.08, 0.96]);
+                let ink = if line.starts_with("Needs") { hud::HUNGER } else { [0.8, 0.88, 0.94, 1.0] };
+                for (k, t) in rows.iter().enumerate() {
+                    p.text_px(b[0] + 12.0, b[1] + 6.0 + k as f32 * DOING_ROW, t, ink, small);
+                }
+            }
+            return;
         }
         // (the grid's own size says whether it is the bench's 3 x 3)
         let three = self.bench.is_some();
@@ -3623,6 +3818,29 @@ impl App {
                     if w.mould.is_some() {
                         lines.push(("the mould kept".into(), faint));
                     }
+                    // (last: where the lines before it take the room, the pointer over them still tells it; a boiler makes steam, not empty buckets)
+                    let of = if let Cat::Machine(k) = cat { Some(&RECIPES.furnaces[k]) } else { None };
+                    if !of.is_some_and(|d| engine::shaft::SHAFTS.of(d.block).is_some_and(|p| matches!(p.kind, engine::shaft::Kind::Engine { .. }))) {
+                        let speed = of.map_or(1.0, |d| d.speed);
+                        lines.push((format!("{} a minute", crate::factory::count(w.a_minute(speed) * w.out.1 as f32)), faint));
+                        if inside(r.text, pointer) {
+                            tip_of = Some((each_minute(w, speed), r.text));
+                        }
+                    }
+                }
+            }
+            // (what an assembler makes, at the speed of the one that is open)
+            if let Card::Craft(i) = card {
+                let open = self.furnace.as_ref().and_then(|f| RECIPES.furnace(self.world.block(f.0))).filter(|d| d.assembles);
+                let speed = open.map(|d| d.speed).or(RECIPES.rows[i].assembler.then_some(1.0));
+                if let Some((w, speed)) = RECIPES.assembly.get(&RECIPES.rows[i].name).and_then(|w| w.first()).zip(speed) {
+                    if open.is_some() {
+                        lines.clear();
+                    }
+                    lines.push((format!("{} a minute", crate::factory::count(w.a_minute(speed) * w.out.1 as f32)), faint));
+                    if inside(r.text, pointer) {
+                        tip_of = Some((each_minute(w, speed), r.text));
+                    }
                 }
             }
             let cols = (r.text[2] / (hud::ADV * small)) as usize;
@@ -3656,7 +3874,7 @@ impl App {
                     tip_of = Some((match (assembler, live) {
                         (true, true) => "Make this in the assembler",
                         (true, false) => "It keeps a tool: only by hand",
-                        (false, true) => "Fill the grid from the pack",
+                        (false, true) => "Fill the grid (Shift: as many as it makes)",
                         (false, false) => "Needs a workbench",
                     }.into(), f));
                 }
@@ -3683,13 +3901,17 @@ impl App {
             let at = (v.row as f32 / rows.len() as f32).min(1.0 - part);
             p.rect(t[0], t[1] + t[3] * at, t[2], (t[3] * part).max(10.0), [CYAN[0], CYAN[1], CYAN[2], 0.8], 0);
         }
-        // a tab's or the "+"'s name beside it
+        // a tab's or the "+"'s name beside it, or what a recipe makes in a minute
         if let Some((s, b)) = tip_of {
-            let tw = s.chars().count() as f32 * hud::ADV * small + 20.0;
-            let (x, y) = tip_place(b, tw, 26.0, [0.0, 0.0, p.w, p.h]);
-            hud::glass(p, x, y, tw, 26.0);
-            p.rect(x, y, 2.0, 26.0, CYAN, 0);
-            p.text_px(x + 10.0, y + 5.0, &s, [0.97, 0.97, 0.97, 1.0], small);
+            let lines: Vec<String> = s.split('\n').flat_map(|s| wrap(s, 60)).collect();
+            let tw = lines.iter().map(|s| s.chars().count()).max().unwrap_or(0) as f32 * hud::ADV * small + 20.0;
+            let th = 8.0 + TEXT_LH * lines.len() as f32;
+            let (x, y) = tip_place(b, tw, th, [0.0, 0.0, p.w, p.h]);
+            hud::glass(p, x, y, tw, th);
+            p.rect(x, y, 2.0, th, CYAN, 0);
+            for (k, s) in lines.iter().enumerate() {
+                p.text_px(x + 10.0, y + 5.0 + TEXT_LH * k as f32, s, [0.97, 0.97, 0.97, 1.0], small);
+            }
         }
     }
 
@@ -3985,7 +4207,9 @@ impl App {
                 (Some(w), false) if sun => (format!("{:.0} °C, needs {:.0} °C", f.heat, w.heat), [1.0, 0.7, 0.35, 1.0]),
                 // (heated by wire: its heat first)
                 (Some(w), true) if def.powered && f.heat < w.heat => (format!("Heating to {:.0} °C", w.heat), [1.0, 0.7, 0.35, 1.0]),
-                (Some(_), true) => (format!("Working {:.0} %", done * 100.0), [0.55, 0.9, 0.5, 1.0]),
+                // (at its full power: how much of it a machine gets is not told to a window; one that waits on a geyser or a vent says no number)
+                (Some(_), true) if place.is_some() => (format!("Working {:.0} %", done * 100.0), [0.55, 0.9, 0.5, 1.0]),
+                (Some(w), true) => (format!("Working {:.0} %, up to {} a minute", done * 100.0, crate::factory::count(w.a_minute(def.speed) * w.out.1 as f32)), [0.55, 0.9, 0.5, 1.0]),
                 (Some(_), false) => (match (by_wire(def), engine::shaft::SHAFTS.of(def.block).is_some()) {
                     (true, true) => "Needs a shaft or wired power",
                     (true, false) => "Needs power by wire",
@@ -4050,7 +4274,7 @@ impl App {
             Some(w) if boiler && f.heat >= w.heat => format!("Steam up, water for {:.0} s", water * w.secs),
             None if boiler && f.slots[engine::furnace::OUT].is_some() => "Take the empty bucket out".into(),
             None if boiler => "Put in a water bucket".into(),
-            Some(w) if f.heat >= w.heat => format!("Working {:.0} %", done * 100.0),
+            Some(w) if f.heat >= w.heat => format!("Working {:.0} %, {} a minute", done * 100.0, crate::factory::count(w.a_minute(def.speed) * w.out.1 as f32)),
             Some(w) if flame.is_some_and(|h| w.heat > h + def.blast.map_or(0.0, |b| b.1)) => hotter_fuel(def, w.heat),
             // hotter than its fuel burns by itself: a blast furnace with no bellows turning beside it (ADR 0399)
             Some(w) if flame.is_some_and(|h| w.heat > h) && !blown => "Needs turning bellows".into(),
@@ -4110,6 +4334,20 @@ impl App {
                 let line = format!("Casts {}: {} {}", ITEMS.name(c.out.0), c.input.1, ITEMS.name(c.input.0));
                 p.text_px(h[0], h[1] + h[3] + 12.0, &line, if metal.is_some() { dim } else { faint }, small);
             }
+        }
+    }
+
+    /// The player drone on the ape's inset.
+    fn drone_draw(&self, p: &mut hud::Paint, l: &Layout, season: (f64, f64)) {
+        let a = l.ape;
+        p.rect(a[0], a[1], a[2], a[3], [0.0, 0.01, 0.03, 0.55], 0);
+        edge(p, a, [1.0, 1.0, 1.0, 0.1]);
+        let size = a[2] - 24.0;
+        let (x, y) = (a[0] + 12.0, a[1] + (a[3] - size) / 2.0);
+        match (self.models.picture(engine::avatar::MODEL, 1), ITEMS.named(engine::avatar::PAD)) {
+            (Some(fig), _) => fig.draw(&mut |x, y, w, h, c| p.rect(x, y, w, h, c, 0), x, y, size),
+            (None, Some(i)) => self.look_of(p, Stack::new(i, 1), x, y, size, season),
+            _ => {}
         }
     }
 
@@ -4285,6 +4523,7 @@ pub(crate) fn inv_key_acts(code: winit::keyboard::KeyCode, text: Option<&str>, f
             Act::Pin => Some("pin".to_string()),
             Act::Find => Some("find".to_string()),
             Act::Sort => Some("sort".to_string()),
+            Act::Lock => Some("lock".to_string()),
             Act::Drop => Some("drop".to_string()),
             // over an item: the journal's entry about it (ADR 0403)
             Act::Journal => Some("journal".to_string()),
@@ -4570,6 +4809,20 @@ pub(crate) fn glow_colour(c: f32) -> [f32; 4] {
     [rgb[0], rgb[1], rgb[2], 1.0]
 }
 
+/// What a machine makes in a minute, from what, at its speed; the longest of them fits a small screen.
+#[test]
+fn a_recipe_says_what_a_minute_makes() {
+    let w = &RECIPES.assembly["conveyor"][0];
+    let n = |k: u16, speed: f32| crate::factory::count(k as f32 * 60.0 * speed / w.secs);
+    let said = each_minute(w, 4.0);
+    assert!(said.starts_with(&format!("One machine makes, each minute: {} conveyor\nfrom {} ", n(w.out.1, 4.0), n(w.input.1, 4.0))), "{said}");
+    assert_ne!(said, each_minute(w, 1.0));
+    for w in RECIPES.works.iter().chain(RECIPES.assembly.values().flatten()) {
+        let lines: Vec<String> = each_minute(w, 1.0).split('\n').flat_map(|s| wrap(s, 60)).collect();
+        assert!(lines.len() <= 7, "{lines:?}");
+    }
+}
+
 /// ADR 0114 second round: a tooltip of `w` x `h` beside slot `b`, never over it nor over a heading (which stand
 /// over a section's first row): right of the slot, its middle at the slot's, else left of it at the panel's right
 /// edge; held inside `panel`.
@@ -4647,41 +4900,6 @@ fn a_tooltip_says_a_tools_uses_and_what_a_pack_opens() {
 /// The red of a grid cell, or a pattern's cell, whose item the slots lack.
 const RED: [f32; 4] = [0.5, 0.1, 0.09, 0.9];
 
-/// Fill (ADR 0140): the moves, (from, to, n) within the ape's slots in order, that lay one make of
-/// `r` in the grid from its top left: first what lies in a cell the pattern does not want there goes back into the
-/// usable slots, then one of a wanted item from them into each pattern cell not holding one already. Also the cells
-/// whose items the slots lack; with any lacking nothing moves at all (the developer, 2026-11-30). None when `r` needs the bench and only the 2 x 2 is open.
-pub(crate) fn fill_plan(slots: &[Slot], r: &Recipe, three: bool) -> Option<(Vec<(usize, usize, u16)>, Vec<usize>)> {
-    if r.bench() && !three {
-        return None;
-    }
-    let want = |k: usize| (k / 3 < r.h && k % 3 < r.w).then(|| r.cells[k / 3 * r.w + k % 3].as_ref()).flatten();
-    let (mut s, mut moves, mut lack) = (slots.to_vec(), Vec::new(), Vec::new());
-    for k in 0..CRAFT {
-        let at = CRAFT_AT + k;
-        let Some(st) = s[at].filter(|st| !want(k).is_some_and(|any| any.contains(&st.item))) else { continue };
-        let room = |t: Slot| t.is_some_and(|t| t.item == st.item && t.payload == st.payload && t.n + st.n <= ITEMS.stack(t.item));
-        let to = items::usable(&s).find(|&j| room(s[j])).or_else(|| items::usable(&s).find(|&j| s[j].is_none()));
-        if let Some(j) = to.filter(|&j| items::shift(&mut s, at, None, j, st.n)) {
-            moves.push((at, j, st.n));
-        }
-    }
-    for k in 0..CRAFT {
-        let Some(any) = want(k).filter(|_| s[CRAFT_AT + k].is_none()) else { continue };
-        // (a stack partly used, a full bucket or a drawn-from tank, makes nothing: `recipes::make`)
-        let whole = |t: Stack| t.payload == 0 || items::tool(Some(t)).is_some();
-        match items::usable(&s).find(|&j| s[j].is_some_and(|t| any.contains(&t.item) && whole(t))) {
-            Some(j) if items::shift(&mut s, j, None, CRAFT_AT + k, 1) => moves.push((j, CRAFT_AT + k, 1)),
-            _ => lack.push(k),
-        }
-    }
-    // a piece missing: nothing moved at all, only the lacking cells marked (the developer, 2026-11-30)
-    if !lack.is_empty() {
-        moves.clear();
-    }
-    Some((moves, lack))
-}
-
 #[test]
 fn fill_lays_a_recipe_from_the_slots_and_marks_what_is_lacking() {
     let id = |n: &str| ITEMS.named(n).unwrap();
@@ -4706,6 +4924,18 @@ fn fill_lays_a_recipe_from_the_slots_and_marks_what_is_lacking() {
     items::give(&mut s, Stack::new(id("copper pick head"), 1));
     s[CRAFT_AT + 4] = Some(Stack::new(id("flint"), 2));
     assert_eq!(fill_plan(&s, pick, false), Some((vec![], vec![3])));
+    // two flint in one cell of the grid do for its two; a cell that can't be cleared is lacking
+    let bench = RECIPES.named("workbench").unwrap();
+    let mut s = items::ape();
+    items::give(&mut s, Stack::new(id("log"), 2));
+    s[CRAFT_AT] = Some(Stack::new(id("flint"), 2));
+    let (moves, lack) = fill_plan(&s, bench, false).unwrap();
+    assert!(lack.is_empty() && moves.contains(&(CRAFT_AT, CRAFT_AT + 1, 1)), "{moves:?}");
+    s[CRAFT_AT] = Some(Stack::new(id("stick"), 1));
+    for k in items::usable(&s.clone()) {
+        s[k] = Some(Stack::new(id("log"), ITEMS.stack(id("log"))));
+    }
+    assert_eq!(fill_plan(&s, bench, false).unwrap(), (vec![], vec![0, 1]));
     // any log for the workbench's two log cells, from two kinds, the flint over them (ADR 0213)
     let mut s = items::ape();
     items::give(&mut s, Stack::new(id("oak log"), 1));

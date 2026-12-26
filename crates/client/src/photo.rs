@@ -205,7 +205,7 @@ impl App {
     /// `off` from the head, as far as the camera may go.
     fn photo_held(&self, eye: &Pose, off: DVec3) -> DVec3 {
         let (w, ground) = (&self.world, self.solid_to_camera());
-        let reach = self.camera_reach(REACH);
+        let reach = self.camera_reach(REACH) + self.risen_by();
         // (a ship's walls too, where it is drawn; at its helm the whole of it is in view, as in third person)
         let near = |b: &&engine::rigid::Rigid| b.loose.is_none() && Some(b.id) != self.helm.map(|h| h.body);
         let close = |(b, at): &(&engine::rigid::Rigid, (DVec3, DQuat))| b.shape.as_ref().is_some_and(|s| at.0.distance(eye.pos) < s.radius + reach + 1.0);
@@ -276,7 +276,7 @@ impl App {
 fn told(line: &str) -> engine::notice::Notice {
     use engine::notice::{Notice, Tone};
     match line.strip_prefix("Saved ") {
-        Some(at) => Notice::new(Tone::Info, "photo", "Picture saved", at.replacen('/', ": ", 1)),
+        Some(at) => Notice::new(Tone::Info, "photo", "Picture saved", at.split_once('/').map_or(String::new(), |a| format!("In the folder {}", a.0))),
         None => Notice::told(Tone::Care, "photo", line),
     }
 }
@@ -415,7 +415,7 @@ mod tests {
     #[test]
     fn a_saved_picture_is_a_card() {
         let n = told("Saved screenshots/2026-12-25_08-13-46.png");
-        assert_eq!((n.title.as_str(), n.todo.as_str(), n.tone), ("Picture saved", "screenshots: 2026-12-25_08-13-46.png", engine::notice::Tone::Info));
+        assert_eq!((n.title.as_str(), n.todo.as_str(), n.tone), ("Picture saved", "In the folder screenshots", engine::notice::Tone::Info));
         let n = told("The picture could not be saved: disk full");
         assert_eq!((n.title.as_str(), n.todo.as_str(), n.tone), ("The picture could not be saved", "Disk full", engine::notice::Tone::Care));
     }

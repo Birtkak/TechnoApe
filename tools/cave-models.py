@@ -24,33 +24,70 @@ def spire(k, x, z, parts, ramp, i):
     """Dripstone: one length on another, each narrower and turned a little; `parts`: (length, width) from the foot."""
     y = 0
     for n, (h, w) in enumerate(parts):
-        k.box((x - w / 2, y, z - w / 2), (w, h, w), ramp, i - (n == 0) + (n % 2), turn=(0.0, k.rnd.uniform(0, 90), 0.0))
+        turn = k.rnd.uniform(0, 90)
+        # (round: two blocks across each other, one a hair higher, as two tops in one plane flicker)
+        for a, b in ((w, round(w * 0.62)), (round(w * 0.62), w)) if w > 3 else ((w, w),):
+            k.box((x - a / 2, y + 0.017 * (a < b), z - b / 2), (a, h, b), ramp, i - (n == 0) + (n % 2), turn=(0.0, turn, 0.0))
         y += h - 1
 
 
 def crystals(ramp, n, longest, spread):
-    """A cluster: a tall shard in the middle, shorter ones leaning out round it, each faceted light and dark with a lit point."""
+    """A cluster: a tall shard in the middle, shorter ones leaning out round it, small ones at the foot. Each is cloudy at its root and clear
+    above, a side to the light and a side away from it, with the steps it grew by, a streak of light down it and a point cut slantwise."""
     def draw(k):
         rnd = k.rnd
 
-        def facets(f):
-            shade = rnd.choice((2, 3, 3, 4))
-            for y in range(f.h):
-                for x in range(f.w):
-                    f.set(x, y, ramp, max(1, shade + (y < f.h // 3) - (y > f.h * 0.75) + (x == 0) - (x == f.w - 1 and f.w > 2)))
+        def facets():
+            """A shard's painter: its four sides in turn differ."""
+            sides, seen = rnd.sample((2, 3, 3, 4), 4), [0]
+
+            def paint(f):
+                shade = sides[seen[0] % 4]
+                seen[0] += 1
+                steps = {y for y in range(2, f.h - 1) if rnd.random() < 0.09}
+                streak, down = rnd.randrange(1, max(2, f.w - 1)), rnd.randrange(3, 6)
+                for y in range(f.h):
+                    root = y / max(1, f.h - 1)
+                    for x in range(f.w):
+                        c = shade - (root > 0.6) - (root > 0.84) + (root < 0.2)
+                        if y in steps:
+                            c -= 1
+                        elif y - 1 in steps:
+                            c += 1
+                        elif f.w > 4 and x == (streak + y // down) % f.w and 0.08 < root < 0.7:
+                            c = shade + 2
+                        if f.w > 2:
+                            c += (x == 0) - (x == f.w - 1)
+                        f.set(x, y, ramp, max(1 if root < 0.84 else 0, c))
+            return paint
+
+        def one(foot, tilt, way, long, wide):
+            lid = lambda f: f.rect(0, 0, f.w, f.h, ramp, 5)
+            top = shard(k, foot, tilt, way, long, wide, ramp, 3, side=facets(), top=lid)
+            back = lambda by: [t - by * (t - f) / long for t, f in zip(top, foot)]
+            if wide > 3:
+                # (the point in two steps, the upper out of the middle: cut slantwise)
+                neck = shard(k, back(0.4), tilt, way, 2, wide - 2, ramp, 4, side=lambda f: f.rect(0, 0, f.w, f.h, ramp, 4), top=lid) if wide > 4 else top
+                d = rnd.uniform(-0.5, 0.5)
+                tip = [neck[0] + d - 0.4 * (top[0] - foot[0]) / long, neck[1] - 0.4 * (top[1] - foot[1]) / long, neck[2] - d - 0.4 * (top[2] - foot[2]) / long]
+                shard(k, tip, tilt, way, 2 if wide > 4 else 3, 2, ramp, 5, every=lid)
+            elif wide > 2:
+                # (none on the small ones: every still model of the game shares one table of faces, `Still`)
+                shard(k, back(0.4), tilt, way, 2, 1, ramp, 5, every=lid)
 
         turn = rnd.uniform(0, 360)
         for q in range(n):
             way = turn + q * 360 / max(1, n - 1) + rnd.uniform(-18, 18)
             tilt = rnd.uniform(0, 8) if q == 0 else rnd.uniform(18, spread)
             long = longest if q == 0 else round(longest * rnd.uniform(0.4, 0.8))
-            wide = 5 if q == 0 else rnd.choice((3, 4, 4))
+            wide = (6 if longest > 25 else 5) if q == 0 else rnd.choice((3, 4, 4))
             r = 0 if q == 0 else rnd.uniform(2, 5)
-            foot = (16 + r * math.sin(math.radians(way)), 0.6, 16 + r * math.cos(math.radians(way)))
-            top = shard(k, foot, tilt, way, long, wide, ramp, 3, side=facets, top=lambda f: f.rect(0, 0, f.w, f.h, ramp, 5))
-            # its point
-            back = [t - 0.4 * (t - f) / long for t, f in zip(top, foot)]
-            shard(k, back, tilt, way, 3, wide - 2, ramp, 5, every=lambda f: f.rect(0, 0, f.w, f.h, ramp, 5))
+            one((16 + r * math.sin(math.radians(way)), 0.6, 16 + r * math.cos(math.radians(way))), tilt, way, long, wide)
+        # the small ones that began late
+        for q in range(2):
+            way = turn + 50 + q * 180 + rnd.uniform(-25, 25)
+            r = rnd.uniform(3.5, 5.5)
+            one((16 + r * math.sin(math.radians(way)), 0.3, 16 + r * math.cos(math.radians(way))), rnd.uniform(10, 40), way, rnd.randrange(3, 6), 2)
     return draw
 
 

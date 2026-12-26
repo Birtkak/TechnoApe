@@ -378,7 +378,7 @@ pub fn wrap(s: &str, cols: usize) -> Vec<String> {
     out
 }
 
-/// The chat's width in characters, how long a line stays, and the lines shown while not typing.
+/// The chat's width in characters, how long a line stays unless the settings say otherwise, and the lines shown while not typing.
 pub const CHAT_COLS: usize = 56;
 pub const CHAT_SECS: f32 = 10.0;
 pub const CHAT_LINES: usize = 10;
@@ -410,13 +410,13 @@ pub fn chat_over(up: f32) -> f32 {
 
 /// The chat, bottom-left: `lines` (oldest first, with age in seconds), the newest at the bottom over the hotbar. While
 /// `typing` holds the line being written, the bar runs along the bottom with a caret and older lines show too;
-/// otherwise a line fades after CHAT_SECS. `hints`: the command line's completions from byte `at` of the typed line,
+/// otherwise a line fades after `chat_secs`. `hints`: the command line's completions from byte `at` of the typed line,
 /// `pick` the one Tab takes (None: hidden). `scroll`: while typing, rows back from the newest the list ends (held to
 /// what there is). `lift`: how high the cards under it stand (`notices`), closed; `top`: closed, it keeps under this, px from the top. Returns the rows drawn while typing (box and place in `lines`) and the scroll as held.
 pub fn chat(p: &mut Paint, lines: &[(f32, &str)], typing: Option<&str>, marks: Option<Marks>, at: usize, hints: &[String], pick: Option<usize>, scroll: usize, (lift, top): (f32, f32)) -> (Vec<([f32; 4], usize)>, usize) {
     let mut rows: Vec<(f32, [f32; 3], String, usize)> = Vec::new();
     for (k, (age, l)) in lines.iter().enumerate() {
-        let a = if typing.is_some() { 1.0 } else { ((CHAT_SECS - age) / 2.0).clamp(0.0, 1.0) };
+        let a = if typing.is_some() { 1.0 } else { ((chat_secs() - age) / 2.0).clamp(0.0, 1.0) };
         if a > 0.0 {
             let c = chat_colour(l);
             rows.extend(wrap(l, CHAT_COLS).into_iter().map(|r| (a, c, r, k)));
@@ -759,6 +759,30 @@ fn panels_size(list: &[Section], px: f32) -> (f32, f32) {
 /// worth knowing about it (empty for most blocks). A thing with a model of its own (`picture`) shows it in the
 /// swatch instead of the block's cube (bugs/2026-12-06_15-01-30: the reeds' panel showed a grass block).
 pub fn looking_at(p: &mut Paint, name: &str, colour: [f32; 3], side: [f32; 3], pattern: u8, painted: [Option<&engine::textures::Pixels>; 2], picture: Option<&crate::sprite::Sprite>, note: &str, y: f32) {
+    looking_in(p, name, colour, side, pattern, painted, picture, note, y, &Default::default(), &mut |_, _, _, _, _| {});
+}
+
+/// The side of a thing's picture in a chest's panel, and the room about it.
+const GOODS: f32 = 28.0;
+const GOODS_GAP: f32 = 14.0;
+
+/// Where each of the numbers `n` stands with its picture before it, in rows no wider than `most`: the pictures' corners, and the size of it all.
+fn goods_at(n: &[String], most: f32) -> (Vec<(f32, f32)>, f32, f32) {
+    let (mut at, mut x, mut y, mut wide) = (Vec::new(), 0.0f32, 0.0f32, 0.0f32);
+    for s in n {
+        let w = GOODS + 4.0 + text_width(s);
+        if x > 0.0 && x + w > most {
+            (x, y) = (0.0, y + GOODS + 4.0);
+        }
+        at.push((x, y));
+        wide = wide.max(x + w);
+        x += w + GOODS_GAP;
+    }
+    (at, wide, if n.is_empty() { 0.0 } else { y + GOODS + 6.0 })
+}
+
+/// `looking_at` a chest: between its name and its note what is `inside`, each kind its picture (`look`) and how many, no names.
+pub fn looking_in(p: &mut Paint, name: &str, colour: [f32; 3], side: [f32; 3], pattern: u8, painted: [Option<&engine::textures::Pixels>; 2], picture: Option<&crate::sprite::Sprite>, note: &str, y: f32, inside: &engine::stores::Inside, look: &mut dyn FnMut(&mut Paint, u16, f32, f32, f32)) {
     // Each comma-separated reading gets a little breathing room and its own tint, so machine readings scan as
     // distinct values instead of one run-on sentence. Long readings still wrap at word boundaries.
     // (no wider than clear of the goal's card at the right of a 1280 window)
@@ -784,8 +808,12 @@ pub fn looking_at(p: &mut Paint, name: &str, colour: [f32; 3], side: [f32; 3], p
     let note_w = lines.iter().map(|line| {
         line.iter().map(|(s, _)| text_width(s)).sum::<f32>() + line.len().saturating_sub(1) as f32 * text_width(" | ")
     }).fold(0.0, f32::max);
-    let w = note_w.max(text_width(name)) + 34.0 + 20.0;
-    let h = (1 + lines.len()) as f32 * LINE + 12.0;
+    let mut counts: Vec<String> = inside.items.iter().map(|i| i.1.to_string()).collect();
+    // (the kinds there is no room for come last, without a picture)
+    counts.extend((inside.more > 0).then(|| format!("+{}", inside.more)));
+    let (spots, goods_w, goods_h) = goods_at(&counts, cols as f32 * ADV * PX);
+    let w = note_w.max(text_width(name)).max(goods_w) + 34.0 + 20.0;
+    let h = (1 + lines.len()) as f32 * LINE + 12.0 + goods_h;
     let x = (p.w - w) / 2.0;
     glass(p, x, y, w, h);
     brackets(p, [x - 4.0, y - 4.0, w + 8.0, h + 8.0], 8.0, false, CYAN);
@@ -795,15 +823,47 @@ pub fn looking_at(p: &mut Paint, name: &str, colour: [f32; 3], side: [f32; 3], p
         None => cube(&mut |x, y, w, h, c, g| p.rect(x, y, w, h, c, g), sx, sy, 16.0, colour, side, pattern, 1.0, painted),
     }
     p.text(x + 10.0 + 34.0, y + 7.0, name, [0.95, 0.95, 0.95, 1.0]);
+    for (k, (s, at)) in counts.iter().zip(&spots).enumerate() {
+        let (gx, gy) = (x + 10.0 + 34.0 + at.0, y + 7.0 + LINE + at.1);
+        match inside.items.get(k) {
+            Some(i) => {
+                look(p, i.0, gx, gy, GOODS);
+                p.text(gx + GOODS + 4.0, gy + (GOODS - 14.0) / 2.0, s, [0.95, 0.95, 0.95, 1.0]);
+            }
+            None => p.text(gx, gy + (GOODS - 14.0) / 2.0, s, [0.62, 0.68, 0.76, 1.0]),
+        }
+    }
+    let y = y + goods_h;
     for (k, line) in lines.iter().enumerate() {
         let mut dx = x + 10.0 + 34.0;
         for (j, (part, c)) in line.iter().enumerate() {
             if j > 0 {
-                p.text(dx, y + 7.0 + (1 + k) as f32 * LINE, "|", [0.42, 0.48, 0.56, 1.0]);
+                p.text(dx, y + 7.0 + (1 + k) as f32 * LINE, " | ", [0.42, 0.48, 0.56, 1.0]);
                 dx += text_width(" | ");
             }
             p.text(dx, y + 7.0 + (1 + k) as f32 * LINE, part, *c);
             dx += text_width(part);
+        }
+    }
+}
+
+/// What a chest holds stands in its panel whole, on every screen, each number clear of the next picture.
+#[test]
+fn a_chests_goods_stand_in_their_panel() {
+    let id = |n: &str| engine::items::ITEMS.named(n).unwrap();
+    let full = engine::stores::Inside { items: vec![(id("flint"), 1728); engine::stores::KINDS], more: 17, free: 3 };
+    let few = engine::stores::Inside { items: vec![(id("flint"), 7)], more: 0, free: 26 };
+    for (.., w, h) in crate::ui_fit::ui_sizes() {
+        for inside in [&full, &few] {
+            let mut drawn = Vec::new();
+            let mut p = Paint::new(w, h);
+            looking_in(&mut p, "chest", [0.5; 3], [0.4; 3], 0, [None; 2], None, &inside.room(), 100.0, inside, &mut |_, _, x, y, s| drawn.push([x, y, x + s, y + s]));
+            assert_eq!(drawn.len(), inside.items.len());
+            assert!(drawn.iter().all(|b| b[0] >= 0.0 && b[2] + text_width("1728") <= w), "{w} x {h}");
+            for (k, a) in drawn.iter().enumerate() {
+                assert!(drawn[..k].iter().all(|b| b[1] != a[1] || b[2] + 4.0 + text_width("7") <= a[0]), "{w} x {h}");
+            }
+            assert!(p.out.iter().filter(|r| r.glyph != 0).all(|r| r.xy.iter().all(|v| (-1.0..=1.0).contains(v))), "{w} x {h}");
         }
     }
 }
@@ -814,8 +874,8 @@ fn note_colour(part: &str) -> [f32; 4] {
         "Needs" | "Waits" | "Blocked" | "Bursts" | "Smoking" | "Limit" | "Intake" => [1.0, 0.62, 0.32, 1.0],
         "Shaft" => [0.95, 0.78, 0.45, 1.0],
         "Wire" | "Cable" | "Flow" | "Loss" | "Warm" => [1.0, 0.92, 0.4, 1.0],
-        "Steam" | "Pressure" | "Holds" => [0.78, 0.64, 1.0, 1.0],
-        "Grows" | "Best" => [0.6, 0.85, 0.75, 1.0],
+        "Steam" | "Pressure" => [0.78, 0.64, 1.0, 1.0],
+        "Best" => [0.6, 0.85, 0.75, 1.0],
         "Water" | "Depth" => [0.42, 0.82, 1.0, 1.0],
         "Heat" => [1.0, 0.55, 0.35, 1.0],
         _ => [0.72, 0.9, 0.67, 1.0],
@@ -902,8 +962,16 @@ pub fn brackets(p: &mut Paint, b: [f32; 4], arm: f32, all: bool, colour: [f32; 4
 
 /// The settings' high contrast interface: the menu's shade nearly solid, its numbers full strength.
 static CONTRAST: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
-pub fn set_contrast(on: bool) {
-    CONTRAST.store(on, std::sync::atomic::Ordering::Relaxed);
+/// The crosshair's shape and colour, a choice's index each, its size in percent and how long a chat line stays, s.
+static LOOK: [std::sync::atomic::AtomicU32; 4] = [const { std::sync::atomic::AtomicU32::new(0) }; 4];
+
+/// What the settings say of how the HUD is drawn.
+pub fn set_look(s: &crate::settings::Settings) {
+    use crate::settings::S;
+    CONTRAST.store(s.on(S::Contrast), std::sync::atomic::Ordering::Relaxed);
+    for (l, v) in LOOK.iter().zip([S::Crosshair, S::CrossColour, S::CrossSize, S::ChatStays]) {
+        l.store(s.get(v) as u32, std::sync::atomic::Ordering::Relaxed);
+    }
 }
 
 /// A small picture in a menu row's label: the label's character it starts at, over `PIC` spaces left for it, the icon's
@@ -968,11 +1036,17 @@ const NUMBER: f32 = 7.0 * ADV * MENU_PX;
 /// Slider labels take at least this many characters' room, so the tracks line up (the longest one's).
 const SLIDER_LABEL: usize = 17;
 
+/// The letters a menu row takes on a UI `w` wide.
+pub fn menu_cols(w: f32) -> usize {
+    ((w - 64.0) / (ADV * MENU_PX) - 4.0).max(8.0) as usize
+}
+
 /// Menu buttons on an `h` px screen: x, y, width, height in px; a column left; lit ones take clicks. Rows stand 96 px
 /// in (ADR 0279).
 pub fn menu_boxes(w: f32, h: f32, items: &[String], sliders: &[Slider]) -> Vec<[f32; 4]> {
     let (bh, gap, glyph) = (50.0, 10.0, ADV * MENU_PX);
-    let top = (h * 0.36).max(200.0);
+    // (more rows than fit from there start a little higher: the Esc menu's eight at 1280 x 720)
+    let top = (h * 0.36).min(h - 12.0 - items.len() as f32 * (bh + gap) + gap).max(200.0);
     let width = |k: usize, l: &String| {
         let slider = if sliders.get(k).is_some_and(|s| s.is_some()) { 24.0 + TRACK + 24.0 + NUMBER } else { 0.0 };
         let chars = if slider > 0.0 { l.chars().count().max(SLIDER_LABEL) } else { l.chars().count() };
@@ -1007,7 +1081,7 @@ pub fn slider_parts(b: [f32; 4], label: &str) -> ([f32; 4], [f32; 4]) {
 /// The game's name: the title page draws it as the logo instead of plain text.
 pub const GAME_NAME: &str = "TechnoApe";
 
-/// The logo (`logo` below): the font's capitals `px` pixels a dot, the O a planet with a moon's orbit.
+/// The logo (`logo` below): the font's capitals `px` pixels a dot, the O a planet with a ring.
 pub fn logo(p: &mut Paint, x: f32, y: f32, px: f32) {
     let cells = font_cells(include_str!("../../../data/font.txt")).unwrap_or_else(|e| panic!("data/font.txt: {e}"));
     for (k, ch) in "TECHNOAPE".chars().enumerate() {
@@ -1036,8 +1110,8 @@ pub fn logo(p: &mut Paint, x: f32, y: f32, px: f32) {
     planet(p, x + 5.0 * 7.0 * px + 2.5 * px, y + 3.5 * px, 3.5 * px);
 }
 
-/// A planet of radius `r` at (x, y): a dark disc lit from the upper right, a tilted orbit through it whose
-/// back half it hides, and a moon on the near half.
+/// A planet of radius `r` at (x, y): a dark disc lit from the upper right, a tilted ring round it whose
+/// back half it hides.
 fn planet(p: &mut Paint, x: f32, y: f32, r: f32) {
     let s = (r / 8.0).max(1.0);
     let ring = |p: &mut Paint, front: bool| {
@@ -1068,8 +1142,6 @@ fn planet(p: &mut Paint, x: f32, y: f32, r: f32) {
         }
     }
     ring(p, true);
-    let (mx, my) = (x - r * 1.45, y + r * 0.85);
-    p.rect(mx - s * 1.5, my - s * 1.5, s * 3.0, s * 3.0, [0.96, 0.98, 1.0, 1.0], 0);
 }
 
 /// The menu (title and Esc): a shade fading from the left, the page title large with a readout, a numbered list; the
@@ -1136,14 +1208,6 @@ pub fn night(p: &mut Paint, secs: f32) {
 /// Where `night`'s planet begins, of the height.
 const EDGE: f32 = 0.86;
 
-/// The icon's ape in its helmet, `size` across, round (x, y).
-fn ape(p: &mut Paint, x: f32, y: f32, size: f32) {
-    let dot = size / crate::icon::DOTS as f32;
-    for &(rx, ry, w, c) in crate::icon::runs() {
-        p.rect(x - size / 2.0 + rx * dot, y - size / 2.0 + ry * dot, w * dot, dot, c, 0);
-    }
-}
-
 /// Text centred on the screen.
 fn centred(p: &mut Paint, y: f32, s: &str, colour: [f32; 4], px: f32) {
     p.text_px(((p.w - s.chars().count() as f32 * ADV * px) / 2.0).floor(), y, s, colour, px);
@@ -1153,9 +1217,9 @@ fn centred(p: &mut Paint, y: f32, s: &str, colour: [f32; 4], px: f32) {
 const LOGO: f32 = 12.0;
 const LOGO_W: f32 = 9.0 * 7.0 * LOGO - 2.0 * LOGO;
 
-/// A start or a world loading: the game's name, what is done (`what`), the stage and a bar with its share that the ape
-/// rides, a line on how the game works, and what it is built with; `quit` a button under the bar: its box (the review of
-/// bugs/2026-11-25_19-56-13). Over whatever is drawn before it (`night`, or the title's world). 
+/// A start or a world loading: the game's name, what is done (`what`), the stage and a bar with its share that the
+/// logo's planet rides, a line on how the game works, and what it is built with; `quit` a button under the bar: its box
+/// (the review of bugs/2026-11-25_19-56-13). Over whatever is drawn before it (`night`, or the title's world). 
 pub fn loading(p: &mut Paint, what: &str, stage: &str, f: f32, quit: bool) -> [f32; 4] {
     let (bw, bh) = ((p.w * 0.5).min(720.0).floor(), 14.0);
     let (x, y) = (((p.w - bw) / 2.0).floor(), (p.h * 0.53).floor());
@@ -1167,7 +1231,7 @@ pub fn loading(p: &mut Paint, what: &str, stage: &str, f: f32, quit: bool) -> [f
     let done = (bw * f.clamp(0.0, 1.0)).floor();
     p.rect(x, y, done, bh, [0.42, 0.86, 0.45, 0.95], 0);
     p.rect(x, y, done, 4.0, [0.72, 1.0, 0.72, 0.5], 0);
-    ape(p, x + done, y + bh / 2.0, 48.0);
+    planet(p, x + done, y + bh / 2.0, 17.0);
     let q = [((p.w - 160.0) / 2.0).floor(), y + bh + 36.0, 160.0, 40.0];
     if quit {
         cut(p, q[0], q[1], q[2], q[3], [0.05, 0.09, 0.14, 0.9]);
@@ -1551,10 +1615,11 @@ pub fn thing_ghost(world: &World, still: &engine::clutter::Still, b: engine::wor
 
 /// The twelve edges of cell `c` of rigid body `b` at its pose as the server last told it: the outline on a body's
 /// aimed block (bugs/2026-11-26_14-51-04).
-pub fn body_ghost(world: &World, b: &engine::rigid::Rigid, c: IVec3, colour: [u8; 4]) -> Vec<GhostVert> {
+pub fn body_ghost(world: &World, b: &engine::rigid::Rigid, at: (glam::DVec3, glam::DQuat), c: IVec3, colour: [u8; 4]) -> Vec<GhostVert> {
     let bi = world.nearest(b.pos);
     let centre = world.bodies[bi].centre;
-    let v = |k: IVec3| GhostVert { pos: (b.to_world((c + k).as_dvec3()) - centre).as_vec3().to_array(), body: crate::gpu::gpu_body(bi as u16) as u32, colour };
+    let com = b.shape.as_ref().map_or(glam::DVec3::ZERO, |s| s.com);
+    let v = |k: IVec3| GhostVert { pos: (at.0 + at.1 * ((c + k).as_dvec3() - com) - centre).as_vec3().to_array(), body: crate::gpu::gpu_body(bi as u16) as u32, colour };
     let mut out = Vec::new();
     for a in 0..3 {
         for k in 0..4 {
@@ -1937,9 +2002,8 @@ pub fn slab(world: &World, b: engine::world::Block, top: f32, colour: [u8; 4]) -
 
 /// One hotbar slot: the block's colour and, in survival, how many are held. Compass (docs/design/navigation.md): a
 /// strip top middle, 60 degrees either side of `heading` (east of north); winds by letter, north in accent, ticks every
-/// 15, numbers every 30, fading at the ends; accent pointer ahead; `marks` are waypoints at their bearings, dim at the
-/// strip's end; under it the heading and `text`. Returns where it ends. `text`: the line under it, in coloured parts
-/// (place, temperature, season).
+/// 15, fading at the ends; accent pointer ahead; `marks` are waypoints at their bearings, dim at the
+/// strip's end; under it `text`, in coloured parts, if there is any. Returns where that line ends.
 pub fn compass(p: &mut Paint, heading: f64, marks: &[(f64, [f32; 3], usize)], text: &[(String, [f32; 3])]) -> f32 {
     let (w, h, y) = (560.0, 40.0, 10.0);
     let (x, mid) = ((p.w - w) / 2.0, p.w / 2.0);
@@ -1954,7 +2018,7 @@ pub fn compass(p: &mut Paint, heading: f64, marks: &[(f64, [f32; 3], usize)], te
             continue;
         }
         let (tx, a) = (mid + d / 60.0 * (w / 2.0), fade(d));
-        // the tick along the strip's floor, longer under a letter or a number
+        // the tick along the strip's floor, longer under a letter
         let tall = if k % 2 == 0 { 7.0 } else { 4.0 };
         p.rect(tx - 1.0, y + h - 3.0 - tall, 2.0, tall, [dim[0], dim[1], dim[2], 0.85 * a], 0);
         match k {
@@ -1966,10 +2030,6 @@ pub fn compass(p: &mut Paint, heading: f64, marks: &[(f64, [f32; 3], usize)], te
                 let px = PX * 0.75; // the winds between stay smaller than the four, so N, E, S and W stand out
                 p.text_px(tx - ADV * px, y + 9.0, ["NE", "SE", "SW", "NW"][k / 6], [dim[0], dim[1], dim[2], a], px);
             }
-            _ if k % 2 == 0 => {
-                let (px, t) = (PX * 0.5, format!("{}", k * 15));
-                p.text_px(tx - t.len() as f32 * ADV / 2.0 * px, y + 12.0, &t, [dim[0], dim[1], dim[2], 0.8 * a], px);
-            }
             _ => {}
         }
     }
@@ -1979,26 +2039,29 @@ pub fn compass(p: &mut Paint, heading: f64, marks: &[(f64, [f32; 3], usize)], te
         let a = if d.abs() > 60.0 { 0.5 } else { 1.0 };
         // a hairline up the strip and its icon on its floor
         p.rect(tx - 0.5, y + 4.0, 1.0, h - 8.0, [c[0], c[1], c[2], 0.35 * a], 0);
-        icon(p, tx, y + h - 2.0, 5.0, *kind, [c[0], c[1], c[2], a]);
+        // (a player's stands on the strip, its shoulders clear of the edge)
+        let (up, r) = if *kind == PERSON { (9.0, 6.0) } else { (2.0, 5.0) };
+        icon(p, tx, y + h - up, r, *kind, [c[0], c[1], c[2], a]);
     }
     // straight ahead: a pointer down from the top edge and a faint line under it
     for (k, hw) in [5.0, 4.0, 3.0, 2.0, 1.0].into_iter().enumerate() {
         p.rect(mid - hw, y - 3.0 + k as f32 * 2.0, 2.0 * hw, 2.0, CYAN, 0);
     }
     p.rect(mid - 0.5, y + 7.0, 1.0, h - 9.0, [CYAN[0], CYAN[1], CYAN[2], 0.35], 0);
-    // under it: the heading in the accent, then where the player is
-    let (px, deg) = (SMALL, format!("{:03.0}", heading.round().rem_euclid(360.0)));
-    let chars = |t: &str| t.chars().count() as f32 * ADV * px;
-    let gap = 2.0 * ADV * px;
-    let tw = chars(&deg) + text.iter().map(|t| 16.0 + chars(&t.0)).sum::<f32>() + text.len().saturating_sub(1) as f32 * (gap - 16.0);
-    let (bx, by, bh) = (mid - tw / 2.0, y + h + 7.0, 10.0 * px + 8.0);
-    glass(p, bx - 10.0, by, tw + 20.0, bh);
-    p.text_px(bx, by + 4.0, &deg, CYAN, px);
-    let mut tx = bx + chars(&deg) + 16.0;
-    for (t, c) in text {
-        p.text_px(tx, by + 4.0, t, [c[0], c[1], c[2], 1.0], px);
-        tx += chars(t) + gap;
+    // under it: what is new or harms, if anything does (`nav::Told`), and who is looked at
+    let (px, gap, bh) = (SMALL, 2.0 * ADV * SMALL, 10.0 * SMALL + 8.0);
+    let by = y + h + 7.0;
+    if !text.is_empty() {
+        let chars = |t: &str| t.chars().count() as f32 * ADV * px;
+        let tw = text.iter().map(|t| chars(&t.0)).sum::<f32>() + (text.len() - 1) as f32 * gap;
+        let mut tx = mid - tw / 2.0;
+        glass(p, tx - 10.0, by, tw + 20.0, bh);
+        for (t, c) in text {
+            p.text_px(tx, by + 4.0, t, [c[0], c[1], c[2], 1.0], px);
+            tx += chars(t) + gap;
+        }
     }
+    // (the same with nothing in it, so what stands under does not jump)
     by + bh
 }
 
@@ -2012,7 +2075,7 @@ pub fn place_tag(p: &mut Paint, line: &str) -> f32 {
 }
 
 /// The ground's name (its biome, or its province or kind of ground; `nav::ground_name`) in a tag of its own right
-/// of the compass's strip (`compass`: 560 px wide, 10 px down, 40 tall), `a` its opacity while it fades in.
+/// of the compass's strip (`compass`: 560 px wide, 10 px down, 40 tall), `a` its opacity while it fades in or out.
 pub fn ground_tag(p: &mut Paint, name: &str, a: f32) {
     let px = SMALL;
     let (x, y, h) = (p.w / 2.0 + 280.0 + 10.0, 10.0, 40.0);
@@ -2092,10 +2155,14 @@ pub fn marker(p: &mut Paint, base: (f32, f32), top: (f32, f32), colour: [f32; 3]
     p.text_px(x + 26.0 + chars(name) + 12.0, y + 5.0, far, [0.62, 0.72, 0.82, 1.0], px);
 }
 
+/// The icon of another player (`friends`), a head over shoulders: no waypoint can have it.
+pub const PERSON: usize = usize::MAX;
+
 /// A waypoint's icon `r` pixels from its middle (cx, cy) to its edge: a diamond, a square, a plus or a ring
-/// (`nav::ICONS`), as bars: each its middle's offset and its half width and height, in shares of `r`.
+/// (`nav::ICONS`), or a player's, as bars: each its middle's offset and its half width and height, in shares of `r`.
 pub fn icon(p: &mut Paint, cx: f32, cy: f32, r: f32, kind: usize, c: [f32; 4]) {
     let bars: &[(f32, f32, f32, f32)] = match kind % 4 {
+        _ if kind == PERSON => &[(0.0, -0.5, 0.45, 0.45), (0.0, 0.55, 0.85, 0.4)],
         1 => &[(0.0, 0.0, 0.8, 0.8)],
         2 => &[(0.0, 0.0, 1.0, 1.0 / 3.0), (0.0, 0.0, 1.0 / 3.0, 1.0)],
         3 => &[(0.0, -2.0 / 3.0, 0.9, 0.25), (0.0, 2.0 / 3.0, 0.9, 0.25), (-2.0 / 3.0, 0.0, 0.25, 0.9), (2.0 / 3.0, 0.0, 0.25, 0.9)],
@@ -2264,14 +2331,46 @@ pub fn item_help(p: &mut Paint, name: &str, lines: &[String], slot: [f32; 4]) {
     }
 }
 
-/// The crosshair: four short arms round a gap and a dot, each on a dark edge so it shows on snow and in caves.
+/// The settings' crosshair (`set_look`), each part on a dark edge so it shows on snow and in caves.
 pub fn crosshair(p: &mut Paint) {
+    let [shape, colour, size, _] = LOOK.each_ref().map(|l| l.load(std::sync::atomic::Ordering::Relaxed));
+    // (never set, as in a test: at its full size)
+    crosshair_as(p, shape, CROSS_COLOURS[colour as usize % CROSS_COLOURS.len()], if size == 0 { 1.0 } else { size as f32 / 100.0 });
+}
+
+/// The crosshair's colours, in the order of `S::CrossColour`'s names.
+const CROSS_COLOURS: [[f32; 3]; 6] = [[1.0, 1.0, 1.0], [0.35, 1.0, 0.4], [1.0, 0.95, 0.3], [0.35, 0.95, 1.0], [1.0, 0.45, 1.0], [1.0, 0.35, 0.3]];
+
+/// `shape` in the order of `S::Crosshair`'s names: four short arms round a gap and a dot; the arms alone; a dot; a ring round a dot; none.
+fn crosshair_as(p: &mut Paint, shape: u32, [r, g, b]: [f32; 3], k: f32) {
     let (cx, cy) = (p.w / 2.0, p.h / 2.0);
-    for pass in 0..2 {
-        let (grow, colour) = if pass == 0 { (1.0, [0.0, 0.0, 0.0, 0.45]) } else { (0.0, [1.0, 1.0, 1.0, 0.92]) };
-        for (dx, dy, aw, ah) in [(-11.0, -1.0, 7.0, 2.0), (4.0, -1.0, 7.0, 2.0), (-1.0, -11.0, 2.0, 7.0), (-1.0, 4.0, 2.0, 7.0), (-1.0, -1.0, 2.0, 2.0)] {
-            p.rect(cx + dx - grow, cy + dy - grow, aw + 2.0 * grow, ah + 2.0 * grow, colour, 0);
+    let arms = [(-11.0, -1.0, 7.0, 2.0), (4.0, -1.0, 7.0, 2.0), (-1.0, -11.0, 2.0, 7.0), (-1.0, 4.0, 2.0, 7.0)];
+    let mut parts: Vec<(f32, f32, f32, f32)> = Vec::new();
+    match shape {
+        0 => parts.extend(arms.into_iter().chain([(-1.0, -1.0, 2.0, 2.0)])),
+        1 => parts.extend(arms),
+        2 => parts.push((-2.0, -2.0, 4.0, 4.0)),
+        3 => {
+            parts.push((-1.0, -1.0, 2.0, 2.0));
+            parts.extend((0..24).map(|i| {
+                let (s, c) = (i as f32 * std::f32::consts::TAU / 24.0).sin_cos();
+                (9.0 * c - 1.0, 9.0 * s - 1.0, 2.0, 2.0)
+            }));
         }
+        _ => {}
+    }
+    for (grow, colour) in [(1.0, [0.0, 0.0, 0.0, if shape == 3 { 0.25 } else { 0.45 }]), (0.0, [r, g, b, 0.92])] {
+        for &(dx, dy, w, h) in &parts {
+            p.rect(cx + dx * k - grow, cy + dy * k - grow, w * k + 2.0 * grow, h * k + 2.0 * grow, colour, 0);
+        }
+    }
+}
+
+/// How long a chat line stays (`set_look`), s.
+pub fn chat_secs() -> f32 {
+    match LOOK[3].load(std::sync::atomic::Ordering::Relaxed) {
+        0 => CHAT_SECS,
+        s => s as f32,
     }
 }
 
@@ -2494,11 +2593,15 @@ pub fn steam(p: &mut Paint, left: f32, over: bool) {
     brackets(p, [x - 3.0, y0 - 3.0, pw + 6.0, VITALS_H + 6.0], 7.0, left < 0.2, if left < 0.2 { WARN } else { CYAN });
 }
 /// Core body temperature sign (ADR 0296; developer 2026-11-29, "like Tough As Nails"): 16 px picture at 2 px a pixel,
-/// centred over the vitals, one of five by `core_level`: snowflake (hypothermia), pale blue orb (cold), grey (neutral),
+/// centred over the vitals, one of five by `core_level`: snowflake (hypothermia), pale blue orb (cold), grey (neutral: only as it turns so),
 /// amber (warm), flame (heat stroke). `since`: time since the level changed; flashes white for FLASH_S. Icy or hot, it
 /// shakes.
 pub fn core(p: &mut Paint, tenths: i16, since: f32, t: f32) {
     let level = core_level(tenths as f32 / 10.0);
+    // (well again: the grey sign flashes and is gone)
+    if level == 2 && since >= FLASH_S {
+        return;
+    }
     let px = 2.0;
     let size = 16.0 * px;
     let shake = if level == 0 || level == 4 { (t * 40.0).sin().signum() * px * 0.5 } else { 0.0 };
@@ -2623,18 +2726,30 @@ pub fn hole_tag(p: &mut Paint, at: (f32, f32), far: f32, aimed: bool, mark: Mark
     p.text((x - w / 2.0).round(), y + 20.0, &s, c);
 }
 
+/// The top of the radiation readout on a view `h` high, over the held thing's name and over the panes of a suit and a steam pack: what stands in the middle
+/// ends over it.
+pub fn radiation_y(h: f32, storm: bool, panes: usize) -> f32 {
+    let over = (core_y(h) - 12.0 - LINE).min(core_y(h) + 38.0 - panes as f32 * (VITALS_H + 8.0));
+    over - 6.0 - LINE * if storm { 2.0 } else { 1.0 }
+}
+
+/// Whether the radiation readout stands there: there is a dose, a rate or a storm to tell of.
+pub fn radiates(dose: f32, rate: f32, storm: Option<(bool, u32)>) -> bool {
+    dose >= 0.05 || rate >= 0.05 || storm.is_some()
+}
+
 /// The radiation readout, up right of the core's sign (`ToClient::Radiation`): the dose, mSv, and the rate, mSv a game
 /// hour, yellow, orange from half the sick dose, red past it; under it a solar storm coming or on, its seconds
-/// counted down from `ago` s since it was told. `panes`: how many of a suit's and a steam pack's panes lie there. Nothing while there is no dose, rate or storm to show.
-pub fn radiation(p: &mut Paint, dose: f32, rate: f32, storm: Option<(bool, u32)>, ago: f32, t: f32, panes: usize) {
-    if dose < 0.05 && rate < 0.05 && storm.is_none() {
+/// counted down from `ago` s since it was told. `panes`: how many of a suit's and a steam pack's panes lie there; `left`: where it begins at the
+/// earliest, past the ball of who flies by hand. Nothing while there is no dose, rate or storm to show.
+#[allow(clippy::too_many_arguments)]
+pub fn radiation(p: &mut Paint, dose: f32, rate: f32, storm: Option<(bool, u32)>, ago: f32, t: f32, panes: usize, left: f32) {
+    if !radiates(dose, rate, storm) {
         return;
     }
     let sick = engine::radiation::RAD.sick_msv as f32;
     let colour = if dose >= sick { [1.0, 0.3, 0.25, 1.0] } else if dose >= sick / 2.0 { [1.0, 0.6, 0.2, 1.0] } else { [0.95, 0.9, 0.35, 1.0] };
-    // over the held thing's name and over the panes of a suit and a steam pack
-    let over = (core_y(p.h) - 12.0 - LINE).min(core_y(p.h) + 38.0 - panes as f32 * (VITALS_H + 8.0));
-    let (x, y) = (p.w / 2.0 + 16.0 + 10.0, over - 6.0 - LINE * if storm.is_some() { 2.0 } else { 1.0 });
+    let (x, y) = (left.max(p.w / 2.0 + 16.0 + 10.0), radiation_y(p.h, storm.is_some(), panes));
     let mut row = |k: usize, s: &str, c: [f32; 4]| {
         let y = y + k as f32 * LINE;
         p.rect(x, y - 3.0, text_width(s) + 12.0, LINE, PANEL, 0);
@@ -3004,7 +3119,9 @@ pub(crate) mod tests {
             assert!(icons[k + 1..].iter().all(|b| b != a), "level {k} is its own");
         }
         // centred, above the vitals' second row (breath's)
-        let q = draw(370, 10.0);
+        // (nothing while one is well, but for the flash as one gets so)
+        assert!(draw(370, 10.0).is_empty() && !draw(370, 0.1).is_empty());
+        let q = draw(355, 10.0);
         let (l, r) = q.iter().fold((f32::MAX, f32::MIN), |(l, r), q| (l.min(q.xy[0]), r.max(q.xy[2])));
         assert!(((l + r) / 2.0).abs() < 0.01, "{l} {r}");
         let mut v = Paint::new(1920.0, 1080.0);
@@ -3045,7 +3162,7 @@ pub(crate) mod tests {
             // (panes, the suit worn, the steam pack worn)
             for (panes, worn, steamed) in [(0, false, false), (1, true, false), (1, false, true), (2, true, true)] {
                 for storm in [None, Some((true, 754)), Some((false, 754))] {
-                    let dose = edges(w, h, |p| radiation(p, 1234.5, 123.4, storm, 0.0, 0.3, panes));
+                    let dose = edges(w, h, |p| radiation(p, 1234.5, 123.4, storm, 0.0, 0.3, panes, 0.0));
                     let suit_top = edges(w, h, |p| {
                         if worn { suit(p, 0.5, 0.5, false) }
                         if steamed { steam(p, 0.5, worn) }
@@ -3135,8 +3252,9 @@ pub(crate) mod tests {
         let mut p = Paint::new(1920.0, 1080.0);
         compass(&mut p, 350.0, &[], &[]);
         assert!((glyph_x(&p, 'N').unwrap() - 280.0 / 6.0).abs() < 2.0, "{:?}", glyph_x(&p, 'N'));
-        // the heading under it, three digits, and a waypoint's beam from the ground up to its tag
-        assert!(p.out.iter().any(|r| r.glyph == '3' as u32) && p.out.iter().any(|r| r.glyph == '5' as u32));
+        // no number on it, and nothing under it with nothing to say; a waypoint's beam from the ground up to its tag
+        assert!(!p.out.iter().any(|r| ('0' as u32..='9' as u32).contains(&r.glyph)));
+        assert!(p.out.iter().all(|r| (1.0 - r.xy[1]) / 2.0 * 1080.0 <= 55.0), "the strip alone");
         let mut p = Paint::new(1920.0, 1080.0);
         marker(&mut p, (960.0, 800.0), (960.0, 500.0), [1.0, 0.0, 1.0], 0, "Home", "120 m");
         let beam: Vec<&Rect> = p.out.iter().filter(|r| r.colour[..3] == [1.0, 0.0, 1.0] && r.glyph == 0).collect();
@@ -3510,7 +3628,7 @@ pub(crate) mod tests {
         let centre = w.bodies[0].centre + glam::DVec3::Y * (w.bodies[0].radius + 30.0);
         let id = rigid.spawn(IVec3::splat(2), vec![engine::blocks::BLOCKS.id("stone"); 8], centre, glam::DQuat::from_rotation_x(0.7), false);
         let b = rigid.get(id).unwrap();
-        let v = body_ghost(&w, b, IVec3::new(1, 0, 1), [255; 4]);
+        let v = body_ghost(&w, b, (b.pos, b.rot), IVec3::new(1, 0, 1), [255; 4]);
         assert_eq!(v.len(), 24);
         for e in v.chunks(2) {
             let d = glam::Vec3::from_array(e[0].pos).distance(glam::Vec3::from_array(e[1].pos));
@@ -3702,6 +3820,26 @@ pub(crate) mod tests {
         for f in ["hud::marker(", "hud::nametag(", "hud::hole_tag(", "hud::edge_glow(", "self.doze_draw(", "crate::path::draw(self, ", "crate::signals::draw(self, "] {
             let calls: Vec<&str> = play.split(f).skip(1).collect();
             assert!(!calls.is_empty() && calls.iter().all(|c| c.starts_with("&mut under.")), "{f} over the HUD's words");
+        }
+    }
+
+    /// Every shape and colour the settings name is drawn, in the middle, at every size; "off" draws nothing.
+    #[test]
+    fn a_crosshair_for_every_choice_of_the_settings() {
+        use crate::settings::{Kind, DEFS, S};
+        let names = |s: S| if let Kind::Choice(n) = DEFS[s as usize].kind { n } else { panic!() };
+        assert_eq!(names(S::CrossColour).len(), CROSS_COLOURS.len());
+        for (k, name) in names(S::Crosshair).iter().enumerate() {
+            for size in [0.5, 1.0, 2.0] {
+                let mut p = Paint::new(1280.0, 720.0);
+                crosshair_as(&mut p, k as u32, CROSS_COLOURS[1], size);
+                assert_eq!(p.out.is_empty(), *name == "off", "{name}");
+                let far = p.out.iter().flat_map(|r| [r.xy[0].abs() * 640.0, r.xy[2].abs() * 640.0, r.xy[1].abs() * 360.0, r.xy[3].abs() * 360.0]).fold(0.0, f32::max);
+                assert!(far <= 11.0 * size + 1.1, "{name} at {size}: {far}");
+                // as far to one side as to the other
+                let side = |i: usize| p.out.iter().map(|r| r.xy[i]).fold(0.0f32, |a, b| if b.abs() > a.abs() { b } else { a });
+                assert!((side(0) + side(2)).abs() < 1e-3 && (side(1) + side(3)).abs() < 1e-3, "{name} off the middle");
+            }
         }
     }
 

@@ -1,6 +1,6 @@
-# A draft thorium reactor (Claude's, listed in data/drafts.txt): a block's model, ADR 0374. Painted
-# boxes at 32 px a metre (its casing with a round port, glowing, a gauge, a lamp and a cable gland); made by tools/paint_luna.py.
-colours = ["iron-nickel"]
+# thorium reactor (a draft of Claude's, listed in data/drafts.txt; drawn by tools/crown-models.py), painted boxes at 32 px a metre:
+# a casing with a round port, glowing; a lid of plugs and its salt loop on the roof
+colours = []
 
 [[part]]
 name = "body"
@@ -15,97 +15,444 @@ uv = [0, 0]
 [[part.boxes]]
 at = [2.0, 2.0, -1.0]
 size = [28, 28, 1]
-uv = [128, 0]
+uv = [0, 64]
 
 [[part.boxes]]
 at = [6.5, 13.0, -2.2]
 size = [19, 8, 1]
-uv = [186, 0]
+uv = [148, 146]
 
 [[part.boxes]]
 at = [6.5, 13.0, -2.14]
 size = [19, 8, 1]
 turn = [0.0, 0.0, 45.0]
-uv = [186, 0]
+uv = [148, 146]
 
 [[part.boxes]]
 at = [6.5, 13.0, -2.08]
 size = [19, 8, 1]
 turn = [0.0, 0.0, 90.0]
-uv = [186, 0]
+uv = [148, 146]
 
 [[part.boxes]]
 at = [6.5, 13.0, -2.02]
 size = [19, 8, 1]
 turn = [0.0, 0.0, 135.0]
-uv = [186, 0]
+uv = [148, 146]
 
 [[part.boxes]]
 at = [9.0, 14.0, -2.8]
 size = [14, 6, 1]
-uv = [226, 0]
+uv = [16, 156]
 
 [[part.boxes]]
 at = [9.0, 14.0, -2.74]
 size = [14, 6, 1]
 turn = [0.0, 0.0, 45.0]
-uv = [226, 0]
+uv = [16, 156]
 
 [[part.boxes]]
 at = [9.0, 14.0, -2.68]
 size = [14, 6, 1]
 turn = [0.0, 0.0, 90.0]
-uv = [226, 0]
+uv = [16, 156]
 
 [[part.boxes]]
 at = [9.0, 14.0, -2.62]
 size = [14, 6, 1]
 turn = [0.0, 0.0, 135.0]
-uv = [226, 0]
+uv = [16, 156]
 
 [[part.boxes]]
 at = [15.0, 8.0, -3.4]
 size = [2, 18, 1]
-uv = [0, 64]
+uv = [172, 115]
 
 [[part.boxes]]
 at = [7.0, 16.0, -3.5]
 size = [18, 2, 1]
-uv = [6, 64]
+uv = [86, 156]
 
 [[part.boxes]]
 at = [3.5, 3.5, -2.1]
 size = [7, 7, 1]
-uv = [44, 64]
+uv = [0, 156]
 
 [[part.boxes]]
 at = [24.0, 4.0, -1.4]
 size = [4, 4, 1]
-uv = [60, 64]
+uv = [60, 156]
 
 [[part.boxes]]
 at = [24.5, 4.5, -2.0]
 size = [3, 3, 1]
-uv = [70, 64]
+uv = [70, 156]
 
 [[part.boxes]]
 at = [17.0, 2.6, -3.1]
 size = [5, 5, 2]
-uv = [78, 64]
+uv = [46, 156]
 
 [[part.boxes]]
 at = [18.5, 4.1, -4.5]
 size = [2, 2, 2]
-uv = [92, 64]
+uv = [78, 156]
 
+[[part.boxes]]
+at = [-15.0, 96.0, 38.0]
+size = [62, 7, 20]
+uv = [58, 64]
 
-# working: while its signal light is green (tools/model-motion.py)
+[[part.boxes]]
+at = [-15.0, 96.015, 38.0]
+size = [62, 7, 20]
+turn = [0.0, 36.0, 0.0]
+uv = [58, 64]
+
+[[part.boxes]]
+at = [-15.0, 96.03, 38.0]
+size = [62, 7, 20]
+turn = [0.0, 72.0, 0.0]
+uv = [58, 64]
+
+[[part.boxes]]
+at = [-15.0, 96.045, 38.0]
+size = [62, 7, 20]
+turn = [0.0, 108.0, 0.0]
+uv = [58, 64]
+
+[[part.boxes]]
+at = [-15.0, 96.06, 38.0]
+size = [62, 7, 20]
+turn = [0.0, 144.0, 0.0]
+uv = [58, 64]
+
+[[part.boxes]]
+at = [-9.0, 102.6, 40.0]
+size = [50, 5, 16]
+uv = [0, 115]
+
+[[part.boxes]]
+at = [-9.0, 102.615, 40.0]
+size = [50, 5, 16]
+turn = [0.0, 36.0, 0.0]
+uv = [0, 115]
+
+[[part.boxes]]
+at = [-9.0, 102.63, 40.0]
+size = [50, 5, 16]
+turn = [0.0, 72.0, 0.0]
+uv = [0, 115]
+
+[[part.boxes]]
+at = [-9.0, 102.645, 40.0]
+size = [50, 5, 16]
+turn = [0.0, 108.0, 0.0]
+uv = [0, 115]
+
+[[part.boxes]]
+at = [-9.0, 102.66, 40.0]
+size = [50, 5, 16]
+turn = [0.0, 144.0, 0.0]
+uv = [0, 115]
+
+[[part.boxes]]
+at = [9.0, 107.0, 45.0]
+size = [14, 14, 6]
+uv = [132, 115]
+
+[[part.boxes]]
+at = [9.0, 107.015, 45.0]
+size = [14, 14, 6]
+turn = [0.0, 45.0, 0.0]
+uv = [132, 115]
+
+[[part.boxes]]
+at = [9.0, 107.03, 45.0]
+size = [14, 14, 6]
+turn = [0.0, 90.0, 0.0]
+uv = [132, 115]
+
+[[part.boxes]]
+at = [9.0, 107.045, 45.0]
+size = [14, 14, 6]
+turn = [0.0, 135.0, 0.0]
+uv = [132, 115]
+
+[[part.boxes]]
+at = [7.0, 120.6, 44.5]
+size = [18, 3, 7]
+uv = [0, 136]
+
+[[part.boxes]]
+at = [7.0, 120.615, 44.5]
+size = [18, 3, 7]
+turn = [0.0, 45.0, 0.0]
+uv = [0, 136]
+
+[[part.boxes]]
+at = [7.0, 120.63, 44.5]
+size = [18, 3, 7]
+turn = [0.0, 90.0, 0.0]
+uv = [0, 136]
+
+[[part.boxes]]
+at = [7.0, 120.645, 44.5]
+size = [18, 3, 7]
+turn = [0.0, 135.0, 0.0]
+uv = [0, 136]
+
+[[part.boxes]]
+at = [13.0, 107.0, 62.0]
+size = [6, 5, 6]
+uv = [178, 115]
+
+[[part.boxes]]
+at = [25.021, 107.0, 57.021]
+size = [6, 5, 6]
+turn = [0.0, 45.0, 0.0]
+uv = [178, 115]
+
+[[part.boxes]]
+at = [30.0, 107.0, 45.0]
+size = [6, 5, 6]
+turn = [0.0, 90.0, 0.0]
+uv = [178, 115]
+
+[[part.boxes]]
+at = [25.021, 107.0, 32.979]
+size = [6, 5, 6]
+turn = [0.0, 135.0, 0.0]
+uv = [178, 115]
+
+[[part.boxes]]
+at = [13.0, 107.0, 28.0]
+size = [6, 5, 6]
+turn = [0.0, 180.0, 0.0]
+uv = [178, 115]
+
+[[part.boxes]]
+at = [0.979, 107.0, 32.979]
+size = [6, 5, 6]
+turn = [0.0, 225.0, 0.0]
+uv = [178, 115]
+
+[[part.boxes]]
+at = [-4.0, 107.0, 45.0]
+size = [6, 5, 6]
+turn = [0.0, 270.0, 0.0]
+uv = [178, 115]
+
+[[part.boxes]]
+at = [0.979, 107.0, 57.021]
+size = [6, 5, 6]
+turn = [0.0, 315.0, 0.0]
+uv = [178, 115]
+
+[[part.boxes]]
+at = [-31.0, 96.013, 39.0]
+size = [18, 4, 18]
+uv = [0, 93]
+
+[[part.boxes]]
+at = [-30.0, 99.6, 44.5]
+size = [16, 40, 7]
+uv = [128, 0]
+
+[[part.boxes]]
+at = [-30.0, 99.615, 44.5]
+size = [16, 40, 7]
+turn = [0.0, 45.0, 0.0]
+uv = [128, 0]
+
+[[part.boxes]]
+at = [-30.0, 99.63, 44.5]
+size = [16, 40, 7]
+turn = [0.0, 90.0, 0.0]
+uv = [128, 0]
+
+[[part.boxes]]
+at = [-30.0, 99.645, 44.5]
+size = [16, 40, 7]
+turn = [0.0, 135.0, 0.0]
+uv = [128, 0]
+
+[[part.boxes]]
+at = [-27.5, 139.0, 45.5]
+size = [11, 4, 5]
+uv = [188, 146]
+
+[[part.boxes]]
+at = [-27.5, 139.015, 45.5]
+size = [11, 4, 5]
+turn = [0.0, 45.0, 0.0]
+uv = [188, 146]
+
+[[part.boxes]]
+at = [-27.5, 139.03, 45.5]
+size = [11, 4, 5]
+turn = [0.0, 90.0, 0.0]
+uv = [188, 146]
+
+[[part.boxes]]
+at = [-27.5, 139.045, 45.5]
+size = [11, 4, 5]
+turn = [0.0, 135.0, 0.0]
+uv = [188, 146]
+
+[[part.boxes]]
+at = [-22.0, 113.5, 45.5]
+size = [32, 5, 5]
+uv = [50, 136]
+
+[[part.boxes]]
+at = [-22.0, 123.0, 45.5]
+size = [32, 5, 5]
+uv = [124, 136]
+
+[[part.boxes]]
+at = [45.0, 96.013, 39.0]
+size = [18, 4, 18]
+uv = [72, 93]
+
+[[part.boxes]]
+at = [46.0, 99.6, 44.5]
+size = [16, 40, 7]
+uv = [174, 0]
+
+[[part.boxes]]
+at = [46.0, 99.615, 44.5]
+size = [16, 40, 7]
+turn = [0.0, 45.0, 0.0]
+uv = [174, 0]
+
+[[part.boxes]]
+at = [46.0, 99.63, 44.5]
+size = [16, 40, 7]
+turn = [0.0, 90.0, 0.0]
+uv = [174, 0]
+
+[[part.boxes]]
+at = [46.0, 99.645, 44.5]
+size = [16, 40, 7]
+turn = [0.0, 135.0, 0.0]
+uv = [174, 0]
+
+[[part.boxes]]
+at = [48.5, 139.0, 45.5]
+size = [11, 4, 5]
+uv = [220, 146]
+
+[[part.boxes]]
+at = [48.5, 139.015, 45.5]
+size = [11, 4, 5]
+turn = [0.0, 45.0, 0.0]
+uv = [220, 146]
+
+[[part.boxes]]
+at = [48.5, 139.03, 45.5]
+size = [11, 4, 5]
+turn = [0.0, 90.0, 0.0]
+uv = [220, 146]
+
+[[part.boxes]]
+at = [48.5, 139.045, 45.5]
+size = [11, 4, 5]
+turn = [0.0, 135.0, 0.0]
+uv = [220, 146]
+
+[[part.boxes]]
+at = [22.0, 113.5, 45.5]
+size = [32, 5, 5]
+uv = [0, 146]
+
+[[part.boxes]]
+at = [22.0, 123.0, 45.5]
+size = [32, 5, 5]
+uv = [74, 146]
+
+[[part]]
+name = "glow fire"
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [9.0, 14.0, -2.92]
+size = [14, 6, 1]
+uv = [16, 156]
+
+[[part.boxes]]
+at = [9.0, 14.0, -2.86]
+size = [14, 6, 1]
+turn = [0.0, 0.0, 45.0]
+uv = [16, 156]
+
+[[part.boxes]]
+at = [9.0, 14.0, -2.8]
+size = [14, 6, 1]
+turn = [0.0, 0.0, 90.0]
+uv = [16, 156]
+
+[[part.boxes]]
+at = [9.0, 14.0, -2.74]
+size = [14, 6, 1]
+turn = [0.0, 0.0, 135.0]
+uv = [16, 156]
+
+[[part.boxes]]
+at = [21.006, 107.0, 59.206]
+size = [3, 2, 9]
+turn = [0.0, 22.5, 0.0]
+uv = [202, 115]
+
+[[part.boxes]]
+at = [30.206, 107.0, 50.006]
+size = [3, 2, 9]
+turn = [0.0, 67.5, 0.0]
+uv = [202, 115]
+
+[[part.boxes]]
+at = [30.206, 107.0, 36.994]
+size = [3, 2, 9]
+turn = [0.0, 112.5, 0.0]
+uv = [202, 115]
+
+[[part.boxes]]
+at = [21.006, 107.0, 27.794]
+size = [3, 2, 9]
+turn = [0.0, 157.5, 0.0]
+uv = [202, 115]
+
+[[part.boxes]]
+at = [7.994, 107.0, 27.794]
+size = [3, 2, 9]
+turn = [0.0, 202.5, 0.0]
+uv = [202, 115]
+
+[[part.boxes]]
+at = [-1.206, 107.0, 36.994]
+size = [3, 2, 9]
+turn = [0.0, 247.5, 0.0]
+uv = [202, 115]
+
+[[part.boxes]]
+at = [-1.206, 107.0, 50.006]
+size = [3, 2, 9]
+turn = [0.0, 292.5, 0.0]
+uv = [202, 115]
+
+[[part.boxes]]
+at = [7.994, 107.0, 59.206]
+size = [3, 2, 9]
+turn = [0.0, 337.5, 0.0]
+uv = [202, 115]
+
 [[state]]
 name = "working"
-light = { point = "work 1", colour = "lamp", strength = 0.8 }
+light = { point = "port", colour = "lamp", strength = 0.8 }
 sound = "reactor.hum"
 
 [[point]]
-name = "work 1"
+name = "port"
 part = "body"
-at = [4, 4.25, -1.5]
+at = [4.0, 4.25, -1.5]

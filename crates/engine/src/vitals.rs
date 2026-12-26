@@ -291,7 +291,7 @@ impl Unwell {
             *was = now;
         };
         let hunger = low(self.hunger, s.hunger, [SPRINT_FLOOR, 0.0], 1.0);
-        step(&mut self.hunger, hunger, "hunger", [("You are hungry", "Eat something: until then you cannot sprint"), ("You are starving", "Eat now, or you die")]);
+        step(&mut self.hunger, hunger, "hunger", [("You are hungry", "Right click with food in hand. Until then you cannot sprint"), ("You are starving", "Right click with food in hand now, or you die")]);
         let cold = low(self.cold, s.core, [COLD_TOLD, HYPO], 0.5);
         // (on another world: a fire goes out there, and clothes don't do)
         let says = if s.fireless {
@@ -414,7 +414,12 @@ pub fn safe_speed() -> f64 {
 
 /// The points an impact at `speed` m/s costs.
 pub fn impact_damage(speed: f64) -> u8 {
-    (speed * speed / (2.0 * phys::G) - SAFE_FALL).round().clamp(0.0, u8::MAX as f64) as u8
+    impact_past(speed, SAFE_FALL)
+}
+
+/// The same for one who falls `safe` m unhurt (`boosts::Boosts::safe_fall`).
+pub fn impact_past(speed: f64, safe: f64) -> u8 {
+    (speed * speed / (2.0 * phys::G) - safe).round().clamp(0.0, u8::MAX as f64) as u8
 }
 
 /// One physics step's impact, from its two ends: `was` the motion the step began with (m/s, what the step before
@@ -498,12 +503,17 @@ impl Vitals {
     /// One step at `rate` times the standing drain (`step`'s, or `rate`'s).
     /// Empty hunger takes health to death by `cause` (ADR 0210: there is food now). True when that killed.
     pub fn drain(&mut self, rate: f64, cause: impl FnOnce() -> String) -> bool {
+        self.drain_healing(rate, 1.0, cause)
+    }
+
+    /// The same with health coming back `heals` times as fast (`boosts::Boosts::healing`).
+    pub fn drain_healing(&mut self, rate: f64, heals: f64, cause: impl FnOnce() -> String) -> bool {
         if self.dead.is_some() {
             return false;
         }
         self.hunger = drained(self.hunger, rate);
         let (every, heal) = match (self.hunger > FED, self.hunger <= 0.0) {
-            (true, _) if self.health < MAX => (REGEN, true),
+            (true, _) if self.health < MAX => ((REGEN as f64 / heals) as u32, true),
             (_, true) => (STARVE, false),
             _ => {
                 self.clock = 0;
@@ -557,12 +567,17 @@ impl Vitals {
     /// breath lasts `Choke::lasts`, then a point of health goes every `CHOKE`, to the death `Choke::death` of
     /// `name` gives; in air it comes back in `BREATHE_S`. True when that killed.
     pub fn smother(&mut self, b: &mut Breath, under: Option<Choke>, name: &str) -> bool {
+        self.smother_slowly(b, under, 1.0, name)
+    }
+
+    /// The same with a breath that lasts `times` as long (`boosts::Boosts::breath`).
+    pub fn smother_slowly(&mut self, b: &mut Breath, under: Option<Choke>, times: f64, name: &str) -> bool {
         let Some(c) = under else {
             b.left = (b.left + MAX as f64 / (BREATHE_S / phys::DT)).min(MAX as f64);
             b.clock = 0;
             return false;
         };
-        b.left -= MAX as f64 / (c.lasts() / phys::DT);
+        b.left -= MAX as f64 / (c.lasts() * times / phys::DT);
         // (a hair over none is none: the last step of a breath lands there to within rounding)
         if b.left > 1e-9 {
             return false;
@@ -668,7 +683,7 @@ pub fn gate(inp: Input, hunger: f64, creative: bool) -> Input {
 /// A dead player's input: the look stays, nothing moves it. The server steps a dead player with this and
 /// so does its client, so the two stay together.
 pub fn still(inp: Input) -> Input {
-    Input { mv: [0.0, 0.0], jump: false, fly: 0.0, down: false, turn: 0.0, tilt: 0.0, roll: 0.0, fwd: [0.0; 3], sprint: false, jet: false, wings: 0.0, hook: None, ..inp }
+    Input { mv: [0.0, 0.0], jump: false, fly: 0.0, down: false, turn: 0.0, tilt: 0.0, roll: 0.0, fwd: [0.0; 3], sprint: false, jet: false, wings: 0.0, hook: None, haste: 0.0, ..inp }
 }
 
 /// A sleeping place (needs.md "What death costs"): a bed of leaves with a fire in one of the 26 cells round it, where
@@ -1217,7 +1232,7 @@ mod tests {
 
     #[test]
     fn a_dead_player_s_input_moves_nothing() {
-        let inp = Input { mv: [1.0, 0.5], jump: true, fly: 30.0, down: true, turn: 0.3, tilt: 0.1, roll: 0.1, fwd: [1.0, 0.0, 0.0], pitch: 0.4, t: 7.0, sprint: true, jet: true, wings: 9.0, hook: None };
+        let inp = Input { mv: [1.0, 0.5], haste: 0.0, jump: true, fly: 30.0, down: true, turn: 0.3, tilt: 0.1, roll: 0.1, fwd: [1.0, 0.0, 0.0], pitch: 0.4, t: 7.0, sprint: true, jet: true, wings: 9.0, hook: None };
         assert_eq!(still(inp), Input { pitch: 0.4, t: 7.0, ..Default::default() });
     }
 

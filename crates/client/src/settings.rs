@@ -112,6 +112,8 @@ settings! {
     InvertY "invert_look" "Invert Y axis" Kind::Choice(OFF_ON), 0.0;
     ZoomMode "zoom_mode" "Zoom" Kind::Choice(&["hold", "press once"]), 0.0;
     SprintMode "sprint_mode" "Sprint" Kind::Choice(&["hold", "press once"]), 0.0; // press once: until the walk ahead stops
+    CrouchMode "crouch_mode" "Crouch" Kind::Choice(&["hold", "press once"]), 0.0; // press once: until the next press or a jump
+    InvertWheel "invert_wheel" "Invert scroll wheel" Kind::Choice(OFF_ON), 0.0;
     AutoJump "auto_jump" "Auto jump" Kind::Choice(OFF_ON), 0.0;
     // a held survival dig takes the hotbar's fastest tool for it in hand (2026-11-30)
     AutoTool "auto_tool" "Pick the tool to dig with" Kind::Choice(OFF_ON), 0.0;
@@ -131,6 +133,7 @@ settings! {
     // the sleep panel's hours (a bed's right click), on no page: the last chosen kept
     SleepHours "sleep_hours" "Hours to sleep" Kind::Slider { lo: 1.0, hi: 24.0, step: 1.0, max: 24.0, unit: Unit::Hours }, 8.0;
     // first-hour hints (tips.rs): shown or not, and which were shown, a bit a trigger (on no page)
+    Coords "coords" "Coordinates in creative" Kind::Choice(OFF_ON), 0.0;
     Hints "hints" "First-hour hints" Kind::Choice(OFF_ON), 1.0;
     HintsSeen "hints_seen" "Hints shown" Kind::Slider { lo: 0.0, hi: 127.0, step: 1.0, max: 127.0, unit: Unit::Pct }, 0.0;
     // the ore a prospecting tool looks for: 0 any, else its place in `ore::SOUGHT` and one (Shift and the wheel, on no page)
@@ -138,6 +141,11 @@ settings! {
     // the aimed-at outline's rainbow wave (ADR 0073); still holds its colours where they are
     // or plain black (bugs/2026-11-30_19-45-27)
     Outline "outline_colours" "Outline colours" Kind::Choice(&["moving", "still", "black"]), 0.0;
+    // how the crosshair looks (`hud::crosshair`), as other first-person games let one choose
+    Crosshair "crosshair" "Crosshair" Kind::Choice(&["cross and dot", "cross", "dot", "circle", "off"]), 0.0;
+    CrossColour "crosshair_colour" "Crosshair colour" Kind::Choice(&["white", "green", "yellow", "cyan", "pink", "red"]), 0.0;
+    CrossSize "crosshair_size" "Crosshair size" Kind::Slider { lo: 50.0, hi: 200.0, step: 10.0, max: 200.0, unit: Unit::Pct }, 100.0;
+    ChatStays "chat_stays" "Chat stays for" Kind::Slider { lo: 2.0, hi: 60.0, step: 1.0, max: 60.0, unit: Unit::Secs }, 10.0;
     Volume "volume" "Master volume" VOLUME, 100.0;
     SoundDevice "sound_device" "Sound device" Kind::Steps { list: &[], lo: 0.0, hi: 16.0 }, 0.0; // 0: the system's default
     VolWorld "volume_world" "World" VOLUME, 100.0;
@@ -266,6 +274,7 @@ acts! {
     Jump "jump" "Jump, swim up, fly up" k(KeyCode::Space), "space" "";
     Sprint "sprint" "Sprint, down in a craft" k(KeyCode::ControlLeft), "sprint" "";
     Down "down" "Crouch, down, get out" [Some(Bind::Key(KeyCode::ShiftLeft)), Some(Bind::Key(KeyCode::ShiftRight))], "getout" "";
+    AutoRun "auto_run" "Auto-run" k(KeyCode::KeyR), "autorun" "";
     RollLeft "roll_left" "Roll left (space)" k(KeyCode::KeyQ), "" "";
     RollRight "roll_right" "Roll right (space)" k(KeyCode::KeyE), "" "";
     Zoom "zoom" "Zoom" k(KeyCode::KeyC), "zoom" "unzoom";
@@ -282,6 +291,7 @@ acts! {
     PasteSets "paste_settings" "Paste them (hold: sweep)" k(KeyCode::KeyO), "setput" "setput-";
     Drop "drop" "Drop one (Sprint: the stack)" k(KeyCode::KeyQ), "drop" "";
     Offhand "offhand" "Swap hand and offhand" k(KeyCode::KeyF), "offhand" "";
+    HotbarRow "hotbar_row" "Next hotbar row (Shift back)" k(KeyCode::KeyU), "row" "";
     Chat "chat" "Chat" k(KeyCode::KeyT), "t" "";
     Command "command" "Command" k(KeyCode::Slash), "/" "";
     Overlay "overlay" "Numbers overlay" k(KeyCode::F3), "f3" "";
@@ -308,6 +318,7 @@ acts! {
     Pin "pin" "Pin a recipe (inventory)" k(KeyCode::KeyP), "" "";
     Find "find" "Find in chests (inventory)" k(KeyCode::KeyF), "" "";
     Sort "sort" "Sort the pack (inventory)" k(KeyCode::KeyS), "" "";
+    Lock "lock_slot" "Lock a place (inventory)" k(KeyCode::KeyL), "" "";
     Playtest "playtest" "Playtest menu" k(KeyCode::F10), "f10" "";
     Console "console" "Console (the game's output)" k(KeyCode::F1), "console" "";
     Slot1 "slot1" "Hotbar 1" k(KeyCode::Digit1), "1" "";
@@ -324,7 +335,7 @@ acts! {
 /// The inventory's keys (recipe window's, JEI's R, U, A) work only while it's open, when world keys do nothing; sharing
 /// a key with a world action is no clash (A is Left and Favourite). The inventory's and guide's keys work there too.
 fn apart(a: Act, o: Act) -> bool {
-    let screen = |a: Act| matches!(a, Act::Recipes | Act::Uses | Act::Favourite | Act::Pin | Act::Find | Act::Sort);
+    let screen = |a: Act| matches!(a, Act::Recipes | Act::Uses | Act::Favourite | Act::Pin | Act::Find | Act::Sort | Act::Lock);
     let both = |a: Act| matches!(a, Act::Inventory | Act::Guide);
     // Q drops on the ground and rolls only out in free flight, where nothing is dropped (`play::drops`)
     let roll_or_drop = |a: Act, o: Act| matches!((a, o), (Act::Drop, Act::RollLeft) | (Act::RollLeft, Act::Drop));
@@ -352,11 +363,11 @@ pub enum Row {
 
 /// The keys page's groups, in order (bugs/2026-11-11_13-13-42); every action is in one.
 const KEY_GROUPS: &[(&str, &[Act])] = &[
-    ("Moving", &[Act::Forward, Act::Back, Act::Left, Act::Right, Act::Jump, Act::Sprint, Act::Down, Act::RollLeft, Act::RollRight, Act::Match, Act::Manual, Act::Emotes]),
-    ("Hands and tools", &[Act::Dig, Act::Place, Act::Hammer, Act::Shape, Act::Mirror, Act::Prints, Act::Inventory, Act::Pick, Act::CopySets, Act::PasteSets, Act::Drop, Act::Offhand]),
+    ("Moving", &[Act::Forward, Act::Back, Act::Left, Act::Right, Act::Jump, Act::Sprint, Act::AutoRun, Act::Down, Act::RollLeft, Act::RollRight, Act::Match, Act::Manual, Act::Emotes]),
+    ("Hands and tools", &[Act::Dig, Act::Place, Act::Hammer, Act::Shape, Act::Mirror, Act::Prints, Act::Inventory, Act::Pick, Act::CopySets, Act::PasteSets, Act::Drop, Act::Offhand, Act::HotbarRow]),
     ("Hotbar", &[Act::Slot1, Act::Slot2, Act::Slot3, Act::Slot4, Act::Slot5, Act::Slot6, Act::Slot7, Act::Slot8, Act::Slot9]),
     ("Looking and finding", &[Act::Zoom, Act::Ping, Act::Marks, Act::Map, Act::Factory, Act::Journal, Act::Guide, Act::Overlay, Act::Overlays, Act::Person, Act::Shot, Act::Photo]),
-    ("Recipes (in the inventory)", &[Act::Recipes, Act::Uses, Act::Favourite, Act::Pin, Act::Find, Act::Sort]),
+    ("Recipes (in the inventory)", &[Act::Recipes, Act::Uses, Act::Favourite, Act::Pin, Act::Find, Act::Sort, Act::Lock]),
     ("Chat, time and testing", &[Act::Chat, Act::Command, Act::WarpUp, Act::WarpDown, Act::Bug, Act::Clip, Act::Playtest, Act::Telescope, Act::Console]),
 ];
 
@@ -369,6 +380,13 @@ pub const PAGES: &[(&str, &str)] = &[
     ("Sound", "In space, true carries only what you touch, through your suit."),
     ("Accessibility", "Some rows are also on other pages; they are the same setting."),
 ];
+
+/// Every word of `query` starts a word of `text`; with no word in it, no.
+fn starts(text: &str, query: &str) -> bool {
+    let words = |t: &str| t.to_lowercase().split(|c: char| !c.is_alphanumeric()).filter(|w| !w.is_empty()).map(String::from).collect::<Vec<_>>();
+    let (text, typed) = (words(text), words(query));
+    !typed.is_empty() && typed.iter().all(|t| text.iter().any(|w| w.starts_with(t)))
+}
 
 pub fn page_rows(page: usize) -> Vec<Row> {
     use Row::Set;
@@ -386,13 +404,13 @@ pub fn page_rows(page: usize) -> Vec<Row> {
             Row::Group("World detail"), Set(S::Detail), Set(S::Textures), Set(S::Relief), Set(S::Leaves), Set(S::Water), Set(S::Vegetation),
             Row::Group("Sky and effects"), Set(S::Air), Set(S::Clouds), Set(S::Rain), Set(S::Stars), Set(S::Particles),
         ],
-        2 => vec![Set(S::Sensitivity), Set(S::ZoomSens), Set(S::InvertY), Set(S::ZoomMode), Set(S::SprintMode), Set(S::AutoJump), Set(S::AutoTool), Set(S::Refill), Set(S::FlyTap)],
+        2 => vec![Set(S::Sensitivity), Set(S::ZoomSens), Set(S::InvertY), Set(S::InvertWheel), Set(S::ZoomMode), Set(S::SprintMode), Set(S::CrouchMode), Set(S::AutoJump), Set(S::AutoTool), Set(S::Refill), Set(S::FlyTap)],
         3 => Settings::default().key_rows(""),
         4 => vec![
             Row::Group("Volume"), Set(S::Volume), Set(S::VolWorld), Set(S::VolSteps), Set(S::VolUi), Set(S::VolMusic),
             Row::Group("Output"), Set(S::SoundDevice), Set(S::MuteBack), Set(S::SpaceSound), Set(S::WeatherSound),
         ],
-        _ => vec![Set(S::UiScale), Set(S::ViewerCols), Set(S::Contrast), Set(S::Minimap), Set(S::Marks), Set(S::Goal), Set(S::Hints), Set(S::Outline), Set(S::ZoomMode), Set(S::AutoJump), Set(S::Textures), Set(S::Brightness), Set(S::HeadBob)],
+        _ => vec![Set(S::UiScale), Set(S::ViewerCols), Set(S::Contrast), Set(S::Minimap), Set(S::Marks), Set(S::Goal), Set(S::Coords), Set(S::Hints), Set(S::ChatStays), Set(S::Crosshair), Set(S::CrossColour), Set(S::CrossSize), Set(S::Outline), Set(S::ZoomMode), Set(S::SprintMode), Set(S::CrouchMode), Set(S::AutoJump), Set(S::Textures), Set(S::Brightness), Set(S::HeadBob)],
     }
 }
 
@@ -409,6 +427,7 @@ pub fn shown(s: S, v: f64) -> String {
         Kind::Slider { unit, .. } => match unit {
             Unit::Deg => format!("{v:.0}"),
             Unit::Times => format!("{v:.2}x"),
+            Unit::Secs if v >= 1.0 => format!("{v:.0}s"),
             Unit::Secs => format!("{v:.2}s"),
             Unit::Pct => format!("{v:.0}%"),
             Unit::Hours => format!("{v:.0} h"),
@@ -440,7 +459,7 @@ pub fn help(row: Row) -> &'static str {
         Row::AutoPreset => return "Click to set the preset this PC's graphics memory and processor threads call for. The weaker of the two decides.",
         Row::Key(_) => return "Left click, then press a key or a mouse button: the first key. Right click sets the second. Backspace clears it, Esc leaves it as it was.",
         Row::KeyDefaults => return "Puts every key back to how the game came. Your other settings stay as they are.",
-        Row::Search => return "Click and type a word of an action, or a key's name, to show only the rows that match.",
+        Row::Search => return "Click and type a word: every setting and key that matches is shown, from all pages. A key's name finds what it does.",
         Row::Group(_) => return "",
     };
     match s {
@@ -485,6 +504,8 @@ pub fn help(row: Row) -> &'static str {
         S::InvertY => "Moving the mouse up looks down, as in a flight game.",
         S::ZoomMode => "Hold the zoom key to zoom, or press it once to zoom in and again to zoom out.",
         S::SprintMode => "Hold the sprint key to run, or press it once to run until you stop walking forward.",
+        S::CrouchMode => "Hold the crouch key to crouch, or press it once to stay down until you press it again or jump.",
+        S::InvertWheel => "Turning the wheel up picks the next hotbar slot instead of the one before. Menus scroll as always.",
         S::AutoJump => "Walk into a one block step and you jump up it by yourself.",
         S::AutoTool => "A held dig takes the hotbar's fastest tool for the block into your hand by itself; never one from the pack.",
         S::Refill => "When you use up a stack or break a tool in the hotbar, the next one of the same comes out of your pack.",
@@ -496,10 +517,15 @@ pub fn help(row: Row) -> &'static str {
         S::Minimap => "Shows the ground around you at the top left while you play. North is up.",
         S::Goal => "Shows the journal's goal as a card on the screen while you play.",
         S::SleepHours => "How many hours you sleep in a bed. Chosen on the bed's own panel; the last one is kept.",
+        S::Coords => "Shows your latitude, longitude and height under the compass in creative. F3 always has them.",
         S::Hints => "Short tips under the compass the first time something happens, such as your first night.",
         S::HintsSeen => "Which first-hour hints have been shown already. Kept by the game itself.",
         S::SeekOre => "The ore your hammer or flint pick looks for. Changed with Shift and the wheel while you hold one.",
         S::Outline => "The outline round the block you aim at: a moving rainbow, a still one, or plain black.",
+        S::Crosshair => "The mark in the middle of the screen: a cross with a dot, a cross, a dot, a circle, or none.",
+        S::CrossColour => "The crosshair's colour. It always has a dark edge, so it shows on snow and in caves.",
+        S::CrossSize => "How large the crosshair is.",
+        S::ChatStays => "How long a new chat line stays on the screen. The open chat always shows the older ones.",
         S::Volume => "How loud the whole game is. The rows under it are shares of this one.",
         S::SoundDevice => "Which speakers or headphones the sound plays on. System default follows what Windows uses.",
         S::VolWorld => "The world's sounds: blocks, machines, animals and the weather.",
@@ -681,13 +707,12 @@ impl Settings {
     pub fn clashes(&self, a: Act) -> bool {
         self.binds[a as usize].iter().flatten().any(|x| self.acts_of(*x).any(|o| o != a && !apart(a, o)))
     }
-    /// The keys page: the search, each group's heading and the actions under it that match `query` (a word of
-    /// the action that starts with it, or a key named by it; all when it is empty), the defaults.
+    /// The keys page: the search, each group's heading and the actions under it that match `query` (`starts` of the action, or of a key's
+    /// name from three letters on, or a key named by just it; all when it is empty), the defaults.
     pub fn key_rows(&self, query: &str) -> Vec<Row> {
         let q = query.trim().to_lowercase();
         let hit = |a: Act| {
-            let words = ACTS[a as usize].label.to_lowercase();
-            q.is_empty() || words.split(|c: char| !c.is_alphanumeric()).any(|w| w.starts_with(&q)) || self.binds[a as usize].iter().flatten().any(|b| b.label().to_lowercase() == q || matches!((q.as_str(), b), (",", Bind::Key(KeyCode::Comma)) | (".", Bind::Key(KeyCode::Period))))
+            q.is_empty() || starts(ACTS[a as usize].label, &q) || self.binds[a as usize].iter().flatten().any(|b| b.label().to_lowercase() == q || q.len() > 2 && starts(&b.label(), &q) || matches!((q.as_str(), b), (",", Bind::Key(KeyCode::Comma)) | (".", Bind::Key(KeyCode::Period))))
         };
         let mut rows = vec![Row::Search];
         for (name, acts) in KEY_GROUPS {
@@ -699,6 +724,35 @@ impl Settings {
         }
         rows.push(Row::KeyDefaults);
         rows
+    }
+    /// The settings screen's rows on page `page`: the search first, then the page's own; with `query` typed, what matches it on every
+    /// page, this one first, each page under its name and no row twice. A row matches by the words of its name or of its options that
+    /// start with the typed ones, a key by `key_rows`; only where nothing does, by the words of its help.
+    pub fn rows(&self, page: usize, query: &str) -> Vec<Row> {
+        let q = query.trim().to_lowercase();
+        if q.is_empty() {
+            return if page == 3 { self.key_rows("") } else { [vec![Row::Search], page_rows(page)].concat() };
+        }
+        // (a setting's name in the file too: `fov`, and `volume_music` for a row that says only Music)
+        let name = |r: Row| starts(crate::settings_ui::row_label(r), &q) || matches!(r, Row::Set(s) if starts(DEFS[s as usize].key, &q) || options(s).iter().any(|o| starts(o, &q))) || r == Row::Preset && PRESETS.iter().any(|p| starts(p, &q));
+        for by_help in [false, true] {
+            let mut rows = vec![Row::Search];
+            for p in std::iter::once(page).chain((0..PAGES.len()).filter(|p| *p != page)) {
+                let all = if p == 3 { self.key_rows(if by_help { "" } else { query }) } else { page_rows(p) };
+                let found: Vec<Row> = all.into_iter().filter(|r| !matches!(r, Row::Group(_) | Row::Search) && !rows.contains(r)).filter(|r| match r {
+                    Row::Key(_) => !by_help,
+                    r => if by_help { starts(help(*r), &q) } else { name(*r) },
+                }).collect();
+                if !found.is_empty() {
+                    rows.push(Row::Group(PAGES[p].0));
+                    rows.extend(found);
+                }
+            }
+            if rows.len() > 1 {
+                return rows;
+            }
+        }
+        vec![Row::Search, Row::Group("No setting like that")]
     }
     /// A key or button of `a` is down.
     pub fn held(&self, keys: &std::collections::HashSet<Bind>, a: Act) -> bool {
@@ -716,6 +770,7 @@ impl Settings {
     pub fn parse(text: &str) -> Settings {
         let mut s = Settings::default();
         let mut version = 0.0;
+        let mut told = vec![false; ACTS.len()];
         for line in text.lines() {
             let Some((key, v)) = line.split_once('=').map(|(a, b)| (a.trim(), b.trim())) else {
                 if !line.trim().is_empty() && !line.starts_with('#') {
@@ -751,6 +806,7 @@ impl Settings {
             } else if let Some(i) = key.strip_prefix("key.").and_then(|a| ACTS.iter().position(|d| d.key == a)) {
                 let mut it = v.split(',').map(|x| Bind::parse(x.trim()));
                 s.binds[i] = [it.next().flatten(), it.next().flatten()];
+                told[i] = true;
             } else if key == "version" {
                 version = v.parse().unwrap_or(0.0);
             } else {
@@ -771,6 +827,15 @@ impl Settings {
             for (a, old) in [(Act::Inventory, KeyCode::KeyE), (Act::RollRight, KeyCode::KeyR)] {
                 if s.binds[a as usize] == k(old) {
                     s.binds[a as usize] = ACTS[a as usize].binds;
+                }
+            }
+        }
+        // an action newer than the file (which names them all) takes no key the player gave to another
+        for a in ALL_ACTS.iter().filter(|a| !told[**a as usize]) {
+            for x in 0..2 {
+                let taken = |b: Bind| ALL_ACTS.iter().any(|o| told[*o as usize] && !apart(*a, *o) && s.binds[*o as usize] != ACTS[*o as usize].binds && s.binds[*o as usize].contains(&Some(b)));
+                if s.binds[*a as usize][x].is_some_and(taken) {
+                    s.binds[*a as usize][x] = None;
                 }
             }
         }
@@ -1113,6 +1178,44 @@ mod tests {
         s.binds[Act::Back as usize][0] = Some(Bind::Key(KeyCode::KeyQ));
         assert!(s.clashes(Act::Back) && s.clashes(Act::RollLeft) && !s.clashes(Act::Forward));
         assert_eq!(keys(s.key_rows("q")), [Act::Back, Act::RollLeft, Act::Drop], "a key's search shows who shares it");
+    }
+
+    /// A key the player gave to an action is not also a newer action's: that one waits for a key of its own.
+    #[test]
+    fn a_new_action_takes_no_key_already_given() {
+        let s = Settings::parse("version=4\nkey.map=KeyU\n");
+        assert_eq!((s.binds[Act::Map as usize][0], s.binds[Act::HotbarRow as usize][0]), (Some(Bind::Key(KeyCode::KeyU)), None));
+        assert_eq!(s.binds[Act::Uses as usize][0], Some(Bind::Key(KeyCode::KeyU)), "the inventory's own keys share");
+        assert_eq!(Settings::parse("version=4\nkey.map=KeyM\n").binds, Settings::default().binds);
+        let chosen = Settings::parse("version=4\nkey.map=KeyU\nkey.hotbar_row=KeyU\n");
+        assert_eq!(chosen.binds[Act::HotbarRow as usize][0], Some(Bind::Key(KeyCode::KeyU)), "both chosen: both stay, in red");
+    }
+
+    /// The search is on every page and finds on all of them: by a row's name, an option, a key; by the help's words only where those find none.
+    #[test]
+    fn the_search_finds_a_setting_on_any_page() {
+        let s = Settings::default();
+        for p in 0..PAGES.len() {
+            assert_eq!(s.rows(p, " ")[0], Row::Search);
+            assert_eq!(s.rows(p, "").len(), page_rows(p).len() + (p != 3) as usize);
+        }
+        assert_eq!(s.rows(4, "field"), [Row::Search, Row::Group("Display"), Row::Set(S::Fov)], "from another page, under its name");
+        let fps = s.rows(0, "FPS");
+        assert!(fps.contains(&Row::Set(S::FrameCap)) && fps.contains(&Row::Set(S::ShowFps)), "{fps:?}");
+        assert!(s.rows(0, "fullscreen").contains(&Row::Set(S::Display)), "by an option");
+        // a row that is on two pages comes once, under the page that is open
+        assert_eq!(s.rows(5, "auto jump"), [Row::Search, Row::Group("Accessibility"), Row::Set(S::AutoJump)]);
+        assert_eq!(s.rows(0, "auto jump"), [Row::Search, Row::Group("Controls"), Row::Set(S::AutoJump)]);
+        // a key by its name and its action, under one heading
+        assert_eq!(s.rows(0, "f10"), [Row::Search, Row::Group("Keys"), Row::Key(Act::Playtest)]);
+        assert!(s.rows(1, "zoom").contains(&Row::Key(Act::Zoom)) && s.rows(1, "zoom").contains(&Row::Set(S::ZoomMode)));
+        assert!(s.rows(0, "tearing").contains(&Row::Set(S::Vsync)), "by the help's words");
+        // more words, a hyphen, the name players use, and every volume
+        assert_eq!(s.rows(0, "roll l"), [Row::Search, Row::Group("Keys"), Row::Key(Act::RollLeft)]);
+        assert!(s.rows(0, "anti-aliasing").contains(&Row::Set(S::Aa)) && s.rows(1, "fov").contains(&Row::Set(S::Fov)));
+        assert!([S::Volume, S::VolWorld, S::VolSteps, S::VolUi, S::VolMusic].iter().all(|v| s.rows(0, "volume").contains(&Row::Set(*v))));
+        assert_eq!(s.rows(0, "-*/")[1], Row::Group("No setting like that"));
+        assert_eq!(s.rows(0, "qqq"), [Row::Search, Row::Group("No setting like that")]);
     }
 
     /// The developer, 2026-11-30: creative's bucket tool is gone (the copper bucket in hand is the one bucket); an

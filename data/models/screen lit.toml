@@ -152,6 +152,19 @@ at = [14.0, 9.8, 9.9]
 size = [7, 2, 1]
 uv = [208, 57]
 
+[[part]]
+name = "glow"
+parent = "body"
+at = [0, 0, 0]
+pivot = [0, 0, 0]
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [4.03, 12.4, 10.08]
+size = [24, 15, 1]
+uv = [100, 0]
+
 [[point]]
 name = "face"
 part = "body"

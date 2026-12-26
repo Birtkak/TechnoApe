@@ -247,7 +247,7 @@ pub(crate) struct App {
     pub(crate) blades_at: std::time::Instant,
     pub(crate) shipcheck: crate::shipcheck::Drawn,
     pub(crate) landing: crate::landing::Landing,
-    /// Whether a panel of the ship flown (its drawing on the pad, the ground under it) stands at the right of the screen, as last drawn: the goal card gives way.
+    /// Whether a panel of the ship flown (its drawing on the pad, the count, the ground under it) stands at the right of the screen, as last drawn: the goal card gives way.
     pub(crate) side_taken: bool,
     /// The plane this player builds on both sides of (ADR 0614), and the one whose lines are drawn.
     pub(crate) mirror: Option<engine::mirror::Mirror>,
@@ -326,6 +326,8 @@ pub(crate) struct App {
     /// Meteorites on their way (ADR 0230): when told, the cell each strikes, direction, speed (m/s), seconds to go,
     /// glow (a lasting effect casting light), size in m, and the rings on the ground where it will land (`strikes`).
     pub(crate) meteors: Vec<Meteor>,
+    /// What the line under the compass has said, and when (`nav::Told`).
+    pub(crate) told: crate::nav::Told,
     /// Compass ground label: column (body, face, i, j), its name (`nav::ground_name`), shown-since time (fade).
     pub(crate) ground_label: ((usize, u8, i32, i32), Option<&'static str>, Instant),
     /// The looks drawn in slots, kept (`look_of`).
@@ -373,6 +375,8 @@ pub(crate) struct App {
     pub(crate) fire_seen: Option<(Block, engine::furnace::Furnace)>,
     /// The chest used (lane C), while its window is open: its slots as the server last sent them.
     pub(crate) chest: Option<(Block, Vec<engine::items::Slot>)>,
+    /// How that holder does, as the server last said (`ToClient::Doing`).
+    pub(crate) doing: Option<(Block, String)>,
     /// `chest` is a yard's store, opened by the block standing here (`ToClient::Opened`): none stands in its own cell.
     pub(crate) store: Option<glam::DVec3>,
     /// What is open is a chest or a workbench of a ship in flight (ADR 0639): the ship's body and the block, `store` in the body's cells.
@@ -382,6 +386,8 @@ pub(crate) struct App {
     pub(crate) voyage: Option<(u16, f32, Instant, f32, [u8; 2])>,
     /// The bodies that ship crosses between, and how much of the distance was behind it then, 0 to 1.
     pub(crate) crossed: ([u16; 2], f32),
+    /// How far the camera behind the helm has risen over the ship for that way, 0 to 1 (`play::over_ship`).
+    pub(crate) risen: f64,
     /// The seat or bed of a ship in flight this player is in (`ToClient::Berth`), and how dark a sleeper's view is, 0 to 1.
     pub(crate) berth: Option<engine::voyage::Berth>,
     pub(crate) dozed: f32,
@@ -406,6 +412,10 @@ pub(crate) struct App {
     pub(crate) favs_file: Option<String>,
     /// The recipes pinned to the screen (`pins`).
     pub(crate) pins: crate::pins::Pins,
+    /// The player's own to-do list (`notes`).
+    pub(crate) notes: crate::notes::Notes,
+    /// The pack's locked places (`locks`).
+    pub(crate) locks: crate::locks::Locks,
     /// The favourites file's lines that name no item (an item renamed, or from a newer game), written back as read.
     pub(crate) favs_unknown: Vec<String>,
     /// The item list's search field has the keys (JEI's: a click on it; a click elsewhere, Enter or Esc let go).
@@ -442,6 +452,8 @@ pub(crate) struct App {
     pub(crate) flash: [(Instant, u8); 2],
     /// The clock when food was last eaten (bugs/2026-11-29_08-19-37).
     pub(crate) ate_at: f64,
+    /// The crumbs of the food at the mouth, how many bites have shed them, and the slot it came from (`crumbs`).
+    pub(crate) bitten: Option<(&'static str, u8, usize)>,
     pub(crate) dead: Option<String>,
     /// The mesh of the tiles that hold stored water, and how many of its quads the GPU has.
     pub(crate) water: water::WaterMesh,
@@ -560,8 +572,10 @@ pub(crate) struct App {
     pub(crate) waypoint_file: Option<String>,
     /// Where the server last said home is: its waypoint, once made, is the player's to hide or delete (`nav::home_moved`).
     pub(crate) home: Option<(usize, glam::DVec3)>,
-    /// The game's own mark for this player (Death), as the server last sent it (`nav::game_marks`).
+    /// The game's own marks for this player (Death, a rare find), as the server last sent it (`nav::game_marks`).
     pub(crate) marks: Vec<nav::Waypoint>,
+    /// The rare find that lies somewhere, as told last; its mark is one of `marks`.
+    pub(crate) find: Option<engine::finds::Told>,
     /// The players' pings (pings.rs), whether the key was pressed since the last frame, and whether another's was explained.
     pub(crate) pings: Vec<crate::pings::Ping>,
     pub(crate) ping_due: bool,
@@ -581,8 +595,10 @@ pub(crate) struct App {
     pub(crate) tally_asked: Option<std::time::Instant>,
     /// The alarms from the factories ([draft], alarms.rs).
     pub(crate) alarms: crate::alarms::State,
-    /// What the keys page's search holds (bugs/2026-11-11_13-13-42); a new page starts it empty.
+    /// What the settings' search holds (bugs/2026-11-11_13-13-42); a new page starts it empty.
     pub(crate) key_query: String,
+    /// The rows it found, kept until it changes: a key just rebound stays where it stands.
+    pub(crate) found_rows: Vec<crate::settings::Row>,
     /// When the open menu page came up, and the row lit and since when: the menu's short motion.
     pub(crate) menu_since: Instant,
     pub(crate) lit: (Option<usize>, Instant),
@@ -665,6 +681,8 @@ pub(crate) struct App {
     pub(crate) dev: crate::devtools::Dev,
     /// Sprint pressed once (the Sprint setting's "press once"): on until the walk ahead stops (`play::sprinting`).
     pub(crate) sprint_latch: bool,
+    /// Walking on by itself, and crouched by one press.
+    pub(crate) strides: crate::strides::Strides,
     pub(crate) focused: bool,
     /// Sound (docs/design/sound.md), and the metres walked since the last footstep.
     pub(crate) audio: audio::Audio,

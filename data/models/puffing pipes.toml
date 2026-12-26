@@ -117,3 +117,4 @@ at = [7.125, 6.75, 7.0]
 [[state]]
 name = "placed"
 effects = [{ effect = "steam wisp", point = "at 0" }]
+sound = "pipe.hiss"

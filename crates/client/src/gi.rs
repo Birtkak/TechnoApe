@@ -52,6 +52,8 @@ struct Post {
     veil: [[f32; 4]; 4],
     /// The auroras and the thin haze of the world here (aurora.rs).
     aur: crate::aurora::Gpu,
+    /// A strike's fireball (weather.rs `Fall::blazing`).
+    blaze: [f32; 4],
 }
 
 /// `Post::jets`: how many, then four rows for each of up to 16.
@@ -724,7 +726,7 @@ impl Gi {
     /// After the terrain pass: trace, gather over frames, smooth. `cam` is the camera in frame `cf`'s
     /// coordinates; a change of frame or a jump drops the history. `still` averages without a limit.
     /// `stamp(enc, k)` writes the timer after the trace (0) and after `temporal` (1) (ADR 0025).
-    pub fn record(&mut self, queue: &wgpu::Queue, enc: &mut wgpu::CommandEncoder, vp: Mat4, cam: DVec3, cf: usize, still: bool, movers: &[Mover], jit: [f32; 2], tune: (bool, [f32; 4], [f32; 4], [f32; 4]), clouds: [[f32; 4]; 9], atmo: [[f32; 4]; 2], murk: [[f32; 4]; 6], aura: [[f32; 4]; 4], deep: crate::deep::Gpu, jets: Jets, veil: [[f32; 4]; 4], aur: crate::aurora::Gpu, stamp: &mut dyn FnMut(&mut wgpu::CommandEncoder, usize)) {
+    pub fn record(&mut self, queue: &wgpu::Queue, enc: &mut wgpu::CommandEncoder, vp: Mat4, cam: DVec3, cf: usize, still: bool, movers: &[Mover], jit: [f32; 2], tune: (bool, [f32; 4], [f32; 4], [f32; 4]), clouds: [[f32; 4]; 9], atmo: [[f32; 4]; 2], murk: [[f32; 4]; 6], aura: [[f32; 4]; 4], blaze: [f32; 4], deep: crate::deep::Gpu, jets: Jets, veil: [[f32; 4]; 4], aur: crate::aurora::Gpu, stamp: &mut dyn FnMut(&mut wgpu::CommandEncoder, usize)) {
         let p = (self.frame % 2) as usize;
         let (prev_vp, delta, reset) = match self.prev {
             Some((pvp, pcam, pcf)) if pcf == cf && (cam - pcam).length() < 20.0 => (pvp, (cam - pcam).as_vec3(), 0.0),
@@ -778,6 +780,7 @@ impl Gi {
                 jets,
                 veil,
                 aur,
+                blaze,
             };
             queue.write_buffer(u, 0, bytemuck::bytes_of(&post));
         }
@@ -1215,6 +1218,32 @@ mod tests {
         assert!(((l(13) - zen) / zen).abs().max_element() < 0.1, "a cloud under the air's top {} against the zenith {zen}", l(13));
         // and no seam where a ray stops meeting the sea: the unbroken ray goes on through its sphere
         assert!(((l(14) - l(15)) / l(15)).abs().max_element() < 0.05 && l(15).z > 0.01, "over the sea's horizon {} and under it {}", l(14), l(15));
+    }
+
+    /// The point of a dusk's sky straight across from the sun has a colour, the view turned into the planet's frame as the frame
+    /// turns it (post.wgsl `clouds`): by rounding the cosine there is a hair under -1, and a power of a number under 0 is none (one
+    /// such ray blacked out the clouds round it, bug 2026-12-25_06-34-31).
+    #[test]
+    fn a_dusk_has_a_colour_straight_across_from_the_sun() {
+        let cases: Vec<[[f32; 4]; 4]> = (0..4096)
+            .map(|i| {
+                let m = glam::DQuat::from_euler(glam::EulerRot::XYZ, i as f64 * 0.7, i as f64 * 0.37, i as f64 * 0.11);
+                let m = glam::DMat3::from_quat(m).as_mat3();
+                let el = (-1.0 - i as f32 * 0.002).to_radians();
+                let s = m * glam::Vec3::new(el.cos(), 0.0, el.sin());
+                [m.x_axis.extend(0.0), m.y_axis.extend(0.0), m.z_axis.extend(0.0), s.extend(0.0)].map(|v| v.to_array())
+            })
+            .collect();
+        let wgsl = format!(
+            "{}\n@group(0) @binding(0) var<storage, read> cases: array<array<vec4f, 4>>;\n@group(0) @binding(1) var<storage, read_write> outs: array<vec4f>;\n\
+             @compute @workgroup_size(1) fn main(@builtin(global_invocation_id) id: vec3u) {{\n\
+             let c = cases[id.x];\n let m = mat3x3f(c[0].xyz, c[1].xyz, c[2].xyz);\n let d = normalize(-c[3].xyz) * m;\n\
+             outs[id.x] = vec4f(atmo_tone(vec3f(0.1), vec3f(0.0, 0.0, 7824.0), d, normalize(c[3].xyz * m), 7822.0), 0.0);\n}}",
+            include_str!("atmo.wgsl")
+        );
+        let Some(o) = run_on_gpu::<_, [f32; 4]>(wgsl, &cases, false) else { return };
+        let none = o.iter().filter(|o| !o.iter().all(|x| x.is_finite())).count();
+        assert_eq!(none, 0, "rays of {} without a colour", o.len());
     }
 
     /// Per eye at `o` (and the sea radius in w), the sun towards `s`: the air's table built as the frame builds it

@@ -156,6 +156,7 @@ impl Server {
             falls: Default::default(),
             meteors: Vec::new(),
             shelter: None,
+            stowed: Vec::new(),
             fall_t: None,
             shower_t: None,
             shower_asker: None,
@@ -274,7 +275,10 @@ impl Server {
             looks_due: false,
             street: Default::default(),
             reached: Default::default(),
+            away: Default::default(),
             tallies: Default::default(),
+            finds: Default::default(),
+            boosts: Default::default(),
         }
     }
 
@@ -635,12 +639,15 @@ impl Server {
         s.dev_owed = save.dev_heat.1.iter().copied().collect();
         s.restore_alarms(&save.alarms);
         *s.factory.output() = save.output.clone();
+        s.factory.restore_last(save.lasts.clone());
         // (what no body can be, in a broken file, is left out)
         let sound = |t: &TakenIn| (0.0..=vitals::MAX as f64).contains(&t.0.left) && (0.0..=60.0).contains(&t.1.c) && t.2.msv >= 0.0 && t.2.msv.is_finite();
         s.taken_in = save.taken.iter().filter(|t| sound(&t.1) && s.absent.contains_key(&t.0)).cloned().collect();
         s.street.read(save.street);
         s.reached = save.reached.clone();
         s.tallies = save.tallies.clone();
+        s.finds.file = save.finds.clone().sound(|b| s.exists(b));
+        s.boosts = save.boosts.iter().map(|(n, v)| (n.clone(), Boosts::read(v))).collect();
         s.loaded = Some(save);
         s.read_out();
         s
@@ -764,6 +771,8 @@ impl Server {
             weight: self.weigh_file(),
             alarms: self.alarms_file(),
             output: self.factory.output_file(),
+            // (on a body not in yet nobody can tell: kept)
+            lasts: self.factory.last_file(|k, m| !self.world.loaded(k.0 as usize) || crate::factory::kind(self.world.block(unkey(k))) == m),
             crafts: self.crafts_file(),
             left: self.left_file(),
             ends: self.ends_file(),
@@ -777,6 +786,8 @@ impl Server {
             street: self.street.file(),
             reached: self.reached.clone(),
             tallies: self.tallies.clone(),
+            finds: self.finds.file.clone(),
+            boosts: self.boosts.iter().map(|(n, b)| (n.clone(), b.named())).collect(),
             cooling: self.cooling_file(),
             pipe_kinds: self.pipes.net.cells().filter(|c| c.1 > 0).filter_map(|c| Some((c.0, self.pipes.net.kind(c.0).filter(|&k| k != engine::fluids::WATER)?))).collect(),
             belts: {

@@ -127,7 +127,7 @@ pub(crate) struct Sensed {
     pub(crate) felt: Option<engine::world::Felt>,
     pub(crate) looked: Option<Looked>,
     /// When the value and the lines were made, and for which aimed cell and its block.
-    at: Option<(Instant, (Option<(Block, u16)>, Option<(Block, usize)>, Option<(Block, u16, u16)>))>,
+    pub(crate) at: Option<(Instant, (Option<(Block, u16)>, Option<(Block, usize)>, Option<(Block, u16, u16)>))>,
     /// The eye and where it looks, every frame of every run: the run's last line works its felt temperature and
     /// lines out from it once.
     pub(crate) eye: Option<(DVec3, DVec3)>,
@@ -219,13 +219,8 @@ pub(crate) fn looked(w: &World, look: edit::Look, live: Option<f64>) -> Looked {
             // (a pipe: how full of water it is and its pressure over the air's, ADR 0418)
             let water = if engine::pipes::is_cell(m) {
                 let (fill, bar, steam, temp, _, kind) = w.told_pipes.get(&b).copied().unwrap_or_default();
-                // (and its steam, ADR 0425: its heat from its pressure; and what it holds before it bursts, ADR 0427)
-                let holds = engine::pipes::burst(m) / 100;
-                let steam = if steam > 0 { format!("Steam {:.2} bar, Holds {holds} bar, ", steam as f32 / 100.0) } else { String::new() };
-                // (and its water's temperature, ADR 0445)
-                let warm = if fill > 0 { format!("Heat {temp} °C, ") } else { String::new() };
-                // (and the liquid its line holds, [draft]: water, oil, ...)
-                format!("{} {fill}%, Pressure {:.2} bar, {warm}{steam}", liquid_name(kind), bar as f32 / 100.0)
+                // (its liquid by name, [draft]; its steam, ADR 0425, its burst, ADR 0427, and its water's temperature, ADR 0445)
+                pipe_note(&liquid_name(kind), fill as u32, bar as f32 / 100.0, temp as f64, steam as f32 / 100.0, engine::pipes::burst(m) as f32 / 100.0)
             } else if engine::boiler::formed(m) {
                 // (a steel boiler: its water, and what holds it back, ADR 0430)
                 format!("{}, {}, ", boiler_water(w, b).map_or("Intake none".to_string(), |n| format!("Water {n}%")), boiler_holds(w, b, true))
@@ -237,17 +232,23 @@ pub(crate) fn looked(w: &World, look: edit::Look, live: Option<f64>) -> Looked {
             // tip are the item's, not the aim's; its heat only when it is hot to the touch
             // (what it needs first, before any number: why it stands still, as the server told it; an unfinished one wants its blocks first)
             let needs = w.told_needs.filter(|n| n.0 == look_cell(look) && wants.is_empty()).map_or(String::new(), |(_, why, item)| {
-                why.needs((item != 0).then(|| engine::items::ITEMS.name(item))) + ", "
+                let needs = if why == engine::factory::Why::NoSun { engine::power::no_sun(w, b) } else { why.needs((item != 0).then(|| engine::items::ITEMS.name(item))) };
+                needs + ", "
             });
             let mut note = format!("{wants}{needs}{power}{wire}{steam}{risk}{water}");
             // (a machine's reading, [draft]: its casing's heat and how it slows it, its vacuum, a chip fab's air)
             let gauge = w.told_gauge.filter(|g| g.0 == look_cell(look)).map(|g| g.1);
             let heat = gauge.map_or_else(|| w.block_temp(b, live), |g| g.heat as f64);
-            if heat >= HOT_TO_TOUCH || heat <= FREEZING {
+            // (a pipe has told its water's: this is the air's round it)
+            if !engine::pipes::is_cell(m) && (heat >= HOT_TO_TOUCH || heat <= FREEZING) {
                 note += &format!("Heat {heat:.0} °C, ");
             }
             if let Some(g) = gauge {
                 note += &gauge_note(&g);
+            }
+            // (a chest: what is in it)
+            if let Some((_, inside)) = w.told_inside.as_ref().filter(|n| n.0 == look_cell(look) && engine::stores::is_chest(m)) {
+                note += &inside.room();
             }
             // a dial (ADR 0614): its number in words
             if let Some((k, v)) = engine::dials::of(m).zip(w.told_dials.walls.get(&b)) {
@@ -256,14 +257,13 @@ pub(crate) fn looked(w: &World, look: edit::Look, live: Option<f64>) -> Looked {
                     note += &format!(", {}", r.words(k));
                 }
             }
-            // a crop (ADR 0285): how far it has grown, the air it grows in and its best seasons
+            // a crop (ADR 0285): how far it has grown, what air it waits for and its best seasons
             if let Some((_, stage, c)) = engine::farm::crop_of(m) {
                 let ripe = stage + 1 == c.stages.len();
                 let air = w.block_temp(b, live) as f32;
                 note += if ripe { "" } else if air < c.air[0] { "Needs warmer weather to grow, " } else if air > c.air[1] { "Needs cooler weather to grow, " } else { "" };
                 note += &if ripe { "Ripe, ".to_string() } else { format!("Stage {}/{}, ", stage + 1, c.stages.len()) };
                 let seasons: Vec<&str> = engine::sky::SEASONS.iter().enumerate().filter(|(k, _)| c.seasons >> k & 1 == 1).map(|(_, s)| *s).collect();
-                note += &format!("Grows {}..{} °C, ", c.air[0], c.air[1]);
                 // (near the equator it has no seasons, so no best ones)
                 let up = w.bodies[b.body as usize].dir(b.face as usize, b.pos.x as f64 + 0.5, b.pos.y as f64 + 0.5);
                 if engine::farm::season(up, w.time, w.sky.year).is_some() {
@@ -289,6 +289,26 @@ fn look_cell(look: edit::Look) -> Block {
     match look {
         edit::Look::Block(b) | edit::Look::Fluid(b, _) => b,
     }
+}
+
+/// A pipe's reading, one word a value: what it holds; the rest only while it says something: its pressure over the air's, its heat when it is
+/// hot to the touch or freezes, its steam, and what it stands (bar) once it is close to
+/// bursting (`overlay::TIGHT`, over what a safety valve lets by).
+fn pipe_note(liquid: &str, fill: u32, bar: f32, temp: f64, steam: f32, burst: f32) -> String {
+    let mut s = if fill > 0 { format!("{liquid} {fill}%, ") } else if steam >= 0.05 { String::new() } else { "Empty, ".into() };
+    if bar >= 0.05 {
+        s += &format!("Pressure {bar:.1} bar, ");
+    }
+    if fill > 0 && (temp >= HOT_TO_TOUCH || temp <= FREEZING) {
+        s += &format!("Heat {temp:.0} °C, ");
+    }
+    if steam >= 0.05 {
+        s += &format!("Steam {steam:.1} bar, ");
+    }
+    if steam.max(bar) >= burst * engine::overlay::TIGHT as f32 {
+        s += &format!("Bursts {burst:.0} bar, ");
+    }
+    s
 }
 
 /// A machine's reading past its heat ([draft]), one word a value: its speed while its heat slows it, its vacuum, a chip fab's air and its good
@@ -566,6 +586,7 @@ impl App {
         // (a rover's own two look at the way ahead, not at what they pass)
         let pile = pile.filter(|_| self.rover_in().is_none());
         let rides = self.rover_in().is_some();
+        let reach = self.own().reach();
         let s = &mut self.sensed;
         if s.rays.is_some_and(|(at, _)| at.distance(body) > RESTART_M) {
             s.rays = None;
@@ -584,7 +605,7 @@ impl App {
         self.world.meter = self.inv.get(self.slot).copied().flatten().is_some_and(|s| engine::items::ITEMS.named("multimeter") == Some(s.item));
         let meter = self.world.meter;
         // (and a machine's own reading, [draft]: its casing's heat, its vacuum, a chip fab's air; a fab's body reads as the fab)
-        let read = |m: u16| matches!(engine::power::MACHINES.of(m).map(|m| m.kind), Some(engine::power::Kind::Use { .. } | engine::power::Kind::Dynamo { .. } | engine::power::Kind::Panel { .. })) || matches!(engine::shaft::SHAFTS.of(m).map(|p| p.kind), Some(engine::shaft::Kind::Load { .. })) || BLOCKS.get(m).is_some_and(|d| d.name == "chip fab body") || engine::recipes::RECIPES.furnace(m).is_some() || engine::boiler::formed(m) || engine::multiblocks::formed(m).is_some();
+        let read = |m: u16| matches!(engine::power::MACHINES.of(m).map(|m| m.kind), Some(engine::power::Kind::Use { .. } | engine::power::Kind::Dynamo { .. } | engine::power::Kind::Panel { .. })) || matches!(engine::shaft::SHAFTS.of(m).map(|p| p.kind), Some(engine::shaft::Kind::Load { .. })) || BLOCKS.get(m).is_some_and(|d| d.name == "chip fab body") || engine::recipes::RECIPES.furnace(m).is_some() || engine::boiler::formed(m) || engine::multiblocks::formed(m).is_some() || engine::stores::is_chest(m);
         let cable = self.aim.map(|(b, _)| b).filter(|b| read(self.world.block(*b)) || engine::power::MACHINES.of(self.world.block(*b)).is_some_and(|m| meter || matches!(m.kind, engine::power::Kind::Wire { .. })));
         // (a pole line, [draft]: read as its own span, the reading told at its first pole)
         let cable = self.aim_line.map(|l| l.0).or(cable);
@@ -605,6 +626,9 @@ impl App {
             if self.world.told_needs.is_some_and(|c| Some(c.0) != cable) {
                 self.world.told_needs = None;
             }
+            if self.world.told_inside.as_ref().is_some_and(|c| Some(c.0) != cable) {
+                self.world.told_inside = None;
+            }
         }
         let key = (self.aim.map(|(b, _)| (b, self.world.block(b))), self.aim_thing.map(|(b, th)| (b, th.row)), pile.map(|(b, s)| (b, s.item, s.n)));
         if s.at.is_none_or(|(t, k)| k != key || t.elapsed().as_secs_f64() >= SENSE_S) {
@@ -622,7 +646,7 @@ impl App {
                     item: Some(st.item),
                     model: None,
                 }),
-                None => edit::look(&self.world, p.pos, p.fwd, AIM_REACH).filter(|_| !self.spectator && self.helm.is_none() && !rides).map(|l| {
+                None => edit::look(&self.world, p.pos, p.fwd, reach).filter(|_| !self.spectator && self.helm.is_none() && !rides).map(|l| {
                     let mut on = looked(&self.world, l, live);
                     if matches!(l, edit::Look::Block(b) if self.signals.holds(&self.world, b)) && ![engine::factory::Why::Jammed, engine::factory::Why::Eaten].iter().any(|w| on.note.contains(&w.needs(None))) {
                         on.note = format!("Waits: a switch stops it{}{}", if on.note.is_empty() { "" } else { ", " }, on.note);
@@ -640,7 +664,7 @@ impl App {
         let Some((pos, fwd)) = self.sensed.eye.filter(|_| !self.world.bodies.is_empty()) else { return (None, None) };
         let live = self.air.map(|a| a.temp as f64);
         let thing = self.thing_aimed(pos, fwd).filter(|(_, th)| self.fits(th));
-        (Some(self.world.felt(felt_point(&self.world, pos, self.eye_h()), live)), thing.map(|(b, th)| thing_looked(b, &th, self.gpu.as_ref().map_or(1, |g| g.still.rows[th.row].len()))).or_else(|| edit::look(&self.world, pos, fwd, AIM_REACH).map(|l| looked(&self.world, l, live))))
+        (Some(self.world.felt(felt_point(&self.world, pos, self.eye_h()), live)), thing.map(|(b, th)| thing_looked(b, &th, self.gpu.as_ref().map_or(1, |g| g.still.rows[th.row].len()))).or_else(|| edit::look(&self.world, pos, fwd, self.own().reach()).map(|l| looked(&self.world, l, live))))
     }
 }
 
@@ -666,9 +690,9 @@ pub(crate) fn parse_acts(s: &str) -> Vec<(f64, String)> {
 const SIGHT_S: f64 = 3.0;
 
 /// One predicted step as the server takes it (ADR 0118): sprint refused at the floor by the carried `hunger`, the step,
-/// then its drain (`drains`); true when it sprinted. A spectator (`ghost`) steps as `phys::ghost_at` (draft ADR
+/// then its drain (`drains`: the share of it that these upgrades leave, none for one that does not hunger); true when it sprinted. A spectator (`ghost`) steps as `phys::ghost_at` (draft ADR
 /// spectator-and-sky), draining nothing; seated (`seat`, ADR 0216) as `phys::sit`.
-pub(crate) fn predict(world: &mut World, me: &mut phys::Player, hunger: &mut f64, (creative, ghost): (bool, bool), drains: bool, inp: &Input, seat: &mut Option<(DVec3, DVec3)>) -> bool {
+pub(crate) fn predict(world: &mut World, me: &mut phys::Player, hunger: &mut f64, (creative, ghost): (bool, bool), drains: f64, inp: &Input, seat: &mut Option<(DVec3, DVec3)>) -> bool {
     if ghost {
         phys::ghost_at(world, me, inp, phys::DT);
         return false;
@@ -683,8 +707,8 @@ pub(crate) fn predict(world: &mut World, me: &mut phys::Player, hunger: &mut f64
         }
         None => phys::step_at(world, me, &g, phys::DT),
     };
-    if drains {
-        *hunger = engine::vitals::drained(*hunger, engine::vitals::rate(&g, sprinted));
+    if drains > 0.0 {
+        *hunger = engine::vitals::drained(*hunger, engine::vitals::rate(&g, sprinted) * drains);
     }
     sprinted
 }
@@ -692,7 +716,7 @@ pub(crate) fn predict(world: &mut World, me: &mut phys::Player, hunger: &mut f64
 /// Where unanswered steps take a player from the server's last word (ADR 0019), and the hunger they leave (`(hunger,
 /// creative, drains)` as `predict` takes them); `seat`: the server's word on whether it sits; `drone`: the robot stations that hold the
 /// player drone worked through.
-pub(crate) fn replay(world: &mut World, server: phys::Player, (mut hunger, creative, drains): (f64, (bool, bool), bool), steps: &VecDeque<(u32, Input)>, mut seat: Option<(DVec3, DVec3)>, drone: Option<&[DVec3]>) -> (phys::Player, f64) {
+pub(crate) fn replay(world: &mut World, server: phys::Player, (mut hunger, creative, drains): (f64, (bool, bool), f64), steps: &VecDeque<(u32, Input)>, mut seat: Option<(DVec3, DVec3)>, drone: Option<&[DVec3]>) -> (phys::Player, f64) {
     let mut me = server;
     for (_, inp) in steps {
         let was = me.pos;
@@ -1287,6 +1311,19 @@ pub(crate) fn scope_watch(eye: &Pose, s: Scope) -> Option<DVec3> {
 pub(crate) const CAM_REACH: f64 = 4.0;
 const CAM_GAP: f64 = 0.25;
 
+/// On the way between two worlds the camera behind the helm rises this far over the ship, and goes this much further back, in ships' lengths, over some
+/// `RISE_S` seconds: the pilot looks over the ship at the world ahead, which it hid.
+const OVER: (f64, f64) = (0.62, 0.7);
+pub(crate) const RISE_S: f64 = 1.5;
+
+/// The camera `cam` behind a ship `long` m from corner to corner, risen by `share` of `OVER`; its look stays as it is. (Square to the look, however far up or
+/// down that goes: halfway round the way the world ahead lies under the floor.)
+fn over_ship(cam: Pose, long: f64, share: f64) -> Pose {
+    let s = share * share * (3.0 - 2.0 * share);
+    let up = (cam.up - cam.fwd * cam.fwd.dot(cam.up)).normalize_or_zero();
+    Pose { pos: cam.pos + (up * OVER.0 - cam.fwd * OVER.1) * long * s, ..cam }
+}
+
 /// Third-person camera for `eye` (ADR 0208): `person` 1 behind the head looking where the player looks, 2 ahead looking
 /// back; `reach` away along the look, or short of the first solid point, never through ground. Up is the eye's.
 // shortcut: one ray in 5 cm steps, as `edit::aim`; a wall grazed beside the ray can cut the near plane: sweep a box when it shows
@@ -1331,7 +1368,19 @@ impl App {
             return *eye;
         }
         // (from a ship's helm the whole ship is in view, [draft])
-        third_person(self.solid_to_camera(), eye, self.person, self.camera_reach(CAM_REACH))
+        let cam = third_person(self.solid_to_camera(), eye, self.person, self.camera_reach(CAM_REACH));
+        over_ship(cam, self.risen_over(), self.risen)
+    }
+
+    /// How long the ship is that the camera rises over between two worlds, m; none: 0. (A small ship on a huge one's clamp sees that one's hull round it.)
+    fn risen_over(&self) -> f64 {
+        let ship = self.helm.filter(|h| self.person == 1 && self.risen > 0.0 && h.dock == engine::ship::Dock::Away).and_then(|h| self.world.rigid.get(h.body));
+        ship.map_or(0.0, |b| b.dims.as_dvec3().length())
+    }
+
+    /// How much further from the head than `camera_reach` the camera may be for that, m: photo mode begins where it is.
+    pub(crate) fn risen_by(&self) -> f64 {
+        self.risen_over() * (OVER.0 + OVER.1) * self.risen
     }
 }
 
@@ -1351,6 +1400,32 @@ fn the_telescope_moves_the_eye_along_the_look_and_watches_once_near() {
     assert_eq!(glass_step(GLASS_RANGE.1, true), GLASS_RANGE.1);
     assert_eq!(glass_step(GLASS_RANGE.0, false), GLASS_RANGE.0);
     assert_eq!(scope_watch(&eye, s(3000.0 / SCOPE_LIVE)), Some(DVec3::new(3000.0, 0.0, 100.0)));
+}
+
+/// Between two worlds what lies ahead is seen past the ship: from the risen camera no line within some degrees of its look meets the hull, which stays in the
+/// picture under it; before it rises it is the camera it was.
+#[test]
+fn the_camera_rises_over_a_ship_between_two_worlds() {
+    // (as long as high, the most it hides; the ready-made ship is slimmer)
+    let half = DVec3::new(4.0, 4.0, 10.0);
+    let long = 2.0 * half.length();
+    for look in [0.0f64, 45.0, -45.0, 60.0, -60.0, 88.0, -88.0] {
+        let (sin, cos) = look.to_radians().sin_cos();
+        let eye = Pose { pos: DVec3::ZERO, fwd: DVec3::new(cos, 0.0, sin), up: DVec3::Z };
+        let cam = third_person(|_| false, &eye, 1, long * 1.6 + CAM_REACH);
+        assert_eq!(over_ship(cam, long, 0.0).pos, cam.pos);
+        let cam = over_ship(cam, long, 1.0);
+        assert!(cam.fwd == eye.fwd && cam.up == eye.up);
+        let up = DVec3::new(-sin, 0.0, cos);
+        let down = |c: DVec3| {
+            let d = c - cam.pos;
+            (-d.dot(up)).atan2(d.dot(cam.fwd)).to_degrees()
+        };
+        let side = |k: usize, b: usize, r: f64| if k & b == 0 { r } else { -r };
+        let all = (0..8).map(|k| down(DVec3::new(side(k, 1, half.x), side(k, 2, half.y), side(k, 4, half.z))));
+        let (top, foot) = all.fold((f64::MAX, f64::MIN), |(a, b), d| (a.min(d), b.max(d)));
+        assert!(top > 2.0 && foot < 33.0, "looking {look} up: {top} to {foot} degrees under the look");
+    }
 }
 
 #[test]
@@ -1668,6 +1743,7 @@ impl App {
             "zoom" => self.zoomed = self.settings.at(S::ZoomMode) == 0 || !self.zoomed,
             "unzoom" => self.zoomed &= self.settings.at(S::ZoomMode) == 1,
             "sprint" => self.sprint_latch = !self.sprint_latch,
+            "autorun" => self.strides.press(self.sprint_latch || self.settings.held(&self.keys, Act::Sprint)),
             // Menu by keys: next and prev move the rows, go presses one (a slider types its number), nudge+ and nudge-
             // change a value; scroll:n moves the rows' window; bind:name gives a waiting key row its key (bind:none
             // clears it); remove: the world under the row, asked first (Delete).
@@ -1677,6 +1753,7 @@ impl App {
                 match (self.menu, self.sel.or(under)) {
                     (Some(Menu::Worlds), Some(k)) => self.ask_remove(k),
                     (Some(Menu::Waypoints), Some(k)) if k > 0 => self.remove_waypoint(k - 1),
+                    (Some(Menu::Notes), Some(k)) if k > 0 && self.edit.is_none() => self.notes_remove(k - 1),
                     _ => {}
                 }
             }
@@ -1795,7 +1872,7 @@ impl App {
             // off-screen films: what the hotbar holds of clothes and gear, put on
             "wear" => {
                 for k in 0..engine::items::HOTBAR {
-                    if let Some(to) = self.inv[k].and_then(|s| engine::items::worn_at(s.item)).filter(|&to| self.inv[to].is_none()) {
+                    if let Some(to) = self.inv[k].and_then(|s| self.worn_in(s.item)).filter(|&to| self.inv[to].is_none()) {
                         self.send_items((engine::items::Holder::Ape, k as u16), (engine::items::Holder::Ape, to as u16), 1);
                     }
                 }
@@ -1829,6 +1906,11 @@ impl App {
                     self.send_items((engine::items::Holder::Ape, slot as u16), (engine::items::Holder::Ground, 0), n);
                     self.swung(self.start.elapsed().as_secs_f64(), engine::hand::Swing::Drop);
                 }
+            }
+            // the pack's next row into the hotbar, with Shift the last one
+            "row" | "row-" if self.menu.is_none() && self.dead.is_none() && !self.spectator => {
+                self.link.send(ToServer::Rows { back: a == "row-" || self.shift });
+                self.audio.play("ui.tick", None, 1.0, 1.0, false);
             }
             // F swaps the hand's stack and the offhand's (ADR 0321)
             "offhand" if self.dead.is_none() && !self.spectator => {
@@ -1914,6 +1996,7 @@ impl App {
             "journal" => self.toggle_book(),
             // the sleep panel, as a bed's right click opens it (off-screen: its look; `/sleep` needs a bed lain on)
             "sleep" => self.set_menu(Some(Menu::Sleep)),
+            "ape" => self.set_menu(Some(Menu::Ape)),
             "console" => self.toggle_console(),
             a if a.starts_with("entry:") && self.menu == Some(Menu::Book) => {
                 if let Some(k) = engine::journal::JOURNAL.index(&a[6..]) {
@@ -1951,6 +2034,12 @@ impl App {
                 self.lack.clear();
             }
             "fill" if self.menu == Some(Menu::Inventory) => self.fill(),
+            // (as with Shift held)
+            "fillmost" if self.menu == Some(Menu::Inventory) => {
+                let was = std::mem::replace(&mut self.shift, true);
+                self.fill();
+                self.shift = was;
+            }
             "sort" if self.menu == Some(Menu::Inventory) => self.sort_key(),
             // a held press by script (2026-11-30): point_slot:k puts the pointer on the ape's slot k (a held press
             // drags over it), press presses the left button there, rpress the right, release lets go
@@ -1965,6 +2054,7 @@ impl App {
             "press" | "rpress" if self.menu == Some(Menu::Inventory) => self.inv_click(a == "rpress", false),
             "release" => self.inv_release(),
             "stack" if self.menu == Some(Menu::Inventory) => self.quick_stack(),
+            "lock" if self.menu == Some(Menu::Inventory) => self.lock_key(),
             "stash" if self.menu == Some(Menu::Inventory) => self.stash(),
             // the cutter by script (ADR 0420): cutter:<button> (Turn Y, Flip X, Craft, ...), cutter:cube:x y z,
             // cutter:row:k, each the pointer put there and clicked; cutter:name:<text>, cutter:look:yaw,pitch
@@ -1982,7 +2072,7 @@ impl App {
                 Some(Menu::Inventory) | Some(Menu::Book) | Some(Menu::Prints) | Some(Menu::Guide) | Some(Menu::Sleep) | Some(Menu::Drill) | Some(Menu::Signal) | Some(Menu::Overlays) | Some(Menu::Screen) | Some(Menu::Sign) => None,
                 Some(Menu::Console) => (self.home() == Menu::Title).then_some(Menu::Title),
                 Some(Menu::Pause) | Some(Menu::Confirm) => None,
-                Some(Menu::Page(_) | Menu::Credits) => Some(self.home()),
+                Some(Menu::Page(_) | Menu::Credits | Menu::Ape | Menu::Notes) => Some(self.home()),
                 Some(Menu::Title | Menu::Worlds) => Some(Menu::Title),
                 Some(Menu::Remove(..) | Menu::NewWorld) => Some(Menu::Worlds),
                 Some(Menu::Waypoints) => Some(self.waypoints_back),
@@ -2100,6 +2190,11 @@ impl App {
             "cancel" if self.menu == Some(Menu::Console) && self.typing.is_some() => self.toggle_console(),
             // (and in a sign's line the sign, as it was)
             "cancel" if self.menu == Some(Menu::Sign) && self.bug.is_none() && self.typing.is_none() => self.set_menu(None),
+            // (Esc in the settings' search empties it: the page's own rows are back)
+            "cancel" if self.edit.as_ref().is_some_and(|e| e.0 == 0) && self.page_row(0) == Some(Row::Search) && self.bug.is_none() && self.typing.is_none() => {
+                self.edit = None;
+                self.key_query.clear();
+            }
             "cancel" => (self.typing, self.bug, self.bug_shot, self.edit) = (None, None, None, None),
             // lclick: a left click at the pointer in the menu, let go at once (a slider jumps there); as the mouse's
             // own, only where the menu takes one
@@ -2159,8 +2254,10 @@ impl App {
     /// report form, then chat line, a menu's field, the recipe list's search).
     fn field_act(&mut self, a: &str) {
         use crate::textedit::Key;
-        // a slider's number takes digits and a point only; the keys' search and a waypoint's name take words
-        let words = matches!(self.menu, Some(Menu::Waypoint(_) | Menu::NewWorld)) || self.page_row(0) == Some(Row::Search);
+        // a slider's number takes digits and a point only; the settings' search and a waypoint's name take words
+        let search = self.page_row(0) == Some(Row::Search) && self.edit.as_ref().is_some_and(|e| e.0 == 0);
+        let notes = self.menu == Some(Menu::Notes);
+        let words = matches!(self.menu, Some(Menu::Waypoint(_) | Menu::NewWorld)) || search || notes;
         let sign = self.menu == Some(Menu::Sign);
         let any: fn(char) -> bool = |_| true;
         let number: fn(char) -> bool = |c| c.is_ascii_digit() || c == '.';
@@ -2171,7 +2268,7 @@ impl App {
         } else if let Some(t) = self.typing.as_mut() {
             (2, t, 1000, any)
         } else if let Some((k, t)) = self.edit.as_mut() {
-            (4 + *k, t, if sign { engine::signs::WIDTH } else if words { 32 } else { 6 }, if sign { crate::signs::takes } else if words { any } else { number })
+            (4 + *k, t, if sign { engine::signs::WIDTH } else if notes { crate::notes::WIDTH } else if words { 32 } else { 6 }, if sign { crate::signs::takes } else if words { any } else { number })
         } else if let Some(c) = self.cutter.as_mut().filter(|c| c.naming && self.search_on && self.menu == Some(Menu::Inventory)) {
             (9, &mut c.name, engine::cut::NAME, any)
         } else if self.search_on && self.menu == Some(Menu::Inventory) {
@@ -2206,10 +2303,11 @@ impl App {
         self.follow_search();
     }
 
-    /// While the keys' search is typed into, the rows under it follow each key.
+    /// While the settings' search is typed into, the rows under it follow each key.
     fn follow_search(&mut self) {
-        if let (Some((_, t)), Some(Row::Search)) = (&self.edit, self.page_row(0)) {
+        if let (Some((0, t)), Some(Row::Search)) = (&self.edit, self.page_row(0)) {
             self.key_query = t.clone();
+            self.found_rows = self.settings.rows(if let Some(Menu::Page(p)) = self.menu { p } else { 0 }, t);
             (self.sel, self.scroll) = (None, 0);
         }
     }
@@ -2557,6 +2655,11 @@ impl App {
                 self.save_waypoints();
             }
             return;
+        }
+        if let (Some((_, t)), Some(Menu::Notes)) = (&self.edit, self.menu) {
+            let t = t.clone();
+            self.edit = None;
+            return self.notes_add(&t);
         }
         if let (Some((k, t)), Some((_, lines)), Some(Menu::Sign)) = (&self.edit, &mut self.signs.page, self.menu) {
             if let Some(l) = lines.get_mut(*k) {
@@ -3034,7 +3137,7 @@ impl App {
         let still = &self.gpu.as_ref()?.still;
         let lies = |b: Block, th: &engine::clutter::Thing| engine::clutter::lies(&engine::clutter::CLUTTER[th.row], self.streamer.taken.get(&b).copied(), engine::clutter::year(t, self.world.sky.year));
         let vegetation = engine::clutter::VEGETATION[self.vegetation()];
-        engine::clutter::aim_thing(&self.world, still, eye, fwd, AIM_REACH, t, vegetation, lies)
+        engine::clutter::aim_thing(&self.world, still, eye, fwd, self.own().reach(), t, vegetation, lies)
     }
 
     /// The aimed thing is a plant (ADR 0147).
@@ -3105,6 +3208,7 @@ impl App {
 
     /// One of the food in hand eaten: told to the server, the food to the mouth and a few chews (bugs/2026-11-29_08-19-37).
     fn eat_once(&mut self) {
+        self.crumbs_start();
         self.link.send(ToServer::Eat);
         self.ate_at = self.start.elapsed().as_secs_f64();
         self.audio.play("eat", None, 1.0, 1.0, false);
@@ -3260,7 +3364,12 @@ impl App {
 
     /// The slot the thing in hand is worn in, if it is worn.
     fn wears_at(&self) -> Option<usize> {
-        self.inv.get(self.slot).copied().flatten().and_then(|s| engine::items::worn_at(s.item))
+        self.inv.get(self.slot).copied().flatten().and_then(|s| self.worn_in(s.item))
+    }
+
+    /// The slot `item` is worn in: through a player drone a pack alone, it has no body to dress.
+    pub(crate) fn worn_in(&self, item: u16) -> Option<usize> {
+        engine::items::worn_at(item).filter(|&k| self.avatar.is_none() || k == engine::items::WORN)
     }
 
     /// Whether the hand holds a food (an item whose row `feeds`, ADR 0210), in survival.
@@ -3579,12 +3688,22 @@ impl App {
         }
     }
 
+    /// The upgrades that count now (`boosts`): its own; none for the drone it works through.
+    pub(crate) fn own(&self) -> engine::boosts::Boosts {
+        self.book.boosts.filter(|_| self.avatar.is_none()).unwrap_or_default()
+    }
+
+    /// The share of a step's hunger it drains now; 0: none.
+    pub(crate) fn drains(&self) -> f64 {
+        if self.creative || self.spectator || self.avatar.is_some() || self.dead.is_some() { 0.0 } else { self.own().hunger() }
+    }
+
     pub(crate) fn body_dig_step(&mut self, now: f64) {
         let Some((id, _, hit, _)) = self.aim_body.filter(|_| self.body_held && !self.creative) else {
             self.body_dig = None;
             return;
         };
-        let need = self.world.rigid.get(id).and_then(|b| BLOCKS.get(b.cell(hit))).map_or(0.0, |d| engine::edit::block_time(d, self.hand_tool()) as f64);
+        let need = self.world.rigid.get(id).and_then(|b| BLOCKS.get(b.cell(hit))).map_or(0.0, |d| self.own().dig(engine::edit::block_time(d, self.hand_tool())) as f64);
         let begun = self.body_dig.filter(|&(i, c, _)| (i, c) == (id, hit)).map(|(_, _, t0)| t0);
         if begun.is_some_and(|t0| now - t0 < need) {
             return;
@@ -3657,7 +3776,7 @@ impl App {
             self.hit(&s);
             self.swung(now, engine::hand::Swing::Dig);
         }
-        if self.hold.held(&s, now) >= edit::dig_time_with(&self.world, &s, self.hand_tool()) {
+        if self.hold.held(&s, now) >= self.own().dig(edit::dig_time_with(&self.world, &s, self.hand_tool())) {
             self.hold.done();
             self.apply(&s, true, None);
             self.held = None;
@@ -3686,10 +3805,10 @@ impl App {
     /// Cracks over cells being dug this frame (ADR 0034): this player's dig, shapes left half dug while they keep their
     /// time, and other players' digs run on from the server's word, with their hits.
     pub(crate) fn cracks(&mut self, now: f64) {
-        let tool = self.hand_tool();
+        let (tool, own) = (self.hand_tool(), self.own());
         let (world, fx, models) = (&self.world, &mut self.fx, &mut self.models);
         models.cracks.clear();
-        let share = |s: &Shape, held: f32| (held / edit::dig_time_with(world, s, tool).max(1e-3)).min(1.0);
+        let share = |s: &Shape, held: f32| (held / own.dig(edit::dig_time_with(world, s, tool)).max(1e-3)).min(1.0);
         let mut draw = |s: &Shape, k: f32| {
             for c in s.cells().filter(|c| world.models.contains_key(c) || BLOCKS.solid(world.block(*c))).take(fx::CRACKS) {
                 // a block drawn as a model cracks on the model itself, not on its whole cell (bugs/2026-12-12_09-12-53)
@@ -3845,15 +3964,16 @@ impl App {
         if std::mem::take(&mut self.ping_due) && !idle {
             self.ping(p.pos, p.fwd);
         }
-        self.aim = if idle { None } else { edit::aim(&self.world, p.pos, p.fwd, AIM_REACH) };
+        self.aim = if idle { None } else { edit::aim(&self.world, p.pos, p.fwd, if self.hammer { AIM_REACH } else { self.own().reach() }) };
+        // (the hammer's shapes are up to 16 blocks wide, and no cell may lie past `net::REACH`)
         // a rigid body in front of the aimed block takes the aim (bugs/2026-11-26_14-51-04); shortcut: no outline of
         // its cell yet, the planet's outline goes instead
-        self.aim_body = self.world.rigid.aim(p.pos, p.fwd, AIM_REACH).filter(|b| !idle && self.aim.is_none_or(|(hit, _)| b.1 < (self.world.block_centre(hit) - p.pos).length() - 0.5));
+        self.aim_body = self.aim_bodies(p.pos, p.fwd, self.own().reach()).filter(|b| !idle && self.aim.is_none_or(|(hit, _)| b.1 < (self.world.block_centre(hit) - p.pos).length() - 0.5));
         if self.aim_body.is_some() {
             self.aim = None;
         }
         // a pole line nearer than the aimed block takes the aim ([draft]): highlighted, read, taken down with a coil or a pick
-        let line = self.world.lines.ray(p.pos, p.fwd, AIM_REACH).filter(|(_, t)| self.aim.is_none_or(|(hit, _)| *t < (self.world.block_centre(hit) - p.pos).length() - 0.5));
+        let line = self.world.lines.ray(p.pos, p.fwd, self.own().reach()).filter(|(_, t)| self.aim.is_none_or(|(hit, _)| *t < (self.world.block_centre(hit) - p.pos).length() - 0.5));
         self.aim_line = line.filter(|_| !idle && self.aim_body.is_none()).map(|l| l.0);
         if self.aim_line.is_some() {
             self.aim = None;
@@ -3902,6 +4022,7 @@ impl App {
         self.creative_repeat(self.start.elapsed().as_secs_f64());
         self.scoop_repeat(self.start.elapsed().as_secs_f64());
         self.eat_repeat(self.start.elapsed().as_secs_f64());
+        self.crumbs(p, self.start.elapsed().as_secs_f64());
         // the guide's time and the hold of its key (ADR 0239)
         self.guide_update();
         let ghost = ghost.filter(|(s, ..)| s.fits(&self.world)).map(|(s, dig, held)| {
@@ -3946,7 +4067,7 @@ impl App {
             let colour = crate::settings::outline_colour(&self.settings);
             let mut verts = match (body, thing) {
                 _ if line.is_some() => line.map(|(a, b)| hud::line_ghost(&self.world, a, b, colour)).unwrap_or_default(),
-                (Some((b, hit)), _) => hud::body_ghost(&self.world, b, hit, colour),
+                (Some((b, hit)), _) => hud::body_ghost(&self.world, b, self.drawn(b), hit, colour),
                 (None, Some((b, th))) => hud::thing_ghost(&self.world, &gpu.still, b, &th, crate::settings::outline_colour(&self.settings)),
                 (None, None) if pile.is_some() => pile.map(|b| hud::slab(&self.world, b, 0.4, crate::settings::outline_colour(&self.settings))).unwrap_or_default(),
                 // (with the build hammer the aimed block is outlined too: the box of what it would place, before it, read as the block's
@@ -4029,27 +4150,27 @@ impl App {
             }
             self.ball_draw(&mut p);
             rects.extend(p.out);
-        } else if let Some((to, eta, told, pace, _)) = self.voyage.filter(|v| v.2.elapsed().as_secs() < 3 && !title) {
-            // (who walks about on a trip sees how long yet)
-            let mut p = hud::Paint::new(lw, lh);
-            let name = |b: u16| self.world.rows.get(b as usize).map_or("?".to_string(), |r| r.name.clone());
-            crate::ways::voyage(&mut p, to, eta - told.elapsed().as_secs_f32() * pace, name);
-            rects.extend(p.out);
         }
         if !title {
             let mut p = hud::Paint::new(lw, lh);
             self.doze_draw(&mut under.glow);
-            self.pods_draw(&mut p);
+            self.trip_draw(&mut p);
             rects.extend(p.out);
         }
         if !title {
             let mut p = hud::Paint::new(lw, lh);
             self.liftoff_draw(&mut p);
             let n = p.out.len();
-            self.shipcheck_draw(&mut p);
+            self.shipcheck_draw(&mut p, season);
             self.landing_draw(&mut p);
-            self.side_taken = p.out.len() > n;
+            // (and the count and the lift-off are told large on that side)
+            self.side_taken = p.out.len() > n || self.helm.as_ref().is_some_and(|h| self.liftoff.leaving(h.body, Instant::now()));
+            if let Some(at) = &mut self.shipcheck.pic.get_mut().place {
+                at.0 += rects.len();
+            }
             rects.extend(p.out);
+        } else {
+            self.shipcheck.pic.get_mut().place = None;
         }
         // (where the panel of what ails the ship lies: the keys of a craft keep off it)
         let mut ails = None;
@@ -4090,7 +4211,7 @@ impl App {
             hud::core(&mut p, self.core.0, self.core.1.map_or(f32::MAX, |s| s.elapsed().as_secs_f32()), self.start.elapsed().as_secs_f32());
             hud::core_word(&mut p, self.core.0, self.breath < engine::vitals::MAX);
             let panes = engine::items::suit_worn(&self.inv).is_some() as usize + engine::items::steam_worn(&self.inv).is_some() as usize;
-            hud::radiation(&mut p, self.rad.0, self.rad.1, self.rad.2, self.rad.3.elapsed().as_secs_f32(), self.start.elapsed().as_secs_f32(), panes);
+            hud::radiation(&mut p, self.rad.0, self.rad.1, self.rad.2, self.rad.3.elapsed().as_secs_f32(), self.start.elapsed().as_secs_f32(), panes, self.ball_right(lw));
             rects.extend(p.out);
         }
         // a pick-up held: its progress round the crosshair
@@ -4123,7 +4244,9 @@ impl App {
             let told = if self.menu.is_none() && !self.f3 { crate::signals::words(self, &mut paint).or_else(|| self.print_draw(&mut paint, season)) } else { None };
             // (nor over the word beside the core's sign)
             let word = if self.creative || self.spectator || self.avatar.is_some() { None } else { hud::core_word_at(lw, self.core.0, self.breath < engine::vitals::MAX) };
-            let clear = |right: f32| crate::notices::clear_of(told, right).max(crate::notices::clear_of(word, right));
+            // (nor over the dial of the craft one sits in)
+            let dial = self.dial_box(lw);
+            let clear = |right: f32| crate::notices::clear_of(told, right).max(crate::notices::clear_of(dial, right)).max(crate::notices::clear_of(word, right));
             let over = clear(crate::notices::card_right());
             let lift = if self.typing.is_some() { 0.0 } else { self.notices_draw(&mut paint, p.fwd, over) };
             cards = if lift > 0.0 { crate::notices::FOOT.max(over) + lift } else { 0.0 };
@@ -4135,7 +4258,7 @@ impl App {
             let lift = if under { lift.max(hud::chat_over(SOUGHT_UP + 8.0)) } else { lift };
             let lift = self.ball_lift(lw).map_or(lift, |l| lift.max(l));
             // (where the cards begin, or the chat with a few lines while it says something: the pilot's keys end over that)
-            let says = lines.iter().any(|l| l.0 < hud::CHAT_SECS);
+            let says = lines.iter().any(|l| l.0 < hud::chat_secs());
             let under = lh - hud::CHAT_FOOT - if says { lift + 4.0 * hud::LINE } else { cards };
             let foot = self.liftoff.foot.get().max(self.modes_draw(&mut paint, under, ails));
             // (what ails a ship reaches over the left on a narrow screen: the overlays' pane goes under it)
@@ -4150,7 +4273,7 @@ impl App {
             self.vote_btns = hud::vote(&mut paint, q, self.typing.is_some());
         }
         // the compass and the waypoints (docs/design/navigation.md): in both modes; where you are in numbers
-        // only in creative (ADR 0077)
+        // only in creative, with the setting "Coordinates" on
         let mut label_y = 10.0;
         let (eye, fwd) = (p.pos, p.fwd);
         let on = self.world.frame_at(eye);
@@ -4160,6 +4283,7 @@ impl App {
             // each waypoint where it is now in the camera's frame (it may be on another body, or this one in
             // space), and its up there; those its view lets show from here, unless the marks are switched off
             // (the death's stays: its card and hint send the player after it)
+            let aboard = self.ship_pings();
             let wd = &self.world;
             let here: Vec<(&nav::Waypoint, DVec3, DVec3)> = nav::drawn(&self.waypoints, self.marks.iter().chain(&self.factory.mark), self.settings.on(S::Marks))
                 .filter(|p| p.body < wd.bodies.len())
@@ -4172,10 +4296,15 @@ impl App {
                     (p, rot * p.rel + off, rot * p.rel.normalize())
                 })
                 .filter(|(p, at, _)| p.shown(on, at.distance(eye)))
+                // (those on a ship go with it, in space too)
+                .chain(aboard.into_iter().map(|(k, at)| (&self.pings[k].mark, at, p.up)))
                 .collect();
             let colour = |p: &nav::Waypoint| nav::colour(p.colour);
             if let Some(line) = nav::space_line(wd, eye) {
-                label_y = hud::place_tag(&mut paint, &line) + 10.0;
+                // (between two worlds the way says where one is)
+                if !self.crosses() {
+                    label_y = hud::place_tag(&mut paint, &line) + 10.0;
+                }
             } else if on != engine::world::INERTIAL {
                 let b = &wd.bodies[on];
                 let rel = eye - b.centre;
@@ -4186,20 +4315,23 @@ impl App {
                     marks.push((deg, colour, 2));
                 }
                 let heading = nav::bearing(up, fwd);
-                let place = if self.creative { format!("{}  {}  {:.0} m up", b.name, nav::geo_text(nav::geo(rel, self.meridian(on))), rel.length() - b.radius) } else { b.name.clone() };
-                let mut text = vec![(place, [0.85, 0.9, 0.95])];
-                // the felt temperature at the eye beside the place, cold blue to hot red
-                if let Some(f) = &self.sensed.felt {
-                    text.push((format!("{:.1} °C", f.temp), nav::temp_colour(f.temp as f32)));
-                }
-                // and on the home the season where you stand (bugs/2026-11-25_20-12-18): the year is the home's
-                if on == 0 {
-                    // (the city's sun stands where it is all year)
-                    text.push(if wd.bodies[0].city.is_some() { ("Endless evening".into(), [1.0, 0.72, 0.5]) } else { nav::season_tag(up, wd.time, wd.sky.year) });
-                }
+                // (the friends' go with the waypoints' switch)
+                let (theirs, friend) = if self.settings.on(S::Marks) { self.friends_marks(eye, up, heading) } else { Default::default() };
+                marks.extend(theirs);
+                // the season where one stands is the home's year's (bugs/2026-11-25_20-12-18); the city's sun stands where it is all year
+                let season = (on == 0).then(|| if b.city.is_some() { ("Endless evening".into(), [1.0, 0.72, 0.5]) } else { nav::season_tag(up, wd.time, wd.sky.year) });
+                let suit = engine::items::suit_worn(&self.inv).and_then(|(k, s)| Some((s, self.inv[k]?.payload)));
+                let felt = self.sensed.felt.as_ref().map(|f| {
+                    let body = suit.and_then(|(s, used)| engine::vitals::suit_step(&s, used, false, Some(f.temp), 1.0, 0.0).2).unwrap_or(f.temp);
+                    nav::Felt { air: f.temp, body, warmth: engine::items::warmth(&self.inv) }
+                });
+                // (creative's, for who asks for them)
+                let at = (self.creative && self.settings.on(S::Coords)).then(|| format!("{}  {:.0} m up", nav::geo_text(nav::geo(rel, self.meridian(on))), rel.length() - b.radius));
+                let mut text = self.told.line(self.start.elapsed().as_secs_f64(), &b.name, at, season, felt);
+                text.extend(friend);
                 label_y = hud::compass(&mut paint, heading, &marks, &text) + 10.0;
                 // the ground's name beside it (its biome, else its kind of ground or province), looked up only when
-                // the column under the feet changes, faded in over 0.4 s when the name does
+                // the column under the feet changes, faded in over 0.4 s when the name does, and out again after `nav::NEW_S`
                 let blk = wd.block_at(self.view_at());
                 let col = (blk.body as usize, blk.face, blk.pos.x, blk.pos.y);
                 if col != self.ground_label.0 {
@@ -4209,10 +4341,12 @@ impl App {
                     }
                     (self.ground_label.0, self.ground_label.1) = (col, name);
                 }
-                if let Some(n) = self.vent_ground().or_else(|| self.flood_ground().map(Into::into)) {
+                if let Some(n) = self.vent_ground().or_else(|| self.flood_ground()).or_else(|| self.geyser_ground()) {
                     hud::ground_tag(&mut paint, &n, 1.0);
                 } else if let Some(n) = self.ground_label.1 {
-                    hud::ground_tag(&mut paint, n, self.ground_label.2.elapsed().as_secs_f32() / 0.4);
+                    let since = self.ground_label.2.elapsed().as_secs_f32();
+                    // (new ground says its name and is done)
+                    hud::ground_tag(&mut paint, n, (since / 0.4).min((nav::NEW_S as f32 - since) / 0.4));
                 }
             }
             // this frame's view, as `frame` makes it after this: from the camera, the up kept off the look
@@ -4252,6 +4386,7 @@ impl App {
             crate::rovers::draw(self, &mut paint);
             crate::strikes::draw(self, &mut under.marks, &vp, eye);
             crate::signals::draw(self, &mut under.marks, &vp, eye);
+            crate::stores::draw(self, &mut under.marks, &vp, eye);
             self.signs(&mut under.world, &vp, eye);
             // 4. the nearest sixteen are drawn: more would crowd the view and the HUD's room for rectangles
             let mut here = here;
@@ -4260,12 +4395,14 @@ impl App {
             here.sort_by(|a, b| ping(b.0).cmp(&ping(a.0)).then(a.1.distance_squared(eye).total_cmp(&b.1.distance_squared(eye))));
             here.truncate(16);
             // (under the looked-at label too, and a ship's strip: the tag stands 34 px over the beam's top)
-            let roof = (label_y + 96.0).max(self.trip_foot().1 + 40.0);
+            // (a chest's two rows of pictures reach lower)
+            let roof = (label_y + if self.world.told_inside.is_some() { 128.0 } else { 96.0 }).max(self.trip_foot().1 + 40.0);
             for (w, at, up) in here {
                 // a beam from where it stands to a height that grows with how far it is, so the tag stays
                 // over the ground between: 3 m up close by, 60 m from 400 m on
                 let far = at.distance(eye);
-                let rise = (far * 0.15).clamp(3.0, 60.0);
+                // (on a ship close to it: its deck is no ground to look over)
+                let rise = (far * 0.15).clamp(if self.on_ship(w) { 0.6 } else { 3.0 }, 60.0);
                 let screen = |d: DVec3| {
                     let clip = vp * d.as_vec3().extend(1.0);
                     (clip.w > 0.01).then(|| ((clip.x / clip.w * 0.5 + 0.5) * lw, (0.5 - clip.y / clip.w * 0.5) * lh))
@@ -4318,7 +4455,11 @@ impl App {
                     if let Some(d) = BLOCKS.get(m) {
                         let (colour, side, pattern) = crate::gpu::shown(d, season);
                         let pt = crate::gpu::painting(d);
-                        hud::looking_at(&mut paint, &l.name, colour, side, pattern, [pt[0].as_ref(), pt[1].as_ref()], picture, &note, label_y);
+                        // (a chest: what is in it, as pictures and numbers; the developer, 2026-12-26)
+                        let none = Default::default();
+                        let inside = self.world.told_inside.as_ref().filter(|n| n.0 == hit && engine::stores::is_chest(self.world.block(hit))).map_or(&none, |n| &n.1);
+                        let mut look = |p: &mut hud::Paint, item, x, y, size| self.look_of(p, engine::items::Stack::new(item, 1), x, y, size, season);
+                        hud::looking_in(&mut paint, &l.name, colour, side, pattern, [pt[0].as_ref(), pt[1].as_ref()], picture, &note, label_y, inside, &mut look);
                     } else if let Some(s) = picture {
                         // a thing whose item shows as no block after all: its own picture in the panel
                         hud::looking_at(&mut paint, &l.name, [0.5; 3], [0.35; 3], 0, [None; 2], Some(s), &note, label_y);
@@ -4470,6 +4611,7 @@ impl App {
                 Menu::NewWorld => ("New universe", "The same seed and size always make the same universe. Click a row to change it."),
                 Menu::Remove(..) => ("Remove world", "It moves to saves/removed/ and can be put back by hand."),
                 Menu::Waypoints => ("Waypoints", crate::menu::WAY_HINT),
+                Menu::Notes => ("To-do list", crate::notes::HINT),
                 Menu::Waypoint(_) => ("Waypoint", whereabouts.as_str()),
                 Menu::Pick(_, row) => (["Colour", "Icon", "Shown"][row.clamp(nav::COLOUR_ROW, nav::VIEW_ROW) - 1], "Click to select. Esc or Back cancels."),
                 Menu::Globe => ("", ""),
@@ -4485,6 +4627,7 @@ impl App {
                 Menu::Screen => (screen_title.as_str(), screened.as_str()),
                 Menu::Sign => ("Sign", crate::signs::HINT),
                 Menu::Sleep => ("Sleep", rest.as_str()),
+                Menu::Ape => ("Your ape", crate::ape::HINT),
             };
             let (items, sliders, tones, pics) = (self.menu_items(), self.menu_sliders(), self.menu_tones(), self.menu_pics());
             // as many rows as fit, from `scroll` on
@@ -4547,6 +4690,9 @@ impl App {
                     hud::screen_from(&mut paint, &list, left, top, 0);
                 }
             }
+            if m == Menu::Ape {
+                self.ape_picture(&mut paint, lw, lh);
+            }
             self.waypoint_buttons(&mut paint, &boxes, hover);
             self.menu_boxes = boxes;
         }
@@ -4581,8 +4727,14 @@ impl App {
         if self.photo.is_some() {
             rects.clear();
             paint = self.photo_layer(p);
+            self.shipcheck.pic.get_mut().place = None;
         } else {
+            let n = rects.len();
             under.lay(&mut rects);
+            // (those laid under come before the ship's drawing)
+            if let Some(at) = &mut self.shipcheck.pic.get_mut().place {
+                at.0 += rects.len() - n;
+            }
         }
         // (a guide's picture goes among the menu's rects, which come after the HUD's)
         match &mut self.guide.pic.get_mut().place {
@@ -4688,7 +4840,8 @@ impl App {
         }
         self.steps.retain(|s| s.0 > step);
         // each step again at the time it was first taken (the server takes it at that time too)
-        let (me, h) = replay(&mut self.world, server, (hunger, (self.creative, self.spectator), !self.creative && !self.spectator && self.avatar.is_none() && self.dead.is_none()), &self.steps, self.seat_told, self.avatar.as_ref().map(|a| &a.posts[..]));
+        let drains = self.drains();
+        let (me, h) = replay(&mut self.world, server, (hunger, (self.creative, self.spectator), drains), &self.steps, self.seat_told, self.avatar.as_ref().map(|a| &a.posts[..]));
         self.hunger = h;
         let off = self.me.pos - me.pos;
         // a word from before the server took this player's last edit moves it only when it must (`takes_answer`)
@@ -5125,24 +5278,38 @@ mod looked_tests {
         assert_eq!((s.count, s.wear.is_none()), (Some(37), true));
     }
 
-    /// A crop (ADR 0285) tells how far it has grown, the air it grows in and its best seasons.
+    /// A pipe says what it holds, and the rest only while it matters.
     #[test]
-    fn the_panel_tells_a_crops_stage_seasons_and_air() {
+    fn a_pipe_says_only_what_matters_now() {
+        let say = |fill, bar, temp, steam| pipe_note("Water", fill, bar, temp, steam, 8.0);
+        assert_eq!(say(0, 0.0, 20.0, 0.0), "Empty, ");
+        assert_eq!(say(60, 0.0, 20.0, 0.0), "Water 60%, ");
+        assert_eq!(say(60, 1.2, 80.0, 0.0), "Water 60%, Pressure 1.2 bar, Heat 80 °C, ");
+        assert_eq!(say(0, 0.0, 20.0, 2.0), "Steam 2.0 bar, ");
+        assert_eq!(say(0, 0.0, 20.0, 4.5), "Steam 4.5 bar, ");
+        assert_eq!(say(0, 0.0, 20.0, 7.5), "Steam 7.5 bar, Bursts 8 bar, ");
+        assert_eq!(say(100, 7.5, 20.0, 0.0), "Water 100%, Pressure 7.5 bar, Bursts 8 bar, ", "water bursts it too");
+        assert_eq!(say(0, 0.0, 20.0, 0.02), "Empty, ");
+    }
+
+    /// A crop (ADR 0285) tells how far it has grown and its best seasons; its air only when that holds it back.
+    #[test]
+    fn the_panel_tells_a_crops_stage_and_seasons() {
         let mut w = World::new(256, 32, 1);
         let b = w.bodies[0].clone();
         let top = w.block_at(b.centre + DVec3::Z * (b.height(DVec3::Z) - 0.5));
         let at = Block { pos: top.pos + IVec3::Z * 3, ..top };
         w.set_block(at, BLOCKS.id("young potato"));
         let l = looked(&w, edit::Look::Block(at), Some(21.5));
-        assert_eq!(l.note, "Stage 2/4, Grows 0..32 °C, Best spring/autumn");
+        assert_eq!(l.note, "Stage 2/4, Best spring/autumn");
         w.set_block(at, BLOCKS.id("ripe carrot"));
         let l = looked(&w, edit::Look::Block(at), Some(21.5));
-        assert_eq!(l.note, "Ripe, Grows -4..28 °C, Best spring/summer");
+        assert_eq!(l.note, "Ripe, Best spring/summer");
         // near the equator, where the compass says "no seasons", none is named
         let top = w.block_at(b.centre + DVec3::X * (b.height(DVec3::X) - 0.5));
         let at = Block { pos: top.pos + IVec3::Z * 3, ..top };
         w.set_block(at, BLOCKS.id("young potato"));
-        assert_eq!(looked(&w, edit::Look::Block(at), Some(21.5)).note, "Stage 2/4, Grows 0..32 °C");
+        assert_eq!(looked(&w, edit::Look::Block(at), Some(21.5)).note, "Stage 2/4");
     }
 
     /// Snow in eighths (ADR 0189) on the block aimed at is named first, with its depth and what it lies on.

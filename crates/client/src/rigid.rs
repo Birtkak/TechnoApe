@@ -498,14 +498,18 @@ const LARGER: f32 = 1.5;
 /// (`footprint`'s half width, as a pile's) on its box's floor with the box's turn, `LIES_M` wide.
 pub(crate) fn loose(world: &World, seen: &BTreeMap<u32, Seen>, me: DVec3, now: Instant, footprint: &dyn Fn(&str, bool, bool) -> Option<f32>) -> (Vec<crate::piles::Lying>, Vec<FxGpu>) {
     let (mut models, mut cubes) = (Vec::new(), Vec::new());
+    let far = far_out(world, me);
     for s in seen.values() {
         let Some(l) = s.body.loose else { continue };
         let (pos, rot) = s.pose(now);
         if pos.distance(me) > crate::piles::PILE_DRAWN {
             continue;
         }
+        // (up from what it lies on: a ship's floor however the ship is turned, else the ground)
+        let deck = world.rigid.deck(s.body.pos).map(|b| on_body(world, pos, b.rot).2 * DVec3::Z);
         let (bi, pos, rot) = on_body(world, pos, rot);
         let centre = world.bodies[bi].centre;
+        let above = deck.unwrap_or_else(|| world.up_at(pos));
         let item = l.stack.item;
         let name = crate::models::stack_name(l.stack);
         let tool = engine::items::tool(Some(l.stack)).is_some();
@@ -513,7 +517,7 @@ pub(crate) fn loose(world: &World, seen: &BTreeMap<u32, Seen>, me: DVec3, now: I
         if let Some(half) = footprint(&name, is_item, tool) {
             // (fallen upside down it stands on its box's other side: a bucket drawn from there on down was in the ground,
             // bugs/2026-12-23_19-49-25)
-            let over = (rot * DVec3::Z).dot(pos - centre) < 0.0;
+            let over = (rot * DVec3::Z).dot(above) < 0.0;
             let rot = if over { rot * DQuat::from_rotation_x(std::f64::consts::PI) } else { rot };
             let up = rot * DVec3::Z;
             let floor = pos - up * (l.size.z * 0.5);
@@ -525,8 +529,9 @@ pub(crate) fn loose(world: &World, seen: &BTreeMap<u32, Seen>, me: DVec3, now: I
         let info = fx::block_bits(engine::items::ITEMS.look(item)) | fx::look_bits(fx::Look::Debris as u32) | BODY_BIT;
         // (larger than its box, raised by as much as it would sink)
         let size = l.size.x as f32 * LARGER;
-        let p = pos - centre + world.up_at(pos) * ((size as f64 - l.size.x) * 0.5);
-        cubes.push(FxGpu { p: p.as_vec3().to_array(), size, info, angle: angle as f32, a: fx::pack_dir(axis.as_vec3()), b: s.body.id.wrapping_mul(0x9e37_79b9), body: fx::slot_word(bi as u16) });
+        let p = pos - centre + above * ((size as f64 - l.size.x) * 0.5);
+        let (from, eye_or_slot) = far.filter(|f| f.0 == bi).map_or((DVec3::ZERO, fx::slot_word(bi as u16)), |f| (f.1, EYE_SLOT as u32));
+        cubes.push(FxGpu { p: (p - from).as_vec3().to_array(), size, info, angle: angle as f32, a: fx::pack_dir(axis.as_vec3()), b: s.body.id.wrapping_mul(0x9e37_79b9), body: eye_or_slot });
     }
     (models, cubes)
 }
@@ -648,9 +653,8 @@ impl App {
     pub(crate) fn holes_seen(&self) -> Vec<(IVec3, DVec3, crate::hud::Mark)> {
         use crate::hud::Mark;
         let Some((d, _)) = &self.danger else { return Vec::new() };
-        let Some(b) = self.world.rigid.get(d.body) else { return Vec::new() };
         let marks = d.holes.iter().map(|h| (*h, Mark::Hole)).chain(d.coming.map(|c| (c.2, Mark::Coming))).chain(d.faults.iter().map(|f| (f.at, Mark::Fault(*f))));
-        marks.map(|(h, m)| (IVec3::from_array(h), m)).map(|(c, m)| (c, b.to_world(c.as_dvec3() + 0.5), m)).collect()
+        marks.map(|(h, m)| (IVec3::from_array(h), m)).filter_map(|(c, m)| Some((c, self.ship_cell(d.body, c)?, m))).collect()
     }
 
     /// The hiss of the cabin's air at its holes, once a second; and a beep for each of a meteoroid's last ten seconds, and one as it is told.
@@ -924,6 +928,42 @@ mod tests {
         assert!((step - 0.01).abs() < 1e-4, "{step}");
         assert!(far_out(&w, w.bodies[0].centre + DVec3::Z * (w.bodies[0].radius + 100.0)).is_none(), "on the ground as ever");
         assert!(w.from_inertial(bi, x).distance(p) < 1e-3, "frame {f}, drawn on {bi}");
+    }
+
+    /// What lies loose in a ship is drawn on that ship's own floor however it is turned, and between two bodies to the centimetre.
+    #[test]
+    fn what_lies_in_a_ship_far_out_is_drawn_on_its_floor() {
+        let mut w = World::new(6144, 256, 1);
+        let (at, _) = w.locate(w.pose(0, w.time).centre.lerp(w.pose(1, w.time).centre, 0.7));
+        let id = |n| engine::blocks::BLOCKS.id(n);
+        // a room of 3 x 3 x 2 in a hull
+        let dims = IVec3::new(5, 5, 4);
+        let wall = |i: i32| [(i % 5, 5), (i / 5 % 5, 5), (i / 25, 4)].iter().any(|&(c, n)| c == 0 || c == n - 1);
+        let hull: Vec<u16> = (0..100).map(|i| if i == 0 { id("cockpit") } else if wall(i) { id("ship hull") } else { 0 }).collect();
+        let size = DVec3::splat(0.25);
+        for turn in [DQuat::IDENTITY, DQuat::from_rotation_x(std::f64::consts::PI), DQuat::from_rotation_y(1.7)] {
+            let ship = w.rigid.spawn(dims, hull.clone(), at, turn, false);
+            w.rigid.decks = vec![ship];
+            let floor = w.rigid.get(ship).unwrap().to_world(DVec3::new(2.5, 2.5, 1.0));
+            let up = turn * DVec3::Z;
+            let lies = |item, w: &mut World| {
+                let l = engine::rigid::Loose { stack: engine::items::Stack::new(item, 1), size, kg: 1.0, wait: (0, 0), mark: 0 };
+                w.rigid.spawn_loose(l, floor + up * (size.z * 0.5), turn, DVec3::ZERO, DVec3::ZERO)
+            };
+            let ids = [lies(id("stone"), &mut w), lies(engine::items::ITEMS.named("iron ingot").unwrap(), &mut w)];
+            let now = Instant::now();
+            let seen: BTreeMap<u32, Seen> = ids.iter().map(|i| (*i, Seen::new(w.rigid.get(*i).unwrap().clone(), now))).collect();
+            let eye = floor + up;
+            let (models, cubes) = loose(&w, &seen, eye, now, &|_, item, _| item.then_some(0.5));
+            let (bi, on, r) = on_body(&w, floor, turn);
+            let up = r * DVec3::Z;
+            let m = &models[0];
+            assert!((m.p + w.bodies[bi].centre).distance(on) < 0.01 && m.axes[0].dot(up.as_vec3()) > 0.999, "{turn}: the ingot at {}, up {}", m.p + w.bodies[bi].centre - on, m.axes[0]);
+            let (_, from) = far_out(&w, eye).expect("far from both");
+            let c = &cubes[0];
+            let low = glam::Vec3::from(c.p).as_dvec3() + w.bodies[bi].centre + from - up * (c.size as f64 * 0.5);
+            assert!(c.body == EYE_SLOT as u32 && low.distance(on) < 0.01, "{turn}: the stone's underside {} from the floor, slot {}", low - on, c.body);
+        }
     }
 
     /// A cell set in a big build is drawn as a build made with it: the cells it hides or opens too.

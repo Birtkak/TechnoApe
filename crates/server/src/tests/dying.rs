@@ -157,20 +157,79 @@ fn a_respawn_wakes_at_the_claimed_sleeping_place_while_it_stands_else_at_the_spa
     };
     let woke = die(&mut s);
     assert!(woke.distance(vitals::wake_at(&s.world, bed)) < 0.01, "on the bed: {woke:?}");
+    assert!(!said(&drain(l), "You could not wake"), "nothing to tell there");
     // the review: a block placed on the bed after the claim leaves no room: the spawn, and Home is forgotten
     let top = at(glam::IVec3::new(3, 0, 1));
     s.world.set_block(top, stone);
     drain(l);
     let woke = die(&mut s);
     assert!(woke.distance(s.spawn()) < 0.01, "at the spawn: {woke:?}");
-    assert_eq!(marks_of(&drain(l)).map(|m| m.1), Some(None));
+    let got = drain(l);
+    assert!(said(&got, "You could not wake at your bed"), "it says why the ape is not at its bed");
+    assert_eq!(marks_of(&got).map(|m| m.1), Some(None));
     // room again, claimed again; the fire gone, it is no sleeping place
     s.world.set_block(top, AIR);
     claim(&mut s);
     s.world.set_block(torch, AIR);
     let woke = die(&mut s);
     assert!(woke.distance(s.spawn()) < 0.01, "at the spawn: {woke:?}");
-    assert_eq!(marks_of(&drain(l)).map(|m| m.1), Some(None));
+    let got = drain(l);
+    assert!(said(&got, "You could not wake at your bed"), "it says why the ape is not at its bed");
+    assert_eq!(marks_of(&got).map(|m| m.1), Some(None));
+    die(&mut s);
+    assert!(!said(&drain(l), "You could not wake"), "told once: it has no home now");
+}
+
+/// The review: a bed on a world whose ground is not in yet (after a restart) is not forgotten: that world loads while the ape lies dead, and one
+/// that wakes before it is in wakes at the start, told so, its home kept.
+#[test]
+fn a_bed_on_a_world_not_loaded_yet_stays_home_and_its_world_loads_at_the_death() {
+    let (tx, rx) = channel();
+    let mut s = Server::baked_warp(256, 64, 3, 0.0, engine::world::GENERATION, rx);
+    let (l, sv) = local();
+    tx.send(sv).unwrap();
+    l.send(ToServer::hello("ape".into()));
+    l.send(ToServer::Input(Input::default()));
+    s.tick();
+    l.send(ToServer::Chat("/playmode survival".into()));
+    s.tick();
+    let mars = s.world.bodies.iter().position(|b| b.name == "Mars").unwrap();
+    assert!(!s.world.loaded(mars), "a stub");
+    let bed = Block { body: mars as u16, ..s.world.block_at(s.world.bodies[mars].stand_point(DVec3::Y)) };
+    s.clients[0].marks.home = Some(bed);
+    // nothing loads (as if the map took long)
+    s.loads.replaying = true;
+    l.send(ToServer::Chat("/hurt 40".into()));
+    s.tick();
+    drain(&l);
+    l.send(ToServer::Respawn);
+    s.tick();
+    let told: Vec<String> = drain(&l).iter().filter_map(|m| m.told()).collect();
+    assert!(told.iter().any(|t| t.contains("Your bed on Mars was still loading")), "{told:?}");
+    assert!(s.clients[0].vitals.dead.is_none() && s.clients[0].marks.home == Some(bed), "awake, its home kept");
+    // the next death loads it, and it wakes there
+    s.loads.replaying = false;
+    l.send(ToServer::Chat("/hurt 40".into()));
+    for _ in 0..6000 {
+        s.tick();
+        if s.world.loaded(mars) {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    }
+    assert!(s.world.loaded(mars), "the dead one's bed loads its world");
+    let bed = s.world.block_at(s.world.bodies[mars].stand_point(DVec3::Y));
+    s.world.set_block(bed, BLOCKS.id("bed"));
+    for z in 1..4 {
+        s.world.set_block(Block { pos: bed.pos + glam::IVec3::Z * z, ..bed }, AIR);
+    }
+    assert!(vitals::sleeping_place(&s.world, bed), "a bed one can lie on");
+    // (in a room that keeps air, else none wakes there)
+    s.world.rooms.extend((1..4).map(|z| Block { pos: bed.pos + glam::IVec3::Z * z, ..bed }));
+    s.clients[0].marks.home = Some(bed);
+    l.send(ToServer::Respawn);
+    s.tick();
+    assert!(s.clients[0].vitals.dead.is_none() && s.world.frame_at(s.clients[0].phys.pos) == mars, "it wakes on Mars");
 }
 
 /// The review: the death mark follows its pile. Dug under, the pile falls and the mark is on its new cell; once
@@ -346,6 +405,7 @@ fn a_bed_sleeps_the_hours_more_than_half_the_players_vote_for() {
     links[1].send(ToServer::Chat("/sleep 8".into()));
     s.tick();
     assert!(said(&links[1], "lie on a bed"), "off a bed");
+    let stood = s.clients[0].phys.pos;
     links[0].send(ToServer::Use(bed));
     s.tick();
     assert!(s.clients[0].seat.is_some() && s.clients[0].marks.home == Some(bed), "lying on it, and it wakes there");
@@ -367,6 +427,10 @@ fn a_bed_sleeps_the_hours_more_than_half_the_players_vote_for() {
     // (landed on the hour, then the wait's last real second or so at 1x)
     assert!((0.0..2.0).contains(&(slept - hours)) && s.warp == 1, "eight hours on, the warp back: {slept} s, {}x", s.warp);
     assert!(said(&links[2], "slept 8 hours"));
+    assert!(s.clients[0].seat.is_none(), "the hours over, it is up");
+    assert!(s.clients[0].phys.pos.distance(stood) < 0.2, "where it stood before it lay down");
+    links[0].send(ToServer::Use(bed));
+    s.tick();
     links[2].send(ToServer::Chat("/sleep yes".into()));
     s.tick();
     assert!(said(&links[2], "no sleep to vote on"), "the vote is over");

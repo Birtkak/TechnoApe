@@ -172,6 +172,7 @@ impl App {
         if take {
             self.swung(self.start.elapsed().as_secs_f64(), engine::hand::Swing::Strike);
         } else if cart.ore {
+            self.doing = None;
             self.chest = Some((cart.at, vec![None; engine::items::CHEST_SLOTS]));
             self.lifted = None;
             self.set_menu(Some(Menu::Inventory));

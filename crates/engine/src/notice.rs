@@ -8,6 +8,19 @@ use serde::{Deserialize, Serialize};
 pub const TITLE: usize = 32;
 pub const TODO: usize = 60;
 
+/// `s` seconds still to wait, in few letters: "40 s", "12 min", "2 h 5 min"; never less than it is.
+pub fn wait(s: f64) -> String {
+    let s = s.max(1.0).ceil();
+    match s {
+        _ if s <= 90.0 => format!("{s:.0} s"),
+        _ if s <= 5400.0 => format!("{:.0} min", (s / 60.0).ceil()),
+        _ => {
+            let min = (s / 60.0).ceil() as u64;
+            format!("{} h{}", min / 60, if min % 60 > 0 { format!(" {} min", min % 60) } else { String::new() })
+        }
+    }
+}
+
 /// How bad it is: the card's colour, and how long it stays.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Tone {
@@ -90,5 +103,11 @@ mod tests {
         assert_eq!(told("Luna: No map yet. Launch a luna probe first."), two("Luna: No map yet", "Launch a luna probe first"));
         assert_eq!(told("No air: life support needs an oxygen tank. Wear a suit."), two("No air", "Life support needs an oxygen tank. Wear a suit"));
         assert_eq!(told(""), two("", ""));
+    }
+
+    #[test]
+    fn a_wait_is_never_told_too_short() {
+        let said: Vec<String> = [0.2, 39.5, 90.0, 91.0, 5400.0, 5401.0, 7200.0, 8900.0].map(wait).into();
+        assert_eq!(said, ["1 s", "40 s", "90 s", "2 min", "90 min", "1 h 31 min", "2 h", "2 h 29 min"]);
     }
 }

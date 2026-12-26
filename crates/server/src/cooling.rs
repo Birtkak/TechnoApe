@@ -125,6 +125,22 @@ impl Server {
         if t > co::SHADE_C && self.air_pa(b) < co::FAB_PA && self.roofed(b) { co::SHADE_C } else { t }
     }
 
+    /// How fast the machine at `b` works with its casing at `t` C: by `cooling::speed`, in dense hot air over what that air itself gives it.
+    fn speed_at(&self, b: Block, t: f64) -> f64 {
+        if self.air_pa(b) < co::DENSE_PA {
+            return co::speed(t);
+        }
+        // (the air's own heat alone: rock by a magma chamber is hotter, and that counts)
+        let round = self.air_c(b);
+        let air = super::tick::felt_live(&self.world, self.skies(), self.world.block_centre(b)).map_or(round, |a| a.min(round));
+        co::speed(t - (air - co::HOME_C).max(0.0))
+    }
+
+    /// `speed_at` the heat its casing has now: whole for one that has not warmed.
+    pub(super) fn casing_speed(&self, b: Block) -> f64 {
+        self.cool.heat.get(&key(b)).map_or(1.0, |t| self.speed_at(b, *t))
+    }
+
     /// Whether something solid that is no machine (nor a multiblock's wall) stands over `b` within `cooling::ROOF_M`.
     fn roofed(&self, b: Block) -> bool {
         (1..=co::ROOF_M).any(|k| {
@@ -178,19 +194,19 @@ impl Server {
 
     /// Whether the vacuum pump at `b` has a machine on a face that wants its vacuum and has work.
     pub(super) fn pump_serves(&self, b: Block) -> bool {
-        if !is_pump(self.world.block(b)) {
-            return false;
-        }
-        pipes::FACES.iter().filter_map(|d| self.fab_of(Block { pos: b.pos + *d, ..b }).or(Some(Block { pos: b.pos + *d, ..b }))).any(|c| {
-            let m = self.world.block(c);
-            needs(m).is_some() && !is_pump(m) && RECIPES.furnace(m).is_some_and(|d| self.furnaces.get(&key(c)).is_some_and(|f| f.wants(d, &RECIPES).is_some()))
-        })
+        self.beside_pump(b).any(|(c, m)| RECIPES.furnace(m).is_some_and(|d| self.furnaces.get(&key(c)).is_some_and(|f| f.wants(d, &RECIPES).is_some())))
+    }
+
+    /// The machines that touch the pump at `b` and work in a vacuum, at work or not; none for a block that is no pump.
+    pub(super) fn beside_pump(&self, b: Block) -> impl Iterator<Item = (Block, u16)> + '_ {
+        let faces = if is_pump(self.world.block(b)) { &pipes::FACES[..] } else { &[] };
+        faces.iter().map(move |d| Block { pos: b.pos + *d, ..b }).map(|c| self.fab_of(c).unwrap_or(c)).map(|c| (c, self.world.block(c))).filter(|(_, m)| needs(*m).is_some() && !is_pump(*m))
     }
 
     /// The share of its full power the machine `m` at `b` draws when its network gives it all: its casing's speed, and nothing while it
     /// waits on its vacuum (a pump draws to make it).
     pub(super) fn drawn_share(&self, b: Block, m: u16) -> f64 {
-        let speed = co::speed(self.cool.heat.get(&key(b)).copied().unwrap_or(0.0));
+        let speed = self.casing_speed(b);
         let waits = !is_pump(m) && needs(m).is_some_and(|need| self.vacuum(b).is_none_or(|p| p > need));
         if waits { 0.0 } else { speed }
     }
@@ -228,7 +244,7 @@ impl Server {
             let n = self.cool.air.get(&key(b)).copied().unwrap_or(co::OPEN_AIR);
             ((co::iso(n) * 10.0).round() as f32 / 10.0, (co::good(n) * 100.0).round() as f32 / 100.0)
         });
-        Some(co::Gauge { heat: heat.round() as f32, speed: ((co::speed(heat) * 100.0).round() / 100.0) as f32, pa, air })
+        Some(co::Gauge { heat: heat.round() as f32, speed: ((self.speed_at(b, heat) * 100.0).round() / 100.0) as f32, pa, air })
     }
 
     /// The fabs placed and gone of this tick's edits: one placed gets its body where all 63 cells are air, else it comes back out as an
@@ -418,7 +434,8 @@ impl Server {
                 self.pipes.net.set_heat(*c, h + n);
                 seeds.push(*c);
             }
-            if waste == 0.0 && (t - air).abs() < 0.5 {
+            // (one at rest at its air's heat is forgotten, and counts as cold: not where that is too hot to work, or it would start again each second)
+            if waste == 0.0 && (t - air).abs() < 0.5 && air <= co::HOT {
                 self.cool.heat.remove(&k);
             } else {
                 self.cool.heat.insert(k, t);

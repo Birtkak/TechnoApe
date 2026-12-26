@@ -18,7 +18,8 @@ grid's own numbers (face, column, layer) stay in F3 for finding bugs.
 - **Height** is over the body's mean radius. Over the sea follows when the sea level has a clean number.
 
 ## 1. Where you are (built)
-"Terra 12.4 N 48.1 E 37 m up", under the compass. F3's Position group has it always, as a debug number.
+"Terra 12.4 N 48.1 E 37 m up" stands in F3's Position group, and in creative under the compass with the setting "Coordinates in creative" on
+(off by default since 2026-12-26, [draft]: that line otherwise says only what is new or harms, decisions/player-and-feel.md).
 
 ## 2. The compass and waypoints (built)
 - **The compass** is a strip top middle: 60° either side of where you look, a tick every 15°, the four
@@ -29,14 +30,16 @@ grid's own numbers (face, column, layer) stay in F3 for finding bugs.
   Hide/Show button beside each and New waypoint here for one at your feet (ADR 0533). It shows in the world as its icon with its
   name and distance (the nearest sixteen), and on the compass at its bearing, held at the strip's end
   when it is further round. Kept beside the save, as the player's own notes.
+- **Every friend on your world is on the compass** (2026-12-26), a small figure in the colour of their pings, from any distance over 8 m; look their
+  way (within 6°) and the line under it says who it is and how far. K switches them off with the waypoints. The map's list has them under
+  the world they are on, nearest first, in the Land and Travel views; a click turns the globe to one, whose card makes a waypoint there.
 - **A waypoint's page** (ADR 0036): Edit on the map or a click in the list opens it, to type its name, pick its colour (twenty), its icon
   (diamond, square, plus, ring) and where it shows: on its own body (the default), always (from Luna or
   space too), or within 0.5 to 100 km of it. K (rebindable) switches the marks off and on, all but the Death mark and a machine picked in the factory view; the
   setting "Waypoints shown" on Accessibility holds it.
 - **Survival has the waypoints and the compass; the coordinates are earned** (the developer, 2026-11-13,
   replacing 2026-11-11's "all three earned"): survival drops, sees and uses waypoints (the globe map, ADR 0077,
-  the compass strip); where you are in numbers comes with the first tool that gives it, creative has it
-  always.
+  the compass strip); where you are in numbers comes with the first tool that gives it (and F3 has it; creative by a setting).
 
 Still to do here: a "Home" mark set by the first bed or base, sharing a waypoint in chat, and the tool itself
 (crafting: a lodestone needle in the stone age is the obvious first).

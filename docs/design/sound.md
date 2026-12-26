@@ -137,6 +137,10 @@ voice of its own, so a factory is known by ear:
 - **What rides:** a boat by the water along its hull and its motor (`boat.run`, in place of the rover's), a cart by its wheels on
   the rails (`cart.roll`, under the clack of each joint), both louder the faster they go; a lift by its winch while it moves with
   someone in it (`lift.run`; an empty car called to a floor is silent). What you ride yourself is felt through the seat where there is no air.
+- **Small things in a room** have a quiet voice of their own on their state `placed`, heard from 6 to 9 m and softer than any machine at
+  work: a torch or wall sconce (`torch.burn`), the desk fan (`fan.desk`), a server rack (`rack.hum`), turning gears and the orrery
+  (`gears.turn`), the small beam engine (`engine.toy`), puffing pipes (`pipe.hiss`), the tesla coil (`coil.zap`). Candles, lamps and
+  what the wind moves stay silent.
 - **A new machine** takes the row of the nearest kind of work, on its model's state `working` (the one a powered block is
   in). A test names the few that stay silent (`every_machine_at_work_is_heard`).
 
@@ -149,6 +153,20 @@ Besides digging, placing, striking and eating, each a recording of its own:
   hatch or switch aboard a ship is heard too (`swung_aboard`).
 - `wrench.turn`: a copper wrench on a pipe. `drop.toss`: a thing dropped or thrown out of the
   inventory, by the one who does it.
+
+## Ships, rovers and bursts
+
+Recordings since 2026-12-26: a ship's engines (`ship.engine`, a jet brought low), their catching fire (`ship.ignite`), coming in
+through air (`ship.entry`), a wreck (`ship.crash`), a balloon's burner (`airship.burner`), the rover (`rover.drive`, `rover.knock`), the
+grapple, a mass driver's shot, a burst boiler and a hull under pressure (`hull.groan`). The blows (`BLASTS` in
+`tools/machine-sounds.py`) are bent a little, as a blow too loud for the ear is.
+
+## Animals
+
+Every voiced animal is a recording (its row in `data/sounds.toml`, three or four calls, all of a row equally loud). Where no
+recording of the animal itself was free it is a near relation, higher or lower: the goat is a sheep, the bison a cow, the fox a small
+dog, the zebra a horse's neigh broken off, the camel a cow over a pig's gargle, the penguin low quacks in a row, the parrot and
+the heron one crow. The cuts are `CALLS` in `tools/machine-sounds.py`. The snake has only its hiss; fish, gazelle, tortoise and crab are silent.
 
 ## Weather (2026-12-06, ADR 0380)
 - **Wind** (the held row `wind`, 24 s round, two decorrelated sides at `width = 0.85`, their gust in common so

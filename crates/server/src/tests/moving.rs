@@ -388,6 +388,7 @@ fn gestures_are_sent_to_the_others_while_they_can_be_so() {
 /// is, or of the dead.
 #[test]
 fn a_ping_is_shown_to_everyone_from_where_one_can_see() {
+    use engine::net::PingAt;
     let (mut s, links) = server_with(3);
     let (pole, _) = on_land(&s);
     links[1].send(ToServer::Move { pos: pole.to_array(), fwd: [1.0, 0.0, 0.0], pitch: 0.0 });
@@ -396,9 +397,9 @@ fn a_ping_is_shown_to_everyone_from_where_one_can_see() {
     let mut ping = |s: &mut Server, at: Block, wait: usize| -> Vec<Option<(u32, Block)>> {
         (0..wait).for_each(|_| s.tick());
         links.iter().for_each(|l| drop(drain(l)));
-        links[1].send(ToServer::Ping(at));
+        links[1].send(ToServer::Ping(PingAt::Block(at)));
         s.tick();
-        links.iter().map(|l| drain(l).into_iter().find_map(|m| if let ToClient::Ping { id, at, .. } = m { Some((id, at)) } else { None })).collect()
+        links.iter().map(|l| drain(l).into_iter().find_map(|m| if let ToClient::Ping { id, at: PingAt::Block(at), .. } = m { Some((id, at)) } else { None })).collect()
     };
     let feet = s.world.block_at(s.clients[1].phys.pos);
     let near = Block { pos: feet.pos + glam::IVec3::new(20, 0, 0), ..feet };
@@ -435,7 +436,7 @@ fn a_waypoint_is_shared_with_everyone_playing() {
                         assert_eq!(by, s.clients[k].player.name);
                         got = Some(spot);
                     }
-                    ToClient::Notice(n) if i == k && n.about == "waypoint" => said = n.line(),
+                    ToClient::Notice(n) if i == k && n.about == "shared" => said = n.line(),
                     _ => {}
                 }
             }
@@ -461,6 +462,36 @@ fn a_waypoint_is_shared_with_everyone_playing() {
     alone[0].send(ToServer::Share(spot));
     one.tick();
     assert!(drain(&alone[0]).iter().any(|m| matches!(m, ToClient::Notice(n) if n.title == "Nobody to share it with")));
+}
+
+/// A blueprint goes to every other player as it is; an empty book to nobody, and its sharer is told why.
+#[test]
+fn a_blueprint_is_shared_with_everyone_playing() {
+    use engine::blueprint::{Blueprint, Book, Item};
+    let (mut s, links) = server_with(3);
+    s.clients.iter_mut().zip(["ann", "bob", "cas"]).for_each(|(c, n)| c.player.name = n.into());
+    let mut share = |item: &Item| -> (Vec<Option<(String, Item)>>, Vec<String>) {
+        (0..20).for_each(|_| s.tick());
+        links.iter().for_each(|l| drop(drain(l)));
+        links[0].send(ToServer::SharePlan(item.clone()));
+        s.tick();
+        let mut said = Vec::new();
+        let got = links.iter().map(|l| drain(l).into_iter().fold(None, |got, m| match m {
+            ToClient::SharedPlan { by, item } => Some((by, item)),
+            ToClient::Notice(n) if n.about == "shared" => { said.push(n.line()); got }
+            _ => got,
+        })).collect();
+        (got, said)
+    };
+    let one = Item::One(Blueprint::one(BLOCKS.id("chest")));
+    let to = Some(("ann".to_string(), one.clone()));
+    assert_eq!(share(&one), (vec![None, to.clone(), to], vec!["Blueprint shared. It went to 2 players".to_string()]));
+    assert_eq!(share(&Item::Book(Book::default())), (vec![None; 3], vec!["This blueprint can't be shared. That book is empty.".to_string()]));
+    // another in the same breath goes to nobody, and it says so
+    links[0].send(ToServer::SharePlan(one));
+    s.tick();
+    assert!(!drain(&links[1]).iter().any(|m| matches!(m, ToClient::SharedPlan { .. })));
+    assert!(drain(&links[0]).iter().any(|m| matches!(m, ToClient::Notice(n) if n.title == "Not shared: too fast")));
 }
 
 /// A move whose pitch is no number is dropped whole, as one whose place is: the pitch goes to every other client.

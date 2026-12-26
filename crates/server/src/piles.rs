@@ -48,7 +48,7 @@ impl Server {
             return;
         }
         let tool = c.tool();
-        let told = at.map(|s| (s, edit::dig_time_with(world, &s, tool))).filter(|(_, need)| *need > 0.0).map(|(s, need)| (s, (c.hold.held(&s, now) / need).min(1.0), 1.0 / need));
+        let told = at.map(|s| (s, c.own().dig(edit::dig_time_with(world, &s, tool)))).filter(|(_, need)| *need > 0.0).map(|(s, need)| (s, (c.hold.held(&s, now) / need).min(1.0), 1.0 / need));
         self.tell_dig(i, told);
     }
 
@@ -111,7 +111,7 @@ impl Server {
         if m == AIR && !self.clients[i].creative {
             let now = self.clock();
             let held = self.clients[i].hold.held(shape, now);
-            let need = edit::dig_time_with(&self.world, shape, tool);
+            let need = self.clients[i].own().dig(edit::dig_time_with(&self.world, shape, tool));
             if held + DIG_LAG_S + need * DIG_LAG_SHARE < need {
                 return false;
             }
@@ -171,7 +171,8 @@ impl Server {
         };
         let c = &mut self.clients[i];
         // a survival dig of rock or ore leaves its rubble in the cell (ADR 0093)
-        let leave = |old: u16| if m == AIR { edit::dug(old, !c.creative) } else { put };
+        let survival = !c.creative;
+        let leave = |old: u16| if m == AIR { edit::dug(old, survival) } else { put };
         let mut drops = Vec::new();
         if !c.creative && !cells.is_empty() {
             if m == AIR {
@@ -215,6 +216,7 @@ impl Server {
                 if let Some(t) = tool {
                     items::drew(&mut slots, t, &dug);
                 }
+                let fit = (0..fit).filter(|_| c.uses_up()).count();
                 if (0..fit).any(|_| items::wear(&mut slots[c.hand as usize])) {
                     *self.item_made.entry(worn).or_default() -= 1;
                     *self.matter_out.entry("worn").or_default() += mass(worn) - slots[c.hand as usize].map_or(0.0, |l| mass(l.item));
@@ -375,7 +377,7 @@ impl Server {
         let k = c.hand as usize;
         if c.tool().is_some() && !c.creative {
             let worn = c.slots[k].map_or(AIR, |s| s.item);
-            if items::wear(&mut c.slots[k]) {
+            if c.uses_up() && items::wear(&mut c.slots[k]) {
                 *self.item_made.entry(worn).or_default() -= 1;
                 *self.matter_out.entry("worn").or_default() += mass(worn) - c.slots[k].map_or(0.0, |l| mass(l.item));
                 self.events.push(Event::Worn { item: worn, by: c.player.id });
@@ -435,7 +437,7 @@ impl Server {
         let c = &mut self.clients[i];
         let k = c.hand as usize;
         let worn = c.slots[k].map_or(AIR, |s| s.item);
-        if !c.creative && items::wear(&mut c.slots[k]) {
+        if !c.creative && c.uses_up() && items::wear(&mut c.slots[k]) {
             *self.item_made.entry(worn).or_default() -= 1;
             *self.matter_out.entry("worn").or_default() += mass(worn) - c.slots[k].map_or(0.0, |l| mass(l.item));
             self.events.push(Event::Worn { item: worn, by: c.player.id });
@@ -461,7 +463,7 @@ impl Server {
         let c = &mut self.clients[i];
         let k = c.hand as usize;
         let worn = c.slots[k].map_or(AIR, |s| s.item);
-        if items::wear(&mut c.slots[k]) {
+        if c.uses_up() && items::wear(&mut c.slots[k]) {
             *self.item_made.entry(worn).or_default() -= 1;
             *self.matter_out.entry("worn").or_default() += mass(worn) - c.slots[k].map_or(0.0, |l| mass(l.item));
             self.events.push(Event::Worn { item: worn, by: c.player.id });
@@ -492,7 +494,12 @@ impl Server {
         let had = recipe == "circuit" && self.circuit_known();
         let c = &mut self.clients[i];
         let Some(r) = engine::recipes::RECIPES.matched(&c.slots, three).filter(|r| r.name == recipe && c.vitals.dead.is_none()) else { return };
-        let (made, used, left) = engine::recipes::make(&mut c.slots, r, n as u32);
+        let (own, uses) = (c.own(), &mut c.uses);
+        let mut wears = || {
+            *uses = uses.wrapping_add(1);
+            !own.spares(*uses)
+        };
+        let (made, used, left) = engine::recipes::make_sparing(&mut c.slots, r, n as u32, &mut wears);
         for &m in &used {
             *self.item_made.entry(m).or_default() -= 1;
         }
@@ -719,6 +726,7 @@ impl Server {
                 self.clients[i].tell(Notice::new(Tone::Care, "seat", "Somebody is in it", "Take another one"));
                 return;
             }
+            let claimed = if BLOCKS.get(self.world.block(at)).is_some_and(|d| d.lie) { self.home_line(at) } else { "" };
             let c = &mut self.clients[i];
             if c.vitals.dead.is_none() && self.world.block_centre(at).distance(c.phys.pos) <= items::BENCH_REACH {
                 // (sat again while seated: it still stands up where it stood before the first)
@@ -732,7 +740,7 @@ impl Server {
                     if home {
                         c.marks.home = Some(at);
                     }
-                    let line = if home { "This is your home now: you wake here if you die" } else { "This is not your home: leave room to stand on the bed" };
+                    let line = if home { claimed } else { "This is not your home: leave room to stand on the bed" };
                     c.tell(Notice::told(Tone::Info, "home", line));
                 }
             }
@@ -766,6 +774,7 @@ impl Server {
         // A bed claimed only in sight: nothing solid on the eye-to-stand line (no wall into another's room).
         let p = self.clients[i].phys.pos;
         let bed = leaves && vitals::sleeping_place(&self.world, at) && clear_line(&self.world, p + phys::up(&self.world, p) * phys::EYE, vitals::wake_at(&self.world, at), at);
+        let claimed = if bed { self.home_line(at) } else { "" };
         let c = &mut self.clients[i];
         if near && c.vitals.dead.is_none() && window == Some("workbench") {
             c.bench = Some(at);
@@ -788,15 +797,11 @@ impl Server {
             self.clients[i].link.send(ToClient::Screen { at, open: true, reading });
         } else if near && c.vitals.dead.is_none() && window == Some("chest") {
             (c.chest, c.sent_chest) = (Some(at), None);
-            if engine::ship::is_loader(self.world.block(at)) {
-                let line = self.loader_line(at);
-                self.clients[i].tell(Notice::told(Tone::Info, "fuel loader", &line));
-            }
         } else if near && leaves && c.avatar.is_none() && c.vitals.dead.is_none() && c.marks.home != Some(at) {
             // a sleeping place claimed (needs.md): a respawn wakes it here while it stands
             let answer = if bed {
                 c.marks.home = Some(at);
-                "This is your home now: you wake here if you die"
+                claimed
             } else {
                 "You cannot sleep here: put a torch beside the leaves and leave room to stand"
             };
@@ -1029,10 +1034,13 @@ impl Server {
         // (a spectator picks up nothing, ADR 0202)
         for c in clients.iter_mut().filter(|c| c.vitals.dead.is_none() && !c.spectator) {
             let feet = c.phys.pos;
+            // (what it threw down itself comes back only at its feet, however wide its pick-up)
+            let wide = c.own().pickup();
+            let within = |by: u32| if by == c.player.id { PICK } else { wide };
             // what it put down waits until it steps away from it (or it rolled away)
             c.laid.retain(|&id| world.rigid.get(id).is_some_and(|b| b.pos.distance(feet) <= PICK));
             // the loose stacks within reach of its feet (ADR 0341), in id order
-            let near: Vec<u32> = world.rigid.list.iter().filter(|b| b.loose.is_some_and(|l| !waits(l.wait, c.player.id, *tick)) && !c.laid.contains(&b.id) && b.pos.distance(feet) <= PICK).map(|b| b.id).collect();
+            let near: Vec<u32> = world.rigid.list.iter().filter(|b| b.loose.is_some_and(|l| !waits(l.wait, c.player.id, *tick) && b.pos.distance(feet) <= within(l.wait.0)) && !c.laid.contains(&b.id)).map(|b| b.id).collect();
             for id in near {
                 let Some(l) = world.rigid.get_mut(id).and_then(|b| b.loose.as_mut()) else { continue };
                 let left = items::give(&mut c.slots, l.stack);
@@ -1047,10 +1055,11 @@ impl Server {
                 }
             }
             let mid = world.block_at(feet + phys::up(world, feet) * 0.5);
-            for (dz, dy, dx) in (-1..=1).flat_map(|z| (-1..=1).flat_map(move |y| (-1..=1).map(move |x| (z, y, x)))) {
+            let r = (wide + 0.5) as i32;
+            for (dz, dy, dx) in (-r..=r).flat_map(|z| (-r..=r).flat_map(move |y| (-r..=r).map(move |x| (z, y, x)))) {
                 let b = Block { pos: mid.pos + glam::IVec3::new(dx, dy, dz), ..mid };
                 let Some(p) = piles.get_mut(&key(b)) else { continue };
-                if waits(p.wait, c.player.id, *tick) || world.block_centre(b).distance(feet) > PICK {
+                if waits(p.wait, c.player.id, *tick) || world.block_centre(b).distance(feet) > within(p.wait.0) {
                     continue;
                 }
                 let mut took = false;
@@ -1206,7 +1215,7 @@ impl Server {
                 let d = BLOCKS.get(old).expect("a known block");
                 // held for the block's dig time, as a dig of the ground: the first `Body` begins it, one after the
                 // time breaks it; one begun too long ago (let go) begins it again
-                let need = edit::block_time(d, tool) as f64;
+                let need = c.own().dig(edit::block_time(d, tool)) as f64;
                 let held = c.body_dig.filter(|&(b, cell, _)| (b, cell) == (id, at)).map(|(_, _, t0)| now - t0);
                 let enough = |h: f64| h + DIG_LAG_S as f64 + need * DIG_LAG_SHARE as f64 >= need && h <= need + 1.0;
                 if need > DIG_LAG_S as f64 && !held.is_some_and(enough) {
@@ -1234,7 +1243,7 @@ impl Server {
                 if let Some(t) = tool.filter(|t| t.fits(d)) {
                     items::drew(&mut c.slots, t, &[d]);
                 }
-                if tool.is_some_and(|t| t.fits(d)) && items::wear(&mut c.slots[k]) {
+                if tool.is_some_and(|t| t.fits(d)) && c.uses_up() && items::wear(&mut c.slots[k]) {
                     *self.item_made.entry(worn).or_default() -= 1;
                     *self.matter_out.entry("worn").or_default() += mass(worn) - c.slots[k].map_or(0.0, |l| mass(l.item));
                     self.events.push(Event::Worn { item: worn, by: c.player.id });
@@ -1323,7 +1332,9 @@ impl Server {
         let c = &mut self.clients[i];
         c.slots[k] = Some(Stack { n: st.n - n, ..st }).filter(|o| o.n > 0);
         let p = self.world.block_centre(at);
-        let into = self.let_go(p, DVec3::ZERO, vec![Stack { n, ..st }], (0, 0), 0);
+        // (its own, so that a wide pick-up leaves it there: `pick_up`)
+        let wait = (self.clients[i].player.id, self.tick + THROW_WAIT);
+        let into = self.let_go(p, DVec3::ZERO, vec![Stack { n, ..st }], wait, 0);
         self.clients[i].laid.extend(into);
         true
     }

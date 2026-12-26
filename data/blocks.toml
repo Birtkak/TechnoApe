@@ -2405,7 +2405,7 @@ colour = [0.78, 0.47, 0.30]
 colour2 = [0.60, 0.34, 0.20]
 pattern = "frame"
 metal = 0.8
-tip = ["Carries water from a pump to a boiler"]
+tip = ["Carries water from a pump to a boiler", "Bursts over 16 bar"]
 
 # A clear pipe (the developer, 2026-12-13): a copper pipe a wrench turns to a cage, so the water moving in its bore
 # is seen; the same pipe cell as far as the water is concerned.
@@ -2440,7 +2440,7 @@ colour = [0.55, 0.57, 0.60]
 colour2 = [0.62, 0.45, 0.25]
 pattern = "frame"
 metal = 0.8
-tip = ["Holds a block of water on the pipe line"]
+tip = ["Holds a block of water on the pipe line", "Bursts over 25 bar"]
 
 # Lagged pipe (ADR 0445): a copper pipe wrapped in plant fibre, a pipe in every other way, that loses a quarter of
 # a bare pipe's heat.
@@ -6452,6 +6452,7 @@ pattern = "plain"
 [[block]]
 id = 1500
 name = "radiator"
+model = "radiator"
 tip = ["A pipe in copper fins: cools the water in a loop", "Put it in the line from a hot machine"]
 hardness = 0.8
 tool = "pick"
@@ -9151,6 +9152,7 @@ pattern = "plain"
 [[block]]
 id = 3310
 name = "elevator desk"
+model = "elevator desk"
 tip = ["In place of an anchor footing: shows what the elevator still needs"]
 hardness = 4.0
 tool = "pick"
@@ -9163,6 +9165,7 @@ pattern = "frame"
 [[block]]
 id = 3311
 name = "elevator control desk"
+model = "elevator control desk"
 window = "screen"
 drops = "elevator desk"
 hardness = 4.0
@@ -9202,6 +9205,7 @@ pattern = "frame"
 [[block]]
 id = 3314
 name = "pod pad"
+model = "pod pad"
 window = "chest"
 tip = ["Put in one of what you want: the space elevator sends more", "yellow: The last of each thing stays, so it keeps asking"]
 hardness = 4.0
@@ -12261,3 +12265,51 @@ sound = "metal"
 colour = [0.32, 0.33, 0.35]
 colour2 = [0.72, 0.47, 0.11]
 pattern = "planks"
+
+# Rare finds ([draft]; data/finds.toml): what lies in the heart of a fresh meteorite, hard and tough iron with much nickel in it, still warm. Hammered cold,
+# as the first iron people ever worked was.
+[[block]]
+id = 3104
+name = "star iron"
+tip = ["The heart of a fresh meteorite", "gold: Hammered cold onto a stick it beats steel"]
+hardness = 8.0
+tool = "pick"
+grade = 2
+stack = 16
+sound = "metal"
+light = [0.10, 0.045, 0.015]
+colour = [0.36, 0.38, 0.46]
+colour2 = [0.20, 0.21, 0.28]
+colour3 = [0.95, 0.62, 0.28]
+metal = 0.5
+pattern = "speckle"
+
+# The walls of a crystal hollow.
+[[block]]
+id = 3105
+name = "glowing amethyst"
+tip = ["From a crystal hollow, which opens now and then", "It gives light and needs no power"]
+hardness = 3.0
+tool = "pick"
+grade = 1
+stack = 64
+sound = "glass"
+light = [0.17, 0.085, 0.26]
+colour = [0.55, 0.32, 0.82]
+colour2 = [0.36, 0.17, 0.62]
+colour3 = [0.90, 0.74, 1.00]
+pattern = "speckle"
+
+[[block]]
+id = 3106
+name = "amethyst"
+tip = ["From a crystal hollow, which opens now and then"]
+hardness = 3.0
+tool = "pick"
+grade = 1
+stack = 64
+sound = "glass"
+colour = [0.43, 0.24, 0.68]
+colour2 = [0.28, 0.13, 0.50]
+colour3 = [0.76, 0.58, 0.92]
+pattern = "speckle"

@@ -207,6 +207,7 @@ impl Server {
                             let o = DVec3::new(x as f64, y as f64, z as f64);
                             let b = self.world.block_at(p + o);
                             if o.length() <= r && seen.insert(b) && BLOCKS.solid(self.world.block(b)) {
+                                self.struck(b);
                                 self.world.set_block(b, engine::blocks::AIR);
                                 changed.push((b, engine::blocks::AIR));
                             }
@@ -510,6 +511,9 @@ impl Server {
             let thrown = if throw { std::mem::take(&mut f.c.thrown) } else { Vec::new() };
             for n in start..end {
                 let (b, m) = self.forming[k].c.edits[n];
+                if m == engine::blocks::AIR {
+                    self.struck(b);
+                }
                 self.world.set_block(b, m);
                 changed.push((b, m));
             }
@@ -1393,6 +1397,24 @@ usage: /timewarp <1 to {MAX_WARP}|up|down>"),
                 self.fall_asker = Some(self.clients[i].player.id);
                 "the clock is a second before the next meteorite fall".into()
             }
+            Some("find") => {
+                // the rare finds' playtest ([draft]): one now, near the asker (`finds`)
+                let c = &self.clients[i];
+                if !c.creative && !c.spectator {
+                    return "/find is a playtest's: /playmode creative or spectator first".into();
+                }
+                use engine::finds::Kind;
+                let kind = match w.get(1).map(|s| s.to_lowercase()).as_deref() {
+                    None => None,
+                    Some("meteorite") => Some(Kind::Meteorite),
+                    Some("hollow") => Some(Kind::Hollow),
+                    Some("vein") => Some(Kind::Vein),
+                    Some("go") => return self.go_to_find(i),
+                    Some(_) => return "usage: /find [meteorite|hollow|vein], then /find go".into(),
+                };
+                self.finds.asked = Some((self.clients[i].player.id, kind));
+                "a find comes near you; the map marks it".into()
+            }
             Some("shiphit") => {
                 // the dangers of space, to be tried (ADR 0610, `dangers`): one at the ship the asker is aboard, at its warning's time
                 let c = &self.clients[i];
@@ -1622,9 +1644,10 @@ usage: /timewarp <1 to {MAX_WARP}|up|down>"),
                 let nums: Vec<i32> = w.iter().skip(1).rev().take(4).map_while(|s| s.parse().ok()).collect();
                 let (words, at) = if nums.len() == 4 { (&w[1..w.len() - 4], Some(nums)) } else { (&w[1..], None) };
                 let name = words.join(" ");
-                let Some(d) = block_named(&name) else {
+                // (air: the block there is taken away)
+                let Some(d) = block_named(&name).or_else(|| BLOCKS.get(AIR).filter(|_| name == "air")) else {
                     if name.is_empty() {
-                        return "usage: /place <block> [face i j layer]".into();
+                        return "usage: /place <block> [face i j layer] (air takes one away)".into();
                     }
                     return format!("no block '{name}'{}", like_block(&name));
                 };
@@ -1771,12 +1794,22 @@ usage: /timewarp <1 to {MAX_WARP}|up|down>"),
                         None => return format!("no look '{a}': {all}"),
                     },
                 };
-                self.worn.insert(name, to.clone());
-                self.looks_due = true;
-                format!("your look is {}", short(&to))
+                let told = format!("your look is {}", short(&to));
+                self.take_look(i, to);
+                told
             }
             Some(other) => format!("unknown command /{other}\n  /help lists the commands"),
         }
+    }
+
+    /// Client `i` takes the look `to`, if this server has it (ADR 0212). All are told their looks either way: whoever asked wears it on its
+    /// own screen already.
+    pub(super) fn take_look(&mut self, i: usize, to: String) {
+        let name = &self.clients[i].player.name;
+        if !name.is_empty() && self.looks.contains(&to) {
+            self.worn.insert(name.clone(), to);
+        }
+        self.looks_due = true;
     }
 
     /// Works out once what the first to join would else wait for with everybody (some 50 ms): the seas' volumes and the journal's file.

@@ -161,11 +161,17 @@ def clip(k, name, length, keys, state="placed", effects=()):
     state_(k, state, name, effects)
 
 
+# what is heard a few steps off (rows of data/sounds.toml, made by tools/machine-sounds.py)
+HEARD = {"tesla coil": "coil.zap", "turning gears": "gears.turn", "orrery": "gears.turn", "small beam engine": "engine.toy", "puffing pipes": "pipe.hiss", "desk fan": "fan.desk", "server rack": "rack.hum", "standing torch": "torch.burn"}
+
+
 def state_(k, state, clip=None, effects=()):
     points = "".join(f'\n[[point]]\nname = "at {n}"\npart = "body"\nat = {[round(v / 4, 3) for v in at]}\n' for n, (_, at) in enumerate(effects))
     k.tail = points + k.tail + f'\n[[state]]\nname = "{state}"\n' + (f'clip = "{clip}"\n' if clip else "")
     if effects:
         k.tail += "effects = [" + ", ".join(f'{{ effect = "{e}", point = "at {n}" }}' for n, (e, _) in enumerate(effects)) + "]\n"
+    if k.name in HEARD:
+        k.tail += f'sound = "{HEARD[k.name]}"\n'
 
 
 def round_and_round(part, axis, seconds, turns=1, way=1):

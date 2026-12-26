@@ -1,11 +1,10 @@
 //! Server: Titan's floods (`engine::floods`): those in a valley warned as the storm gathers, and what stands low in it washed loose.
 //! Nothing outside the marked ground is touched, nor a valley somebody had built in before the map marked it (`judge_floods`).
+use super::vents::TOLD_M;
 use super::*;
 use engine::floods::{Phase, WARN_S};
 use engine::notice::{Notice, Tone};
 
-/// How far past a valley's own ground a player is told of its storm, m.
-const TOLD_M: f64 = 500.0;
 /// The most things washed loose at a time (each `LOOK_S` s).
 const LOOSE: usize = 48;
 const LOOK_S: u64 = 2;
@@ -42,6 +41,7 @@ impl Server {
                     let inside = self.world.valley_of(b, d) == Some(k);
                     if inside {
                         c.tell(told(now, true, secs));
+                        c.valley = Some((b, k));
                         told_of.push((c.player.id, v.with));
                     } else if now == Phase::Gathers && v.mid.distance(d) * body.radius < v.reach + TOLD_M {
                         near.push((c.player.id, v.with, told(now, false, secs)));
@@ -61,7 +61,12 @@ impl Server {
         for c in &mut self.clients {
             let at = self.world.valley_at(c.phys.pos);
             if at.is_some() && at != c.valley && !c.spectator {
-                c.tell(Notice::new(Tone::Care, "flood:area", "This valley floods at times", "Build outside its blue dots on the map"));
+                // (who walks in while its storm gathers or its river is up was told of neither)
+                let f = at.and_then(|(b, k)| self.world.flood_now(b, k)).map(|f| (f.phase(self.world.time), (f.start - self.world.time).clamp(0.0, WARN_S)));
+                c.tell(match f {
+                    Some((p @ (Phase::Gathers | Phase::Rises | Phase::Stands), secs)) => told(p, true, secs),
+                    _ => Notice::new(Tone::Care, "flood:area", "This valley floods at times", "Build outside its blue dots on the map"),
+                });
             }
             c.valley = at;
         }
@@ -124,8 +129,9 @@ fn loosens(m: u16) -> bool {
 /// What a player is told as a valley's storm gathers and as its river rises: what is the matter, then what to do about it.
 fn told(p: Phase, inside: bool, secs: f64) -> Notice {
     match (p, inside) {
-        (Phase::Gathers, true) => Notice::new(Tone::Bad, "flood", format!("This valley floods in {:.0} minutes", (secs / 60.0).ceil()), "Climb out past the blue dots on the map"),
+        (Phase::Gathers, true) => Notice::new(Tone::Bad, "flood", format!("This valley floods in {}", crate::vents::left(secs)), "Climb out past the blue dots on the map"),
         (Phase::Gathers, false) => Notice::new(Tone::Info, "flood", "A valley near you is about to flood", "Stay outside its blue dots on the map"),
+        (Phase::Stands, _) => Notice::new(Tone::Bad, "flood", "This valley is flooded", "Get to high ground now"),
         _ => Notice::new(Tone::Bad, "flood", "The river is rising", "Get to high ground now"),
     }
 }

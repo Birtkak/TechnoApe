@@ -144,6 +144,11 @@ pub(crate) fn edges(w: f32, h: f32) -> [f32; 4] {
     [w / 2.0 - WIDE, h - TOP, w / 2.0 + WIDE, h - FOOT]
 }
 
+/// Where what stands at the ball's right begins on a screen `w` px wide.
+fn beside(w: f32) -> f32 {
+    w / 2.0 + WIDE + 8.0
+}
+
 impl App {
     /// Whether this player turns a ship by hand.
     pub(crate) fn steers(&self) -> bool {
@@ -153,6 +158,11 @@ impl App {
     /// How high the closed chat must end to stay off the ball on a screen `w` px wide: on a narrow one it ran over it.
     pub(crate) fn ball_lift(&self, w: f32) -> Option<f32> {
         (self.steers() && reaches(w, crate::hud::chat_right())).then_some(crate::hud::chat_over(TOP + 8.0))
+    }
+
+    /// Where the ball ends at the right on a screen `w` px wide, 0 without one: the radiation readout lay across it.
+    pub(crate) fn ball_right(&self, w: f32) -> f32 {
+        if self.steers() { beside(w) } else { 0.0 }
     }
 
     pub(crate) fn ball_draw(&self, p: &mut Paint) {
@@ -197,6 +207,19 @@ mod tests {
         }
         // the chat ran over it at 1280, and has room beside it at 1920
         assert!(reaches(1280.0, hud::chat_right()) && !reaches(1920.0, hud::chat_right()));
+    }
+
+    /// The radiation of space stands beside the ball, whole on the screen: it lay across the ball's right half (seen 2026-12-26, flown in survival).
+    #[test]
+    fn the_radiation_stands_beside_the_ball() {
+        for (_, _, _, w, h) in crate::ui_fit::ui_sizes() {
+            for (storm, panes) in [(None, 0), (Some((true, 599)), 2)] {
+                let mut p = Paint::new(w, h);
+                hud::radiation(&mut p, 1234.5, 123.4, storm, 0.0, 0.0, panes, beside(w));
+                let (left, right) = p.out.iter().fold((f32::MAX, 0.0f32), |(a, b), r| (a.min((1.0 + r.xy[0]) / 2.0 * w), b.max((1.0 + r.xy[2]) / 2.0 * w)));
+                assert!(left >= edges(w, h)[2] && right <= w, "{w} x {h}: {left} to {right}, the ball ends at {}", edges(w, h)[2]);
+            }
+        }
     }
 
     /// While the computer flies no hold is lit: it said "Prograde" while the ship braked the other way.

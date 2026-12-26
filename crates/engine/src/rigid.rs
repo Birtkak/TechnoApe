@@ -73,6 +73,8 @@ const WORLD_POINTS_FROM: usize = 27;
 /// shortcut: the planet's corners are probed only when a body's box spans fewer lattice points than this; a larger
 /// awake body relies on its own points, until a coarse tree of the ground's surface replaces the box scan.
 const WORLD_POINTS_MAX: i64 = 20_000;
+/// Bodies of a smaller radius, m, look for open air round them before their points are probed (`Ground::clear`).
+const SMALL: f64 = 2.0;
 /// A body's box holds at most this many cells (ADR 0226): a yard in orbit at its longest, with room round it.
 pub const MAX_CELLS: usize = 1 << 19;
 const DIRS: [IVec3; 6] = [IVec3::X, IVec3::NEG_X, IVec3::Y, IVec3::NEG_Y, IVec3::Z, IVec3::NEG_Z];
@@ -81,11 +83,12 @@ const DIRS: [IVec3; 6] = [IVec3::X, IVec3::NEG_X, IVec3::Y, IVec3::NEG_Y, IVec3:
 /// a second (its heave is about 13 rad/s on Terra) and iron sinks at about 2 m/s.
 const LIQUID_DRAG: f64 = 8.0;
 /// More loose stacks than this in the 3 m cube round one and it is of a crowd (`Bodies::crowd`, ADR 0474): it is poured
-/// (`Bodies::pour`), not solved. Over a death's 36, so what a player lets go tumbles as ever.
+/// (`Bodies::pour`), not solved, however little they touch each other (`PACK`).
 pub const CROWD: usize = 48;
 /// Nor does the solver take an island whose stacks touch each other at more points than this: they lie in each other
-/// (some 18 at one point do), and it is poured that step. A tick of them solved is some 50 ms in the test build.
-const PACK: usize = 1_700;
+/// (some 18 at one point do), and it is poured that step. A tick of them solved is some 9 ms in the test build: a dozen
+/// mixed stacks tumble, a full pack let go at a death is poured (at 1,700 it took the whole tick, for a second).
+const PACK: usize = 400;
 /// A poured stack rests in a third of a cell a side (about 33 cm); this many fit in one.
 const THIRD_HOLDS: u32 = 4;
 /// How far over a build's reach its heap of stacks may go, m.
@@ -645,6 +648,27 @@ impl<'a> Ground<'a> {
     pub fn axes(&self, bi: usize, face: usize, g: DVec3) -> [DVec3; 3] {
         let h = 0.01;
         [DVec3::X, DVec3::Y, DVec3::Z].map(|e| (self.at(bi, face, g + e * h) - self.at(bi, face, g - e * h)) / (2.0 * h))
+    }
+
+    /// Whether no point within `r` metres of `p` is in or beside solid ground: `probe` finds nothing at any of them.
+    fn clear(&self, p: DVec3, r: f64) -> bool {
+        let (bi, face, g) = self.world.grid_at(p);
+        if self.world.bodies[bi].gas || !self.world.loaded(bi) {
+            return true;
+        }
+        // (near a cube's corner the columns narrow and lean within the body's own width, so no box of them is sure to hold it, and there
+        // are more of them than it has points)
+        let (n, m) = (self.world.bodies[bi].n as f64, (self.world.bodies[bi].n / 16).min(128) as f64);
+        if g.x.min(n - g.x) < m && g.y.min(n - g.y) < m {
+            return false;
+        }
+        // (in the grid's units, each axis by itself, as the old grid's lean; twice the margin, for its bend over so small a way)
+        let [x, y, z] = self.axes(bi, face, g);
+        let lean = DMat3::from_cols(x, y, z).inverse().transpose();
+        let r = DVec3::new(lean.x_axis.length(), lean.y_axis.length(), lean.z_axis.length()) * r + 2.0 * MARGIN;
+        let (lo, hi) = ((g - r).floor().as_ivec3(), (g + r).floor().as_ivec3());
+        // (from below: what is near lies there)
+        (lo.z..=hi.z).all(|z| (lo.y..=hi.y).all(|y| (lo.x..=hi.x).all(|x| !self.solid(bi, face, IVec3::new(x, y, z)))))
     }
 
     /// Where world point p leaves the planet's solid: the outward normal and the depth in metres, or a speculative
@@ -1330,6 +1354,12 @@ impl Bodies {
                 continue;
             }
             let s = a.sh();
+            // (a block has 44 points: a strike's ejecta, minutes in the air over a small moon, asked the ground for each of them)
+            if s.radius < SMALL && ground.clear(a.pos, s.radius) {
+                #[cfg(test)]
+                assert!(s.points.iter().all(|&lp| ground.probe(a.to_world(lp)).is_none()), "body {ai} touches the ground it was said to be clear of");
+                continue;
+            }
             for (k, &lp) in s.points.iter().enumerate() {
                 let wp = a.to_world(lp);
                 if let Some((n, depth)) = ground.probe(wp) {
@@ -2087,6 +2117,59 @@ mod tests {
         (w, Block { pos: base.pos + IVec3::Z, ..base })
     }
 
+    /// Open air is clear of ground, and a place over, beside or in it is not. (That a block said to be clear touches nothing is asked in
+    /// `gather`, of every body of every test here.)
+    #[test]
+    fn a_block_in_open_air_asks_the_ground_nothing() {
+        let (w, over) = floor();
+        let ground = Ground::new(&w);
+        let up = |n: f64| w.block_centre(over) + (w.block_centre(Block { pos: over.pos + IVec3::Z, ..over }) - w.block_centre(over)) * n;
+        let r = 0.75f64.sqrt();
+        assert!(ground.clear(up(2.0), r) && ground.clear(up(5.0), r));
+        assert!(!ground.clear(up(0.5), r) && !ground.clear(up(0.0), r) && !ground.clear(up(-1.0), r));
+        let beside = w.block_centre(Block { pos: over.pos + IVec3::new(5, 0, -1), ..over });
+        assert!(!ground.clear(beside, r));
+    }
+
+    /// Nor does it touch anything where the grid leans: among pillars near a cube's corner, by its edge and in the open face, on the square grid
+    /// and the old one, no point of a block said to be clear finds ground.
+    #[test]
+    fn clear_air_holds_no_ground_by_a_corner_or_an_edge() {
+        let (stone, r) = (BLOCKS.id("stone"), 0.75f64.sqrt());
+        let mut rnd = 1u64;
+        let mut rnd = |n: i32| {
+            rnd = rnd.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+            (rnd >> 33) as i32 % n
+        };
+        let mut said = 0;
+        for (n, warp) in [(288, 1.0), (288, 0.0), (6144, 1.0), (6144, 0.0)] {
+            let mut w = World::new(n, 32, 5);
+            std::sync::Arc::get_mut(&mut std::sync::Arc::get_mut(&mut w.bodies).unwrap()[0]).unwrap().warp = warp;
+            let m = (n / 16).min(128);
+            for (i, j) in [(0, 0), (4, 4), (12, 3), (30, 30), (m, 2), (m, m), (m + 9, m / 2), (n / 2, 0), (n / 3, n / 2)] {
+                let g = w.air_over_ground(0, w.bodies[0].dir(0, i as f64 + 6.0, j as f64 + 6.0)).pos.z + 6;
+                let at = |x: i32, y: i32, z: i32| Block { body: 0, face: 0, pos: IVec3::new(i + x, j + y, g + z) };
+                for _ in 0..5 {
+                    let (x, y) = (rnd(12), rnd(12));
+                    (0..4).for_each(|z| w.set_block(at(x, y, z), stone));
+                }
+                let ground = Ground::new(&w);
+                for _ in 0..4000 {
+                    let p = w.block_centre(at(rnd(12), rnd(12), rnd(5))) + DVec3::new(rnd(100) as f64, rnd(100) as f64, rnd(100) as f64) / 100.0 - 0.5;
+                    if !ground.clear(p, r) {
+                        continue;
+                    }
+                    said += 1;
+                    for _ in 0..60 {
+                        let d = (DVec3::new(rnd(200) as f64, rnd(200) as f64, rnd(200) as f64) - 100.0).normalize_or(DVec3::X);
+                        assert!(ground.probe(p + d * r).is_none(), "n {n}, warp {warp}, by column {i} {j}: ground within {r} m of {p}");
+                    }
+                }
+            }
+        }
+        assert!(said > 1000, "clear at {said} places");
+    }
+
     /// Heavy debris is never at rest at the top of its way: it is over the speed for rest again before it would sleep, on Terra, Luna and lighter bodies.
     #[test]
     fn debris_does_not_sleep_in_the_air() {
@@ -2520,16 +2603,19 @@ mod tests {
         fast.spawn(d, c.clone(), c0 + DVec3::X * r0 + DVec3::X * 1.02, DQuat::IDENTITY, false);
         fast.list[4].v = fast.list[0].v;
         assert!(alike_to_the_reference(&fast, &w, 30, "all fast") > 1);
-        // a heap: twelve stacks let go at one place and a stack of three
+        // a heap: twelve stacks let go over each other (far enough apart to be solved, the reference pours none) and a stack of three
         let mut heap = Bodies::default();
         for k in 0..3 {
             heap.spawn(d, c.clone(), mid + turn * DVec3::new(2.5, 0.0, 0.0) + up * (k as f64 * 1.01 + 0.52), turn, false);
         }
         for k in 0..12 {
             let rot = turn * DQuat::from_euler(glam::EulerRot::XYZ, k as f64 * 0.7, k as f64 * 0.3, 0.0);
-            loose(&mut heap, BLOCKS.id("stone"), if k % 3 == 0 { DVec3::splat(0.2) } else { DVec3::new(0.3, 0.3, 0.06) }, 3.0, mid - turn * DVec3::X * 1.5 + up * (0.5 + k as f64 * 0.05), rot, turn * DVec3::new((k % 4) as f64 * 0.3 - 0.5, 0.0, 0.0));
+            loose(&mut heap, BLOCKS.id("stone"), if k % 3 == 0 { DVec3::splat(0.2) } else { DVec3::new(0.3, 0.3, 0.06) }, 3.0, mid - turn * DVec3::X * 1.5 + up * (0.5 + k as f64 * 0.2), rot, turn * DVec3::new((k % 4) as f64 * 0.3 - 0.5, 0.0, 0.0));
         }
         alike_to_the_reference(&heap, &w, 240, "a heap");
+        let mut met = heap.clone();
+        run(&mut met, &w, 0.5);
+        assert!(met.contacts_made > 0 && met.out.iter().all(|o| !o), "the heap is solved, not poured");
         // sleepers struck: three cubes at rest, one thrown at them
         let mut struck = Bodies::default();
         for x in [-1.0, 0.0, 1.0] {

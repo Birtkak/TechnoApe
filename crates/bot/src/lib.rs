@@ -46,7 +46,7 @@ extern crate engine;
 
 use engine::edit::Shape;
 use engine::items::{Holder, Slot, ITEMS};
-use engine::net::{Link, Recv, ToClient, ToServer, TICK_HZ};
+use engine::net::{Link, PingAt, Recv, ToClient, ToServer, TICK_HZ};
 use engine::phys::{self, Input};
 use engine::world::World;
 use glam::DVec3;
@@ -72,6 +72,8 @@ pub enum Cmd {
     Ping(DVec3),
     /// Shares a waypoint at this offset with the others, named by the rest of the line (`ToServer::Share`).
     Share(DVec3, String),
+    /// Shares a blueprint of a row of this many of the block named (`ToServer::SharePlan`).
+    ShareRow(usize, String),
     /// The map shows this body (its number in `data/bodies.toml`), so its air is asked for; 0: the home, no other air.
     Map(u16),
     /// Items (ADR 0074): report slots, move within them, throw, pile at a cell, creative grid by name.
@@ -143,6 +145,7 @@ pub fn parse(line: &str) -> Result<Option<Cmd>, String> {
         "report" => Cmd::Report,
         "say" => Cmd::Say(w[1..].join(" ")),
         "ping" => Cmd::Ping(v()?),
+        "sharerow" => Cmd::ShareRow(w.get(1).and_then(|n| n.parse().ok()).unwrap_or(1), w.get(2..).unwrap_or_default().join(" ")),
         "share" => Cmd::Share(v()?, w.get(4..).unwrap_or_default().join(" ")),
         "map" => Cmd::Map(num(1)? as u16),
         "slots" => Cmd::Slots,
@@ -552,7 +555,7 @@ impl Bot {
                 // bots stand clear of bodies for now (ADR 0226)
                 Recv::Msg(ToClient::Rigid { .. }) => {}
                 // a chest's window (lane C): `take`/`put` reach its slots by its cell, as a furnace's
-                Recv::Msg(ToClient::Chest { .. }) => {}
+                Recv::Msg(ToClient::Chest { .. } | ToClient::Doing { .. }) => {}
                 // furnaces' glow (ADR 0276): nothing a bot sees
                 Recv::Msg(ToClient::Heats(_)) => {}
                 // other players' dev tool beams (ADR 0361): nothing a bot sees
@@ -570,7 +573,11 @@ impl Bot {
                     self.notes.push(format!("{{\"bot\":{:?},\"prospect\":[{}],\"reach\":{reach},\"way\":{way}}}", self.name, heard.join(",")));
                     self.asking = None;
                 }
-                Recv::Msg(ToClient::Ping { name, at, .. }) => self.notes.push(format!("{{\"bot\":{:?},\"ping\":{:?},\"by\":{name:?}}}", self.name, at.pos.to_array())),
+                Recv::Msg(ToClient::Ping { name, at, .. }) => self.notes.push(format!("{{\"bot\":{:?},\"ping\":{:?},\"by\":{name:?}}}", self.name, match at {
+                PingAt::Block(b) => b.pos.to_array(),
+                PingAt::Ship(_, cell) => cell,
+            })),
+                Recv::Msg(ToClient::SharedPlan { by, item }) => self.notes.push(format!("{{\"bot\":{:?},\"blueprint\":{:?},\"by\":{by:?}}}", self.name, item.name())),
                 Recv::Msg(ToClient::Shared { by, spot }) => self.notes.push(format!("{{\"bot\":{:?},\"shared\":{:?},\"by\":{by:?}}}", self.name, spot.name)),
                 Recv::Msg(ToClient::Notice(n)) => self.notes.push(format!("{{\"bot\":{:?},\"notice\":{:?}}}", self.name, n.line())),
                 Recv::Msg(ToClient::Chat(t)) => self.notes.push(format!("{{\"bot\":{:?},\"chat\":{t:?}}}", self.name)),
@@ -584,7 +591,7 @@ impl Bot {
                 // (a bot draws no sea: ADR 0255)
                 Recv::Msg(ToClient::Waves { .. }) => {}
                 // (nor a map: what it charted is the game's)
-                Recv::Msg(ToClient::Cells(_) | ToClient::Opened { .. } | ToClient::Voyage { .. } | ToClient::Slipway { .. } | ToClient::Charts(_) | ToClient::Satellites(_) | ToClient::Tethers(_) | ToClient::Aways(_) | ToClient::Overlay(_) | ToClient::Stores(_) | ToClient::Tally(_) | ToClient::Signs(_) | ToClient::LiftOff(_) | ToClient::Factory(_) | ToClient::Alarms(_) | ToClient::FarSky { .. } | ToClient::QuietVents(_) | ToClient::Rooms(_) | ToClient::Pots(_) | ToClient::Totals(_) | ToClient::Gas(_)) => {}
+                Recv::Msg(ToClient::Cells(_) | ToClient::Opened { .. } | ToClient::Voyage { .. } | ToClient::Slipway { .. } | ToClient::Charts(_) | ToClient::Satellites(_) | ToClient::Tethers(_) | ToClient::Aways(_) | ToClient::Overlay(_) | ToClient::Find(_) | ToClient::Stores(_) | ToClient::Inside { .. } | ToClient::Tally(_) | ToClient::Boosts(_) | ToClient::Signs(_) | ToClient::LiftOff(_) | ToClient::Factory(_) | ToClient::Alarms(_) | ToClient::FarSky { .. } | ToClient::QuietVents(_) | ToClient::Rooms(_) | ToClient::Pots(_) | ToClient::Totals(_) | ToClient::Gas(_)) => {}
                 // a far tile's coarse copy takes the whole one back (ADR 0250)
                 Recv::Msg(ToClient::FarWater(v)) => {
                     if let Some(w) = self.world.as_mut() {
@@ -711,13 +718,18 @@ impl Bot {
                 self.hand = *k;
                 self.link.send(ToServer::Hand(*k));
             }
-            Cmd::Ping(d) => self.link.send(ToServer::Ping(w.block_at(self.feet() + *d))),
+            Cmd::Ping(d) => self.link.send(ToServer::Ping(PingAt::Block(w.block_at(self.feet() + *d)))),
             Cmd::Share(d, name) => {
                 let at = self.feet() + *d;
                 let body = w.frame_at(at);
                 if let Some(b) = w.bodies.get(body) {
                     self.link.send(ToServer::Share(engine::net::Spot { name: name.clone(), body: body as u16, rel: (at - b.centre).to_array(), colour: 5, icon: 0 }));
                 }
+            }
+            Cmd::ShareRow(n, name) => {
+                use engine::blueprint::{Blueprint, Cell, Item};
+                let cells = (0..*n as i16).map(|k| Cell { at: [k, 0, 0], block: engine::blocks::BLOCKS.id(name), sets: None }).collect();
+                self.link.send(ToServer::SharePlan(Item::One(Blueprint::of(&format!("Row of {name}"), cells, Vec::new()))));
             }
             Cmd::Strike(d) => self.link.send(ToServer::Strike(w.block_at(self.feet() + *d))),
             Cmd::Bucket(d, fill) => {
@@ -894,7 +906,7 @@ impl Bot {
                 self.link.send(ToServer::Items { seq: self.seq, from, to, n });
             }
             Cmd::Sort => {
-                for (a, b, n) in engine::items::sort_moves(&self.slots) {
+                for (a, b, n) in engine::items::sort_moves(&self.slots, 0) {
                     self.seq += 1;
                     self.link.send(ToServer::Items { seq: self.seq, from: (Holder::Ape, a as u16), to: (Holder::Ape, b as u16), n });
                 }

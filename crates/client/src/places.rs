@@ -57,6 +57,8 @@ impl View {
 pub enum Pick {
     World(usize),
     You,
+    /// Another player, by its id (`friends`).
+    Friend(u32),
     /// The game's own marks (`App::marks`) by their colour: home, or the last death (`nav::DEATH_K`).
     Mark(usize),
     Waypoint(usize),
@@ -205,6 +207,20 @@ pub(crate) fn nature(w: &engine::world::World, b: usize) -> Vec<Line> {
         None => {}
     }
     out
+}
+
+/// The storm of body `b`: in how long the next comes, or how long the one that blows stays. None where none come.
+pub(crate) fn weather(w: &engine::world::World, b: usize) -> Option<Line> {
+    use engine::{acidrain, duststorm, duststorm::Storm, notice::wait};
+    let t = w.time;
+    let (what, now, next) = match duststorm::next_in(w, b, t) {
+        Some(s) => ("Dust storm", duststorm::at(w, b, t), s),
+        None => ("Acid rain", acidrain::at(w, b, t), acidrain::next_in(w, b, t)?),
+    };
+    Some(match now {
+        Storm::On { left, .. } => line(Sign::Time, format!("{what}: {} left", wait(left)), AMBER),
+        _ => line(Sign::Time, format!("{what} in {}", wait(next)), GREY),
+    })
 }
 
 /// The most letters a line of the card has.
@@ -617,6 +633,8 @@ mod tests {
         assert!(of("Venus").contains("west") && of("Uranus").contains("side") && of("Hyperion").contains("Tumbles") && of("Mars").starts_with("A day lasts 25 hours"));
         assert!(of("Jupiter").contains("10 hours") && of("Jupiter").contains("Auroras") && of("Luna").contains("quakes") && of("Pluto").contains("haze"));
         assert!(all[0].1.is_empty(), "home needs none");
+        let storms: Vec<String> = (0..w.bodies.len()).filter_map(|b| Some(format!("{}: {}", w.bodies[b].name, weather(&w, b)?.text))).collect();
+        assert!(matches!(&storms[..], [m, v] if m.starts_with("Mars: Dust storm") && v.starts_with("Venus: Acid rain")), "{storms:?}");
     }
 
     #[test]

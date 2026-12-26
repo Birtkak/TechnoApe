@@ -504,6 +504,10 @@ fn a_fast_crash_breaks_the_ship_and_loses_nothing() {
         let iron = engine::items::ITEMS.named("iron ingot").unwrap();
         let chest = (0..b.cells.len()).find(|k| b.cells[*k] != AIR).map(|k| IVec3::new(k as i32 % b.dims.x, k as i32 / b.dims.x % b.dims.y, k as i32 / (b.dims.x * b.dims.y))).unwrap();
         s.ships[0].chests.push((chest, vec![Some(engine::items::Stack::new(iron, 40))]));
+        // (and something that lay on its floor)
+        let copper = engine::items::ITEMS.named("copper ingot").unwrap();
+        let floor = s.world.rigid.get(id).unwrap().to_world((s.ships[0].helm - IVec3::X).as_dvec3() + 0.5);
+        s.let_go(floor, DVec3::ZERO, vec![engine::items::Stack::new(copper, 7)], (9, u64::MAX), 0);
         drain(l);
         let mut slow = 0.0f64;
         for _ in 0..1200 {
@@ -527,6 +531,8 @@ fn a_fast_crash_breaks_the_ship_and_loses_nothing() {
         let drawn = |m: &u16| engine::ship::let_down(*m) != *m;
         assert!(!s.world.edits.iter().flat_map(|e| e.1.values()).any(drawn) && !s.world.rigid.list.iter().flat_map(|b| &b.cells).any(drawn), "its legs lie there let down");
         assert!(s.world.rigid.loose().iter().any(|x| x.1.stack.item == iron && x.1.stack.n == 40), "its cargo lies there");
+        let lies = s.world.rigid.list.iter().find(|b| b.loose.is_some_and(|x| x.stack.item == copper)).expect("what lay loose in it is not lost").pos;
+        assert!(lies.distance(under) < 25.0 && !BLOCKS.solid(s.world.block(s.world.block_at(lies))), "{speed} m/s: {} m from the wreck", lies.distance(under));
         assert!(s.clients[0].vitals.dead.is_none() && s.clients[0].seat.is_none());
         assert!(!phys::blocked(&s.world, s.clients[0].phys.pos), "its pilot stands free");
     }
@@ -566,6 +572,38 @@ fn a_big_wreck_costs() {
     all.sort_by(f64::total_cmp);
     println!("{n} blocks: slowest ticks {:.0?} ms, {slow} over 25 ms, {left} pieces still moving", &all[all.len() - 5..]);
     assert!(s.ships.is_empty());
+}
+
+/// What was dropped in a ship before it lifts off lies on its floor in the air, and in its cabin where it stands again.
+#[test]
+fn what_lies_in_a_ship_is_in_it_still_where_it_lands() {
+    let (mut s, l) = server_with(1);
+    let helm = built(&mut s);
+    let iron = engine::items::ITEMS.named("iron ingot").unwrap();
+    let cell = Block { pos: helm.pos - IVec3::X, ..helm };
+    s.lay(cell, vec![engine::items::Stack::new(iron, 9)], (9, u64::MAX));
+    run(&mut s, 1.0);
+    l[0].send(ToServer::Use(helm));
+    s.tick();
+    assert_eq!(s.ships.len(), 1, "{:?}", chat(&l[0]));
+    s.ships[0].launch = Default::default();
+    let lies = |s: &Server| s.world.rigid.list.iter().find(|b| b.loose.is_some_and(|x| x.stack.item == iron)).map(|b| b.pos);
+    let from = s.world.rigid.get(s.ships[0].body).unwrap().to_local(lies(&s).unwrap());
+    l[0].send(ToServer::Input(Input { jump: true, ..Default::default() }));
+    run(&mut s, 6.0);
+    let up = s.world.rigid.get(s.ships[0].body).unwrap().to_local(lies(&s).unwrap());
+    assert!(up.distance(from) < 0.5 && s.world.altitude(lies(&s).unwrap()) > 10.0, "{from} then {up}, {} m up", s.world.altitude(lies(&s).unwrap()));
+    s.clients[0].vitals.dead = Some("a test".into());
+    let mut t = 0;
+    while !s.ships.is_empty() && t < 180 {
+        run(&mut s, 1.0);
+        t += 1;
+    }
+    run(&mut s, 3.0);
+    let (at, seat) = (lies(&s).unwrap(), s.clients[0].phys.pos);
+    let under = s.world.block(s.world.block_at(at - phys::up(&s.world, at) * 0.5));
+    assert!(s.ships.is_empty() && at.distance(seat) < 5.0, "landed after {t} s: {} m off", at.distance(seat));
+    assert!(BLOCKS.get(under).is_some_and(|d| d.name.contains("hull")), "on the cabin's floor: {:?}", BLOCKS.get(under).map(|d| &d.name));
 }
 
 /// The review of 2026-12-22: a ship too wide is refused, not a crash; one who leaves the server in flight comes back aboard; a battery keeps
@@ -1056,6 +1094,7 @@ fn there_and_back(world: &str, build: impl Fn(&mut Server, &Link<ToServer, ToCli
         assert!(s.ships[0].to.is_some() && lines.iter().any(|t| t.starts_with(&s.world.rows[to].name)), "told to take {more}, {lines:?}");
         more = lines.iter().find_map(|t| t.split("bring ").nth(1)?.split(' ').next()?.parse::<f64>().ok()).unwrap_or(0.0);
         assert!(more > 0.0 || !lines.iter().any(|t| t.contains("One way")), "{lines:?}");
+        assert!(to != 0 || !lines.iter().any(|t| t.contains("One way")), "nobody needs a way back from home: {lines:?}");
         let mut t = 0.0;
         while !s.ships.is_empty() && t < 1800.0 {
             run(&mut s, 1.0);
@@ -1667,7 +1706,7 @@ fn a_loader_says_what_it_lacks() {
     // away from the pad, then on the ground beside one laid flush with it
     let (far, near) = (o(7, 0, 0), o(5, 2, 0));
     stand(&mut s, &[(tank, "fuel tank"), (far, "fuel loader"), (near, "fuel loader")]);
-    assert!(s.loader_line(far).contains("no launch pad beside it"));
+    assert!(s.loader_line(far).contains("Needs a launch pad beside it"));
     assert!(s.loader_line(near).contains("0 of 1000 kg aboard. Bring propellant canisters"), "{}", s.loader_line(near));
     assert!(!s.takes_one(near, Stack::new(ITEMS.named("iron plate").unwrap(), 1)) && s.takes_one(near, Stack::new(ITEMS.named("fusion cell").unwrap(), 1)));
     put_in(&mut s, near, 0, "fusion cell", 4);
@@ -1849,7 +1888,7 @@ fn a_ship_flown_out_between_worlds_lands_on_the_near_one() {
 }
 
 /// One ship and its pilot from world to world at true size, past planets, their moons and the space between; half way on every trip the server is
-/// saved, started from that save and joined again, and the pilot, now standing in the ship, is there when it lands.
+/// saved, started from that save and joined again, and the pilot, now standing in the ship, is there when it lands, with all that lay in its chest.
 #[test]
 fn a_ship_tours_the_worlds_through_a_restart_on_every_trip() {
     let n = engine::bodies::NEW_TERRA;
@@ -1872,6 +1911,10 @@ fn a_ship_tours_the_worlds_through_a_restart_on_every_trip() {
     s.clients[0].phys.pos = s.world.block_centre(air);
     l.send(ToServer::Chat("/structure fusion-ship".into()));
     run(&mut s, 1.0);
+    // (what it carries goes along on every trip, whole)
+    let cargo = [("titanium ingot", 64), ("iron plate", 7)];
+    let hold = s.snapshot().edits.iter().rfind(|e| BLOCKS.id("chest") == e.1).expect("a chest aboard").0;
+    cargo.iter().enumerate().for_each(|(k, c)| put_in(&mut s, hold, k, c.0, c.1));
     let mut at = 0;
     for name in ["Dione", "Phobos", "Luna", "Venus", "Titan", "Pluto"] {
         let to = s.world.rows.iter().position(|r| r.name == name).unwrap();
@@ -1908,6 +1951,11 @@ fn a_ship_tours_the_worlds_through_a_restart_on_every_trip() {
         }
         let me = &s.clients[0];
         assert!(again && s.world.near(me.phys.pos) == to && s.world.altitude(me.phys.pos) < 500.0 && me.vitals.dead.is_none(), "to {name}: {:?}", chat(&l));
+        for (item, n) in cargo {
+            let id = ITEMS.named(item).unwrap();
+            let has: u32 = s.chests.values().chain(s.ships.iter().flat_map(|k| k.chests.iter().map(|c| &c.1))).flatten().flatten().filter(|t| t.item == id).map(|t| t.n as u32).sum();
+            assert_eq!(has, n as u32, "{item} in the ship's chest on {name}");
+        }
         at = to;
     }
 }
@@ -2281,6 +2329,39 @@ fn a_flight_and_a_crash_are_staged() {
     }
 }
 
+/// `/stage dock` leaves the last way to a station: it docks in half a minute and fills its tanks there.
+#[test]
+fn a_docking_is_staged() {
+    let (mut s, l) = server_with(1);
+    let l = &l[0];
+    s.data = concat!(env!("CARGO_MANIFEST_DIR"), "/../../data").into();
+    let (_, air) = on_land(&s);
+    s.clients[0].phys.pos = s.world.block_centre(air);
+    l.send(ToServer::Chat("/playmode creative".into()));
+    run(&mut s, 0.2);
+    l.send(ToServer::Chat("/stage dock".into()));
+    run(&mut s, 0.3);
+    assert!(s.ships.len() == 1 && s.port().is_some(), "{:?}", chat(l));
+    // (in survival it is filled from the station's)
+    s.clients[0].creative = false;
+    let had = s.space.kept.fuel["chemical"];
+    let mut t = 0.0;
+    while s.ships[0].dock == Dock::Away && t < 90.0 {
+        run(&mut s, 1.0);
+        t += 1.0;
+    }
+    let fuel = s.ships[0].flight.fuel;
+    run(&mut s, 5.0);
+    println!("docked after {t} s: {:?}", chat(l));
+    assert!((5.0..60.0).contains(&t) && s.ships[0].flight.fuel > fuel && s.space.kept.fuel["chemical"] < had, "{t} s, {fuel} kg");
+    // a second one finds the door taken
+    s.clients[0].creative = true;
+    l.send(ToServer::Touch { id: s.ships[0].body, at: s.ships[0].helm.to_array() });
+    run(&mut s, 0.5);
+    s.clients[0].phys.pos = s.world.block_centre(air);
+    assert!(s.stage(0, "dock", None, &mut Vec::new()).starts_with("a ship has the station") && s.ships.len() == 1);
+}
+
 /// Who gets up from a cockpit open to space finds the ship beside them (playtest film, 2026-12-24): it drifts with its engines off as they do, on an orbit or
 /// on a path that comes down, and lands when it reaches the air. Nobody near, it lands after a minute; matching speed it holds its place.
 #[test]
@@ -2528,7 +2609,7 @@ fn who_steps_out_near_another_ship_stays_with_their_own() {
 }
 
 /// A ship on Terra with full tanks and good air, client 0 at its helm; and which world Luna is.
-fn ship_for_luna() -> (Server, Link<ToServer, ToClient>, usize) {
+pub(super) fn ship_for_luna() -> (Server, Link<ToServer, ToClient>, usize) {
     let (s, mut l, luna) = ship_for_luna_of(1);
     (s, l.remove(0), luna)
 }
@@ -2656,13 +2737,19 @@ fn a_ship_on_another_world_says_whether_it_gets_home() {
         if let Some(c) = s.ships[0].cross.as_mut().filter(|c| c.gone < c.all - 3.0) {
             c.gone = c.all - 3.0;
         }
-        run(&mut s, 0.5);
+        s.tick();
         got.extend(drain(l));
-        t += 0.5;
+        t += s.dt;
     }
     let home = |v: &[Check]| v.iter().find(|c| c.name == "Way home").cloned();
     let told = got.iter().find_map(|m| if let ToClient::LiftOff(Told::Arrived { outside, .. }) = m { Some(home(outside)) } else { None });
     println!("{told:?}");
+    // (its cabin's air comes down with it, in the same tick: nobody in it is told there is none)
+    let p = s.clients[0].phys.pos;
+    assert!(s.world.rooms.contains(&s.world.block_at(p + phys::up(&s.world, p) * phys::EYE)));
+    run(&mut s, 2.0);
+    got.extend(drain(l));
+    assert!(!got.iter().any(|m| matches!(m, ToClient::Notice(n) if n.title == "There is no air here")));
     // (the ready-made ship flies there one way, as its pilot was told before)
     assert_eq!(told.expect("it landed").expect("and says so").go, Go::Care);
     let on = s.world.frame_at(s.clients[0].phys.pos);
@@ -2690,7 +2777,7 @@ fn a_ship_on_another_world_says_whether_it_gets_home() {
         // (and its autopilot, asked to go, agrees)
         l.send(ToServer::Bound(Some(0)));
         s.tick();
-        assert_eq!(s.ships[0].to.is_some(), home(&list).unwrap().go == Go::Go, "{list:?}");
+        assert_eq!(s.ships[0].to.is_some(), home(&list).unwrap().say.starts_with("enough fuel"), "{list:?}");
         let (id, seat) = (s.ships[0].body, s.ships[0].helm);
         l.send(ToServer::Touch { id, at: seat.to_array() });
         run(&mut s, 5.0);
@@ -2703,7 +2790,11 @@ fn a_ship_on_another_world_says_whether_it_gets_home() {
     assert!(short.go == Go::Care && !list.iter().any(|c| c.name == "Reach"), "{list:?}");
     let n: f64 = short.say.split(' ').nth(1).unwrap().parse().expect("a number of canisters");
     assert!(short.say.contains("more propellant canisters to fly to Terra") && (2.0..296.0).contains(&n), "{short:?}");
-    assert_eq!(home(&sit(250.0 + n * 250.0)).unwrap().go, Go::Go, "so many are enough");
+    let list = sit(250.0 + n * 250.0);
+    // (just enough for home itself, and it is said that a place picked there may ask more: nobody reads a line that is all right)
+    let enough = home(&list).unwrap();
+    assert!(enough.say.starts_with("enough fuel to fly to Terra") && (enough.go == Go::Care) == enough.say.contains("but not to a place"), "{enough:?}");
+    assert!(!list.iter().any(|c| c.say.contains("not back")), "home is no way out without a way back: {list:?}");
     assert_eq!(home(&sit(250.0 + (n - 1.0) * 250.0)).unwrap().say, "needs 1 more propellant canister to fly to Terra");
 }
 

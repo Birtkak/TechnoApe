@@ -311,6 +311,11 @@ impl Work {
         std::iter::once(self.input).chain(self.with).chain(self.more.iter().copied())
     }
 
+    /// How often a machine of speed `speed` (`FurnaceDef::speed`) does it in a minute, with all it needs.
+    pub fn a_minute(&self, speed: f32) -> f32 {
+        60.0 * speed / self.secs.max(1e-3)
+    }
+
     /// Whether it takes any heat: a hammer's or a mixer's rows are written at 1 or 20 C, which is no temperature to reach.
     pub fn heats(&self) -> bool {
         self.heat > 20.0
@@ -529,6 +534,105 @@ pub fn mass(item: u16) -> f64 {
 /// The grid's 9 cells as items, row by row (`items::CRAFT_AT`).
 pub fn grid(slots: &[Slot]) -> [Option<u16>; CRAFT] {
     std::array::from_fn(|k| slots.get(CRAFT_AT + k).copied().flatten().map(|s| s.item))
+}
+
+/// Fill (ADR 0140): the moves, (from, to, n) within the ape's slots in order, that lay one make of
+/// `r` in the grid from its top left: first what lies in a cell the pattern does not want there goes back into the
+/// usable slots, then one of a wanted item from them (or off a grid cell with more than one) into each pattern cell not holding one already. Also the cells
+/// whose items the slots lack; with any lacking nothing moves at all (the developer, 2026-11-30). None when `r` needs the bench and only the 2 x 2 is open.
+pub fn fill_plan(slots: &[Slot], r: &Recipe, three: bool) -> Option<(Vec<(usize, usize, u16)>, Vec<usize>)> {
+    if r.bench() && !three {
+        return None;
+    }
+    let want = |k: usize| (k / 3 < r.h && k % 3 < r.w).then(|| r.cells[k / 3 * r.w + k % 3].as_ref()).flatten();
+    let (mut s, mut moves, mut lack) = (slots.to_vec(), Vec::new(), Vec::new());
+    // (a stack partly used, a full bucket or a drawn-from tank, makes nothing: `make`)
+    let whole = |t: Stack| t.payload == 0 || crate::items::tool(Some(t)).is_some();
+    for k in 0..CRAFT {
+        let at = CRAFT_AT + k;
+        let Some(st) = s[at].filter(|st| !want(k).is_some_and(|any| any.contains(&st.item) && whole(*st))) else { continue };
+        let room = |t: Slot| t.is_some_and(|t| t.item == st.item && t.payload == st.payload && t.n + st.n <= ITEMS.stack(t.item));
+        let to = crate::items::usable(&s).find(|&j| room(s[j])).or_else(|| crate::items::usable(&s).find(|&j| s[j].is_none()));
+        if let Some(j) = to.filter(|&j| crate::items::shift(&mut s, at, None, j, st.n)) {
+            moves.push((at, j, st.n));
+        } else {
+            // (no room to clear it: nothing can be laid out)
+            lack.push(k);
+        }
+    }
+    for k in 0..CRAFT {
+        let Some(any) = want(k).filter(|_| s[CRAFT_AT + k].is_none()) else { continue };
+        let has = |j: &usize, n: u16| s[*j].is_some_and(|t| t.n >= n && any.contains(&t.item) && whole(t));
+        match crate::items::usable(&s).find(|j| has(j, 1)).or_else(|| (CRAFT_AT..CRAFT_AT + CRAFT).find(|j| has(j, 2))) {
+            Some(j) if crate::items::shift(&mut s, j, None, CRAFT_AT + k, 1) => moves.push((j, CRAFT_AT + k, 1)),
+            _ => lack.push(k),
+        }
+    }
+    // a piece missing: nothing moved at all, only the lacking cells marked (the developer, 2026-11-30)
+    if !lack.is_empty() {
+        moves.clear();
+    }
+    Some((moves, lack))
+}
+
+/// Shift's Fill ([draft]): the moves that lay `r` out for as many makes as the usable slots and the grid hold together, a cell's stack at the
+/// most; a cell whose item stays (`kept`) has one. Each cell keeps to one item, the kinds shared out so the most makes come of them. Where not
+/// even two can be laid, `fill_plan`'s own.
+pub fn fill_most(slots: &[Slot], r: &Recipe, three: bool) -> Option<Vec<(usize, usize, u16)>> {
+    let (one, lack) = fill_plan(slots, r, three)?;
+    if !lack.is_empty() {
+        return Some(one);
+    }
+    let whole = |t: &Stack| t.payload == 0 || crate::items::tool(Some(*t)).is_some();
+    let grid = CRAFT_AT..CRAFT_AT + CRAFT;
+    let cells: Vec<(usize, &Vec<u16>, bool)> = (0..r.cells.len()).filter_map(|c| Some((CRAFT_AT + c / r.w * 3 + c % r.w, r.cells[c].as_ref()?, r.kept[c]))).collect();
+    // what there is of each thing a cell takes, in the slots' order
+    let mut have: Vec<(Stack, u32)> = Vec::new();
+    for t in crate::items::usable(slots).chain(grid.clone()).filter_map(|j| slots[j]).filter(|t| whole(t) && cells.iter().any(|c| c.1.contains(&t.item))) {
+        match have.iter_mut().find(|h| (h.0.item, h.0.payload) == (t.item, t.payload)) {
+            Some(h) => h.1 += t.n as u32,
+            None => have.push((t, t.n as u32)),
+        }
+    }
+    let same = |a: &Stack, b: &Stack| (a.item, a.payload) == (b.item, b.payload);
+    let lay = |makes: u16| -> Option<Vec<(usize, usize, u16)>> {
+        // each cell's item: the one in it if there is enough, else the first there is enough of
+        let mut left = have.clone();
+        let mut want: Vec<(usize, Stack)> = Vec::new();
+        for &(k, any, kept) in &cells {
+            let n = if kept { 1 } else { makes };
+            let fits = |h: &(Stack, u32)| any.contains(&h.0.item) && h.1 >= n as u32 && n <= ITEMS.stack(h.0.item);
+            let at = left.iter().position(|h| fits(h) && slots[k].is_some_and(|t| same(&t, &h.0))).or_else(|| left.iter().position(fits))?;
+            left[at].1 -= n as u32;
+            want.push((k, Stack { n, ..left[at].0 }));
+        }
+        let (mut s, mut moves) = (slots.to_vec(), Vec::new());
+        // what the grid has too much of, or in the wrong cell, goes back
+        for k in grid.clone() {
+            let Some(t) = s[k] else { continue };
+            let stays = want.iter().find(|w| w.0 == k && same(&w.1, &t)).map_or(0, |w| w.1.n.min(t.n));
+            if stays < t.n {
+                let n = t.n - stays;
+                let room = |f: Slot| f.is_some_and(|f| same(&f, &t) && f.n + n <= ITEMS.stack(f.item));
+                let j = crate::items::usable(&s).find(|&j| room(s[j])).or_else(|| crate::items::usable(&s).find(|&j| s[j].is_none()))?;
+                crate::items::shift(&mut s, k, None, j, n).then_some(())?;
+                moves.push((k, j, n));
+            }
+        }
+        for (k, w) in want {
+            while let Some(n) = w.n.checked_sub(s[k].map_or(0, |t| t.n)).filter(|n| *n > 0) {
+                let j = crate::items::usable(&s).find(|&j| s[j].is_some_and(|f| same(&f, &w)))?;
+                let n = n.min(s[j].map_or(0, |f| f.n));
+                crate::items::shift(&mut s, j, None, k, n).then_some(())?;
+                moves.push((j, k, n));
+            }
+        }
+        Some(moves)
+    };
+    let most = have.iter().map(|h| ITEMS.stack(h.0.item)).max().unwrap_or(1);
+    // (a recipe of tools that all stay is laid once)
+    let more = cells.iter().any(|c| !c.2).then(|| (2..=most).rev().find_map(lay)).flatten();
+    Some(more.unwrap_or(one))
 }
 
 impl Recipe {
@@ -929,6 +1033,11 @@ impl Recipes {
         self.rows.iter().find(|r| r.out.0 == item)
     }
 
+    /// Whether a recipe or a furnace's work gives `item`: glass and sintered regolith come out of a fire alone.
+    pub fn makes(&self, item: u16) -> bool {
+        self.making(item).is_some() || self.works.iter().any(|w| w.out.0 == item || w.also.iter().any(|a| a.0 == item))
+    }
+
     /// The recipe the grid's cells in `slots` hold: of the 3 x 3 at a workbench (`three`), else of the 2 x 2 only
     /// (anything outside it, or a recipe that needs the bench, matches nothing).
     pub fn matched(&self, slots: &[Slot], three: bool) -> Option<&Recipe> {
@@ -953,6 +1062,11 @@ pub static RECIPES: std::sync::LazyLock<Recipes> = std::sync::LazyLock::new(|| R
 /// cell's tool wears a use (`keep`); one worn away counts as taken, its leftover (a saw's stick) as given. Returns the
 /// count made, items taken, and items a worn tool left.
 pub fn make(slots: &mut Vec<Slot>, r: &Recipe, n: u32) -> (u32, Vec<u16>, Vec<u16>) {
+    make_sparing(slots, r, n, &mut || true)
+}
+
+/// The same, each use of a kept tool asked of `wears`: false, it costs the tool nothing (`boosts::Boosts::spares`).
+pub fn make_sparing(slots: &mut Vec<Slot>, r: &Recipe, n: u32, wears: &mut dyn FnMut() -> bool) -> (u32, Vec<u16>, Vec<u16>) {
     let (mut used, mut left) = (Vec::new(), Vec::new());
     for made in 0..n {
         let g = grid(slots);
@@ -965,6 +1079,9 @@ pub fn make(slots: &mut Vec<Slot>, r: &Recipe, n: u32) -> (u32, Vec<u16>, Vec<u1
         for (k, c) in s[CRAFT_AT..CRAFT_AT + CRAFT].iter_mut().enumerate() {
             let Some(st) = *c else { continue };
             if kept[k] {
+                if ITEMS.get(st.item).is_some_and(|d| d.tool.is_some()) && !wears() {
+                    continue;
+                }
                 if items::wear(c) {
                     took.push(st.item);
                     gave.extend(c.map(|l| l.item));

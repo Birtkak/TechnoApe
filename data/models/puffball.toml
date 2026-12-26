@@ -1,6 +1,7 @@
-# A draft puffball (listed in data/drafts.txt), painted by tools/paint_plants.py: a white ball.
-colours = ["grass"]
-item = 0.75
+# puffball (a draft of Claude's, listed in data/drafts.txt; drawn by tools/item-models.py), painted boxes at 32 px a metre:
+# a big white ball and a small one
+colours = []
+item = 0.6
 
 [[part]]
 name = "body"
@@ -8,31 +9,91 @@ box = [1, 1, 1]
 voxels = "."
 
 [[part.boxes]]
-at = [9.0, 2.0, 13.0]
-size = [14, 8, 6]
+at = [11.0, 0.0, 12.5]
+size = [8, 1, 5]
+turn = [0, 20, 0]
+uv = [104, 18]
+
+[[part.boxes]]
+at = [12.5, 0.017, 11.0]
+size = [5, 1, 8]
+turn = [0, 20, 0]
+uv = [168, 0]
+
+[[part.boxes]]
+at = [9.0, 1.034, 11.5]
+size = [12, 2, 7]
+turn = [0, 20, 0]
+uv = [194, 0]
+
+[[part.boxes]]
+at = [11.5, 1.051, 9.0]
+size = [7, 2, 12]
+turn = [0, 20, 0]
+uv = [46, 0]
+
+[[part.boxes]]
+at = [8.0, 3.068, 10.5]
+size = [14, 4, 9]
+turn = [0, 20, 0]
+uv = [122, 0]
+
+[[part.boxes]]
+at = [10.5, 3.085, 8.0]
+size = [9, 4, 14]
+turn = [0, 20, 0]
 uv = [0, 0]
 
 [[part.boxes]]
-at = [13.0, 2.2, 9.0]
-size = [6, 8, 14]
-uv = [0, 14]
+at = [9.0, 7.102, 11.5]
+size = [12, 2, 7]
+turn = [0, 20, 0]
+uv = [0, 18]
 
 [[part.boxes]]
-at = [13.2, 0.0, 13.2]
-size = [6, 12, 6]
-uv = [40, 14]
+at = [11.5, 7.119, 9.0]
+size = [7, 2, 12]
+turn = [0, 20, 0]
+uv = [84, 0]
 
 [[part.boxes]]
-at = [22.0, 1.0, 21.0]
-size = [6, 3, 2]
-uv = [0, 36]
+at = [11.0, 9.136, 12.5]
+size = [8, 1, 5]
+turn = [0, 20, 0]
+uv = [130, 18]
 
 [[part.boxes]]
-at = [24.0, 1.2, 19.0]
-size = [2, 3, 6]
-uv = [16, 36]
+at = [12.5, 9.153, 11.0]
+size = [5, 1, 8]
+turn = [0, 20, 0]
+uv = [38, 18]
 
 [[part.boxes]]
-at = [24.2, 0.0, 21.2]
-size = [2, 5, 2]
-uv = [32, 36]
+at = [24.5, 0.17, 21.5]
+size = [3, 1, 3]
+turn = [0, 50, 0]
+uv = [168, 18]
+
+[[part.boxes]]
+at = [23.0, 1.0, 21.0]
+size = [6, 3, 4]
+turn = [0, 50, 0]
+uv = [84, 18]
+
+[[part.boxes]]
+at = [24.0, 1.017, 20.0]
+size = [4, 3, 6]
+turn = [0, 50, 0]
+uv = [64, 18]
+
+[[part.boxes]]
+at = [24.0, 4.034, 22.0]
+size = [4, 1, 2]
+turn = [0, 50, 0]
+uv = [180, 18]
+
+[[part.boxes]]
+at = [25.0, 4.051, 21.0]
+size = [2, 1, 4]
+turn = [0, 50, 0]
+uv = [156, 18]

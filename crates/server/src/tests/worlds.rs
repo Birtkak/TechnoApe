@@ -9,7 +9,7 @@ use engine::vitals;
 fn sky(n: i32, seed: i32) -> (Server, Link<ToServer, ToClient>) {
     let (tx, rx) = channel();
     let w = World::baked_lazy(n, engine::bodies::moon_columns(n), seed, 1.0, engine::world::GENERATION, true);
-    let mut s = Server::with_world(w, 1, rx);
+    let mut s = Server::with_world(w, seed, rx);
     let (c, sv) = local();
     tx.send(sv).unwrap();
     c.send(ToServer::Input(Input::default()));
@@ -70,7 +70,7 @@ fn stays(s: &mut Server, c: &Link<ToServer, ToClient>, b: Block, suit: u16, secs
 }
 
 /// The blocks of `put` round `at` (cells from it), wired, its flywheels full.
-fn set_up(s: &mut Server, at: Block, put: &[(i32, i32, i32, &str)]) -> Vec<Block> {
+pub(super) fn set_up(s: &mut Server, at: Block, put: &[(i32, i32, i32, &str)]) -> Vec<Block> {
     let edits: Vec<(Block, u16)> = put.iter().map(|&(x, y, z, n)| (Block { pos: at.pos + glam::IVec3::new(x, y, z), ..at }, BLOCKS.id(n))).collect();
     for &(b, m) in &edits {
         s.world.set_block(b, m);
@@ -112,6 +112,15 @@ fn every_world_can_be_lived_and_worked_on() {
             if left < vitals::MAX as f64 * 0.5 {
                 wrong(format!("five minutes at {when} in a {} leave {left:.0} of {}, {died:?}", ITEMS.name(suit_for(&name)), vitals::MAX));
             }
+        }
+        // (where dust storms blow it works through one, under its roof)
+        let storm = engine::duststorm::row(&s.world, i).map(|_| {
+            let jams = |t: f64| engine::duststorm::jams(&s.world, i, t);
+            (1..).map(|k| s.world.time + k as f64 * 30.0).find(|t| jams(*t) && jams(t + 90.0)).unwrap()
+        });
+        if let Some(t) = storm {
+            s.set_clock(t);
+            s.tick();
         }
         // (at noon Luna's and Mercury's heat stops a machine in the open: set up by night)
         let at = place(&s, i, false);
@@ -306,4 +315,571 @@ fn a_base_stands_on_every_world() {
         }
     }
     assert!(bad.is_empty(), "{bad:?}");
+}
+
+/// A mine left behind on every world at once (an ore, a drill beside it, a chest, a charged flywheel) goes on filling its chest with nobody there, and after a save and a restart
+/// with nobody ever there again; nothing of it is lost. WORLDS_N, WORLDS_SEED and WORLDS_ONLY as above.
+#[test]
+fn a_mine_left_behind_works_on() {
+    let ask = |k: &str, or: i32| std::env::var(k).ok().and_then(|v| v.parse().ok()).unwrap_or(or);
+    let only = std::env::var("WORLDS_ONLY").unwrap_or_default();
+    let (mut s, c) = sky(ask("WORLDS_N", 1536), ask("WORLDS_SEED", 1));
+    let home = s.clients[0].phys.pos;
+    let mut mines: Vec<(String, Vec<Block>)> = Vec::new();
+    for i in 1..s.world.bodies.len() {
+        let name = s.world.bodies[i].name.clone();
+        if s.world.rows[i].deep.is_some() || s.world.bodies[i].gas || !only.is_empty() && !only.split(',').any(|o| o == name) {
+            continue;
+        }
+        bring(&mut s, i);
+        // (the ground's own rock where a world has no ore: a drill takes that too)
+        let b = s.world.bodies[i].clone();
+        let ore = (0..b.ores.len()).find_map(|o| {
+            let cells = ore::cells(&b, o);
+            let mid = cells.get(cells.len() / 2).copied()?;
+            let edge = cells.iter().filter(|c| (c.y, c.z) == (mid.y, mid.z)).max_by_key(|c| c.x).copied()?;
+            (edge.x + 3 < b.n).then_some(Block { body: i as u16, face: b.ores[o].face, pos: edge })
+        });
+        let at = ore.unwrap_or_else(|| {
+            let g = place(&s, i, false);
+            Block { pos: g.pos - glam::IVec3::Z * 6, ..g }
+        });
+        s.put(0, s.world.block_centre(at), DVec3::X);
+        let on = set_up(&mut s, at, &[(1, 0, 0, "mining drill 2"), (2, 0, 0, "chest"), (1, 1, 0, "electric flywheel")]);
+        mines.push((name, on));
+    }
+    c.send(ToServer::Input(Input::default()));
+    s.put(0, home, DVec3::X);
+    wait(&mut s, 5.0);
+    let count = |s: &Server| -> Vec<u32> { mines.iter().map(|m| in_chest(s, m.1[1]).iter().map(|t| t.1 as u32).sum()).collect() };
+    // (short waits: a drill is done with its tunnel in a minute and a half)
+    let left = count(&s);
+    wait(&mut s, 15.0);
+    let away = count(&s);
+    let save = Save::from_bytes(&s.snapshot().to_bytes()).unwrap();
+    drop(s);
+    let mut s = Server::from_save(save, channel().1);
+    let again = count(&s);
+    let t0 = std::time::Instant::now();
+    while !mines.iter().all(|m| s.world.loaded(m.1[0].body as usize)) && t0.elapsed().as_secs() < 100 {
+        s.tick();
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    }
+    wait(&mut s, 15.0);
+    let end = count(&s);
+    let mut bad = Vec::new();
+    for (k, (name, on)) in mines.iter().enumerate() {
+        let whole = [("mining drill 2", 0), ("chest", 1), ("electric flywheel", 2)].iter().all(|(n, j)| BLOCKS.get(s.world.block(on[*j])).is_some_and(|d| d.name.starts_with(n)));
+        println!("{name}: {} left behind, {} a while later, {} in the save, {} a while after the restart; whole {whole}, loaded {}", left[k], away[k], again[k], end[k], s.world.loaded(on[0].body as usize));
+        if away[k] <= left[k] || again[k] != away[k] || end[k] <= again[k] || !whole {
+            bad.push(name.clone());
+        }
+    }
+    assert!(bad.is_empty(), "{bad:?}");
+}
+
+/// Robots at work on every world at once with nobody there (a charged station, chests, a glass wall laid out): they build the wall and bring what a request chest asks for, a save and a
+/// restart halfway lose nothing, a block of the wall lost to nobody's hand is built again, and all of them lie in their station at the end. WORLDS_N, WORLDS_SEED and WORLDS_ONLY as above.
+#[test]
+fn robots_work_on_every_world_with_nobody_there() {
+    use super::robots::put;
+    use crate::robots::{Plan, Want};
+    let ask = |k: &str, or: i32| std::env::var(k).ok().and_then(|v| v.parse().ok()).unwrap_or(or);
+    let only = std::env::var("WORLDS_ONLY").unwrap_or_default();
+    let (mut s, _c) = sky(ask("WORLDS_N", 1536), ask("WORLDS_SEED", 1));
+    let glass = BLOCKS.id("glass");
+    let home = s.clients[0].phys.pos;
+    let mut yards: Vec<(String, Vec<Block>)> = Vec::new();
+    for i in 1..s.world.bodies.len() {
+        let name = s.world.bodies[i].name.clone();
+        if s.world.bodies[i].gas || !only.is_empty() && !only.split(',').any(|o| o == name) {
+            continue;
+        }
+        bring(&mut s, i);
+        let g = place(&s, i, false);
+        // (all of it on one side of the grid: the smallest moons are a few dozen blocks wide)
+        let last = s.world.bodies[i].n - 11;
+        let at = Block { pos: glam::IVec3::new(g.pos.x.min(last), g.pos.y.min(last), g.pos.z + 6), ..g };
+        s.put(0, s.world.block_centre(at), DVec3::X);
+        // (where the ground rises into it)
+        (0..10 * 10 * 4).for_each(|k| s.world.set_block(Block { pos: at.pos + glam::IVec3::new(k % 10, k / 10 % 10, k / 100), ..at }, AIR));
+        let on = set_up(&mut s, at, &[(0, 0, 0, "robot station"), (1, 0, 0, "electric flywheel"), (6, 0, 0, "supply chest"), (6, 4, 0, "storage chest"), (2, 9, 0, "request chest")]);
+        let edits: Vec<(Block, u16)> = on.iter().map(|b| (*b, s.world.block(*b))).collect();
+        s.note_robots(&edits);
+        put(&mut s, on[0], 0, "cargo robot", 2);
+        put(&mut s, on[0], 1, "builder robot", 2);
+        put(&mut s, on[2], 0, "iron ingot", 64);
+        put(&mut s, on[2], 1, "glass", 20);
+        put(&mut s, on[4], 0, "iron ingot", 1);
+        let cells: Vec<_> = (0..12).map(|k| ([0, k % 4, k / 4], Want { block: glass, choice: None })).collect();
+        s.bots.drawn_as(i as u64, Plan { cells, look: 0 });
+        let said = s.lay_out(Block { pos: at.pos + glam::IVec3::new(9, 0, -1), ..at }, i as u64, 0);
+        assert!(said.starts_with("Laid out: 12"), "{name}: {said}");
+        assert!(on.iter().all(|b| s.world.block(*b) != AIR), "{name}: {} blocks wide", s.world.bodies[i].n);
+        yards.push((name, on));
+    }
+    s.put(0, home, DVec3::X);
+    // (on the first robots' way)
+    wait(&mut s, 4.0);
+    let save = Save::from_bytes(&s.snapshot().to_bytes()).unwrap();
+    let flying = s.robots_line("");
+    drop(s);
+    let mut s = Server::from_save(save, channel().1);
+    let t0 = std::time::Instant::now();
+    while !yards.iter().all(|m| s.world.loaded(m.1[0].body as usize)) && t0.elapsed().as_secs() < 100 {
+        s.tick();
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    }
+    println!("saved with {flying}; after it {}", s.robots_line(""));
+    let wall = |on: &[Block], k: i32| Block { pos: on[0].pos + glam::IVec3::new(9, k % 4, k / 4), ..on[0] };
+    let n = |s: &Server, b: Block, item: &str| in_chest(s, b).iter().filter(|t| t.0 == item).map(|t| t.1 as u32).sum::<u32>();
+    let state = |s: &Server| -> Vec<[u32; 6]> {
+        yards.iter().map(|(_, on)| [(0..12).filter(|k| s.world.block(wall(on, *k)) == glass).count() as u32, n(s, on[4], "iron ingot"), n(s, on[2], "iron ingot") + n(s, on[3], "iron ingot"), n(s, on[2], "glass") + n(s, on[3], "glass"), n(s, on[0], "cargo robot"), n(s, on[0], "builder robot")]).collect()
+    };
+    let mut bad = Vec::new();
+    for (round, panes) in [("built", 8), ("mended", 7)] {
+        let want = [12, 65, 0, panes, 2, 2];
+        s.restore_charges(&yards.iter().map(|y| (y.1[1], 9.0e6)).collect::<Vec<_>>());
+        let mut t = 0;
+        while state(&s).iter().any(|x| *x != want) && t < 120 {
+            wait(&mut s, 1.0);
+            t += 1;
+        }
+        println!("{round} after {t} s");
+        for ((name, on), x) in yards.iter().zip(state(&s)) {
+            if x != want {
+                println!("  !! {name}, {round}: {x:?}, not {want:?}; loaded {}, power {}", s.world.loaded(on[0].body as usize), s.elec.share(key(on[0])));
+                bad.push(format!("{name} {round}"));
+            }
+            s.world.set_block(wall(on, 5), AIR);
+            s.events.push(Event::Edit { at: wall(on, 5), was: glass, now: AIR, by: None });
+        }
+        s.tick();
+    }
+    assert!(bad.is_empty(), "{bad:?}");
+}
+
+/// At Mercury's noon a furnace in the open is too hot to work, and stays stopped: it does not start again for every other second. Under a roof it works.
+#[test]
+fn a_machine_in_the_open_at_mercurys_noon_stays_stopped() {
+    let (mut s, _c) = sky(1536, 1);
+    let i = engine::bodies::find("mercury").unwrap();
+    bring(&mut s, i);
+    for (roof, works) in [("electric lamp", false), ("glass", true)] {
+        let g = place(&s, i, true);
+        let at = Block { pos: g.pos + glam::IVec3::Z * 6, ..g };
+        s.put(0, s.world.block_centre(at), DVec3::X);
+        let on = set_up(&mut s, at, &[(0, 0, 0, "electric flywheel"), (0, 1, 0, "electric furnace"), (0, 1, 3, roof)]);
+        let mut f = engine::furnace::Furnace::default();
+        f.slots[engine::furnace::IN] = Some(Stack::new(ITEMS.named("hematite rubble").unwrap(), 64));
+        s.furnaces.insert(key(on[1]), f);
+        wait(&mut s, 120.0);
+        let m = s.world.block(on[1]);
+        let on_s = (0..60).filter(|_| { wait(&mut s, 1.0); s.drawn_share(on[1], m) > 0.0 }).count();
+        assert_eq!(on_s, if works { 60 } else { 0 }, "{on_s} of 60 s at work, {roof} over it, {:?} C", s.cool.heat.get(&key(on[1])));
+    }
+}
+
+/// Three small bases left alone on every world for HOURS (2) hours: 20 kW of heaters on a thorium reactor with 8 rods and no water, a lamp on a radioisotope generator, and a lamp on
+/// four solar panels and a battery. The reactor and the generator keep theirs going all the time; what the sun gives is told. By hand: some minutes.
+#[test]
+#[ignore]
+fn the_power_lasts_for_hours_on_every_world() {
+    let ask = |k: &str, or: i32| std::env::var(k).ok().and_then(|v| v.parse().ok()).unwrap_or(or);
+    let only = std::env::var("WORLDS_ONLY").unwrap_or_default();
+    let (mut s, c) = sky(ask("WORLDS_N", 1536), ask("WORLDS_SEED", 1));
+    let home = s.clients[0].phys.pos;
+    let p = engine::multiblocks::MULTIBLOCKS.named("thorium reactor").unwrap();
+    // (the world, the reactor's heart, the three lamps)
+    let mut bases: Vec<(String, Block, [Block; 3], [u32; 3], f64)> = Vec::new();
+    for i in 1..s.world.bodies.len() {
+        let name = s.world.bodies[i].name.clone();
+        if s.world.rows[i].deep.is_some() || s.world.bodies[i].gas || !only.is_empty() && !only.split(',').any(|o| o == name) {
+            continue;
+        }
+        bring(&mut s, i);
+        // (by day, the hardest on what gets hot; the night comes as it does)
+        let g = place(&s, i, true);
+        let at = Block { pos: g.pos + glam::IVec3::Z * 6, ..g };
+        s.put(0, s.world.block_centre(at), DVec3::X);
+        let mut put: Vec<(i32, i32, i32, &str)> = p.cells(0).map(|(d, _)| (d.x, d.y + 2, d.z, if d == glam::IVec3::ZERO { "thorium reactor" } else { "shielded wall" })).collect();
+        let heart = put.iter().position(|q| q.3 == "thorium reactor").unwrap();
+        // (against its front wall)
+        put.extend((-1..=1).flat_map(|x| (0..3).map(move |z| (x, 0, z, if (x, z) == (0, 0) { "electric lamp" } else { "electric heater" }))));
+        let lamp = put.iter().position(|q| q.3 == "electric lamp").unwrap();
+        let n = put.len();
+        put.extend([(12, 0, 0, "electric lamp"), (12, 1, 0, "radioisotope generator"), (18, 0, 0, "electric lamp"), (18, 1, 0, "lead-acid battery")]);
+        put.extend((2..6).map(|y| (18, y, 0, "solar panel")));
+        // (a roof over the reactor: Luna's and Mercury's noon stops what has none)
+        put.extend((-3..=3).flat_map(|x| (-1..=7).map(move |y| (x, y, 6, "steel"))));
+        let on = set_up(&mut s, at, &put);
+        let mut f = engine::furnace::Furnace::default();
+        f.slots[engine::furnace::IN] = Some(Stack::new(ITEMS.named("thorium fuel rod").unwrap(), 8));
+        s.furnaces.insert(key(on[heart]), f);
+        bases.push((name, on[heart], [on[lamp], on[n], on[n + 2]], [0; 3], f64::MIN));
+    }
+    c.send(ToServer::Input(Input::default()));
+    s.put(0, home, DVec3::X);
+    wait(&mut s, 10.0);
+    drain(&c);
+    let looks = ask("HOURS", 2) as u32 * 360;
+    for _ in 0..looks {
+        wait(&mut s, 10.0);
+        for (_, heart, lamps, lit, hot) in &mut bases {
+            (0..3).for_each(|k| lit[k] += (s.world.block(lamps[k]) == BLOCKS.id("electric lamp lit")) as u32);
+            *hot = hot.max(s.cool.heat.get(&key(*heart)).map_or(f64::MIN, |h| *h as f64));
+        }
+    }
+    let told: Vec<String> = drain(&c).into_iter().filter_map(|m| m.told()).collect();
+    let mut bad = Vec::new();
+    for (name, heart, _, lit, hot) in &bases {
+        let share = lit.map(|n| n * 100 / looks);
+        let rods = s.furnaces.get(&key(*heart)).and_then(|f| f.slots[engine::furnace::IN]).map_or(0, |t| t.n);
+        println!("{name}: reactor {} % of the time, {hot:.0} C at most, {rods} rods left; generator {} %; sun {} %", share[0], share[1], share[2]);
+        if share[0] < 100 || share[1] < 100 {
+            bad.push(name.clone());
+        }
+    }
+    println!("told {told:?}");
+    assert!(bad.is_empty(), "{bad:?}");
+}
+
+/// What is mined on each world gets home whole: by a supply pod with its rocket from a gantry there to a landing pad on Terra where a rocket reaches, over a save and restart on the way; else by
+/// a mass driver to a cargo catcher where there is no air. (From Titan, Triton and Pluto only a ship brings it: `a_ship_tours_the_worlds`.) A gantry nobody set names a world a rocket can land on, or says that there is none.
+#[test]
+fn what_is_mined_gets_home_from_every_world() {
+    use super::space::{fill, put, secs};
+    let only = std::env::var("WORLDS_ONLY").unwrap_or_default();
+    let (mut s, _c) = sky(1536, 1);
+    let g = place(&s, 0, false);
+    let base = Block { pos: g.pos + glam::IVec3::Z * 6, ..g };
+    let pad = base;
+    let catcher = Block { pos: base.pos + glam::IVec3::X * 4, ..base };
+    let wheel = set_up(&mut s, catcher, &[(0, 0, 0, "cargo catcher"), (1, 0, 0, "electric flywheel")])[1];
+    let pod = engine::orbit::payload(ITEMS.named("supply pod").unwrap()).unwrap();
+    let holds = |s: &Server, b: Block, n: &str| s.chests.get(&key(b)).map_or(0, |v| v.iter().flatten().filter(|t| t.item == ITEMS.named(n).unwrap()).map(|t| t.n as u32).sum::<u32>());
+    let mut bad = Vec::new();
+    for i in 1..s.world.bodies.len() {
+        let name = s.world.bodies[i].name.clone();
+        if s.world.rows[i].deep.is_some() || s.world.bodies[i].gas || !only.is_empty() && !only.split(',').any(|o| o == name) {
+            continue;
+        }
+        bring(&mut s, i);
+        let g = place(&s, i, false);
+        let at = Block { pos: g.pos + glam::IVec3::Z * 6, ..g };
+        put(&mut s, at, "launch gantry");
+        let to = s.bound_for(at) as usize;
+        let first = s.world.bodies[to].name.clone();
+        fill(&mut s, at, &[("luna probe", 1)]);
+        let crate::space::Ready::Lacks(_, lacks) = s.ready(at) else { panic!("{name}: ready without a rocket") };
+        // (from Ceres no rocket reaches any world, and its gantry says so)
+        let sense = s.leg(pod, i as u16, to as u16).is_some() != (name == "Ceres" && lacks[0] == "A world in a rocket's reach");
+        put(&mut s, pad, "landing pad");
+        s.chests.remove(&key(pad));
+        s.aim_gantry(at, 0);
+        let leg = s.leg(pod, i as u16, 0);
+        let mut by = "ship alone".to_string();
+        let mut ok = ["Titan", "Triton", "Pluto"].contains(&name.as_str());
+        if let Some((trip, fuel)) = leg {
+            let mut load = vec![("supply pod", 1), ("carrier rocket", 1), ("titanium ingot", 30)];
+            load.extend([("propellant canister", fuel.div_ceil(4)); 4]);
+            fill(&mut s, at, &load);
+            s.space.hand.insert(key(at));
+            secs(&mut s, 13);
+            let n = s.space.kept.flights.len();
+            s.space.kept = crate::space::Kept::from_bytes(&s.space.kept.to_bytes()).unwrap();
+            let t = s.world.time;
+            s.space.kept.flights.iter_mut().for_each(|f| f.lands = t);
+            secs(&mut s, 2);
+            let got = (holds(&s, pad, "titanium ingot"), holds(&s, pad, "supply pod"), holds(&s, pad, "carrier rocket"));
+            ok = n == 1 && got == (30, 1, 1);
+            by = format!("rocket, {:.0} min, {fuel} canisters: {n} flight, {got:?} home", trip / 60.0);
+        }
+        s.world.set_block(at, AIR);
+        s.space.gantries.remove(&key(at));
+        s.chests.remove(&key(at));
+        if leg.is_none() && s.air_pa(at) < engine::cooling::FAB_PA {
+            let mut line: Vec<(i32, i32, i32, &str)> = vec![(0, 0, 4, "mass driver")];
+            line.extend((1..=8).flat_map(|x| [(x, 0, 4, "driver rail"), (x, 1, 4, "electric flywheel"), (x, -1, 4, "electric flywheel")]));
+            let on = set_up(&mut s, at, &line);
+            let wheels: Vec<(Block, f64)> = on.iter().filter(|b| s.world.block(**b) == BLOCKS.id("electric flywheel")).chain([&wheel]).map(|b| (*b, 9.0e6)).collect();
+            fill(&mut s, on[0], &[("titanium ingot", 30)]);
+            fill(&mut s, catcher, &[]);
+            let mut took = 0;
+            while took < 60 && holds(&s, catcher, "titanium ingot") == 0 {
+                s.restore_charges(&wheels);
+                wait(&mut s, 1.0);
+                took += 1;
+            }
+            let got = holds(&s, catcher, "titanium ingot");
+            ok = got == 30;
+            by = format!("mass driver, {took} s: {got} home, says {:?}", s.doing(on[0]));
+            on.iter().for_each(|b| s.world.set_block(*b, AIR));
+            s.chests.remove(&key(on[0]));
+        }
+        println!("{name}: {by}; an unset gantry is for {first}");
+        if !ok || !sense {
+            bad.push(name);
+        }
+    }
+    assert!(bad.is_empty(), "{bad:?}");
+}
+
+/// Air to breathe from each world's own ground or air: every one has a way to an oxygen tank, of what its top 24 layers and ores give to a pick, and of its air.
+#[test]
+fn every_world_gives_oxygen() {
+    let (mut s, _c) = sky(1536, 1);
+    let tank = ITEMS.named("oxygen tank").unwrap();
+    let mut bad = Vec::new();
+    for i in 1..s.world.bodies.len() {
+        if s.world.bodies[i].gas {
+            continue;
+        }
+        bring(&mut s, i);
+        let name = s.world.bodies[i].name.clone();
+        let mut found: std::collections::BTreeMap<u16, u32> = Default::default();
+        let mut places: std::collections::BTreeMap<u16, std::collections::BTreeSet<i32>> = Default::default();
+        for k in 0..400 {
+            let z = 1.0 - (2.0 * k as f64 + 1.0) / 400.0;
+            let (r, a) = ((1.0 - z * z).sqrt(), 2.399963 * k as f64);
+            let top = s.world.air_over_ground(i, DVec3::new(r * a.cos(), r * a.sin(), z));
+            for d in 1..=24 {
+                let m = s.world.block(Block { pos: top.pos - glam::IVec3::Z * d, ..top });
+                *found.entry(crate::drills::mined(m).0).or_default() += 1;
+                places.entry(crate::drills::mined(m).0).or_default().insert(k);
+            }
+        }
+        // (in one place of a hundred, or more)
+        let mut has: std::collections::BTreeSet<u16> = places.iter().filter(|f| f.1.len() >= 4).map(|f| *f.0).collect();
+        for o in &s.world.bodies[i].ores {
+            has.insert(crate::drills::mined(MINERALS.kinds[o.kind as usize].block).0);
+        }
+        let tanks = ["empty tank"].map(|n| ITEMS.named(n).unwrap());
+        has.extend(tanks);
+        let gases = s.world.rows[i].gases;
+        // (what each work makes of what is there, until nothing new comes)
+        let mut by: Vec<String> = Vec::new();
+        loop {
+            let n = has.len();
+            for w in &engine::recipes::RECIPES.works {
+                let air = w.air.iter().all(|a| a.1 < 0.0 || a.0 == "CO2" && gases.is_some_and(|g| g.mix[3] > 0.5));
+                let ins = std::iter::once(w.input).chain(w.with).chain(w.more.iter().copied());
+                if air && ins.into_iter().all(|x| has.contains(&x.0)) {
+                    if [Some(w.out.0), w.leaves].contains(&Some(tank)) && !by.contains(&w.name) {
+                        by.push(w.name.clone());
+                    }
+                    has.extend(w.also.iter().map(|a| a.0).chain([w.out.0]).chain(w.leaves));
+                }
+            }
+            if has.len() == n {
+                break;
+            }
+        }
+        let mut top: Vec<(u32, &str)> = found.iter().map(|f| (*f.1 / 96, ITEMS.name(*f.0))).collect();
+        top.sort_by(|a, b| b.cmp(a));
+        println!("{name}: {by:?}; ground, in 100: {:?}", &top[..top.len().min(6)]);
+        if by.is_empty() {
+            bad.push(name);
+        }
+    }
+    assert!(bad.is_empty(), "{bad:?}");
+}
+
+/// A home on each world, by its noon and by its midnight: in a closed room of steel with a habitat air unit an ape with no suit stays whole for 40 s and feels no worse than
+/// at home, and there it is fit for wheat, on farmland and on a garden bed.
+#[test]
+fn a_closed_room_is_a_home_on_every_world() {
+    let only = std::env::var("WORLDS_ONLY").unwrap_or_default();
+    let (mut s, c) = sky(1536, 1);
+    let wheat = ITEMS.get(ITEMS.named("wheat grain").unwrap()).unwrap().crop.as_ref().unwrap().stages[0];
+    let mut bad = Vec::new();
+    for i in 1..s.world.bodies.len() {
+        let name = s.world.bodies[i].name.clone();
+        if s.world.bodies[i].gas || !only.is_empty() && !only.split(',').any(|o| o == name) {
+            continue;
+        }
+        bring(&mut s, i);
+        for noon in [true, false] {
+            let g = place(&s, i, noon);
+            // (all of it on one side of the grid: where it folds no room seals)
+            let last = s.world.bodies[i].n - 5;
+            let feet = Block { pos: glam::IVec3::new(g.pos.x.clamp(4, last), g.pos.y.clamp(4, last), g.pos.z + 4), ..g };
+            let mut put: Vec<(i32, i32, i32, &str)> = Vec::new();
+            for k in 0..125 {
+                let (x, y, z) = (k % 5 - 2, k / 5 % 5 - 2, k / 25 - 1);
+                put.push((x, y, z, if x.abs() == 2 || y.abs() == 2 || z == -1 || z == 3 { "steel" } else { "air" }));
+            }
+            put.extend([(2, 0, 1, "habitat air unit"), (3, 0, 1, "electric flywheel"), (1, 1, -1, "farmland"), (1, -1, -1, "garden bed")]);
+            let on = set_up(&mut s, feet, &put);
+            let unit = on[125];
+            s.chests.insert(key(unit), vec![Some(Stack::new(ITEMS.named("oxygen tank").unwrap(), 1)); items::CHEST_SLOTS]);
+            let crops = [(1, 1), (1, -1)].map(|(x, y)| Block { pos: feet.pos + glam::IVec3::new(x, y, 0), ..feet });
+            crops.iter().for_each(|b| s.world.set_block(*b, wheat));
+            // (in creative until the room is full)
+            s.put(0, s.world.block_centre(feet) - phys::up(&s.world, s.world.block_centre(feet)) * 0.49, DVec3::X);
+            wait(&mut s, 3.0);
+            s.clients[0].slots[items::WEAR_AT + 1] = None;
+            s.clients[0].creative = false;
+            s.clients[0].vitals = vitals::Vitals::default();
+            let full = s.clients[0].vitals.health;
+            for _ in 0..40 * TICK_HZ as usize {
+                c.send(ToServer::Input(Input::default()));
+                s.tick();
+            }
+            let v = &s.clients[0].vitals;
+            let (health, dead, felt) = (v.health, v.dead.as_ref().map(|d| format!("{d:?}")), s.clients[0].felt);
+            let warm = s.world.block_temp(crops[0], None);
+            let grows = [engine::farm::grow(wheat, None, warm, 0.0, 1e6).is_some(), !s.world.flame_out(crops[1])];
+            println!("{name}, noon {noon}: {health} of {full}, feels {felt:?}, crops at {warm:.0} C grow {grows:?}, {:?}, {dead:?}", s.doing(unit));
+            if dead.is_some() || health < full || grows != [true; 2] {
+                bad.push(format!("{name} noon {noon}"));
+            }
+            s.clients[0].creative = true;
+            s.clients[0].vitals = vitals::Vitals::default();
+        }
+    }
+    assert!(bad.is_empty(), "{bad:?}");
+}
+
+/// Dying far from home, on every world with ground: what was carried lies where it fell ten minutes on, still marked, and one wakes on one's bed there and lives
+/// while its room holds air. The room holed, the bed would only kill again and again: one wakes at the start, told so, and the bed stays home until it is mended.
+#[test]
+fn who_dies_on_any_world_wakes_where_there_is_air_and_finds_its_things() {
+    let only = std::env::var("WORLDS_ONLY").unwrap_or_default();
+    let (mut s, c) = sky(1536, 1);
+    let iron = ITEMS.named("iron ingot").unwrap();
+    let mut bad = Vec::new();
+    for i in 1..s.world.bodies.len() {
+        let name = s.world.bodies[i].name.clone();
+        if s.world.bodies[i].gas || !only.is_empty() && !only.split(',').any(|o| o == name) {
+            continue;
+        }
+        bring(&mut s, i);
+        let g = place(&s, i, true);
+        let last = s.world.bodies[i].n - 5;
+        let feet = Block { pos: glam::IVec3::new(g.pos.x.clamp(4, last - 14), g.pos.y.clamp(4, last), g.pos.z + 4), ..g };
+        let mut put: Vec<(i32, i32, i32, &str)> = Vec::new();
+        for k in 0..125 {
+            let (x, y, z) = (k % 5 - 2, k / 5 % 5 - 2, k / 25 - 1);
+            put.push((x, y, z, if x.abs() == 2 || y.abs() == 2 || z == -1 || z == 3 { "steel" } else { "air" }));
+        }
+        put.extend([(2, 0, 1, "habitat air unit"), (3, 0, 1, "electric flywheel"), (1, 1, 0, "bed")]);
+        let on = set_up(&mut s, feet, &put);
+        let (unit, bed) = (on[125], on[127]);
+        s.chests.insert(key(unit), vec![Some(Stack::new(ITEMS.named("oxygen tank").unwrap(), 1)); items::CHEST_SLOTS]);
+        s.put(0, s.world.block_centre(feet) - phys::up(&s.world, s.world.block_centre(feet)) * 0.49, DVec3::X);
+        wait(&mut s, 3.0);
+        c.send(ToServer::Use(bed));
+        wait(&mut s, 0.2);
+        s.clients[0].seat = None;
+        if s.clients[0].marks.home != Some(bed) {
+            bad.push(format!("{name}: the bed is no home"));
+        }
+        // out in the open, 12 blocks off, in its suit, ore in its pack
+        let out = s.world.air_over_ground(i, (s.world.block_centre(Block { pos: feet.pos + glam::IVec3::new(12, 0, 0), ..feet }) - s.world.bodies[i].centre).normalize());
+        let die = |s: &mut Server, at: Block| {
+            s.clients[0].creative = false;
+            s.put(0, s.world.block_centre(at) - phys::up(&s.world, s.world.block_centre(at)) * 0.49, DVec3::X);
+            c.send(ToServer::Chat("/hurt 40".into()));
+            s.tick();
+            assert!(s.clients[0].vitals.dead.is_some(), "dead");
+            drain(&c);
+            c.send(ToServer::Respawn);
+            s.tick();
+            drain(&c).iter().filter_map(|m| m.told()).collect::<Vec<_>>()
+        };
+        let mend = |s: &mut Server, m: u16| {
+            s.world.set_block(Block { pos: feet.pos + glam::IVec3::new(0, 0, 3), ..feet }, m);
+            wait(s, 1.5);
+        };
+        s.clients[0].slots.fill(None);
+        s.clients[0].slots[items::WEAR_AT + 1] = Some(Stack::new(suit_for(&name), 1));
+        s.clients[0].slots[0] = Some(Stack::new(iron, 9));
+        if !die(&mut s, out).iter().any(|t| t.contains("You have no suit on")) {
+            bad.push(format!("{name}: not told to put a suit on"));
+        }
+        let woke = s.clients[0].phys.pos.distance(vitals::wake_at(&s.world, bed));
+        let mut ids: Vec<u32> = s.world.rigid.list.iter().filter(|b| b.loose.is_some()).map(|b| b.id).collect();
+        ids.sort_unstable();
+        let mut died = None;
+        for t in 0..600 * TICK_HZ as usize {
+            s.tick();
+            if s.clients[0].vitals.dead.is_some() {
+                died = Some(format!("after {} s: {:?}", t / TICK_HZ as usize, s.clients[0].vitals.dead));
+                break;
+            }
+        }
+        let far = ids.iter().filter_map(|id| s.world.rigid.get(*id)).map(|b| b.pos.distance(s.world.block_centre(out))).fold(0.0, f64::max);
+        let left = ids.iter().filter(|id| s.world.rigid.get(**id).is_some()).count();
+        let marked = !s.clients[0].marks.death.is_empty();
+        println!("{name}: woke {woke:.1} m from the bed, died there {died:?}; {left} of {} stacks, at most {far:.1} m off, marked {marked}", ids.len());
+        if woke > 0.1 || died.is_some() || left != 2 || ids.len() != 2 || far > 8.0 || !marked {
+            bad.push(format!("{name}: wakes {woke:.1} m off, {died:?}, {left} stacks, {far:.1} m, {marked}"));
+        }
+        // a hole in the roof
+        mend(&mut s, AIR);
+        s.clients[0].vitals = vitals::Vitals::default();
+        let told = die(&mut s, out);
+        let start = s.clients[0].phys.pos.distance(s.spawn());
+        if start > 0.1 || s.clients[0].marks.home != Some(bed) || !told.iter().any(|t| t.contains("no air to breathe at your bed")) {
+            bad.push(format!("{name}, holed: {start:.1} m from the start, {told:?}"));
+        }
+        if !s.home_line(bed).contains("there is no air") {
+            bad.push(format!("{name}, holed: a home like any"));
+        }
+        // and mended
+        mend(&mut s, BLOCKS.id("steel"));
+        die(&mut s, out);
+        let woke = s.clients[0].phys.pos.distance(vitals::wake_at(&s.world, bed));
+        if woke > 0.1 {
+            bad.push(format!("{name}, mended: wakes {woke:.1} m off"));
+        }
+        s.clients[0].creative = true;
+        s.clients[0].vitals = vitals::Vitals::default();
+        s.world.rigid.list.retain(|b| b.loose.is_none());
+    }
+    assert!(bad.is_empty(), "{}", bad.join("\n"));
+}
+
+/// A server that starts again with somebody dead far from home: they wake in their room there though it was not looked at yet, and not where it has no oxygen.
+#[test]
+fn a_restart_while_dead_takes_no_room_away() {
+    for tanks in [1, 0] {
+        let (mut s, c) = sky(1536, 1);
+        c.send(ToServer::hello("ape".into()));
+        s.tick();
+        bring(&mut s, 1);
+        let g = place(&s, 1, true);
+        let feet = Block { pos: g.pos + glam::IVec3::Z * 4, ..g };
+        let mut put: Vec<(i32, i32, i32, &str)> = Vec::new();
+        for k in 0..125 {
+            let (x, y, z) = (k % 5 - 2, k / 5 % 5 - 2, k / 25 - 1);
+            put.push((x, y, z, if x.abs() == 2 || y.abs() == 2 || z == -1 || z == 3 { "steel" } else { "air" }));
+        }
+        put.extend([(2, 0, 1, "habitat air unit"), (3, 0, 1, "electric flywheel"), (1, 1, 0, "bed")]);
+        let on = set_up(&mut s, feet, &put);
+        let (unit, bed) = (on[125], on[127]);
+        s.chests.insert(key(unit), vec![Some(Stack::new(ITEMS.named("oxygen tank").unwrap(), 1)); items::CHEST_SLOTS]);
+        wait(&mut s, 2.0);
+        s.clients[0].creative = false;
+        s.clients[0].marks.home = Some(bed);
+        s.clients[0].vitals.dead = Some("a test".into());
+        if tanks == 0 {
+            s.chests.insert(key(unit), vec![None; items::CHEST_SLOTS]);
+        }
+        let (tx, rx) = channel();
+        let mut s = Server::from_save(Save::from_bytes(&s.snapshot().to_bytes()).unwrap(), rx);
+        bring(&mut s, 1);
+        let (c, sv) = local();
+        tx.send(sv).unwrap();
+        c.send(ToServer::hello("ape".into()));
+        s.tick();
+        assert!(s.clients[0].vitals.dead.is_some(), "still dead");
+        assert!(s.world.rooms.is_empty(), "no room looked at yet");
+        c.send(ToServer::Respawn);
+        s.tick();
+        let woke = s.clients[0].phys.pos.distance(vitals::wake_at(&s.world, bed));
+        assert_eq!(woke < 0.1, tanks > 0, "{woke} m from the bed");
+        assert_eq!(s.clients[0].marks.home, Some(bed));
+    }
 }

@@ -16,6 +16,7 @@ pub mod factory_run;
 
 use engine::net::{local, Link, Player, Recv, ToClient, ToServer, REACH, TICK_HZ};
 use engine::blocks::{AIR, BLOCKS};
+use engine::boosts::Boosts;
 use engine::edit::{self, Shape};
 use engine::events::Event;
 use engine::items::{self, Holder, Slot, Stack, ITEMS};
@@ -42,6 +43,7 @@ mod wreck;
 mod stage;
 mod cutter;
 mod factory;
+mod causes;
 mod acidrain;
 mod hurricane;
 mod alarms;
@@ -56,13 +58,16 @@ mod power;
 mod shafts;
 mod signals;
 mod boilers;
+mod boosts;
 mod pings;
 mod pipes;
 mod carts;
 mod dials;
 mod diggers;
+mod doing;
 mod drills;
 mod avatars;
+mod away;
 mod drones;
 mod instruments;
 mod oil;
@@ -109,6 +114,7 @@ mod cranes;
 mod starts;
 mod lightning;
 mod vents;
+mod finds;
 mod floods;
 mod voyage;
 mod tide;
@@ -117,6 +123,7 @@ mod arrival;
 mod stores;
 mod tally;
 mod street;
+mod stowed;
 pub use replay::*;
 
 /// Hash checkpoints in a recording: one a second.
@@ -433,6 +440,8 @@ struct Client {
     told_gauge: Option<engine::cooling::Gauge>,
     /// Why the machine it looks at stands still, as last sent (`ToClient::Needs`).
     told_needs: Option<(engine::factory::Why, u16)>,
+    /// The same of a chest: what it holds.
+    told_inside: Option<engine::stores::Inside>,
     /// The overlays it has on ([draft], `overlay`).
     shown: overlay::Shown,
     /// The screen whose panel it has open ([draft], `ToClient::Screen`).
@@ -455,6 +464,9 @@ struct Client {
     laid: Vec<u32>,
     /// A survival break of a rigid body's block begun (`Server::body_edit`): the body, its cell, the clock then.
     body_dig: Option<(u32, glam::IVec3, f64)>,
+    /// The upgrades it made for itself, as last told to it (None: not yet), and the uses its tools were put to, for those that cost none (`boosts`).
+    boosts: Option<Boosts>,
+    uses: u32,
     /// Workbench opened (`ToServer::Use`, ADR 0140): its 3 x 3 counts within `items::BENCH_REACH` (`Server::at_bench`).
     bench: Option<Block>,
     /// Furnace it opened (`ToServer::Use`, ADR 0141) within `BENCH_REACH`, and as last sent (`ToClient::Furnace`).
@@ -463,6 +475,8 @@ struct Client {
     /// Chest whose window it opened, within `BENCH_REACH`, and its slots as last sent (`ToClient::Chest`).
     chest: Option<Block>,
     sent_chest: Option<Vec<Slot>>,
+    /// What it was last told of how that holder does (`ToClient::Doing`).
+    sent_doing: String,
     /// The BlockCutter whose window it opened (ADR 0420), while within `BENCH_REACH` (`Server::at_cutter`).
     cutter: Option<Block>,
     /// The tick a message was last taken from it (`GHOST_TICKS`); a tick count, so a replay judges the same.
@@ -514,6 +528,8 @@ struct Client {
     crust: Option<(Block, u32)>,
     /// The vent whose area it is in, by body and vent (`run_vents`): told as it comes in.
     vent: Option<(usize, usize)>,
+    /// The home's craters it was told erupt (`tell_volcanoes`): told of each again as it is quiet.
+    volcanoes: Vec<usize>,
     /// The world and what it was told of the acid rain there (`acid_rain`): 0 nothing or over, 1 it rains, 2 it comes.
     acid: (usize, u32),
     /// What it was told of a hurricane where it is (`hurricanes`): 0 nothing or past, 1 it comes, 2 it blows.
@@ -560,7 +576,7 @@ struct Client {
     last: Input,
     /// What its body does for others to see (`ToServer::Gesture`). Not saved.
     gesture: u8,
-    /// The ticks of its last ping and of the last waypoint it shared (`pings`).
+    /// The ticks of its last ping and of the last thing it shared (`pings`).
     pinged: Option<u64>,
     shared: Option<u64>,
     /// Seated on a chair (ADR 0216): its feet on the seat and where it stands up (`phys::sit`);
@@ -771,6 +787,8 @@ pub struct Server {
     /// The shelter one wakes in on a melted planet (`wake_point`), by its melt's hour: its room, its stair's way and steps.
     /// None where the search found no place.
     shelter: Option<(f64, Option<(Block, (i32, i32), i32)>)>,
+    /// The loose stacks aboard ships that fly, found again each tick (`stow`).
+    stowed: Vec<stowed::Stowed>,
     /// World clock at the last tick the meteorite falls looked, [draft] (`sky_falls`): a fall whose moment lies between
     /// it and this tick's comes now. None until the first tick.
     fall_t: Option<f64>,
@@ -1013,8 +1031,14 @@ pub struct Server {
     street: street::Street,
     /// The worlds a ship's crew has reached, by name, and whether on its ground (`arrival`).
     reached: BTreeSet<(String, bool)>,
+    /// What was made while a player is away (`away`).
+    away: away::Away,
     /// What each player did here, by name (`tally`).
     tallies: BTreeMap<String, engine::tally::Tally>,
+    /// The rare find that lies somewhere, or the wait for the next (`finds`).
+    finds: finds::Finds,
+    /// The upgrades each made for itself, by its name (`boosts`): a client's own are a copy (`Client::boosts`).
+    boosts: BTreeMap<String, Boosts>,
 }
 
 #[cfg(test)]
@@ -1062,6 +1086,16 @@ impl Laps {
             };
             let p = &mut self.parts[i];
             (p.1, p.2, p.3) = (p.1 + 1, p.2 + ms as f64, p.3.max(ms));
+        }
+    }
+    /// Those of `other` too.
+    fn join(&mut self, other: &Laps) {
+        self.ticks.extend(&other.ticks);
+        for &(name, n, sum, most) in &other.parts {
+            match self.parts.iter_mut().find(|p| p.0 == name) {
+                Some(p) => (p.1, p.2, p.3) = (p.1 + n, p.2 + sum, p.3.max(most)),
+                None => self.parts.push((name, n, sum, most)),
+            }
         }
     }
     /// `{"tick_laps":{"ticks","mean_ms","p99_ms","max_ms","systems":[{"name","calls","mean_us","max_us","share"}]}}`, the

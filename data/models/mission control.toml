@@ -67,6 +67,34 @@ at = [26.0, 30.0, 22.0]
 size = [1, 2, 1]
 uv = [244, 38]
 
+[[part]]
+name = "glow fire"
+parent = "body"
+at = [0, 0, 0]
+pivot = [0, 0, 0]
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [3.0, 17.0, 17.28]
+size = [17, 11, 1]
+uv = [78, 38]
+
+[[part.boxes]]
+at = [21.0, 17.0, 17.28]
+size = [8, 5, 1]
+uv = [114, 38]
+
+[[part.boxes]]
+at = [21.0, 23.0, 17.28]
+size = [8, 5, 1]
+uv = [114, 38]
+
+[[part.boxes]]
+at = [25.0, 14.6, 9.88]
+size = [2, 1, 2]
+uv = [182, 38]
+
 [[state]]
 name = "working"
 sound = "compute.work"

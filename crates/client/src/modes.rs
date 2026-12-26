@@ -8,7 +8,7 @@ use engine::edit::Kind;
 
 const LEFT: f32 = 12.0;
 /// Its top: under the minimap, there or not, so it does not jump.
-const TOP: f32 = 202.0;
+pub(crate) const TOP: f32 = 202.0;
 const AMBER: [f32; 4] = [1.0, 0.78, 0.35, 1.0];
 
 /// What one is at the controls of.
@@ -19,6 +19,8 @@ enum Craft {
     Ship { beside: bool, high: bool },
     /// The same, turned by the pilot.
     ShipByHand,
+    /// An airship at its wheel (`turns`: something turns its propellers, so the walk keys push it).
+    Airship { turns: bool },
     /// A rover, and one that dives.
     Rover,
     Diver,
@@ -33,9 +35,12 @@ enum Craft {
     Spectator { creative: bool },
 }
 
-/// Who flies the ship at whose helm `h` is; None where its keys are not these: on the pad, docked, on its way or landing by itself, an airship.
+/// Who flies the ship at whose helm `h` is; None where its keys are not these: on the pad, docked, on its way or landing by itself.
 fn flown(h: &engine::ship::Helm) -> Option<Craft> {
-    let free = crate::ways::by_hand(h) && h.leg.is_none() && h.eta <= 0.0 && h.bag.is_none();
+    if let Some(b) = &h.bag {
+        return Some(Craft::Airship { turns: b.turned > 0 });
+    }
+    let free = crate::ways::by_hand(h) && h.leg.is_none() && h.eta <= 0.0;
     free.then_some(if h.steer.is_some() { Craft::ShipByHand } else { Craft::Ship { beside: h.beside.is_some(), high: f64::from(h.high) >= engine::ship::LOW } })
 }
 
@@ -44,6 +49,9 @@ struct On {
     craft: Option<Craft>,
     hammer: Option<(Kind, i32)>,
     warp: u64,
+    /// The walk goes on by itself, and a crouch by one press.
+    ahead: bool,
+    low: bool,
 }
 
 /// A thing on, or a ship's keys: its name with its colour, and the lines of what to press.
@@ -73,6 +81,11 @@ fn told(on: &On) -> Vec<Row> {
             "{manual_flight}: back to computer",
             "{down}: get out",
         ]),
+        Some(Craft::Airship { turns }) => row("You steer the airship".into(), hud::CYAN, &[
+            "{jump}: climb  {sprint}: sink",
+            if turns { "{forward} {back}: push  {left} {right}: turn" } else { "The wind takes it along" },
+            "{down}: get out",
+        ]),
         Some(Craft::Rover) => row("You drive".into(), hud::CYAN, &["{forward} {left} {back} {right}: drive", "{jump}: brake", "{dig}: lamps", "{down}: get out"]),
         Some(Craft::Diver) => row("You steer".into(), hud::CYAN, &["{forward} {left} {back} {right}: swim", "{jump}: up  {sprint}: down", "{dig}: lamps, or take", "{down}: get out"]),
         Some(Craft::Beside) => row("You ride along".into(), hud::CYAN, &["{down}: get out"]),
@@ -97,6 +110,12 @@ fn told(on: &On) -> Vec<Row> {
         };
         row(format!("Build hammer: {name}{tall}"), AMBER, &["{shape}: shape  {hammer}: put it away"]);
     }
+    if on.ahead {
+        row("Auto-run".into(), AMBER, &["{auto_run}: stop"]);
+    }
+    if on.low {
+        row("Crouched".into(), AMBER, &["{down}: stand up"]);
+    }
     if on.warp > 1 {
         row(format!("Time runs {}x as fast", on.warp), AMBER, &["{warp_down}: slower"]);
     }
@@ -108,12 +127,10 @@ fn size(rows: &[Row]) -> (f32, f32) {
     (w, rows.iter().map(|r| (1 + r.keys.len()) as f32 * LINE + 6.0).sum::<f32>() + 8.0)
 }
 
-/// Where a list of `(w, h)` begins on a `screen`: under the minimap's place; clear of the ship's checklist, which ends at `foot` (0: none),
+/// Where a list of `(w, h)` begins on a `screen`: under the minimap's place; clear of the ship's checklist, which goes from `list.0` to `list.1` (0: none),
 /// in the corner the minimap leaves (`map`: it shows) or else under it. (The overlays' pane stands under this one.)
-fn place((w, h): (f32, f32), (sw, sh): (f32, f32), foot: f32, map: bool) -> (f32, f32) {
+fn place((w, h): (f32, f32), (sw, _): (f32, f32), (list, foot): (f32, f32), map: bool) -> (f32, f32) {
     if foot > 0.0 {
-        // (the checklist stands with 0.45 of the room left over it, `liftoff::list`)
-        let list = foot - (foot - 0.45 * sh) / 0.55;
         return (LEFT, if !map && LEFT + w < sw / 2.0 - crate::minimap::COMPASS && 12.0 + h <= list { 12.0 } else { foot + 8.0 });
     }
     (LEFT, TOP)
@@ -201,9 +218,9 @@ impl App {
         } else {
             self.helm.as_ref().and_then(flown)
         };
-        let mut rows = named(&On { craft, hammer, warp }, &self.settings);
+        let mut rows = named(&On { craft, hammer, warp, ahead: self.strides.ahead, low: self.strides.low }, &self.settings);
         let screen = (p.w, p.h);
-        let at = |rows: &[Row]| place(size(rows), screen, self.liftoff.foot.get(), self.minimap().is_some());
+        let at = |rows: &[Row]| place(size(rows), screen, (self.liftoff.top.get(), self.liftoff.foot.get()), self.minimap().is_some());
         let mut stands = None;
         if craft.is_some() {
             let mut rest = vec![[p.w / 2.0 - 24.0, p.h / 2.0 - 24.0, p.w / 2.0 + 24.0, p.h / 2.0 + 24.0]];
@@ -235,21 +252,25 @@ mod tests {
     #[test]
     fn what_is_on_is_named_with_the_key_that_ends_it() {
         let s = Settings::default();
-        let say = |hammer, warp| named(&On { craft: None, hammer, warp }, &s).into_iter().map(|r| format!("{} | {}", r.name, r.keys.join(" | "))).collect::<Vec<_>>();
+        let say = |hammer, warp| named(&On { craft: None, hammer, warp, ahead: false, low: false }, &s).into_iter().map(|r| format!("{} | {}", r.name, r.keys.join(" | "))).collect::<Vec<_>>();
         assert!(say(None, 1).is_empty());
         assert_eq!(say(Some((Kind::Box, 5)), 1), ["Build hammer: box | B: shape  H: put it away"]);
         assert_eq!(say(Some((Kind::Cone, 5)), 10), ["Build hammer: cone, 5 high | B: shape  H: put it away", "Time runs 10x as fast | Comma: slower"]);
+        let walks = named(&On { craft: None, hammer: None, warp: 1, ahead: true, low: true }, &s);
+        assert_eq!(walks.iter().map(|r| format!("{} | {}", r.name, r.keys.join(" | "))).collect::<Vec<_>>(), ["Auto-run | R: stop", "Crouched | Shift: stand up"]);
     }
 
     /// At a helm the keys are those of who flies, and there are none where the ship goes by itself.
     #[test]
     fn a_pilot_reads_the_keys_that_fly() {
         let s = Settings::default();
-        let say = |ship| named(&On { craft: Some(ship), hammer: None, warp: 1 }, &s).remove(0).keys;
+        let say = |ship| named(&On { craft: Some(ship), hammer: None, warp: 1, ahead: false, low: false }, &s).remove(0).keys;
         assert_eq!(say(Craft::ShipByHand), ["W A S D: turn", "Q E: roll", "Space: burn  Ctrl: gently", "M: worlds  X: match speed", "Y: back to computer", "Shift: get out"]);
         assert_eq!(say(Craft::Ship { beside: false, high: false }), ["W A S D: move", "Space: up  Ctrl: down", "X: match speed", "M: worlds  Y: manual", "Shift: get out"]);
         assert_eq!(say(Craft::Ship { beside: true, high: false })[2], "X: let go");
         assert_eq!(say(Craft::Ship { beside: false, high: true })[0], "W A D: push  S: brake");
+        assert_eq!(say(Craft::Airship { turns: true }), ["Space: climb  Ctrl: sink", "W S: push  A D: turn", "Shift: get out"]);
+        assert_eq!(say(Craft::Airship { turns: false })[1], "The wind takes it along");
         assert_eq!(say(Craft::Rover), ["W A S D: drive", "Space: brake", "Left click: lamps", "Shift: get out"]);
         assert_eq!(say(Craft::Diver)[1..3], ["Space: up  Ctrl: down", "Left click: lamps, or take"]);
         assert_eq!(say(Craft::Beside), ["Shift: get out"]);
@@ -262,6 +283,9 @@ mod tests {
         assert_eq!(flown(&helm()), Some(Craft::Ship { beside: false, high: false }));
         assert_eq!(flown(&Helm { high: 2000.0, beside: Some(engine::ship::Beside::Ground), ..helm() }), Some(Craft::Ship { beside: true, high: true }));
         assert_eq!(flown(&Helm { steer: Some(Default::default()), ..helm() }), Some(Craft::ShipByHand));
+        let bag = engine::airship::Reading { full: 80, hydrogen: false, left: Some(600.0), leaks: false, props: 2, turned: 2, ground: 0.0 };
+        assert_eq!(flown(&Helm { bag: Some(bag), landing: true, ..helm() }), Some(Craft::Airship { turns: true }));
+        assert_eq!(flown(&Helm { bag: Some(engine::airship::Reading { turned: 0, ..bag }), ..helm() }), Some(Craft::Airship { turns: false }));
         for h in [Helm { pad: Pad::Stands, ..helm() }, Helm { to: Some(1), ..helm() }, Helm { landing: true, ..helm() }, Helm { leg: Some(Leg::Rise), ..helm() }, Helm { eta: 60.0, ..helm() }, Helm { dock: engine::ship::Dock::Full, ..helm() }] {
             assert_eq!(flown(&h), None, "{h:?}");
         }
@@ -271,10 +295,10 @@ mod tests {
     #[test]
     fn a_pilots_keys_run_over_nothing() {
         for (.., w, h) in crate::ui_fit::ui_sizes() {
-            for ship in [Craft::ShipByHand, Craft::Ship { beside: false, high: false }, Craft::Rover, Craft::Diver, Craft::Camera, Craft::Drone, Craft::Telescope, Craft::Spectator { creative: true }] {
-                let rows = named(&On { craft: Some(ship), hammer: None, warp: 100 }, &Settings::default());
+            for ship in [Craft::ShipByHand, Craft::Ship { beside: false, high: false }, Craft::Airship { turns: true }, Craft::Rover, Craft::Diver, Craft::Camera, Craft::Drone, Craft::Telescope, Craft::Spectator { creative: true }] {
+                let rows = named(&On { craft: Some(ship), hammer: None, warp: 100, ahead: false, low: false }, &Settings::default());
                 let (wide, tall) = size(&rows);
-                let (x, y) = place((wide, tall), (w, h), 0.0, false);
+                let (x, y) = place((wide, tall), (w, h), (0.0, 0.0), false);
                 assert!(y >= crate::ways::UNDER_STRIP, "{w} x {h}: on the strip");
                 // (nothing told there is room for all of it, beside the crosshair and what the craft has there itself)
                 let mut rest = vec![[w / 2.0 - 24.0, h / 2.0 - 24.0, w / 2.0 + 24.0, h / 2.0 + 24.0]];
@@ -284,7 +308,7 @@ mod tests {
                 let mut off = Off { under: h - hud::CHAT_FOOT, ails: None, rest };
                 assert_eq!(room((wide, tall), (x, y), &off), Some((x, y)), "{w} x {h}: {ship:?}");
                 // a leak told in the middle: under it, or in short
-                let mut few = named(&On { craft: Some(ship), hammer: None, warp: 1 }, &Settings::default());
+                let mut few = named(&On { craft: Some(ship), hammer: None, warp: 1, ahead: false, low: false }, &Settings::default());
                 short(&mut few);
                 assert_eq!(few[0].keys.len(), 1);
                 let ails = [w / 2.0 - 336.0, crate::ways::UNDER_STRIP, w / 2.0 + 336.0, crate::ways::UNDER_STRIP + 60.0];
@@ -305,14 +329,13 @@ mod tests {
     /// Whole on every screen; clear of a ship's checklist, and the compass.
     #[test]
     fn it_fits_and_runs_over_nothing() {
-        let rows = named(&On { craft: None, hammer: Some((Kind::Cylinder, 32)), warp: 10_000 }, &Settings::default());
+        let rows = named(&On { craft: None, hammer: Some((Kind::Cylinder, 32)), warp: 10_000, ahead: false, low: false }, &Settings::default());
         for (.., w, h) in crate::ui_fit::ui_sizes() {
             for rows in [&rows[..], &rows[1..]] {
                 let all = size(rows);
-                // (the checklist as eight checks have it)
-                let list = ((h - 328.0) * 0.45).max(16.0);
-                for (foot, map) in [(0.0, true), (list + 328.0, false), (list + 328.0, true)] {
-                    let (x, y) = place(all, (w, h), foot, map);
+                // (a pilot's checklist, short and long, and that of a craft that cannot fly, under the minimap)
+                for (list, foot, map) in [(0.0, 0.0, true), (176.0, 250.0, false), (((h - 328.0) * 0.45).clamp(16.0, 176.0), 328.0 + ((h - 328.0) * 0.45).clamp(16.0, 176.0), false), (TOP, TOP + 200.0, true)] {
+                    let (x, y) = place(all, (w, h), (list, foot), map);
                     let mut p = Paint::new(w, h);
                     draw(&mut p, (x, y), rows);
                     assert!(p.out.iter().filter(|r| r.glyph != 0).all(|r| r.xy.iter().all(|v| (-1.0..=1.0).contains(v))), "{w} x {h}");

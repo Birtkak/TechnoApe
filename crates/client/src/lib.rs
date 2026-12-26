@@ -4,6 +4,7 @@
 #[macro_use(eprintln, println)]
 extern crate engine;
 
+mod ape;
 mod app;
 mod avatar;
 pub mod audio;
@@ -33,6 +34,8 @@ pub mod frame;
 mod factory;
 pub mod fx;
 mod gestures;
+mod strides;
+mod friends;
 mod pings;
 mod gi;
 mod ground;
@@ -42,6 +45,7 @@ mod robots;
 mod blueprint;
 mod rocks;
 mod cranes;
+mod crumbs;
 mod cutter;
 mod grapple;
 mod globe_ui;
@@ -57,10 +61,13 @@ mod minimap;
 mod modes;
 pub mod models;
 mod photo;
+mod gather;
+mod locks;
 mod pins;
 mod planner;
 mod stores;
 mod tally;
+mod boosts;
 mod piles;
 mod ragdoll;
 mod rigid;
@@ -69,6 +76,7 @@ mod pov;
 mod proxy;
 mod play;
 mod nav;
+mod notes;
 mod notices;
 mod sights;
 mod rt;
@@ -172,7 +180,7 @@ impl App {
         self.last_frame = Instant::now();
         // (the mouse moved over the loading screen turns no head)
         self.mouse = Default::default();
-        hud::set_contrast(self.settings.on(S::Contrast));
+        hud::set_look(&self.settings);
         if play && (self.settings.on(S::Vsync) || self.settings.on(S::LowLatency)) {
             self.apply_present();
         }
@@ -526,7 +534,7 @@ impl ApplicationHandler for App {
                     MouseScrollDelta::PixelDelta(p) => p.y / 40.0,
                 };
                 if y != 0.0 {
-                    self.act(if y > 0.0 { "up" } else { "down" });
+                    self.act(if (y > 0.0) != self.settings.on(S::InvertWheel) { "up" } else { "down" });
                 }
             }
             _ => {}
@@ -942,8 +950,15 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, mut window: O
         Ok(s) => s,
         Err(next) => return Some((next, window)),
     };
-    // the waypoints live beside the save (shortcut: none without one, and none per remote server yet)
-    let waypoint_file = save_path.as_ref().map(|s| format!("{s}.waypoints"));
+    // the waypoints live beside the save; a remote server's world has a file of its own here (none without either)
+    let remote = args.0.get("connect").filter(|_| run == "play" && args.s("save", "") != "0").map(|a| menu::server_marks(a, &args.s("name", "player"), (seed, world.bodies[0].n, world.bodies[0].gen)));
+    if remote.is_some() {
+        // (one that cannot be made is told as the first waypoint is kept)
+        let _ = std::fs::create_dir_all("saves/servers");
+    }
+    let waypoint_file = save_path.as_ref().map(|s| format!("{s}.waypoints")).or(remote);
+    // the player's own to-do list beside them
+    let notes_file = waypoint_file.as_ref().and_then(|f| f.strip_suffix(".waypoints")).map(|f| format!("{f}.notes"));
     // the server spawns players on the +y pole; the client starts its prediction there too
     let spawn = world.bodies[0].spawn_point();
     // run=sim stands at the spawn, among its players (sim.rs)
@@ -1051,6 +1066,16 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, mut window: O
             Default::default()
         }
         _ => pins::Pins { file: pins_file, ..Default::default() },
+    };
+    // and the pack's locked places
+    let locks_file = favs_file.as_ref().map(|f| std::path::Path::new(f).with_file_name("locked.txt").to_string_lossy().into_owned());
+    let locks = match locks_file.as_ref().map(std::fs::read_to_string) {
+        Some(Ok(s)) => locks::Locks { file: locks_file, ..locks::Locks::parse(&s) },
+        Some(Err(e)) if e.kind() != std::io::ErrorKind::NotFound => {
+            eprintln!("[technoape] locked places {}: {e}; not kept this session", locks_file.unwrap_or_default());
+            Default::default()
+        }
+        _ => locks::Locks { file: locks_file, ..Default::default() },
     };
     if let Some(d) = args.0.get("sound_dir") {
         let _ = audio::DIR.set(d.into());
@@ -1238,6 +1263,7 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, mut window: O
         vote_btns: [[0.0; 4]; 2],
         ghost_pile: None,
         ghost_slots: 0,
+        told: Default::default(),
         ground_label: ((usize::MAX, 0, 0, 0), None, Instant::now()),
         spectator: false,
         seat: None,
@@ -1246,6 +1272,7 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, mut window: O
         store_aboard: None,
         voyage: None,
         crossed: ([0; 2], 0.0),
+        risen: 0.0,
         berth: None,
         dozed: 0.0,
         helm: None,
@@ -1360,6 +1387,7 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, mut window: O
         furnace: None,
         fire_seen: None,
         chest: None,
+        doing: None,
         store: None,
         drill: None,
         signals: Default::default(),
@@ -1371,6 +1399,7 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, mut window: O
         blowing: Default::default(),
         recipe_view: Default::default(),
         favs,
+        locks,
         favs_unknown,
         favs_file,
         pins,
@@ -1394,6 +1423,7 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, mut window: O
         core: ((engine::vitals::CORE * 10.0) as i16, None),
         rad: (0.0, 0.0, None, Instant::now()),
         ate_at: f64::NEG_INFINITY,
+        bitten: None,
         dead: None,
         water: water::WaterMesh::default(),
         falls: Default::default(),
@@ -1462,6 +1492,7 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, mut window: O
         home: waypoint_file.as_deref().and_then(|f| std::fs::read_to_string(f).ok()).and_then(|t| nav::parse_home(&t)),
         waypoints: waypoint_file.as_deref().and_then(|f| std::fs::read_to_string(f).ok()).map_or(Vec::new(), |t| nav::parse(&t)),
         marks: Vec::new(),
+        find: None,
         pings: Vec::new(),
         ping_due: false,
         ping_told: false,
@@ -1473,10 +1504,12 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, mut window: O
         tally: None,
         tally_asked: None,
         alarms: Default::default(),
+        notes: notes_file.map_or(Default::default(), |f| notes::Notes { list: std::fs::read_to_string(&f).map_or(Vec::new(), |t| notes::Notes::parse(&t)), file: Some(f) }),
         waypoint_file,
         waypoints_back: Menu::Pause,
         waypoint_from_list: false,
         key_query: String::new(),
+        found_rows: Vec::new(),
         menu_since: Instant::now(),
         lit: (None, Instant::now()),
         ticks: VecDeque::new(),
@@ -1544,6 +1577,7 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, mut window: O
         watch_sent: None,
         dev: Default::default(),
         sprint_latch: false,
+        strides: Default::default(),
         focused: true,
         audio: audio::Audio::new(),
         walked: 0.0,

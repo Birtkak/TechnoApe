@@ -110,6 +110,22 @@ fn survey(w: &World, p: DVec3, t: f64) {
     let f = b.locate(p);
     println!("{{\"survey\":{:?},\"season\":{:?},\"biome\":{:?}}}", near.iter().map(|(n, (d, k))| format!("{n} {d:.0} m ({k})")).collect::<Vec<_>>(), engine::sky::season_name((p - b.centre).normalize(), t, w.sky.year), b.biome_at(f.0, f.1, f.2, (p - b.centre).normalize()).map(|k| &engine::biomes::ROWS.biomes[k as usize].name));
     println!("{{\"ores\":{ores:?}}}");
+    // (every biome of the planet, by its nearest ground: 64 ways out, a look every 100 m)
+    let up = (p - b.centre).normalize();
+    let (e, n) = up.any_orthonormal_pair();
+    let mut lands: BTreeMap<&str, f64> = BTreeMap::new();
+    for m in (0..(std::f64::consts::PI * b.radius) as usize).step_by(100) {
+        for k in 0..64 {
+            let (s, c) = (k as f64 / 64.0 * std::f64::consts::TAU).sin_cos();
+            let (sa, ca) = (m as f64 / b.radius).sin_cos();
+            let d = up * ca + (e * c + n * s) * sa;
+            let f = b.locate(b.centre + d * b.radius);
+            if let Some(k) = b.biome_at(f.0, f.1, f.2, d) {
+                lands.entry(&engine::biomes::ROWS.biomes[k as usize].name).or_insert(m as f64);
+            }
+        }
+    }
+    println!("{{\"lands\":{lands:?}}}");
     // every rock within 6 m of the open ground, over the whole planet: a column in 48 each way
     let (mut rocks, mut land): (BTreeMap<&str, (u32, f64)>, u32) = Default::default();
     for (f, i, j) in (0..6).flat_map(|f| (0..b.n / 48).flat_map(move |i| (0..b.n / 48).map(move |j| (f, i * 48 + 24, j * 48 + 24)))) {
@@ -1099,6 +1115,7 @@ impl Run {
 
     fn take(&mut self, b: Block, slot: usize, n: u16) -> Res {
         let item = self.fire(b).and_then(|f| f.slots[slot]).map(|s| s.item);
+        self.tidy(1, |_| false);
         let to = (0..CRAFT_AT).find(|&s| self.b.slots[s].is_some_and(|t| Some(t.item) == item && t.n + n <= ITEMS.stack(t.item))).or_else(|| engine::items::usable(&self.b.slots).find(|&s| self.b.slots[s].is_none())).ok_or("the pack is full")?;
         self.act(Cmd::Take(self.at(b), slot as u16, to as u16, n));
         self.wait(0.1);
@@ -1295,6 +1312,11 @@ fn main() {
     let args: HashMap<String, String> = std::env::args().skip(1).filter_map(|a| a.split_once('=').map(|(k, v)| (k.into(), v.into()))).collect();
     let num = |k: &str, d: i32| args.get(k).map_or(d, |v| v.parse().unwrap_or_else(|_| panic!("{k}= takes a number")));
     let (planet, seed, watch) = (num("planet", 6144), num("seed", 1337), num("watch", 0) == 1);
+    if num("survey", 0) == 1 {
+        // (Terra alone: the other worlds' maps wait)
+        let w = World::baked_lazy(planet, engine::bodies::moon_columns(planet), seed, 0.0, engine::world::GENERATION, true);
+        return survey(&w, w.bodies[0].spawn_point(), 0.0);
+    }
     let (tx, rx) = channel();
     let from = args.get("from");
     let mut s = match from {
@@ -1302,9 +1324,6 @@ fn main() {
         None => server::Server::baked(planet, engine::bodies::moon_columns(planet), seed, rx),
     };
     s.air_ready = true;
-    if num("survey", 0) == 1 {
-        return survey(&s.world, s.world.bodies[0].spawn_point(), 0.0);
-    }
     let (c, l) = engine::net::local();
     tx.send(l).unwrap();
     let mut b = Bot::new("bot", c);

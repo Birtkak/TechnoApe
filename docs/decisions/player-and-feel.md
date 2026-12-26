@@ -131,7 +131,8 @@ rises forward 1.4 rad at a swing's peak (`engine::hand`'s curve: once when `Move
 while it holds a dig; this player's own by its own swing); the item in hand (the roster's `hand`), when a model
 has its name, stands in the right fist and turns with the arm. The inventory's figure is the player's look (every
 look has its large picture).
-Open: the look is chosen by `/look` only (no screen for it); a figure in space (between the bodies) is not drawn; the walk and run clips change phase once
+The look is chosen on the page "Your ape" of the menu (2026-12-26, `ape.rs`), or by `/look`.
+Open: a figure in space (between the bodies) is not drawn; the walk and run clips change phase once
 at the change between them.
 
 ### A figure carries: the pack on its back, its hands before it (ADR 0599, 2026-12-23)
@@ -286,13 +287,22 @@ A key (the one left of 1) shows everyone the block looked at, up to 512 m off (`
 pinger's name and the distance, a mark on the compass, a chime, and the pinger's arm pointing. The client says which block
 (`ToServer::Ping`), the server passes it on to all (`ToClient::Ping`, half a second apart at least) and keeps nothing. One a player.
 The waypoints' switch (K) leaves pings on. Key, time and reach are Claude's picks, not judged by the developer yet.
-Open: a ping on a ship in flight stays where the ship was.
+A ping on a ship under way is on the cell of the ship looked at (`PingAt::Ship`, its body and the cell) and goes along with it, between two
+worlds too (2026-12-26: it used to stay behind, and was refused in space). It is gone when the ship lands and is blocks again.
+The look at a ship's blocks, the outline, the marks of leaks and faults and the pings go by where the ship is drawn (`App::aim_bodies`,
+`ship_cell`), up to a tick behind its newest place: 12 m at 250 m/s. Open: a block set at a build's low side within the 12 s numbers its cells
+anew, and the ping stands a cell off.
 
 ### A waypoint is shared by giving a copy (ADR 0718, 2026-12-26)
 "Share with friends" on a waypoint sends it (`ToServer::Share`: name, body, place in the body's frame, colour, icon) and the server passes it to
 everyone else playing (`ToClient::Shared`), keeping nothing. It becomes each one's own, so one player's delete or rename never touches
 another's list, and there is no question to answer: a waypoint is one click to delete. Within 1.5 m of one they have no
-second is made; theirs is shown again. Who joins later does not get it. Nothing stops a changed client from filling the others' lists. Copies, not one shared list, is Claude's pick, not judged by the developer yet.
+second is made; theirs is shown again. Who joins later does not get it. Nothing stops a changed client from filling the others'
+lists. Copies, not one shared list, is Claude's pick, not judged by the developer yet.
+
+### A blueprint is shared the same way (ADR 0722, 2026-12-26)
+"Share" in the window gives the chosen blueprint or book to everyone playing (`ToServer::SharePlan`, `ToClient::SharedPlan`): a copy on top of
+each one's own, not twice, 32,768 blocks at most in one go. The map and the window cover the cards, so both say themselves what the card says.
 
 ## Sprint
 
@@ -696,8 +706,8 @@ nothing (`hrr` 0) is no flame to the rays.
 ### The look-at panel: one word a value, live readings only, coloured by kind [0501, 2026-12-18]
 The developer: the panel under the compass was cluttered (a berry bush told its drops, how it is cut and its item's tip).
 Decision: the panel shows the name and only live readings, each one word and its value (`Shaft +3000 W`, `Wire -180 W`,
-`Flow 2100/1800 W`, `Steam 12 bar`, `Water 60%`, `Heat 422 °C`, `Needs 26 boiler casing`, `Blocked 1`, `Stage 2/4`, `Grows
-0..32 °C`, `Best spring/autumn`), each kind its own colour (`hud::note_colour`). A block's heat only from 50 °C or at
+`Flow 2100/1800 W`, `Steam 12 bar`, `Water 60%`, `Heat 422 °C`, `Needs 26 boiler casing`, `Blocked 1`, `Stage 2/4`,
+`Best spring/autumn`), each kind its own colour (`hud::note_colour`). A block's heat only from 50 °C or at
 freezing; no hardness, tool, metal, light or item tip (the item's tooltip carries them); a plant or a pick-up is its name
 alone. The boiler's window keeps its long wording.
 
@@ -926,6 +936,18 @@ and the client takes it as no news (`Book::news`); that also ends the goal card'
 Alternatives rejected: an item row naming the age it ends (the journal already keeps what each ape has done, saved);
 a new message (the empty first word tells the same with no change on the wire).
 
+### Small upgrades for the ape's own body (ADR 0733, 2026-12-26)
+The developer chose "a small win every 20 to 30 minutes" (2026-12-26); which upgrades, and their prices, are a proposal. Nine
+kinds, 37 steps (`data/boosts.toml`, `engine::boosts`): dig, walk, reach, pick-up, landing, hunger, breath, healing and how long
+tools last. A step opens with a main entry of the journal and is made once in the journal's Upgrades tab from up to four kinds of thing in the pack,
+a few minutes' worth (`cargo run -p engine --example pace -- upgrades`); no item, no slot, no recipe. It is the player's for good, a death included, kept by name
+(save part `boosts`). A strip under the goal card names the next one and what it takes. The drone worked through has none of them; `/start` gives those of the way there but the last three.
+- The server keeps and applies them; the client is told its own (`ToClient::Boosts`) and steps, digs and aims by the same numbers (`Input::haste` is set on both sides, as `jet` is).
+- What a player threw down itself comes back only from 1.5 m, however wide its pick-up (until the world is loaded again, which forgets whose it was).
+- Paid with whole things only (no oxygen tank breathed from), and a press names the step it buys, so a double click buys one.
+Rejected: a bigger pack (the worn packs are that) and an earlier grapple gun (it comes soon after steel as it is).
+Open: whether the strip is welcome on the HUD; how the numbers feel in play.
+
 ## Guides
 
 ### Guides: how-to dioramas from data, drawn on the CPU [0239, 2026-11-26]
@@ -962,7 +984,7 @@ Cost: about 0.5 ms of the frame thread while a guide is open at 2560 x 1440 (doc
 - Menus' look: a shade down the left that fades, the page title large in capitals by a cyan bar with a readout under it,
   a numbered list ("01 Singleplayer"), the button under the pointer a solid cyan box in corner brackets with dark text;
   the bug form a dark panel with cyan corner brackets; the title page shows the logo (`hud::logo`: TECHNOAPE at 12 px a
-  dot, white over cyan in the lower three rows with a navy shadow, the O a planet with a tilted orbit and a moon) [0023].
+  dot, white over cyan in the lower three rows with a navy shadow, the O a ringed planet) [0023].
 - Chat: `ToServer::Chat(String)` / `ToClient::Chat(String)`. The server passes a line as `<name> text`, says when a
   player joins or leaves, runs a line starting with `/` as a command answering its sender alone; lines cut to 256
   characters, control characters dropped. The client shows the last ten lines for ten seconds, more while typing. T
@@ -994,12 +1016,13 @@ Cost: about 0.5 ms of the frame thread while a guide is open at 2560 x 1440 (doc
   [0041].
 - The start is one picture from the double click to the title, the title goes on with the last world, and the game has an icon
   [draft, 2026-12-26; the developer asked for a better start and menu and an icon, the looks are Claude's]: every loading screen is
-  `hud::loading` over `hud::night` (stars, a planet's edge), at the interface's scale: what is done, a bar an ape rides, a line on the
+  `hud::loading` over `hud::night` (stars, a planet's edge), at the interface's scale: what is done, a bar the logo's planet rides, a line on the
   game every 7 s, and at the foot what the game is built with. DLSS's name so stands from the first picture on, and the splash is only
   what is left of its 2.5 s (`boot::shown`). The title's rows and the world list's are cards (`hud::card_boxes`, a label's part
   after `:` the line under it): Continue (the newest save that can still be played; not there without one), Singleplayer, Multiplayer
   with the server's state, Settings, Credits, Quit game; the list has New universe first. The planet stands right of the menu
-  (`menu::title_pose`, field of view 40 whatever the setting). The icon is painted by `tools/icon.py` into `data/icon/`: in the exe
+  (`menu::title_pose`, field of view 40 whatever the setting). The icon is the logo's planet with its ring
+  (the developer's call, over an ape; the moon on it went at their word, in the name too), painted by `tools/icon.py` into `data/icon/`: in the exe
   by `build.rs`, on the window and the taskbar by `icon.rs`.
 - Removing a world: right click or Delete on a world of the Singleplayer list asks first; the row that removes is never
   the one under the pointer that asked. The save moves to `saves/removed/` under the first free name
@@ -1088,6 +1111,8 @@ out in space there is none.
 - The Keys page: `Settings::key_rows(query)`: a search row, then each group's heading and actions, then the defaults; a
   query keeps an action with a word that starts with it or a key named by it. A fixed-width table; `hud::menu` takes a
   tone per row: red for a shared key, plain text for a heading [0036].
+- The search is the first row of every settings page and finds on all of them (`Settings::rows`, 2026-12-26): settings by name or option, keys by
+  action or key, by the help's words only where those find none.
 - Waypoint marks hidden by the action `waypoint_overlay`, default K (setting `waypoints_shown`, Accessibility, on; an older
   file that had it off gets it on once, 2026-12-23) [0036].
 - Wheel: a cylinder's or cone's height while the hammer holds one, else the flight speed while flying, else the hotbar,
@@ -1117,6 +1142,17 @@ out in space there is none.
   does) [0030].
 - Open: the globe map waits for the bake and the attitude ball for the jetpack [0030]; the look has
   no settings yet (the Interface page) [0030].
+
+### The top of the screen says only what is new or harms (ADR 0731, 2026-12-26)
+The developer: "keep text consize", "still a lot of text and clutter". The compass keeps its winds, ticks and marks; its numbers and the
+heading in degrees are gone. The line under it names the world and the season for 6 s when they are new, and the felt temperature only while
+it gets to the body (`vitals::COMFORT`, less the clothes' warmth, past a suit's heater and cooler; a degree of play); with nothing to say it
+is not drawn, and what stands under it stays where it was. The ground's name goes after 6 s too; a vent's or a flood's warning stays.
+Coordinates and height in creative are a setting, "Coordinates in creative", off by default (Claude's pick: the developer had asked for them
+always, 2026-11-11). The goal card says where a thing lies or is made in place of naming it twice ("Flint", "Find: flint").
+The same day, the same words: the core's sign over the hotbar shows while one is cold or warm, and flashes grey as one is well again (Claude's
+pick; the inventory has the number). A pipe says what it holds, its pressure over the air's, and its heat, steam and burst (from `overlay::TIGHT`) only while they
+matter; a crop no longer lists the air it grows in, and says when that holds it back. A saved picture's card names the folder, not the file.
 
 ### Waypoints: choices drawn, a click away keeps the name [0458, 2026-12-12]
 
@@ -1587,6 +1623,58 @@ Claude's choice in the same round, not judged by the developer yet.
 - Kept as the line of item 0 (`output::POWER`) in kJ, so the save's part `output` needs no change; the server adds each body's step once a second.
 - PROTOCOL 0x7A_004C (`Overview::power` and `grid`; `ToServer::Factory::item` may be 0).
 
+### Who makes and who uses an item (ADR 0724, 2026-12-26)
+An item's page said that iron ran short, not where it is made, nor what eats it, nor whether more smelters would help. Claude's choice in the same round,
+not judged by the developer yet.
+- Under the graph, side by side: the two kinds of machine that make the most of it and the two that use the most, how many of each worked in the last 5 minutes
+  and what they do a minute together; "(+3 more)" counts the kinds left out. A click finds the nearest, as a row of the machines that stand still does.
+- "Too few make it: build more" only when it is true: every machine that made it works, none of their kind stands still, next to nothing is left over and
+  another machine waits for it. In any other case the trouble is power, room or a belt, and the rows under it say which.
+- A kind's numbers are counted by kind in the same buckets as the item's (`Count::kinds`), so they add up to the number above them.
+- What one machine makes a minute stands in its recipe and in its window (at full power there), so how many are needed can be planned.
+- On the wire: `Overview::parts`, for the round that joins it.
+
+### An item's plan: how many machines for so many a minute (ADR 0732, 2026-12-26)
+To build a line, or a bigger one, a player had to work out from sixty recipes how many of each machine it takes. Claude's choice in the swarm round, not
+judged by the developer yet.
+- "Plan how many" on an item's page in the Factory view: a number a minute by - and +, then each step down to what is dug: "4 x electric furnace", "40 iron
+  ingot", and how many of that kind there are. A click on a row opens that item's page. On the map, as all overviews; nothing is built or set by it.
+- Each thing is made as the planet's machines make it now; what nobody makes there, in the best kind of machine that stands there; else in the first the game
+  has. So the plan never tells someone with bloomeries to use an induction furnace. A cast or a crucible's work needs a hand each time and is left out.
+- By the work meant for the thing, before one that only gives it beside a rare ore, and never out of its own nuggets. What one work gives together (naphtha and
+  diesel) takes its machine once: the other row says "comes along from the refinery column".
+- Left out: fuel, power, the room for them, and how fast a drill digs, which hangs on the rock: ore is told as so many a minute. "have 3" counts machines that
+  make the thing, also those at work for something else.
+
+### What to mend first stands on top (ADR 0727, 2026-12-26)
+When a big factory stopped, the Factory view told the reasons by how many machines each had: forty that wait for iron, above the one dry drill that caused
+it. Claude's choice in the swarm round, not judged by the developer yet.
+- Each row is followed from what its machines made last to the rows that wait for that, and on from there; a generator, reactor or steam boiler to the
+  machines without power on its own network; and what gave a generator its last fuel to that generator. A row others wait for is red, says "holds up 34",
+  and stands first; one whose machines all wait on another is orange, under them; then what is only full, then what a switch holds. In a ring of rows that
+  wait on each other all are causes.
+- It goes by items on the whole planet, not by belts: two factories that make the same thing count as one. Following each belt would cost more than all
+  the rest of the view. So a maker is a cause only when at least half of those that make the item stand still: one worn-out drill of fifty is not.
+- What each machine made last is saved (part `lasts`), or a factory that stood still at the save would have no causes after a load. An empty furnace names the
+  ore it last worked, too.
+
+### Robots say what they lack (ADR 0726, 2026-12-26)
+A blueprint of hundreds of blocks stopped half way with no word: the robots lay at home, and only counting chests told that conveyors had run out. Claude's
+choice in the swarm round, not judged by the developer yet.
+- It is a reason like any machine's (`Why::NoInput` with the block), so the Factory view, the panel and the light of the station all have it, and the item's
+  page lists it under what it holds up. No new screen, nothing on the wire.
+- Told by one station a network, the one nearest to most of the blocks that wait, of the thing it lacks most of, and before the chests run out: what is
+  laid out less what the chests and the robots hold. Its window has the number. Counted 2,048 blocks each half second, those just laid out first, so the
+  biggest plan takes half a minute; what is built leaves the count at once.
+- A station with cargo robots alone asks for builder robots when something is laid out in its reach, also what a hand is to fill.
+- Not told: a request chest nobody can fill, as those stand empty by design, and blocks out of every station's reach.
+
+### A card when the machines have made a thousand things (ADR 0725, 2026-12-26)
+The developer wants to feel the impact of huge factories (2026-12-23), and nothing marked how far one had come. Claude's choice, not judged yet.
+- Everyone gets one card when all machines on all worlds together have made 1 000, 10 000, 100 000 things (what drills dig is in it) and so on to a
+  billion: some six cards in a long game, no reward. With nobody there it waits for the first who comes. Not one an item: sixty items would make hundreds.
+- Found from the totals that are saved anyway (`output`), so the save does not change and an old world tells only what it passes from now on.
+
 ### Alarms from far factories (ADR 0663, 2026-12-24)
 The developer's call, 2026-12-24: "Mars has no power" or "Luna's titanium stopped" reaches the player wherever they are, with one press to go there.
 Calm by rule: one line a trouble, said once, and only its root. It is no screen of its own: the lines stand under their worlds in the map's Factory view.
@@ -1635,7 +1723,26 @@ The developer's report 39: the journal split by planet and moon, with the Space 
 - Two dozen worlds do not fit a row of tabs: they share one tab, WORLDS, with a list beside the map, planets from the sun outwards
   and moons under them. The tab opens the goal's world, else the first. A world without entries is not listed.
 
+### Rare finds: something worth a walk, for a while (ADR 0729, 2026-12-26)
+The developer chose, from six ideas for a more fun loop, finds that show up on the map for a limited time. What they are and every number is Claude's pick
+(`data/finds.toml`, `engine::finds`, `server::finds`):
+- One at a time in the whole world: the first after 10 minutes of play, the next 22 to 38 minutes after the last is over, counted only while somebody who
+  has made copper tools stands on some ground. 450 to 1200 m from that player (less on a tiny moon), told in one card and marked on the map, the minimap
+  and in the world, for 25 minutes; a card three minutes before the end. It never goes while a player is within 48 m. Left behind on another
+  world its time runs out too, and its ground is put back when that world is next in.
+- Never the same kind twice running. A **fresh meteorite** falls and leaves five `star iron`, hammered cold into a pick or an axe a third faster than steel
+  (three each). A **crystal hollow** opens: steps down into a chamber of amethyst, some of it glowing, with six diamonds in its walls. A **rich vein** is laid bare: some
+  130 ore blocks in a trench, one of the three newest ores the players know at home, elsewhere an ore of that world.
+- Nothing comes within 100 m of anything built, dug, parked, dropped or of a player. A meteorite breaks up if somebody is
+  within 50 m of where it would strike. Emptied of what one comes for, a find stays as it is; run out, a hollow's or trench's ground is put back as it was, unless
+  something was built, parked or dropped there. A meteorite's crater stays, and what star iron is left in it turns to meteoric iron.
+- Natural things only: places of the story (ruins, probes, camps) wait for the lore (the developer, 2026-12-23).
+Rejected: a find for each player (two marks and two cards for friends who play together), and a loot chest (nothing in the wild makes one).
+Open: how often, how far and how much, once played; what keeps a trip worth it once drills and robots dig.
+
 ## No longer holds
+- 0199's felt temperature, 0218's season and 0077's coordinates always on the line under the compass, and 0030's heading in degrees: only what
+  is new or harms ([draft, 2026-12-26] The top of the screen).
 - 0298's clothes in a 2 x 2 under the ape and 0402's copper armour in the clothes' slots, as warm as leather: armour's own slots round
   the ape, little warmth (0479).
 

@@ -82,6 +82,17 @@ pub(crate) fn tower_row(t: Option<&Tower>, build: &str) -> (String, u8) {
 }
 
 #[test]
+fn quit_game_shows_without_scrolling_at_1280_by_720() {
+    assert_eq!(pause_fit(720.0, PAUSE.len()), PAUSE.len());
+    assert_eq!(pause_fit(1080.0, PAUSE.len()), PAUSE.len());
+    for h in (480..1200).step_by(20).map(|h| h as f32) {
+        let n = pause_fit(h, PAUSE.len());
+        let boxes = hud::menu_boxes(1280.0, h, &vec![String::new(); n], &[]);
+        assert!(boxes[n - 1][1] + boxes[n - 1][3] <= h, "{h}: {n} rows");
+    }
+}
+
+#[test]
 fn the_multiplayer_row_says_what_the_tower_is() {
     assert_eq!(players_of(r#"{"tick":200482,"players":3,"edits":0,"water":{"stored":0}}"#), Some(3));
     assert_eq!(players_of("Traceback (most recent call last):"), None);
@@ -223,6 +234,24 @@ pub(crate) fn server_addr(a: &str) -> String {
     if a.contains(':') { a.to_string() } else { format!("{a}:{}", net::DEFAULT_PORT) }
 }
 
+/// Where the waypoints of a server's world are kept on this computer: by its address, by the player's name (home is
+/// theirs alone) and by its seed, size and generation, so another world there begins with none and the old one's stay. shortcut: a world made again of
+/// the same three is taken for the old one.
+pub(crate) fn server_marks(addr: &str, name: &str, (seed, n, gen): (i32, i32, u8)) -> String {
+    let safe = |s: &str| s.to_lowercase().chars().map(|c| if c.is_alphanumeric() || c == '.' || c == '-' { c } else { '_' }).collect::<String>();
+    format!("saves/servers/{}-{}-{seed}-{n}-{gen}.waypoints", safe(&server_addr(addr)), safe(name))
+}
+
+#[test]
+fn a_servers_waypoints_have_a_file_a_world() {
+    let w = (10, 12288, 47);
+    assert_eq!(server_marks("Box", "Ape", w), format!("saves/servers/box_{}-ape-10-12288-47.waypoints", net::DEFAULT_PORT));
+    assert_eq!(server_marks("[fd7a::1]:7/..\\x", "a/b", (-1, 768, 0)), "saves/servers/_fd7a__1__7_.._x-a_b--1-768-0.waypoints");
+    for other in [server_marks("box", "ape", (10, 12288, 48)), server_marks("box", "ape", (10, 6144, 47)), server_marks("box", "eva", w), server_marks("tower", "ape", w)] {
+        assert_ne!(server_marks("box", "ape", w), other);
+    }
+}
+
 /// Every argument but `from`, which comes back as `to` (its address with the port), sorted.
 fn swap_arg(args: &HashMap<String, String>, from: &str, to: &str) -> Vec<String> {
     let mut v: Vec<String> = args.iter().filter(|(k, _)| *k != from).map(|(k, v)| format!("{k}={v}")).collect();
@@ -281,7 +310,7 @@ pub(crate) fn remove_world(save: &str) -> std::io::Result<std::path::PathBuf> {
     // world of that name starts with none and this one keeps its own: before the save, and back again when a later one
     // cannot move, so a world is never parted
     let sides = ["herds", "regions", "survey", "space", "charts", "cuts", "atmos", "ops"].map(|x| (from.with_extension(x), to.with_extension(x)));
-    let named = ["waypoints", "seen"].map(|x| (format!("{save}.{x}").into(), format!("{}.{x}", to.display()).into()));
+    let named = ["waypoints", "seen", "notes"].map(|x| (format!("{save}.{x}").into(), format!("{}.{x}", to.display()).into()));
     let sides = sides.into_iter().chain(named);
     let mut moved: Vec<(std::path::PathBuf, std::path::PathBuf)> = Vec::new();
     for (a, b) in sides.filter(|s| s.0.exists()).chain([(from.into(), to.clone())]) {
@@ -493,6 +522,8 @@ pub(crate) enum Menu {
     Pause,
     /// All the waypoints, nearest first: make one, open one, hide or show it, go back to where the list was opened.
     Waypoints,
+    /// The player's own to-do list of this world (`notes`).
+    Notes,
     /// Waypoint k's own page: its name, colour, icon and where it shows (bugs/2026-11-11_13-15-26).
     Waypoint(usize),
     /// The choices for row `.1` (`nav::COLOUR_ROW` and the two after it) of waypoint `.0`'s page, all drawn; a click takes
@@ -519,6 +550,8 @@ pub(crate) enum Menu {
     Console,
     /// The sleep panel (a bed lain on, the developer's queue 2026-11-30): the hours' slider, Sleep, Back.
     Sleep,
+    /// The player's own ape (`ape`): its species, its fur, a picture of it.
+    Ape,
     /// A prospecting drill's page (ADR 0475): what its hole found, and the button that saves it to the map.
     Drill,
     /// An automatic switch's settings ([draft], `signals`).
@@ -641,6 +674,16 @@ pub(crate) fn menu_fit(h: f32) -> usize {
     (((h - (h * 0.36).max(200.0) - 76.0) / 60.0) as usize).max(3) // clear of the hotbar
 }
 
+/// The main menu's rows.
+const PAUSE: [&str; 8] = ["Back to game", "Settings", "Waypoints", "Overlays", "Your ape", "To-do list", "Main menu", "Quit game"];
+
+/// How many of the main menu's `n` rows show on a UI `h` pixels high: all where they stand on the screen (no hotbar shows under it), so
+/// "Quit game" needs no scrolling at 1280 x 720; else as on any page.
+fn pause_fit(h: f32, n: usize) -> usize {
+    let all = hud::menu_boxes(1280.0, h, &vec![String::new(); n], &[]);
+    if all.last().is_some_and(|b| b[1] + b[3] + 12.0 <= h) { n } else { menu_fit(h) }
+}
+
 /// The title's field of view, degrees: narrow, so the small planet stands large beside the menu.
 pub(crate) const TITLE_FOV: f64 = 40.0;
 
@@ -730,9 +773,9 @@ impl App {
             _ => None,
         }
     }
-    /// A settings page's rows: the keys page's as its search leaves them.
+    /// A settings page's rows, as the search leaves them.
     pub(crate) fn page_rows(&self, p: usize) -> Vec<Row> {
-        if p == 3 { self.settings.key_rows(&self.key_query) } else { settings::page_rows(p) }
+        if self.key_query.is_empty() { self.settings.rows(p, "") } else { self.found_rows.clone() }
     }
     /// The open page's rows' tones for `hud::menu`: a key another action shares red, a heading plain.
     pub(crate) fn menu_tones(&self) -> Vec<u8> {
@@ -842,6 +885,7 @@ impl App {
             Some(Menu::Remove(k, v)) => remove_rows(self.worlds.get(k).map_or("", |p| world_name(p)), v),
             Some(Menu::Dead) => vec!["Respawn".into(), "Main menu".into()],
             Some(Menu::Sleep) => std::iter::once(s.row_text(S::SleepHours)).chain(self.sleep_buttons().into_iter().map(|b| b.0)).collect(),
+            Some(Menu::Ape) => crate::ape::rows(&self.own_look()),
             Some(Menu::Lost) => vec!["Main menu".into()],
             Some(Menu::Drill) => self.drill_rows().into_iter().map(|r| r.0).collect(),
             Some(Menu::Signal) => self.signal_rows().into_iter().map(|r| r.0).collect(),
@@ -849,11 +893,12 @@ impl App {
             Some(Menu::Screen) => vec!["Back".into()],
             Some(Menu::Sign) => self.signs.page.as_ref().map_or(vec!["Back".into()], |(_, l)| crate::signs::rows(l, self.edit.as_ref().map(|e| (e.0, self.field.label(&e.1))))),
             Some(Menu::Globe) => self.globe_items(),
-            Some(Menu::Pause) => vec!["Back to game".into(), "Settings".into(), "Waypoints".into(), "Overlays".into(), "Main menu".into(), "Quit game".into()],
+            Some(Menu::Pause) => PAUSE.map(String::from).to_vec(),
             Some(Menu::Waypoints) => {
                 let rows: Vec<_> = self.waypoints.iter().map(|p| (p.name.clone(), self.waypoint_far(p).map_or("?".into(), nav::far_text), self.world.bodies.get(p.body).map_or("?".into(), |b| b.name.clone()))).collect();
                 ["New waypoint here".to_string()].into_iter().chain(nav::list_rows(&rows, way_cols(self.ui_size().0))).chain(["Back".into()]).collect()
             }
+            Some(Menu::Notes) => self.notes.rows(self.edit.as_ref().map(|e| (self.field.label(&e.1), self.field.place(&e.1).0)), hud::menu_cols(self.ui_size().0)),
             Some(Menu::Waypoint(k)) => {
                 let Some(p) = self.waypoints.get(k) else { return vec!["Back".into()] };
                 let name = self.edit.as_ref().map_or(p.name.clone(), |e| self.field.label(&e.1));
@@ -939,6 +984,7 @@ impl App {
             Some(Menu::Pick(..) | Menu::Title) => usize::MAX,
             Some(Menu::Worlds) => cards_fit(self.ui_size().1),
             Some(Menu::Page(_)) => crate::settings_ui::layout(self.ui_size().0, self.ui_size().1).fit,
+            Some(Menu::Pause) => pause_fit(self.ui_size().1, self.menu_items().len()),
             _ => menu_fit(self.ui_size().1),
         }
     }
@@ -996,7 +1042,15 @@ impl App {
             if keeps_typing(e, v.map(|v| v + self.scroll), self.menu_sliders().get(e).is_some_and(|s| s.is_some())) {
                 return;
             }
+            // (a note kept moves the rows down: the click only ends the typing, or it would tick or remove another one)
+            let notes = (self.menu == Some(Menu::Notes)).then_some(self.notes.list.len());
             self.submit();
+            if let Some(n) = notes {
+                if v.is_some_and(|v| matches!(waypoint_row(v + self.scroll, n), Some(WayRow::Back))) {
+                    self.set_menu(Some(Menu::Pause));
+                }
+                return;
+            }
         }
         let Some(v) = v else {
             if let Some(k) = self.side_under(&self.menu_boxes).filter(|_| self.menu == Some(Menu::Waypoints)) {
@@ -1047,6 +1101,8 @@ impl App {
         let (Some(Row::Set(s)), Some(v)) = (self.page_row(k), k.checked_sub(self.scroll).filter(|v| *v < self.menu_boxes.len())) else { return };
         let (t, _) = self.slider_parts(v, k);
         self.settings.slide(s, ((self.pointer.0 - t[0]) / t[2]) as f64);
+        // (the crosshair and the chat follow the drag)
+        hud::set_look(&self.settings);
     }
 
     /// Keeps the settings in their file.
@@ -1137,6 +1193,7 @@ impl App {
                 return;
             }
             (Some(Menu::Waypoints), Some(k)) if k > 0 => return self.hide_waypoint(k - 1),
+            (Some(Menu::Ape), Some(k)) if k <= crate::ape::FUR => return self.ape_press(k, back),
             _ => {}
         }
         let Some(k) = self.sel.filter(|_| matches!(self.menu, Some(Menu::Page(_) | Menu::Sleep))) else { return };
@@ -1196,7 +1253,7 @@ impl App {
             (Some(Menu::Pause), 1) => self.set_menu(Some(Menu::Page(0))),
             (Some(Menu::Credits), k) if k == credits(crate::upscale::DLSS_BUILT).len() => self.set_menu(Some(self.home())),
             (Some(Menu::Credits), _) => {}
-            (Some(Menu::Pause), 5) => self.finish(),
+            (Some(Menu::Pause), 7) => self.finish(),
             (Some(Menu::Pause), 2) => {
                 self.waypoints_back = Menu::Pause;
                 self.set_menu(Some(Menu::Waypoints));
@@ -1335,7 +1392,11 @@ impl App {
             (Some(Menu::Lost), _) => self.start_again(TITLE_ARGS[2..].iter().map(|s| s.to_string()).collect()),
             (Some(Menu::Dead), 1) => self.start_again(TITLE_ARGS[2..].iter().map(|s| s.to_string()).collect()),
             (Some(Menu::Pause), 3) => self.set_menu(Some(Menu::Overlays)),
-            (Some(Menu::Pause), 4) => self.start_again(TITLE_ARGS[2..].iter().map(|s| s.to_string()).collect()),
+            (Some(Menu::Pause), 4) => self.set_menu(Some(Menu::Ape)),
+            (Some(Menu::Ape), k) => self.ape_press(k, back),
+            (Some(Menu::Pause), 5) => self.set_menu(Some(Menu::Notes)),
+            (Some(Menu::Notes), k) => self.notes_press(k, back),
+            (Some(Menu::Pause), 6) => self.start_again(TITLE_ARGS[2..].iter().map(|s| s.to_string()).collect()),
             (Some(Menu::Confirm), 0) => {
                 self.revert = None;
                 self.save_settings();
@@ -1422,7 +1483,7 @@ impl App {
     /// picture is kept only once the player says so (docs/design/settings.md): it goes back after 10 s.
     pub(crate) fn apply_settings(&mut self, before: &Settings) {
         self.streamer.set_detail(self.settings.get(S::Detail));
-        hud::set_contrast(self.settings.on(S::Contrast));
+        hud::set_look(&self.settings);
         if [S::Vsync, S::LowLatency].iter().any(|s| self.settings.get(*s) != before.get(*s)) {
             self.apply_present();
         }
@@ -1680,6 +1741,9 @@ impl App {
     /// Opens a menu page or closes the menu: the pointer is free while it is open.
     pub(crate) fn set_menu(&mut self, m: Option<Menu>) {
         let m = kept_page(self.dead.is_some(), self.reconnect.is_some(), m);
+        if m == Some(Menu::Notes) && m != self.menu {
+            self.notes.sort();
+        }
         if m == Some(Menu::Waypoints) && m != self.menu {
             // sorted as the page opens, not while it is open: a row does not move from under the pointer
             let far: Vec<f64> = self.waypoints.iter().map(|p| self.waypoint_far(p).unwrap_or(f64::INFINITY)).collect();

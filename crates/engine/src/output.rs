@@ -110,6 +110,20 @@ impl Output {
         v.into_iter().map(|e| e.1).collect()
     }
 
+    /// All that was ever made on every body.
+    pub fn all(&self) -> u64 {
+        self.lines.iter().filter(|(k, _)| k.1 != POWER).map(|(_, l)| l.ever.0).sum()
+    }
+
+    /// What each item came to on every body together: all made less all that machines used of it.
+    pub fn kept(&self) -> BTreeMap<u16, i64> {
+        let mut v = BTreeMap::new();
+        for (k, l) in self.lines.iter().filter(|(k, _)| k.1 != POWER) {
+            *v.entry(k.1).or_default() += l.ever.0 as i64 - l.ever.1 as i64;
+        }
+        v
+    }
+
     /// As it is saved: points too old to be shown left out; nothing where nothing was made.
     pub fn file(&self) -> Output {
         if self.lines.is_empty() {

@@ -59,7 +59,7 @@ const SPARE: f64 = 1.3;
 /// Air this dense at the ground brakes a ship that comes down from the station, kg/m3 (Mars's 0.02 does not).
 const THICK: f64 = 0.1;
 /// The most life supports of one ship that are looked at.
-const UNITS: usize = 8;
+pub(super) const UNITS: usize = 8;
 /// A ship lifts off on this many times its weight or more.
 pub(super) const LEAST_LIFT: f64 = 1.1;
 
@@ -386,7 +386,7 @@ pub(super) fn step(world: &World, at: Block, o: IVec3) -> Option<Block> {
 }
 
 /// Whether the head over feet at `p` is in one of `cells` of `body`, or in a block beside one (the pilot's, in the cockpit).
-fn breathes(body: &Rigid, cells: &HashSet<IVec3>, p: DVec3) -> bool {
+pub(super) fn breathes(body: &Rigid, cells: &HashSet<IVec3>, p: DVec3) -> bool {
     let c = (body.to_local(p) + DVec3::Z * phys::EYE).floor().as_ivec3();
     cells.contains(&c) || body.solid(c) && SIDES.iter().any(|d| cells.contains(&(c + *d)))
 }
@@ -502,6 +502,39 @@ pub(super) fn fitted(blocks: &[u16]) -> Result<(Craft, &'static str), String> {
     Ok((craft, kind))
 }
 
+/// Why the blocks round a helm cannot fly.
+pub(super) struct Grounded {
+    pub(super) why: String,
+    /// What is wrong in a word or two and the blocks at fault, steps from the helm; none of what is not there.
+    pub(super) wrong: &'static str,
+    pub(super) at: Vec<IVec3>,
+    /// The line about the engines or the fuel says it too.
+    pub(super) listed: bool,
+}
+
+impl From<String> for Grounded {
+    fn from(why: String) -> Grounded {
+        Grounded { why, wrong: "", at: Vec::new(), listed: false }
+    }
+}
+
+/// What a piece `m` of a machine of many blocks does for a ship: what its heart does.
+fn part(m: u16) -> Option<&'static ship::Part> {
+    SHIPS.of(engine::multiblocks::formed(m).map_or(m, |p| p.cells[0].1[0].formed(0)))
+}
+
+/// The box of `steps`, its least corner and its size, and where a step is in it; `flip`: its y runs the other way (`cell_turn`).
+pub(super) fn boxed(steps: &[IVec3], flip: bool) -> (IVec3, impl Fn(IVec3) -> IVec3) {
+    let (lo, hi) = steps.iter().fold((IVec3::MAX, IVec3::MIN), |(lo, hi), o| (lo.min(*o), hi.max(*o)));
+    (hi - lo + 1, move |o: IVec3| IVec3::new(o.x - lo.x, if flip { hi.y - o.y } else { o.y - lo.y }, o.z - lo.z))
+}
+
+/// The way helm `m` looks, in the cells of its box.
+pub(super) fn looks(m: u16, flip: bool) -> IVec3 {
+    let turn = engine::edit::TURNS[BLOCKS.get(m).map_or(0, |d| d.turn as usize)];
+    IVec3::new(turn[0], if flip { -turn[1] } else { turn[1] }, 0)
+}
+
 impl Ship {
     /// A ship just made of `body` with its cockpit at `helm`, its nose along `nose` in its cells.
     pub(super) fn new(body: &Rigid, craft: Craft, fuel: f64, helm: IVec3, nose: DVec3, flip: bool) -> Ship {
@@ -562,6 +595,11 @@ impl Server {
 
     /// What a ship's chests, furnaces and tanks hold, with the cells it is made of (steps from its cockpit), or why it cannot be one.
     pub(super) fn hull(&self, at: Block) -> Result<Vec<IVec3>, String> {
+        self.joined(at, false)
+    }
+
+    /// `hull`; `bare`: also of what stands on no launch pad, by what is joined to the cockpit and is no ground.
+    pub(super) fn joined(&self, at: Block, bare: bool) -> Result<Vec<IVec3>, String> {
         // the pad under it: all of it that joins, by column (an airship asks for none)
         let float = airship::is_wheel(self.world.block(at));
         let under = |from: IVec3| if float { None } else { self.pad_under(at, from) };
@@ -574,7 +612,7 @@ impl Server {
             over = self.pad_from(p);
             pad = Some(p).filter(|_| over.contains(&(at.pos.x, at.pos.y)));
         }
-        if pad.is_none() && !float && !self.flown.contains(&key(at)) {
+        if pad.is_none() && !float && !bare && !self.flown.contains(&key(at)) {
             return Err("build the ship on a launch pad: lay launch pad blocks under it, so it knows what is ship and what is base".into());
         }
         let mut cells = std::collections::BTreeSet::from([[0, 0, 0]]);
@@ -629,17 +667,20 @@ impl Server {
                     self.clients[i].tell(Notice::told(Tone::Info, "ship", &line));
                 }
             }
-            Err(e) => self.tell_faults(i, at, &e),
+            Err(e) => self.tell_faults(i, at, e),
         }
     }
 
     /// The ship round the helm at `at`, and for an airship what its pilot is told; or why it cannot fly.
-    fn gather(&mut self, i: usize, at: Block, changed: &mut Vec<(Block, u16)>) -> Result<(usize, Option<String>), String> {
+    fn gather(&mut self, i: usize, at: Block, changed: &mut Vec<(Block, u16)>) -> Result<(usize, Option<String>), Grounded> {
         let steps = self.hull(at)?;
         let cell = |o: IVec3| Block { pos: at.pos + o, ..at };
         let blocks: Vec<u16> = steps.iter().map(|o| self.world.block(cell(*o))).collect();
-        if blocks.iter().filter(|m| ship::is_helm(**m)).count() > 1 {
-            return Err("this ship has more than one seat to fly it from: take one out".into());
+        let those = |f: &dyn Fn(u16) -> bool| -> Vec<IVec3> { steps.iter().zip(&blocks).filter(|c| f(*c.1)).map(|c| *c.0).collect() };
+        let grounded = |why: String, wrong: &'static str, at: Vec<IVec3>, listed: bool| Err(Grounded { why, wrong, at, listed });
+        let seats = those(&ship::is_helm);
+        if seats.len() > 1 {
+            return grounded("this ship has more than one seat to fly it from: take one out".into(), "Two seats", seats, false);
         }
         let float = airship::is_wheel(self.world.block(at));
         // shortcut: what pipes, pressure tanks and works' tanks hold is not carried; when a ship wants plumbing, carry it by cell as the chests
@@ -647,20 +688,27 @@ impl Server {
             // (an airship burns none of the propellant in a fuel tank, and has no store for it)
             || float && self.tanks.get(&key(cell(**o))).is_some_and(|kg| *kg > 0.0);
         if let Some(o) = steps.iter().find(wet) {
-            return Err(format!("the {} aboard still holds something and would spill it: empty it first", BLOCKS.get(self.world.block(cell(*o))).map_or("pipe", |d| d.name.as_str())));
+            let why = format!("the {} aboard still holds something and would spill it: empty it first", BLOCKS.get(self.world.block(cell(*o))).map_or("pipe", |d| d.name.as_str()));
+            return grounded(why, "Not empty", steps.iter().filter(wet).copied().collect(), false);
         }
         // (a machine of many blocks goes whole or not at all)
         let ours: HashSet<IVec3> = steps.iter().copied().collect();
         for (o, m) in steps.iter().zip(&blocks) {
             let Some(p) = engine::multiblocks::formed(*m) else { continue };
             let mut hearts = engine::multiblocks::owners(&self.world, cell(*o)).peekable();
-            if hearts.peek().is_none() || hearts.any(|h| engine::multiblocks::cells_of(&self.world, h).iter().any(|c| !ours.contains(&(c.pos - at.pos)))) {
+            let aboard = |h: Block| -> Vec<IVec3> { engine::multiblocks::cells_of(&self.world, h).iter().map(|c| c.pos - at.pos).collect() };
+            let lost = hearts.peek().is_none().then(|| vec![*o]).or_else(|| hearts.map(aboard).find(|v| v.iter().any(|c| !ours.contains(c))));
+            if let Some(pieces) = lost {
                 let how = if float { "join all of it to the airship, or take it off" } else { "lay launch pads under the whole of it" };
-                return Err(format!("the {} is not all aboard: {how}", p.name));
+                return grounded(format!("the {} is not all aboard: {how}", p.name), "Not whole", pieces.into_iter().filter(|c| ours.contains(c)).collect(), false);
             }
         }
         if float {
-            let (words, kept) = self.airship_ready(i, at, &steps)?;
+            let (words, kept) = match self.airship_ready(i, at, &steps) {
+                Ok(r) => r,
+                Err(no) if no.name == "Fuel" => return grounded(no.say, "No fuel", those(&|m| airship::AIRSHIPS.of(m).is_some_and(|p| p.pushes == 0.0 && p.turns == 0)), true),
+                Err(no) => return grounded(no.say, "", Vec::new(), true),
+            };
             self.moored.remove(&key(at));
             let k = self.cast_off(i, at, &steps, &blocks, Craft::of(&blocks), 0.0, changed);
             let s = &mut self.ships[k];
@@ -669,19 +717,32 @@ impl Server {
             s.still = self.dt;
             let body = self.world.rigid.get(s.body).expect("just spawned");
             self.bags.insert(s.body, airships::Aloft::of(body, s.helm, kept));
-            return Ok((k, Some(words)));
+            return Ok((k, words));
         }
-        let (craft, kind) = fitted(&blocks)?;
+        let (craft, kind) = match fitted(&blocks) {
+            Ok(f) => f,
+            Err(why) => {
+                // (what is not there is nowhere; of two kinds the lesser one is in the way)
+                let craft = Craft::of(&blocks);
+                let missing = craft.engines == 0 || craft.tank <= 0.0;
+                let kind = kind_of(&blocks);
+                let of = |own: bool| those(&|m| part(m).is_some_and(|p| (p.thrust > 0.0 || p.feeds().is_some()) && own != (p.thrust > 0.0 && p.engine != kind || p.feeds().is_some_and(|k| k != kind))));
+                let (own, other) = (of(true), of(false));
+                return grounded(why, "Wrong kind", if missing { Vec::new() } else if own.len() < other.len() { own } else { other }, missing);
+            }
+        };
         let creative = self.clients[i].creative;
         let fuel = if creative { craft.tank } else { steps.iter().filter_map(|o| self.tanks.get(&key(cell(*o)))).sum::<f64>().min(craft.tank) };
         if fuel <= 0.0 {
-            return Err(if kind == ship::CHEMICAL { "the tanks are empty: use propellant canisters on a fuel tank to fill it" } else { "the engine is empty: use fusion cells on it to fill it" }.into());
+            let why = if kind == ship::CHEMICAL { "the tanks are empty: use propellant canisters on a fuel tank to fill it" } else { "the engine is empty: use fusion cells on it to fill it" };
+            return grounded(why.into(), "No fuel", those(&|m| part(m).is_some_and(|p| p.fuel > 0.0)), true);
         }
         let g = self.world.gravity(self.world.block_centre(at)).length();
         let lift = craft.thrust / ((craft.dry + fuel) * g);
         if lift < LEAST_LIFT {
             let need = ((craft.dry + fuel) * g * 1.3 / (craft.thrust / craft.engines as f64)).ceil();
-            return Err(format!("too heavy to lift off: it needs {need:.0} engines like these instead of {}, or fewer blocks", craft.engines));
+            let why = format!("too heavy to lift off: it needs {need:.0} engines like these instead of {}, or fewer blocks", craft.engines);
+            return grounded(why, "Too weak", those(&|m| part(m).is_some_and(|p| p.thrust > 0.0)), true);
         }
         let left = self.left_behind(at, &steps);
         let k = self.cast_off(i, at, &steps, &blocks, craft, fuel, changed);
@@ -695,10 +756,8 @@ impl Server {
     fn cast_off(&mut self, i: usize, at: Block, steps: &[IVec3], blocks: &[u16], craft: Craft, fuel: f64, changed: &mut Vec<(Block, u16)>) -> usize {
         let cell = |o: IVec3| Block { pos: at.pos + o, ..at };
         let creative = self.clients[i].creative;
-        let (lo, hi) = steps.iter().fold((IVec3::MAX, IVec3::MIN), |(lo, hi), o| (lo.min(*o), hi.max(*o)));
-        let dims = hi - lo + 1;
         let (rot, flip) = cell_turn(&self.world, at);
-        let local = |o: IVec3| IVec3::new(o.x - lo.x, if flip { hi.y - o.y } else { o.y - lo.y }, o.z - lo.z);
+        let (dims, local) = boxed(steps, flip);
         let mut cells = vec![AIR; (dims.x * dims.y * dims.z) as usize];
         let (mut chests, mut furnaces, mut charge) = (Vec::new(), Vec::new(), Vec::new());
         // (the air its life support has filled the cabin with goes along)
@@ -729,8 +788,7 @@ impl Server {
             changed.push((b, AIR));
         }
         let first = !self.flown.remove(&key(at));
-        let turn = engine::edit::TURNS[BLOCKS.get(blocks[steps.iter().position(|o| *o == IVec3::ZERO).unwrap()]).map_or(0, |d| d.turn as usize)];
-        let nose = DVec3::new(turn[0] as f64, if flip { -turn[1] } else { turn[1] } as f64, 0.0);
+        let nose = looks(blocks[steps.iter().position(|o| *o == IVec3::ZERO).unwrap()], flip).as_dvec3();
         let helm = local(IVec3::ZERO);
         let id = self.world.rigid.spawn(dims, cells, DVec3::ZERO, rot, false);
         let centre = self.world.block_centre(at);
@@ -1511,8 +1569,11 @@ impl Server {
     }
 
     /// The propellant ship `c` needs to come back from body `t` to `here`, kg. (Home is as far for a ship that left from the station: down to the
-    /// ground.)
+    /// ground.) None from home: the tanks are filled there, and nobody has to come back.
     pub(super) fn way_back(&self, c: &Craft, here: usize, t: usize) -> f64 {
+        if t == 0 {
+            return 0.0;
+        }
         let end = |b: usize, rho: f64, down: bool| {
             let (g, r) = self.ball(b);
             ship::away(g, r) + if self.world.bodies[b].gas || c.orbit && down { 0.0 } else { ship::well(c, c.dry, g, rho, down) }
@@ -1540,8 +1601,9 @@ impl Server {
         let not = match self.to_body(s, body, 0, None, false) {
             // (from another world every place there is as far, `throw_cost`: any of them stands for one's base)
             Ok(p) if p.to == Some(0) => {
-                let but = if self.to_body(s, body, 0, Some(DVec3::Z), false).is_ok() { "" } else { ", but not to a place you pick there" };
-                return Some(Check::new("Way home", Go::Go, format!("enough fuel to fly to {home}{but}")));
+                // (a pilot reads only what is not all right)
+                let (go, but) = if self.to_body(s, body, 0, Some(DVec3::Z), false).is_ok() { (Go::Go, "") } else { (Go::Care, ", but not to a place you pick there") };
+                return Some(Check::new("Way home", go, format!("enough fuel to fly to {home}{but}")));
             }
             Ok(_) => return Some(Check::new("Way home", Go::Go, format!("enough fuel to fly to {home}, with a stop at the station"))),
             Err(not) => not,
@@ -1951,6 +2013,7 @@ impl Server {
         // (a carried ship after the one that carries it: it stands where that one is now)
         self.ships.sort_by_key(|s| s.aboard.is_some());
         self.loose_berths();
+        self.stow();
         // (who floated into a ship is aboard it from here on, before any ship moves: moved with it once)
         for c in self.clients.iter_mut().filter(|c| c.phys.beside.is_some()) {
             if let Some(d) = self.world.rigid.deck(c.phys.pos).map(|b| b.id) {
@@ -2106,6 +2169,7 @@ impl Server {
             self.tell_helm(k);
             k += 1;
         }
+        self.carry_stowed();
         self.gaze_ahead();
         self.tell_burns();
     }
@@ -2321,11 +2385,17 @@ impl Server {
         let (pull, out) = (world.gravity(p), world.up_at(p));
         let up = if pull.dot(out) > -0.5 * pull.length() { out } else { phys::up(world, p) };
         let r = body.shape().radius;
-        let stick = pilot.map(|c| {
+        let jump = pilot.is_some_and(|c| c.last.jump);
+        s.launch.still_held(jump);
+        let mut stick = pilot.map(|c| {
             let i = &c.last;
             let look = gaze(c, up);
             Stick { fwd: i.mv[0] as f64, right: i.mv[1] as f64, rise: i.jump as i32 as f64 - i.down as i32 as f64, look, hold: None, burn: None }
         });
+        // (held on since the lift-off, jump is no hand on the stick: the trip went by hand from `CLEAR_M` up, unasked)
+        if let Some(k) = stick.as_mut().filter(|_| s.launch.keeps && (s.to.is_some() || s.landing)) {
+            k.rise = -(pilot.is_some_and(|c| c.last.down) as i32 as f64);
+        }
         // (docked, only jump or down casts off: a foot on the stick must not leave the station with its tanks half full)
         let moved = stick.is_some_and(|k| s.dock == Dock::Away && (k.fwd != 0.0 || k.right != 0.0) || k.rise != 0.0);
         // a hand on the stick takes over from the autopilot (not while the goal catches it: it would fly on for good)
@@ -2972,9 +3042,11 @@ impl Server {
             self.flown.insert(key(helm));
         }
         self.moor_airship(s.body, helm, &to);
-        // (the cabin's air stays in it)
+        // (the cabin's air stays in it, for who breathes it in this tick too: `habitats` looks once a second)
         if let Some(unit) = cells.iter().zip(&to).find(|c| ship::is_air(c.0 .1)).map(|c| *c.1) {
-            self.rooms.insert(key(unit), s.cabin.iter().filter_map(|c| step(&self.world, helm, across(*c - s.helm))).collect());
+            let room: HashSet<Block> = s.cabin.iter().filter_map(|c| step(&self.world, helm, across(*c - s.helm))).collect();
+            self.world.rooms.extend(&room);
+            self.rooms.insert(key(unit), room);
         }
         for (i, l) in riders {
             let d = l - (s.helm.as_dvec3() + 0.5);
@@ -2993,6 +3065,14 @@ impl Server {
                 self.stand_by(i, self.world.block_centre(b));
             }
         }
+        // what lay loose in it lies in the same cell (by the grid: its columns are not a metre wide everywhere)
+        let turn = rot * DQuat::from_rotation_z(quarter as f64 * std::f64::consts::FRAC_PI_2);
+        let spots: HashMap<IVec3, DVec3> = self.stowed.iter().filter(|t| t.ship == s.body).map(|t| t.at.floor().as_ivec3()).filter_map(|c| Some((c, self.world.block_centre(step(&self.world, helm, across(c - s.helm))?)))).collect();
+        let mid = self.world.block_centre(helm);
+        self.unstow(s.body, DVec3::ZERO, |l| {
+            let c = l.floor();
+            spots.get(&c.as_ivec3()).map_or(mid, |m| *m + turn * (l - c - 0.5))
+        });
         // the rovers lashed down in it stand where they stood
         let (mid, q) = (self.world.block_centre(helm), rot * DQuat::from_rotation_z(quarter as f64 * std::f64::consts::FRAC_PI_2));
         self.unload_rovers(s.body, |l| mid + q * (l - (s.helm.as_dvec3() + 0.5)), q);
@@ -3036,7 +3116,7 @@ impl Server {
         let eta = s.cross.map_or(0.0, |c| ((c.all - c.gone) / s.hurts.slow()) as f32);
         let bag = self.bags.get(&s.body).map(|a| {
             let rho = self.air_at(b.pos).map_or(0.0, |a| a.rho);
-            (a.reading(s, rho, self.free_fire(s)), a.rig.lifts(rho, a.rig.heats <= 0.0) / a.rig.kg.max(1.0))
+            (a.reading(s, rho, self.air_burns(self.world.nearest(b.pos)), self.free_fire(s)), a.rig.lifts(rho, a.rig.heats <= 0.0) / a.rig.kg.max(1.0))
         });
         c.link.send(ToClient::Helm(Some(Helm {
             body: s.body,

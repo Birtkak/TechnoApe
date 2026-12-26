@@ -34,7 +34,7 @@ impl Server {
                 return;
             }
             let c = &mut self.clients[i];
-            if !c.creative && items::wear(&mut c.slots[k]) {
+            if !c.creative && c.uses_up() && items::wear(&mut c.slots[k]) {
                 *self.item_made.entry(st.item).or_default() -= 1;
                 *self.matter_out.entry("worn").or_default() += mass(st.item) - c.slots[k].map_or(0.0, |l| mass(l.item));
                 self.events.push(Event::Worn { item: st.item, by: id });
