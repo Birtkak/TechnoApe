@@ -171,6 +171,27 @@ fn a_meteorite_strikes_nobody() {
     }
 }
 
+/// A crater that opens late, its dig slow on a busy machine, still holds its star iron.
+#[test]
+fn a_late_crater_still_holds_its_star_iron() {
+    let (mut s, c) = home();
+    c.send(ToServer::Chat("/find meteorite".into()));
+    for _ in 0..40 {
+        run(&mut s, &c, 1);
+        if now(&s).is_some() {
+            break;
+        }
+    }
+    let n = now(&s).expect("one coming").clone();
+    s.meteors.clear();
+    run(&mut s, &c, 45);
+    assert!(now(&s).is_some(), "given up before its crater was open");
+    s.world.set_block(Block { pos: n.told.at.pos - glam::IVec3::Z, ..n.told.at }, AIR);
+    run(&mut s, &c, 2);
+    let n = now(&s).expect("it lies there");
+    assert!(n.due == 0 && !n.prize.is_empty());
+}
+
 /// Left behind on another world a find runs out there and the next comes; its ground is put back once that world is in.
 #[test]
 fn a_find_left_behind_holds_up_no_other() {
