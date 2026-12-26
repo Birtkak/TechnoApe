@@ -2720,7 +2720,7 @@ impl App {
         for (a, b, n) in moves {
             self.send_items((Holder::Ape, a as u16), (Holder::Ape, b as u16), n);
         }
-        self.lack = lack;
+        self.lack = lack.into_iter().map(|k| (k, wanted(r, k))).collect();
         self.recipe_view.close();
     }
 
@@ -2829,7 +2829,9 @@ impl App {
         }
         let docked = l.list.iter().chain(&l.favs).find(|v| inside(v.1, p)).map(|v| v.0);
         // (a slot under the window returned above; one beside it, the outer hotbar, still acts)
-        docked.or_else(|| l.spots.iter().find(|s| inside(s.2, p)).and_then(|s| self.slot_at(s.0, s.1)).map(|s| s.item))
+        // (a red cell of the grid: what goes there, so that a key tells how it is made)
+        let missing = |h: Holder, i: u16| self.lack.iter().find(|c| (h, i as usize) == (Holder::Ape, CRAFT_AT + c.0)).and_then(|c| c.1);
+        docked.or_else(|| l.spots.iter().find(|s| inside(s.2, p)).and_then(|s| self.slot_at(s.0, s.1).map(|t| t.item).or_else(|| missing(s.0, s.1))))
     }
 
     /// The recipe window's keys over an item: its recipes, its uses, its recipe pinned (`pins`), or a favourite made or unmade (kept in its file).
@@ -3552,7 +3554,7 @@ impl App {
             let lit = inside(b, pointer) && !(self.recipe_view.open && inside(l.win, pointer));
             let on = (h, i as usize) == (Holder::Ape, self.slot);
             // a grid cell the last Fill found nothing for, while it is still empty: red
-            let lacks = h == Holder::Ape && (i as usize) >= CRAFT_AT && self.lack.contains(&(i as usize - CRAFT_AT)) && self.slot_at(h, i).is_none();
+            let lacks = h == Holder::Ape && (i as usize) >= CRAFT_AT && self.lack.iter().any(|c| c.0 == i as usize - CRAFT_AT) && self.slot_at(h, i).is_none();
             // an inset well: darker than the glass, shade along its top, light along its foot; the lit one glows
             if lit && !lacks {
                 edge(p, [b[0] - 2.0, b[1] - 2.0, b[2] + 4.0, b[3] + 4.0], [CYAN[0], CYAN[1], CYAN[2], 0.22]);
@@ -3589,6 +3591,16 @@ impl App {
                     if lit {
                         hover = Some((h, s, b));
                     }
+                }
+            }
+            // what goes in a red cell, faint: the recipe's window is closed by now
+            if let Some(item) = lacks.then(|| self.lack.iter().find(|c| c.0 == i as usize - CRAFT_AT).and_then(|c| c.1)).flatten() {
+                let s = Stack::new(item, 1);
+                self.icon(p, s, b[0] + 6.0, b[1] + 6.0, 40.0, season, false);
+                p.rect(b[0] + 1.0, b[1] + 1.0, b[2] - 2.0, b[3] - 2.0, [RED[0], RED[1], RED[2], 0.4], 0);
+                if lit {
+                    // (Ground: no slot holds it)
+                    hover = Some((Holder::Ground, s, b));
                 }
             }
             if let Some(s) = st.filter(|s| s.n > 0) {
@@ -5049,6 +5061,21 @@ fn a_tooltip_says_a_tools_uses_and_not_what_is_seen() {
     // the item list's and the recipe window's (JEI's) say a tool's uses too (bugs/2026-11-30_20-19-30), and no stack
     assert_eq!(tip(Holder::Ground, Stack::new(axe, 1)).as_deref(), Some("Lasts 100 uses"));
     assert_eq!(tip(Holder::Ground, Stack::new(granite, 1)), None);
+}
+
+/// What `r` wants in cell `k` of the 3 x 3 grid it is laid in from the top left: the first thing that does, as its picture has it.
+fn wanted(r: &Recipe, k: usize) -> Option<u16> {
+    (k / 3 < r.h && k % 3 < r.w).then(|| r.cells[k / 3 * r.w + k % 3].as_ref()?.first().copied()).flatten()
+}
+
+#[test]
+fn a_cell_fill_found_nothing_for_names_what_goes_there() {
+    // (nothing in the pack: every cell of the flint axe is red, and tells its own thing)
+    let r = RECIPES.named("flint axe").unwrap();
+    let lack = fill_plan(&vec![None; items::SLOTS], r, true).unwrap().1;
+    let names: Vec<&str> = lack.iter().map(|&k| ITEMS.name(wanted(r, k).unwrap())).collect();
+    assert_eq!((lack, names[0], names.last().copied()), (vec![0, 1, 3, 4, 7], "flint", Some("twig")));
+    assert_eq!((wanted(r, 2), wanted(r, 8)), (None, None));
 }
 
 /// The red of a grid cell, or a pattern's cell, whose item the slots lack.
