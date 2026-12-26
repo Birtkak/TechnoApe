@@ -1,4 +1,4 @@
-"""Makes the voices of the machines, loops of recordings, and the sounds of a few things hands do (`TAKES`): `python3 tools/machine-sounds.py <recordings> [out folder] [row]`.
+"""Makes the voices of the machines, loops of recordings, and the sounds of a few things hands do (`TAKES`) and of the animals (`CALLS`): `python3 tools/machine-sounds.py <recordings> [out folder] [row]`.
 
 The recordings are CC0, from the npm package game-sound-effects 0.2.6 (public/sounds, one flat folder here; what each voice
 is made of stands in data/sounds/credits.toml) and kept out of git. A voice is a list of layers over one round of the loop: `bed`
@@ -169,6 +169,32 @@ TAKES = {
     'drop.toss': [[(c, 0.0, 0.32, p, 1.0, 0.0, 90, 4000)] for c, p in (('cloth1', 1.3), ('cloth3', 1.2), ('cloth1', 1.5))],
 }
 
+# the animals' calls, takes too, all of a row equally loud; one that has no recording of its own is a near relation, higher or lower
+CALLS = {
+    'goat.bleat': [[(s, 0.05, 0.9, p, 1.0, 0.0, 250, 6000)] for s, p in (('sheep-1', 1.25), ('sheep-2', 1.3), ('sheep-1', 1.45), ('sheep-2', 1.15))],
+    # a cow far down in its chest
+    'bison.low': [[('cow-1', 0.1, 1.2, p, 1.0, 0.0, 40, 1800)] for p in (0.55, 0.62, 0.5)],
+    # small dogs' barks, two or three quickly
+    'fox.bark': [[(s, 0.0, 0.3, p * q, g, at, 350, 7000) for at, q, g in calls] for s, p, calls in (
+        ('dog-2', 1.35, ((0.0, 1.0, 0.9), (0.34, 1.03, 1.0))),
+        ('dog-5', 1.3, ((0.0, 1.0, 1.0), (0.3, 1.04, 0.9), (0.62, 0.97, 0.7))),
+        ('dog-2', 1.5, ((0.0, 1.0, 1.0), (0.4, 0.95, 0.8))))],
+    # a horse's neigh broken off short, over and over
+    'zebra.bray': [[('horse-1', 0.36 + f, 0.26, p * q, g, at, 300, 6000) for at, q, g in ((0.0, 1.0, 0.8), (0.27, 1.08, 1.0), (0.54, 1.12, 1.0), (0.81, 1.04, 0.7))]
+                   for f, p in ((0.0, 1.35), (0.15, 1.45), (0.05, 1.25))],
+    # a long complaint with a gargle under it
+    'camel.groan': [[('cow-1', 0.1, 1.2, p, 1.0, 0.0, 70, 2200), ('pig-3', 0.0, 0.9, p * 0.62, 0.5, 0.15, 60, 1500)] for p in (0.78, 0.7, 0.85)],
+    # a colony's donkey-like quacks, low and in a row
+    'penguin.bray': [[('duck-2', f, n, p, 1.0, 0.0, 200, 5000)] for f, n, p in ((0.95, 1.05, 0.7), (0.18, 0.72, 0.65), (3.06, 0.98, 0.7), (4.24, 0.48, 0.6))],
+    'frog.croak': [[(s, 0.0, n, p, 1.0, 0.0, 120, 6000)] for s, n, p in (('frog-1', 0.45, 0.9), ('frog-2', 0.75, 0.9), ('frog-3', 0.4, 0.85), ('frog-4', 0.19, 0.8))],
+    'gull.cry': [[(s, f, n, 1.0, 1.0, 0.0, 600, 9000)] for s, f, n in (('seagull-2', 0.08, 1.0), ('seagull-3', 0.3, 1.1), ('seagull-4', 0.03, 0.75), ('seagull-5', 0.06, 0.75))],
+    'duck.quack': [[(s, f, n, 1.0, 1.0, 0.0, 250, 8000)] for s, f, n in (('duck-2', 0.18, 0.72), ('duck-2', 0.95, 0.45), ('duck-3', 0.08, 0.42), ('duck-2', 4.24, 0.48))],
+    # a crow's voice, small and shrill, twice
+    'parrot.squawk': [[('crow-1', 0.0, 0.5, p, 1.0, 0.0, 500, 9000), ('crow-1', f, 0.4, p * 1.15, 0.8, at, 500, 9000)] for p, f, at in ((1.6, 0.0, 0.4), (1.75, 0.1, 0.36), (1.5, 0.05, 0.5), (1.9, 0.0, 0.33))],
+    # and the same bird as large as a heron
+    'heron.croak': [[('crow-1', 0.0, 0.55, p, 1.0, 0.0, 120, 3500)] for p in (0.62, 0.55, 0.68)],
+}
+
 
 def take(src, pieces):
     v = Voice(src, 0.01, 0)
@@ -180,6 +206,12 @@ def take(src, pieces):
         x[:96] *= np.linspace(0, 1, 96)
         y[at:at + len(x)] += gain * x / np.abs(x).max()
     return y / np.abs(y).max() * 0.9
+
+
+def loudest(x):
+    """Its loudest fifth of a second."""
+    w = RATE // 5
+    return max(loud(x[i:i + w]) for i in range(0, max(1, len(x) - w), w // 20))
 
 
 def save(path, x):
@@ -199,11 +231,15 @@ def main():
         x = np.tanh(x / loud(x) * (level[0] if level else 0.22)) / 0.98
         save(f'{out}/{name}.wav', x)
         print(name, f'{secs} s, {20 * np.log10(loud(x)):.1f} dB, highest {np.abs(x).max():.2f}')
-    for name, takes in TAKES.items():
+    for name, takes in (TAKES | CALLS).items():
         if len(sys.argv) > 3 and name not in sys.argv[3:]:
             continue
-        for k, pieces in enumerate(takes):
-            save(f'{out}/{name}.wav' if k == 0 else f'{out}/{name}.{k}.wav', take(src, pieces))
+        made = [take(src, pieces) for pieces in takes]
+        if name in CALLS:
+            level = min(map(loudest, made))
+            made = [x * level / loudest(x) for x in made]
+        for k, x in enumerate(made):
+            save(f'{out}/{name}.wav' if k == 0 else f'{out}/{name}.{k}.wav', x)
         print(name, f'{len(takes)} takes')
 
 
