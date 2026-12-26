@@ -112,7 +112,6 @@ fn the_pack_is_put_away_into_the_chests_that_hold_the_same() {
     assert_eq!(s.clients[0].slots[items::ROWS_AT].map(|s| s.n), Some(3));
 }
 
-/// A recipe's missing parts come out of the chests round about, one make's worth and no more than the pack lacks; with one of them nowhere, or
 /// Looking at a chest tells its player what is in it, at once and again as it changes; not from far off, and nobody else.
 #[test]
 fn a_chest_looked_at_says_what_it_holds() {

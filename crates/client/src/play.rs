@@ -4347,7 +4347,8 @@ impl App {
             here.sort_by(|a, b| ping(b.0).cmp(&ping(a.0)).then(a.1.distance_squared(eye).total_cmp(&b.1.distance_squared(eye))));
             here.truncate(16);
             // (under the looked-at label too, and a ship's strip: the tag stands 34 px over the beam's top)
-            let roof = (label_y + 96.0).max(self.trip_foot().1 + 40.0);
+            // (a chest's two rows of pictures reach lower)
+            let roof = (label_y + if self.world.told_inside.is_some() { 128.0 } else { 96.0 }).max(self.trip_foot().1 + 40.0);
             for (w, at, up) in here {
                 // a beam from where it stands to a height that grows with how far it is, so the tag stays
                 // over the ground between: 3 m up close by, 60 m from 400 m on
@@ -4405,7 +4406,7 @@ impl App {
                     if let Some(d) = BLOCKS.get(m) {
                         let (colour, side, pattern) = crate::gpu::shown(d, season);
                         let pt = crate::gpu::painting(d);
-                        // (a chest: what is in it, as pictures and numbers; Birre, 2026-12-26)
+                        // (a chest: what is in it, as pictures and numbers; the developer, 2026-12-26)
                         let none = Default::default();
                         let inside = self.world.told_inside.as_ref().filter(|n| n.0 == hit && engine::stores::is_chest(self.world.block(hit))).map_or(&none, |n| &n.1);
                         let mut look = |p: &mut hud::Paint, item, x, y, size| self.look_of(p, engine::items::Stack::new(item, 1), x, y, size, season);

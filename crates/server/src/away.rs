@@ -1,4 +1,4 @@
-//! Server: what the factories made while a player was away ([draft], Birre 2026-12-26: conveniences), one card a while after they come back. A server
+//! Server: what the factories made while a player was away ([draft]), one card a while after they come back. A server
 //! goes on without them; what is said is what was made less what machines used of it, so a line's plates are told and not the ore that went into them.
 //! shortcut: kept in memory, so a server started again meanwhile says nothing.
 use super::*;
