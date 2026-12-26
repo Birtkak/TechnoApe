@@ -254,7 +254,7 @@ pub const SWARM_12: u8 = 55;
 pub const HARSH: u8 = SWARM_1;
 /// The generation of clay under the sand and soil of every bed (`Body::bed`): before it, clay lay only in slow rivers, deep lakes and swamps, 107 and
 /// 268 m from the start in two of nine worlds whose nearest water was the sea, and without clay there is no crucible.
-pub const CLAY_BEDS: u8 = SWARM_11;
+pub const CLAY_BEDS: u8 = SWARM_12;
 /// The block grid's warp of a world of generation `gen` (`Body::warp`): the save and the welcome carry the
 /// generation, so the grid follows from it.
 pub fn grid_warp(gen: u8) -> f64 {

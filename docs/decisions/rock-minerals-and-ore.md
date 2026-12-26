@@ -493,7 +493,7 @@ Locked hashes (`technoape-server report=1 seed=1 planet=6144` `made_hash`):
 - 0063's one exact 192 m crust floor for rock: replaced by 0158 on mantle worlds.
 - 0158's "f283474fb9f15012" as the generation-1 hash: replaced by 37b2d1b1006b66f7 once the cave kinds came (0159).
 
-### Clay lies under the sand of every bed (ADR [draft], 2026-12-26)
+### Clay lies under the sand of every bed (ADR 0736, 2026-12-26)
 Claude's call, after a bot found no clay it could wade to within 400 m of one start in nine and 268 m out from another (docs/design/ore-budget.md wants it
 under 100 m): from `world::CLAY_BEDS` on the band under a bed of sand or dirt is clay (`Body::bed`), 1 to 4 m down, in the sea's shelf, warm reefs, lakes and
 rivers alike. It amends 0086, which laid clay in slow rivers and deep lakes alone. The beds' tops stay as they were, gravel and rock beds are untouched, and an older

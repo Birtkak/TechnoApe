@@ -144,7 +144,7 @@ for a server that sends no `Looks`).
 - Taste defaults, the developer's to change: all of the above numbers, no battery, no harm, one pilot a drone, no delay in the signal.
 - **Tests that hold it:** `server` `tests::avatars` (all), `avatar::tests::it_stays_where_the_robots_reach`.
 
-### Factories are run from the helm of a ship on its way ([draft], 2026-12-26)
+### Factories are run from the helm of a ship on its way (ADR 0737, 2026-12-26)
 - The developer: "we still don't really have anything to do during spaceflights until you've got a whole arkship"; of six ideas they chose
   three, this one with preparing the landing and boosting the engines. For every ship, the smallest too.
 - **Between two worlds a ship's own radio reaches every base** (`server::remote`): anybody aboard (at the helm, or out of their chair) takes a player drone or a camera drone
