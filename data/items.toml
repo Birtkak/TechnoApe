@@ -56,6 +56,9 @@ building = [
     "stone wall", "copper railing", "iron railing", "wooden gate", "wattle gate", "chimney", "chimney cap", "awning",
     "hazard plate", "lightning rod", "sintered regolith", "titanium plating",
     "balloon cloth", "red balloon cloth", "black balloon cloth", "green balloon cloth", "orange balloon cloth",
+    "thatch", "daub wall", "cobblestone", "hide screen", "red bricks", "checkered floor", "bronze wall",
+    "bronze railing", "iron window", "concrete", "tread plate", "white tiles", "chain-link fence", "circuit wall",
+    "data floor", "glass railing", "padded wall", "gold foil wall", "deck plate", "regolith bricks", "porthole",
 ]
 decoration = [
     "chair", "stool", "bench", "armchair", "table", "side table", "bookshelf", "rug", "bed", "fibre bedroll",
@@ -64,6 +67,11 @@ decoration = [
     "glowing ice", "gypsum crystals", "sulfur crystals", "frost crystals", "spinel crystals", "soda crystals", "tholin crystals", "galena crystals",
     "wooden sign", "wall sign", "hanging sign", "banner", "flag", "curtain", "bunting", "weathervane", "wind chimes",
     "pendulum clock",
+    "log seat", "stone table", "clay jar", "hide rug", "drying rack", "cairn", "turning gears", "puffing pipes",
+    "bronze stool", "riveted table", "globe", "small beam engine", "tesla coil", "desk fan", "radio", "swivel chair",
+    "steel desk", "traffic cone", "cable reel table", "server rack", "hologram globe", "wall screen", "console desk",
+    "operator chair", "cable tray", "office plant", "orrery", "flight chair", "cabin table", "plant tube",
+    "moon flag", "dish antenna",
 ]
 lights = ["electric lamp"]
 machines = [

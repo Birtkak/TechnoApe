@@ -1,0 +1,103 @@
+# hide screen (a draft of Claude's, listed in data/drafts.txt; drawn by tools/decor-models.py), painted boxes at 32 px a metre:
+# stitched hides laced between poles, a row of red marks across
+colours = []
+
+[[part]]
+name = "body"
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [14.5, 0.0, 14.5]
+size = [3, 33, 3]
+uv = [60, 0]
+
+[[part.boxes]]
+at = [14.0, 28.0, 14.0]
+size = [4, 2, 4]
+uv = [32, 42]
+
+[[part.boxes]]
+at = [14.0, 5.0, 14.0]
+size = [4, 2, 4]
+uv = [48, 42]
+
+[[part]]
+name = "link+x"
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [17.0, 28.4, 15.4]
+size = [15, 1, 1]
+uv = [64, 42]
+
+[[part.boxes]]
+at = [17.0, 5.4, 15.4]
+size = [15, 1, 1]
+uv = [96, 42]
+
+[[part.boxes]]
+at = [18.013, 3.0, 15.5]
+size = [14, 28, 1]
+uv = [72, 0]
+
+[[part]]
+name = "link-x"
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [0.0, 28.4, 15.4]
+size = [15, 1, 1]
+uv = [128, 42]
+
+[[part.boxes]]
+at = [0.0, 5.4, 15.4]
+size = [15, 1, 1]
+uv = [160, 42]
+
+[[part.boxes]]
+at = [0.013, 3.0, 15.5]
+size = [14, 28, 1]
+uv = [102, 0]
+
+[[part]]
+name = "link+z"
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [15.4, 28.4, 17.0]
+size = [1, 1, 15]
+uv = [132, 0]
+
+[[part.boxes]]
+at = [15.4, 5.4, 17.0]
+size = [1, 1, 15]
+uv = [164, 0]
+
+[[part.boxes]]
+at = [15.5, 3.0, 18.013]
+size = [1, 28, 14]
+uv = [0, 0]
+
+[[part]]
+name = "link-z"
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [15.4, 28.4, 0.0]
+size = [1, 1, 15]
+uv = [196, 0]
+
+[[part.boxes]]
+at = [15.4, 5.4, 0.0]
+size = [1, 1, 15]
+uv = [0, 42]
+
+[[part.boxes]]
+at = [15.5, 3.0, 0.013]
+size = [1, 28, 14]
+uv = [30, 0]

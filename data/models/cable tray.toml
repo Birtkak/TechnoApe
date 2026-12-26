@@ -1,0 +1,113 @@
+# cable tray (a draft of Claude's, listed in data/drafts.txt; drawn by tools/decor-models.py), painted boxes at 32 px a metre:
+# a steel tray of coloured cables hung from the ceiling
+colours = []
+
+[[part]]
+name = "body"
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [4.0, 22.0, 6.0]
+size = [1, 10, 1]
+uv = [114, 21]
+
+[[part.boxes]]
+at = [4.0, 22.0, 25.0]
+size = [1, 10, 1]
+uv = [118, 21]
+
+[[part.boxes]]
+at = [3.6, 21.4, 6.013]
+size = [2, 1, 20]
+uv = [0, 0]
+
+[[part.boxes]]
+at = [26.0, 22.0, 6.0]
+size = [1, 10, 1]
+uv = [122, 21]
+
+[[part.boxes]]
+at = [26.0, 22.0, 25.0]
+size = [1, 10, 1]
+uv = [126, 21]
+
+[[part.boxes]]
+at = [25.6, 21.4, 6.013]
+size = [2, 1, 20]
+uv = [44, 0]
+
+[[part.boxes]]
+at = [0.0, 22.013, 6.02]
+size = [32, 3, 1]
+uv = [70, 40]
+
+[[part.boxes]]
+at = [0.0, 22.013, 25.02]
+size = [32, 3, 1]
+uv = [136, 40]
+
+[[part.boxes]]
+at = [1.0, 22.0, 7.0]
+size = [1, 1, 18]
+uv = [88, 0]
+
+[[part.boxes]]
+at = [6.0, 22.0, 7.0]
+size = [1, 1, 18]
+uv = [126, 0]
+
+[[part.boxes]]
+at = [11.0, 22.0, 7.0]
+size = [1, 1, 18]
+uv = [164, 0]
+
+[[part.boxes]]
+at = [16.0, 22.0, 7.0]
+size = [1, 1, 18]
+uv = [202, 0]
+
+[[part.boxes]]
+at = [21.0, 22.0, 7.0]
+size = [1, 1, 18]
+uv = [0, 21]
+
+[[part.boxes]]
+at = [26.0, 22.0, 7.0]
+size = [1, 1, 18]
+uv = [38, 21]
+
+[[part.boxes]]
+at = [31.013, 22.0, 7.0]
+size = [1, 1, 18]
+uv = [76, 21]
+
+[[part.boxes]]
+at = [0.0, 23.0, 8.0]
+size = [32, 3, 3]
+uv = [130, 21]
+
+[[part.boxes]]
+at = [0.0, 23.0, 11.6]
+size = [32, 2, 2]
+uv = [0, 46]
+
+[[part.boxes]]
+at = [0.0, 23.0, 14.0]
+size = [32, 2, 2]
+uv = [68, 46]
+
+[[part.boxes]]
+at = [0.0, 23.0, 16.6]
+size = [32, 3, 3]
+uv = [0, 40]
+
+[[part.boxes]]
+at = [0.0, 23.0, 20.0]
+size = [32, 2, 2]
+uv = [136, 46]
+
+[[part.boxes]]
+at = [0.0, 23.0, 22.4]
+size = [32, 2, 2]
+uv = [0, 50]

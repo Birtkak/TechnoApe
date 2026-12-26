@@ -846,11 +846,11 @@ impl Registry {
         self.defs.iter().flatten().filter(|d| d.id != AIR)
     }
 
-    /// The cutout blocks (leaves) by id: a far cell names its canopy's leaves by their place here + 1, in 8 bits
+    /// The cutout blocks (leaves; none drawn as a model, which is never a canopy) by id: a far cell names its canopy's leaves by their place here + 1, in 8 bits
     /// (far colour's spike, `world::FAR_COVER`; the client's look rows hold the same list, gpu.rs `looks_in`).
     // shortcut: 255 kinds of leaves; a wider place in the quad, or a table of its own, past that
     pub fn cutouts(&self) -> impl Iterator<Item = u16> + '_ {
-        self.placeable().filter(|d| d.see == See::Cutout).map(|d| d.id).take(255)
+        self.placeable().filter(|d| d.see == See::Cutout && d.model.is_none()).map(|d| d.id).take(255)
     }
 }
 

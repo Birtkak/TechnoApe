@@ -1,0 +1,122 @@
+# bronze stool (a draft of Claude's, listed in data/drafts.txt; drawn by tools/decor-models.py), painted boxes at 32 px a metre:
+# a round leather seat on a bronze screw
+colours = []
+
+[[part]]
+name = "body"
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [7.0, 0.0, 12.5]
+size = [18, 2, 7]
+uv = [104, 0]
+
+[[part.boxes]]
+at = [7.0, 0.015, 12.5]
+size = [18, 2, 7]
+turn = [0.0, 45.0, 0.0]
+uv = [154, 0]
+
+[[part.boxes]]
+at = [7.0, 0.03, 12.5]
+size = [18, 2, 7]
+turn = [0.0, 90.0, 0.0]
+uv = [204, 0]
+
+[[part.boxes]]
+at = [7.0, 0.045, 12.5]
+size = [18, 2, 7]
+turn = [0.0, 135.0, 0.0]
+uv = [0, 18]
+
+[[part.boxes]]
+at = [14.0, 1.6, 15.0]
+size = [4, 10, 2]
+uv = [68, 0]
+
+[[part.boxes]]
+at = [14.0, 1.615, 15.0]
+size = [4, 10, 2]
+turn = [0.0, 60.0, 0.0]
+uv = [80, 0]
+
+[[part.boxes]]
+at = [14.0, 1.63, 15.0]
+size = [4, 10, 2]
+turn = [0.0, 120.0, 0.0]
+uv = [92, 0]
+
+[[part.boxes]]
+at = [12.5, 5.0, 14.5]
+size = [7, 2, 3]
+uv = [168, 27]
+
+[[part.boxes]]
+at = [12.5, 5.015, 14.5]
+size = [7, 2, 3]
+turn = [0.0, 45.0, 0.0]
+uv = [188, 27]
+
+[[part.boxes]]
+at = [12.5, 5.03, 14.5]
+size = [7, 2, 3]
+turn = [0.0, 90.0, 0.0]
+uv = [208, 27]
+
+[[part.boxes]]
+at = [12.5, 5.045, 14.5]
+size = [7, 2, 3]
+turn = [0.0, 135.0, 0.0]
+uv = [228, 27]
+
+[[part.boxes]]
+at = [8.5, 10.6, 13.0]
+size = [15, 2, 6]
+uv = [0, 27]
+
+[[part.boxes]]
+at = [8.5, 10.615, 13.0]
+size = [15, 2, 6]
+turn = [0.0, 45.0, 0.0]
+uv = [42, 27]
+
+[[part.boxes]]
+at = [8.5, 10.63, 13.0]
+size = [15, 2, 6]
+turn = [0.0, 90.0, 0.0]
+uv = [84, 27]
+
+[[part.boxes]]
+at = [8.5, 10.645, 13.0]
+size = [15, 2, 6]
+turn = [0.0, 135.0, 0.0]
+uv = [126, 27]
+
+[[part.boxes]]
+at = [7.5, 12.2, 12.5]
+size = [17, 2, 7]
+uv = [50, 18]
+
+[[part.boxes]]
+at = [7.5, 12.215, 12.5]
+size = [17, 2, 7]
+turn = [0.0, 45.0, 0.0]
+uv = [98, 18]
+
+[[part.boxes]]
+at = [7.5, 12.23, 12.5]
+size = [17, 2, 7]
+turn = [0.0, 90.0, 0.0]
+uv = [146, 18]
+
+[[part.boxes]]
+at = [7.5, 12.245, 12.5]
+size = [17, 2, 7]
+turn = [0.0, 135.0, 0.0]
+uv = [194, 18]
+
+[[part.boxes]]
+at = [7.513, 13.4, 7.5]
+size = [17, 1, 17]
+uv = [0, 0]

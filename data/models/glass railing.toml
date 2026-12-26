@@ -1,0 +1,103 @@
+# glass railing (a draft of Claude's, listed in data/drafts.txt; drawn by tools/decor-models.py), painted boxes at 32 px a metre:
+# clear glass between steel posts
+colours = []
+
+[[part]]
+name = "body"
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [13.5, 0.0, 13.5]
+size = [5, 2, 5]
+uv = [216, 0]
+
+[[part.boxes]]
+at = [14.5, 2.0, 14.5]
+size = [3, 26, 3]
+uv = [32, 0]
+
+[[part.boxes]]
+at = [14.0, 28.0, 14.0]
+size = [4, 3, 4]
+uv = [236, 0]
+
+[[part]]
+name = "link+x"
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [17.5, 28.4, 14.5]
+size = [15, 2, 3]
+uv = [0, 40]
+
+[[part.boxes]]
+at = [17.5, 2.0, 15.0]
+size = [15, 1, 2]
+uv = [72, 40]
+
+[[part.boxes]]
+at = [17.5, 3.0, 15.6]
+size = [15, 25, 1]
+uv = [44, 0]
+
+[[part]]
+name = "link-x"
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [-0.5, 28.4, 14.5]
+size = [15, 2, 3]
+uv = [36, 40]
+
+[[part.boxes]]
+at = [-0.5, 2.0, 15.0]
+size = [15, 1, 2]
+uv = [106, 40]
+
+[[part.boxes]]
+at = [-0.5, 3.0, 15.6]
+size = [15, 25, 1]
+uv = [44, 0]
+
+[[part]]
+name = "link+z"
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [14.5, 28.4, 17.5]
+size = [3, 2, 15]
+uv = [76, 0]
+
+[[part.boxes]]
+at = [15.0, 2.0, 17.5]
+size = [2, 1, 15]
+uv = [148, 0]
+
+[[part.boxes]]
+at = [15.6, 3.0, 17.5]
+size = [1, 25, 15]
+uv = [0, 0]
+
+[[part]]
+name = "link-z"
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [14.5, 28.4, -0.5]
+size = [3, 2, 15]
+uv = [112, 0]
+
+[[part.boxes]]
+at = [15.0, 2.0, -0.5]
+size = [2, 1, 15]
+uv = [182, 0]
+
+[[part.boxes]]
+at = [15.6, 3.0, -0.5]
+size = [1, 25, 15]
+uv = [0, 0]
