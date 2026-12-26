@@ -1137,11 +1137,18 @@ sank to the bed. Even ground lay within 48 m of nearly every one of those places
 ### The craft's picture is its own blocks, cut open (ADR 0728, 2026-12-26)
 The developer: the screen with the sides of your balloon or spacecraft "is super ugly and unclear". So the coloured squares of 0614's ship check are gone (`shipcheck.rs`):
 - **A picture made from its blocks and models**, on the CPU off the frame thread, by the drawing of the guides' dioramas (`guide::shot`), once a craft. It is cut open through the middle of its
-  blocks; what stands before the cut with nothing behind it stays (legs, a ladder); what flies it shows through everything, framed and named with a line to it.
-- **One large picture**, from the side, and a small one from behind; the other way round when the weight is off to a side, which only that one shows. Words say which way to move weight.
+  blocks; what stands before the cut with nothing behind it stays (legs, a ladder); what flies it shows through everything, framed and named.
+- **One picture**, from the side, or from behind when the weight is off to a side, which only that shows (amended by [draft] below).
 - **Airships have it too**, on the ground at the wheel. They get no balance: their weight hangs under the bag wherever it is.
-- The arrows under main engines are gone: the picture shows the engines, and the line up from them says where they push. Side thrusters keep theirs.
+- No arrows under main engines or side thrusters: the picture shows them.
 Open: a craft that cannot fly yet stays blocks in the grid, so its list has no picture.
+
+### Before lift-off only what is wrong is written ([draft], 2026-12-26)
+The developer, of the screen at the helm with the picture above: "Better but still a lot of text and clutter". So:
+- **The list** (`client::liftoff`) is one word, READY (and for which world) or NOT READY, the key that lifts off, and under it only what is not all right, what keeps the ship down first. The server
+  still sends every line; the client leaves out the fine ones.
+- **The picture** (`client::shipcheck`) has the names of what flies the craft in the colours of their frames, and nothing else: no title, sizes, second picture, lines to the names or "balanced".
+- **The balance is told once**: by the picture, only when it is off (the middle of the weight, the line it belongs on, "Move weight left"); the list has it where no picture fits.
 
 ### Engines count where they stand, mildly, and the pilot sees it on the pad (ADR 0614, 2026-12-23)
 The developer's call (2026-12-23), of the proposals for flight: the ship check, match speed, the landing view, and engines that push the way they point, in the mild form.

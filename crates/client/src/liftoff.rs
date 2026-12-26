@@ -134,10 +134,10 @@ impl LiftOff {
         self.counting(Some(own), now) || matches!(&self.shown, Some((body, Shown::Off(_), t)) if *body == own && now.saturating_duration_since(*t).as_secs_f32() < OFF_S)
     }
 
-    /// `bars`: how high what stands over the hotbar reaches, px. `own`: the ship one sits at the helm of, `start`: how the count is started, `down`: the key that stops it, for the line under the list.
-    fn draw(&self, p: &mut Paint, now: Instant, own: Option<u32>, start: &str, down: &str, bars: f32) {
+    /// `bars`: how high what stands over the hotbar reaches, px. `own`: the ship one sits at the helm of, `says`: what the list needs besides its lines.
+    fn draw(&self, p: &mut Paint, now: Instant, own: Option<u32>, says: Says, bars: f32) {
         let since = |t: &Instant| now.saturating_duration_since(*t).as_secs_f32();
-        let foot = self.list.as_ref().filter(|l| since(&l.1) < LIST_S).map_or(0.0, |(v, _)| list(p, v, self.counting(own, now), start, down));
+        let foot = self.list.as_ref().filter(|l| since(&l.1) < LIST_S).map_or(0.0, |(v, _)| list(p, v, self.counting(own, now), says));
         self.foot.set(foot);
         let Some((body, s, t)) = &self.shown else { return };
         // (at another ship's helm that side has this ship's own panels)
@@ -233,58 +233,62 @@ fn centred(p: &mut Paint, (mid, wide): (f32, f32), y: f32, s: &str, c: [f32; 4],
     }
 }
 
-/// How far either side of the middle the list keeps clear of the ship while it counts down, px.
+/// How far either side of the middle the list keeps clear of the ship, px.
 const COUNT_WIDE: f32 = 140.0;
 
-/// What the checklist `v` is called: an airship's is no rocket's.
-fn title(v: &[Check]) -> &'static str {
-    if v.iter().any(|c| c.name == engine::airship::BAG || c.name == engine::airship::WHOLE) { "AIRSHIP CHECKLIST" } else { "MISSION CONTROL" }
+/// What the list needs besides its lines: how the count is started and stopped, whether a world was picked, and whether the picture of the craft
+/// stands beside it, which tells the balance (`shipcheck.rs`).
+#[derive(Clone, Copy)]
+struct Says<'a> {
+    start: &'a str,
+    stop: &'a str,
+    picked: bool,
+    drawn: bool,
 }
 
-/// The checklist; while it counts down only what is not all right, clear of the ship in the middle.
+/// The checklist, in one word whether the ship may go and under it only what is not all right (the developer, 2026-12-26: "still a lot of text and
+/// clutter"): first what keeps it on the ground, red, then what is worth a look. Clear of the ship in the middle.
 /// Where it ends, px from the top.
-fn list(p: &mut Paint, v: &[Check], counting: bool, start: &str, down: &str) -> f32 {
-    let title = title(v);
-    let v: Vec<&Check> = v.iter().filter(|c| !counting || c.go != Go::Go).collect();
-    let name = v.iter().map(|c| hud::text_width(&c.name)).fold(0.0, f32::max) + 16.0;
-    let mark = hud::text_width("CHECK ");
-    let room = ((p.w / 2.0 - COUNT_WIDE - 16.0 - 24.0 - mark - name) / hud::text_width("n")).max(8.0) as usize;
-    let cols = if counting { COLS.min(room) } else { COLS };
-    let rows: Vec<(&Check, Vec<String>)> = v.iter().map(|c| (*c, hud::wrap(&c.say, cols))).collect();
-    let foot = if v.iter().any(|c| c.go == Go::No) {
-        ("NO GO: fix the red lines first".to_string(), RED)
+fn list(p: &mut Paint, v: &[Check], counting: bool, says: Says) -> f32 {
+    let of = |go: Go| v.iter().filter(move |c| c.go == go && !(c.name == "Balance" && (counting || says.drawn)));
+    let wrong: Vec<&Check> = of(Go::No).chain(of(Go::Care)).collect();
+    let stays = wrong.first().is_some_and(|c| c.go == Go::No);
+    let (head, key, ink) = if stays {
+        ("NOT READY".to_string(), "", RED)
     } else if counting {
-        (format!("{down} stops it"), AMBER)
+        (String::new(), says.stop, AMBER)
     } else {
-        (format!("READY. {start}"), GREEN)
+        // (the pilot's strip says only where it stands)
+        let to = v.iter().find(|c| says.picked && c.name == "Destination").map_or(String::new(), |c| format!(" FOR {}", c.say.to_uppercase()));
+        (format!("READY{to}"), says.start, GREEN)
     };
-    let say = rows.iter().flat_map(|r| &r.1).map(|l| hud::text_width(l)).fold(0.0, f32::max);
-    let w = (mark + name + say).max(hud::text_width(&foot.0)).max(hud::text_width(title)) + 24.0;
-    let lines: usize = rows.iter().map(|r| r.1.len()).sum();
-    let h = (lines + 2) as f32 * LINE + rows.len() as f32 * 4.0 + 32.0;
-    // (under the pilot's instruments, over the chat)
-    let (x, mut y) = (16.0, ((p.h - h) * 0.45).max(16.0).round());
+    let name = wrong.iter().map(|c| hud::text_width(&c.name)).fold(0.0, f32::max) + 16.0;
+    let room = ((p.w / 2.0 - COUNT_WIDE - 16.0 - 24.0 - name) / hud::text_width("n")).max(8.0) as usize;
+    let rows: Vec<(&Check, Vec<String>)> = wrong.iter().map(|c| (*c, hud::wrap(&c.say, COLS.min(room)))).collect();
+    let heads: Vec<(&str, [f32; 4])> = [(head.as_str(), ink), (key, WHITE)].into_iter().filter(|l| !l.0.is_empty()).collect();
+    let say = rows.iter().flat_map(|r| &r.1).map(|l| name + hud::text_width(l)).fold(0.0, f32::max);
+    let w = heads.iter().map(|l| hud::text_width(l.0)).fold(say, f32::max) + 24.0;
+    let lines = heads.len() + rows.iter().map(|r| r.1.len()).sum::<usize>();
+    let h = lines as f32 * LINE + rows.len() as f32 * 4.0 + if rows.is_empty() { 12.0 } else { 18.0 };
+    // (as high as the picture of the craft, under the pilot's instruments; a long one starts higher, to end over the chat)
+    let (x, mut y) = (16.0, ((p.h - h) * 0.45).clamp(16.0, crate::shipcheck::TOP).round());
     p.rect(x, y, w, h, [0.03, 0.04, 0.06, 0.72], 0);
-    p.rect(x, y, 3.0, h, foot.1, 0);
+    p.rect(x, y, 3.0, h, ink, 0);
     let end = y + h;
-    y += 8.0;
-    p.text(x + 12.0, y, title, AMBER);
-    y += LINE + 8.0;
+    y += 7.0;
+    for (l, c) in heads {
+        p.text(x + 12.0, y, l, c);
+        y += LINE;
+    }
+    y += 6.0;
     for (c, says) in &rows {
-        let (word, col) = match c.go {
-            Go::Go => ("GO", GREEN),
-            Go::Care => ("CHECK", AMBER),
-            Go::No => ("NO GO", RED),
-        };
-        p.text(x + 12.0, y, word, col);
-        p.text(x + 12.0 + mark, y, &c.name, WHITE);
+        p.text(x + 12.0, y, &c.name, WHITE);
         for l in says {
-            p.text(x + 12.0 + mark + name, y, l, if c.go == Go::Go { [0.75, 0.8, 0.86, 1.0] } else { col });
+            p.text(x + 12.0 + name, y, l, colour(c.go));
             y += LINE;
         }
         y += 4.0;
     }
-    p.text(x + 12.0, y + 4.0, &foot.0, foot.1);
     end
 }
 
@@ -335,7 +339,9 @@ impl App {
         let key = |k: &str| crate::guide::keyed(k, &self.settings);
         // (in survival the reading of the radiation is the highest there)
         let bars = self.radiation_top(p.h).map_or(BAR, |y| p.h - y + 8.0);
-        self.liftoff.draw(p, Instant::now(), self.helm.as_ref().map(|h| h.body), &key("{jump} starts the countdown. {map}: pick a world"), &key("{sprint}"), bars);
+let (start, stop) = (key("{jump}: lift off"), key("{sprint}: stop"));
+        let says = Says { start: &start, stop: &stop, picked: self.helm.as_ref().is_some_and(|h| h.to.is_some()), drawn: self.shipcheck.up() };
+        self.liftoff.draw(p, Instant::now(), self.helm.as_ref().map(|h| h.body), says, bars);
     }
 }
 
@@ -343,6 +349,8 @@ impl App {
 mod tests {
     use super::*;
     use std::time::Duration;
+
+    const SAYS: Says = Says { start: "Space: lift off", stop: "Ctrl: stop", picked: false, drawn: true };
 
     /// The engines come up over the last seconds of their own ship's count only, and a stop puts them out.
     #[test]
@@ -387,7 +395,7 @@ mod tests {
                 l.told(Told::List(v.clone()), t);
                 l.told(m, t);
                 let mut p = Paint::new(w, h);
-                l.draw(&mut p, t + Duration::from_secs(1), Some(1), "Space", "Left shift", 240.0);
+                l.draw(&mut p, t + Duration::from_secs(1), Some(1), SAYS, 240.0);
                 assert!(!p.out.is_empty() && p.out.iter().all(|r| r.xy.iter().all(|c| (-1.0..=1.0).contains(c))), "{w} x {h}");
             }
         }
@@ -418,27 +426,38 @@ mod tests {
         assert_eq!(first(BAR), first(720.0 - hud::radiation_y(720.0, false, 0) + 8.0));
     }
 
+    /// One word when all is well; what is wrong is all it lists, what keeps the ship down first. The balance is told once, by the picture where that stands.
     #[test]
-    fn an_airships_list_has_its_own_name() {
-        let named = |n: &[&str]| title(&n.iter().map(|n| Check::new(*n, Go::Go, "all right")).collect::<Vec<_>>());
-        assert_eq!(named(&[engine::airship::BAG, "Weight", "Fuel"]), "AIRSHIP CHECKLIST");
-        assert_eq!(named(&[engine::airship::WHOLE]), "AIRSHIP CHECKLIST", "too big to look at any further");
-        assert_eq!(named(&["Hull", "Fuel"]), "MISSION CONTROL");
+    fn the_list_says_only_what_is_wrong() {
+        let said = |v: &[Check], counting: bool, says: Says| {
+            let mut p = Paint::new(1280.0, 720.0);
+            list(&mut p, v, counting, says);
+            // (each letter is drawn on its shadow)
+            p.out.iter().filter(|r| (0x21..0x7f).contains(&r.glyph) && r.colour[..3] != [0.0; 3]).map(|r| r.glyph as u8 as char).collect::<String>()
+        };
+        let line = |n: &str, go: Go| Check::new(n, go, if n == "Destination" { "Luna" } else { "it" });
+        let fine = [line("Destination", Go::Go), line("Fuel", Go::Go)];
+        assert_eq!(said(&fine, false, SAYS), "READYSpace:liftoff");
+        assert_eq!(said(&fine, false, Says { picked: true, ..SAYS }), "READYFORLUNASpace:liftoff");
+        assert_eq!(said(&fine, true, SAYS), "Ctrl:stop");
+        let bad = [line("Fuel", Go::Go), line("Balance", Go::Care), line("Reach", Go::Care), line("Way up", Go::No)];
+        assert_eq!(said(&bad, false, SAYS), "NOTREADYWayupitReachit");
+        assert_eq!(said(&bad[..3], false, Says { drawn: false, ..SAYS }), "READYSpace:liftoffBalanceitReachit");
+        assert_eq!(said(&bad[..3], true, Says { drawn: false, ..SAYS }), "Ctrl:stopReachit", "the picture is gone while it counts, and its words do not come back");
     }
 
-    /// While it counts down the list gives way: only what is not all right, and clear of the number and its words.
+    /// The list stays clear of the ship in the middle, and of the number and its words while it counts down.
     #[test]
-    fn the_list_gives_way_to_the_count() {
-        let v: Vec<Check> = [Go::Go, Go::Care, Go::Go].iter().map(|g| Check::new("Life support", *g, "the cabin leaks: shut its hatches or mend its walls, or go in a suit with air for the trip")).collect();
-        let right = |counting: bool, v: &[Check]| {
-            let mut p = Paint::new(1280.0, 720.0);
-            list(&mut p, v, counting, "Space starts the countdown", "Ctrl");
-            (p.out.iter().map(|r| (r.xy[2] + 1.0) / 2.0 * 1280.0).fold(0.0, f32::max), p.out.len())
-        };
-        let (all, few) = (right(false, &v), right(true, &v));
-        assert!(few.1 < all.1 && few.0 <= 640.0 - COUNT_WIDE, "{all:?} {few:?}");
-        let none = right(true, &v[..1]);
-        assert!(none.1 > 0 && none.1 < few.1);
+    fn the_list_is_clear_of_the_ship() {
+        let v: Vec<Check> = [Go::Go, Go::Care, Go::No].iter().map(|g| Check::new("Life support", *g, "the cabin leaks: shut its hatches or mend its walls, or go in a suit with air for the trip")).collect();
+        for (w, h) in [(1024.0, 600.0), (1280.0, 720.0), (1920.0, 1080.0)] {
+            for counting in [false, true] {
+                let mut p = Paint::new(w, h);
+                list(&mut p, &v, counting, SAYS);
+                let right = p.out.iter().map(|r| (r.xy[2] + 1.0) / 2.0 * w).fold(0.0, f32::max);
+                assert!(right > 100.0 && right <= w / 2.0 - COUNT_WIDE, "{w} x {h}: {right}");
+            }
+        }
         let (mut l, t) = (LiftOff::default(), Instant::now());
         assert!(!l.counting(Some(4), t));
         l.told(Told::Count { body: 4, left: 3 }, t);
