@@ -2,6 +2,7 @@
 # adds a line under `news = [`: the day, and 48 letters at the most in plain words. {act} becomes that action's key (its name in
 # crates/client/src/settings.rs). The game sorts by day itself. One line a thing: git keeps the lines of both branches (.gitattributes).
 news = [
+  { day = "2026-12-26", text = "Look at a machine that stands still: it says why" },
   { day = "2026-12-26", text = "Your world is backed up before each update" },
   { day = "2026-12-26", text = "Server restarts: you rejoin automatically" },
   { day = "2026-12-26", text = "World rules: keep your things when you die" },

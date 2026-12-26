@@ -395,11 +395,15 @@ impl Server {
                 (_, Some(engine::shaft::Kind::Wheel { .. })) => self.shafts.dry(k).then_some((Why::NoStream, 0)),
                 _ if crate::wind::is_bearing(m) => self.mill_lacks(b).map(|w| (w, 0)),
                 _ if crate::geysers::is_turbine(m) => (self.geyser_share(b) <= 0.0).then_some((Why::NoGeyser, 0)),
+                _ if crate::jupiter::is_mast(m) => self.mast_lacks(b).map(|w| (w, 0)),
+                _ if crate::space::is_rectenna(m) => (self.beam(k) <= 0.0).then_some((Why::NoBeam, 0)),
+                _ if crate::instruments::is_well(m) => self.well_lacks(b).map(|w| (w, 0)),
                 (_, Some(engine::shaft::Kind::Load { .. })) => match self.shafts.led(&self.world, b) {
                     false => Some((Why::NoTurn, 0)),
-                    true => self.boiler_lacks(b).map(|w| (w, 0)),
+                    true => self.boiler_lacks(b).or_else(|| self.well_lacks(b)).map(|w| (w, 0)),
                 },
                 (Some(Kind::Panel { .. }), _) => self.elec.sunless(k).then_some((Why::NoSun, 0)),
+                (Some(Kind::Use { .. }), _) => self.unpowered(b, m).map(|w| (w, 0)),
                 _ => None,
             };
         };
@@ -436,6 +440,25 @@ impl Server {
                 let fuels = RECIPES.fuels.iter().filter(|x| def.fuel(&RECIPES, x.item).is_some() && with(x.item));
                 Some((Why::Cold, fuels.min_by(|a, b| a.heat.total_cmp(&b.heat)).map_or(0, |x| x.item)))
             }
+        }
+    }
+
+    /// What a thing that serves by wire and is not at work now lacks: no cable at it, or a network that gives it nothing or too little, as far as that shows
+    /// (a lamp by its light, a fridge by its cold, a belt by its share); one that is wired and asks nothing lacks nothing.
+    fn unpowered(&self, b: Block, m: u16) -> Option<Why> {
+        let row = MACHINES.of(m)?;
+        let Kind::Use { lit, .. } = row.kind else { return None };
+        let k = key(b);
+        let base = crate::power::turn_of(m).0;
+        match self.elec.shares_at(k) {
+            // (a lift's car has its power from the foot of its shaft, wherever it stands)
+            _ if !self.wired(b) && !crate::lifts::is_lift(m) => Some(Why::NoPower),
+            _ if !lit.is_empty() && base == row.block => Some(Why::NoPower),
+            _ if lit.len() > 1 && base == lit[0] => Some(Why::Slow),
+            _ if BLOCKS.get(m).is_some_and(|d| d.name == "fridge") && !self.elec.cools(k) => Some(Why::NoPower),
+            Some(s) if s <= 0.0 => Some(Why::NoPower),
+            Some(s) if s < SLOW => Some(Why::Slow),
+            _ => None,
         }
     }
 

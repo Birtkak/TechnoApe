@@ -466,6 +466,8 @@ Moved out of CLAUDE.md (principle 15) so a feature's keys do not touch the file 
   stack chutes for a longer drop. A whole line, top to bottom: a chest of rubble, a chute, the crusher (its shaft and
   wheel beside it), a chute, a lit campfire with a crucible and charcoal, a chute, a chest: ingots come out with no
   hand on them. Check: `cargo test -p server machines`, `cargo test -p engine shaft`.
+- Look at a machine that does nothing and its panel says why: a lamp, fridge, lift, sorter or belt with no cable needs power, a flux mast a giant planet's field and open sky,
+  a rectenna a power satellite, a well head a bored well, hot rock and water; a drill head says when its rock is hot enough.
 - A windmill turns on Terra alone (at three of four places, 18 m up): no other world has wind enough at its ground, and one that stands still says why when
   looked at. Venus's clouds let 2.5 % of the sun through to panels, solar furnaces and rovers, Titan's haze 10 % (`sunlight` in data/bodies.toml).
 - The windmill ([draft], `server::wind`), as Create's, built free-form from general blocks plus three of its own: a `windmill

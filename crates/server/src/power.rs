@@ -52,7 +52,7 @@ fn lamp_level(share: f64, n: usize) -> usize {
 }
 
 /// The row a turned twin `m` is a turn of and its quarter turns (a turned screen, [draft]); any other block itself, 0.
-fn turn_of(m: u16) -> (u16, u8) {
+pub(super) fn turn_of(m: u16) -> (u16, u8) {
     BLOCKS.get(m).map_or((m, 0), |d| (d.faces.unwrap_or(m), d.turn))
 }
 

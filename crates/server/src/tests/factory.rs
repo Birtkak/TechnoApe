@@ -97,7 +97,7 @@ fn only_what_a_shaft_turns_asks_for_turning() {
     wait(&mut s, 1.0);
     let why: Vec<_> = b[..5].iter().map(|b| s.stands_still(*b).map(|w| w.0)).collect();
     // (the pump stands on dry land, where no engine would help it)
-    assert_eq!(why, [None, None, None, Some(Why::NoTurn), Some(Why::NoIntake)]);
+    assert_eq!(why, [Some(Why::NoBeam), None, Some(Why::NoField), Some(Why::NoTurn), Some(Why::NoIntake)]);
     assert!(s.shafts.led(&s.world, b[7]) && !s.shafts.led(&s.world, b[3]), "a boiler leads its own line, bellows alone none");
 }
 
@@ -622,4 +622,30 @@ fn ten_thousand_machines_cost() {
     let m = s.world.block(b[3]);
     let note = us(1_000_000, Box::new(|| f.note(1, key(b[3]), m, &[(iron, 1), (iron + 1, -1)])));
     println!("10,000 machines: a tick of their work {work:.0} us; the look {look:.0} us, with the message {all:.0} us, on an item's page {of_item:.0} us, once a second while open; a make counted {note:.3} us");
+}
+
+/// Every machine that needs power, set down with no cable, says so when it is looked at; one on a live network does not, and one on a dead network does.
+#[test]
+fn what_no_cable_reaches_says_so() {
+    let names = ["electric lamp", "floodlight", "screen", "lift", "fridge", "compute box", "charging bench", "sorter", "conveyor", "electric motor", "rover charger", "bucket elevator"];
+    let mut on: Vec<(i32, i32, i32, &str)> = Vec::new();
+    // (three rows: alone; beside a charged flywheel; beside an empty battery)
+    for (k, n) in names.iter().enumerate() {
+        let x = k as i32 * 4;
+        // (a lift's shaft goes down through the air under it)
+        on.extend([(x, 0, -1, "stone"), (x, 8, -1, "stone"), (x, 16, -1, "stone")]);
+        on.extend([(x, 0, 0, *n), (x, 8, 0, *n), (x + 1, 8, 0, "electric flywheel"), (x, 16, 0, *n), (x + 1, 16, 0, "lead-acid battery")]);
+    }
+    let (mut s, l) = server_with(1);
+    let b = machines_at(&mut s, &l[0], &on);
+    wait(&mut s, 2.0);
+    for (k, n) in names.iter().enumerate() {
+        let why = |j: usize| s.stands_still(b[k * 8 + 3 + j]).map(|w| w.0);
+        assert_eq!(why(0), Some(Why::NoPower), "{n} alone");
+        assert_eq!(why(1), None, "{n} with power");
+        // (those that ask only while there is work for them have nothing to say)
+        let always = !["compute box", "charging bench", "electric motor", "rover charger", "bucket elevator"].contains(n);
+        assert_eq!(why(3), always.then_some(Why::NoPower), "{n} on an empty battery");
+        assert!(engine::factory::asks(s.world.block(b[k * 8 + 3])), "{n} is asked after");
+    }
 }
