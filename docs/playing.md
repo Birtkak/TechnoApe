@@ -74,7 +74,9 @@ Moved out of CLAUDE.md (principle 15) so a feature's keys do not touch the file 
   which machines wait for it; and which machines make it and use it, how much each kind: click one to find the nearest. "Too few make it: build more"
   stands there when all that make it work, all of it is used and others still wait. When all your machines together have made and dug 1 000 things a card says so to
   everyone, and again at each ten times that. The watts at its top right open the same page for power: made, used, how long the batteries last, and what takes the most.
-  Off-screen: `acts="1:say:/start compute,6:factory"`, `globe:mode:factory`; `factory:0` clicks the first row,
+  "Plan how many" on an item's page: set how many you want a minute with - and +, and it lists the machines that takes, step by step down to the ore, with how many
+  of each you have. It goes by the machines you already use; fuel and power are not in it.
+  Off-screen: `acts="1:say:/start compute,6:factory"`, `globe:mode:factory`; `factory:plan:9` the open item's plan at 60 a minute; `factory:0` clicks the first row,
   `factory:item:iron ingot` opens an item and `factory:item:power` the power, `factory:span:1` shows its hour, `factory:rows:8` turns the list.
 - Signal lights ([draft]): every machine has a small light on top. Green: it works. Amber, slowly breathing: it waits (nothing to do, or full; a battery or flywheel: nearly empty). Red, blinking twice: it is stuck
   (no power, a missing part, no water). By night they, your lamps, fires and lit windows are seen from the air and from orbit. `glints=0` on the command line leaves all

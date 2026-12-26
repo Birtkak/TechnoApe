@@ -1619,6 +1619,18 @@ not judged by the developer yet.
 - What one machine makes a minute stands in its recipe and in its window (at full power there), so how many are needed can be planned.
 - On the wire: `Overview::parts`, for the round that joins it.
 
+### An item's plan: how many machines for so many a minute ([draft], 2026-12-26)
+To build a line, or a bigger one, a player had to work out from sixty recipes how many of each machine it takes. Claude's choice in the swarm round, not
+judged by the developer yet.
+- "Plan how many" on an item's page in the Factory view: a number a minute by - and +, then each step down to what is dug: "4 x electric furnace", "40 iron
+  ingot", and how many of that kind there are. A click on a row opens that item's page. On the map, as all overviews; nothing is built or set by it.
+- Each thing is made as the planet's machines make it now; what nobody makes there, in the best kind of machine that stands there; else in the first the game
+  has. So the plan never tells someone with bloomeries to use an induction furnace. A cast or a crucible's work needs a hand each time and is left out.
+- By the work meant for the thing, before one that only gives it beside a rare ore, and never out of its own nuggets. What one work gives together (naphtha and
+  diesel) takes its machine once: the other row says "comes along from the refinery column".
+- Left out: fuel, power, the room for them, and how fast a drill digs, which hangs on the rock: ore is told as so many a minute. "have 3" counts machines that
+  make the thing, also those at work for something else.
+
 ### What to mend first stands on top (ADR 0727, 2026-12-26)
 When a big factory stopped, the Factory view told the reasons by how many machines each had: forty that wait for iron, above the one dry drill that caused
 it. Claude's choice in the swarm round, not judged by the developer yet.
