@@ -3421,6 +3421,11 @@ The developer's calls, on a list of what a played and calculated run to the fusi
   of work without the flights, not 40 to 62.
 Kept: Luna's night of eight to nine hours. Replaces: 0700's five times the work, 0577's spool counts, 0521's 240 s.
 
+### Belts take the containers a machine gives back ([draft], 2026-12-26)
+A work that hands its tank or bucket back (titanium out of ilmenite, water split, crude distilled) left it in its input slot, where only a hand took it: a belt fed such a
+machine once and never again. A belt, funnel or chute out of the machine now takes it with what was made. Not when that container feeds another work of the same
+machine: then it may just have been brought.
+
 ### A shredder for what nobody wants (ADR 0734, 2026-12-26)
 The developer asked for more fixes. A column gives naphtha and diesel together, an electrolyser titanium and iron: with one chest full the machine stood still, and the only way out was to carry it off by hand.
 - **A shredder destroys what a belt, a funnel or a chute brings it**, while it has power (500 W). Nothing goes in by hand, and it pulls nothing out of a chest, so nothing is lost by a wrong click. A switch stops it, as any machine.
