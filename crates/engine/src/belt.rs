@@ -171,9 +171,9 @@ pub fn lay(p: IVec3, way: Option<IVec3>, t: IVec3) -> Option<IVec3> {
     }
 }
 
-/// Whether block `m` holds items (a chest, a furnace, a machine's window).
+/// Whether block `m` holds items (a chest, a furnace, a machine's window) or takes them (a shredder).
 pub fn holder(m: u16) -> bool {
-    crate::recipes::RECIPES.furnace(m).is_some() || BLOCKS.get(m).is_some_and(|d| d.window.as_deref() == Some("chest"))
+    crate::recipes::RECIPES.furnace(m).is_some() || BLOCKS.get(m).is_some_and(|d| d.window.as_deref() == Some("chest")) || shreds(m)
 }
 
 /// Whether block `m` only stores what is put in it: a chest of any kind, a fridge, a silo. A belt neither takes from one nor gives to one by itself,
@@ -181,6 +181,12 @@ pub fn holder(m: u16) -> bool {
 pub fn stores(m: u16) -> bool {
     static IDS: LazyLock<Vec<u16>> = LazyLock::new(|| ["chest", "copper chest", "iron chest", "steel chest", "supply chest", "request chest", "storage chest", "fridge", "silo"].map(|n| BLOCKS.id(n)).to_vec());
     IDS.contains(&m)
+}
+
+/// Whether block `m` is a shredder ([draft]): what a belt, a funnel or a chute brings it is gone for good.
+pub fn shreds(m: u16) -> bool {
+    static ID: LazyLock<u16> = LazyLock::new(|| BLOCKS.id("shredder"));
+    m == *ID
 }
 
 /// A funnel (ADR 0613): it stands on a belt, or in line with one, its back to a holder.
@@ -244,7 +250,7 @@ fn moves(world: &World, b: Block) -> Option<(IVec3, f64)> {
 }
 
 /// What the belt in cell `b` runs at now, m/s.
-fn speed(world: &World, b: Block) -> Option<f64> {
+pub fn speed(world: &World, b: Block) -> Option<f64> {
     Some(pace(*world.turning.get(&b)?).min(FAST))
 }
 

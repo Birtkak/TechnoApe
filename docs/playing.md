@@ -658,8 +658,13 @@ Moved out of CLAUDE.md (principle 15) so a feature's keys do not touch the file 
   Check: `cargo test -p server electric_`, `cargo test -p engine electric`.
 - The `sorter` ([draft]; `["IFI", " C "]`: 2 iron plates, a steel plate, a conveyor): a conveyor piece. The place button with an item in hand
   sets what it picks (one shown on its gate; with the hand empty it gives it back); that item goes off its left side, into a chest or chute
-  there or onto a belt, and waits while that is full or gone, the rest straight on. With nothing set it splits: one aside, one on, all one way
+  there or onto a belt, and waits while that is full or gone, the rest straight on. With nothing set (and no shredder at its side) it splits: one aside, one on, all one way
   while the other is full, so a line of them feeds a row of assemblers. `/give sorter`. Check: `cargo test -p server sorter`.
+- The `shredder` ([draft]; `["P P", "PCP", "PMP"]`: 6 steel plates, a crusher, an electric motor; 500 W by wire): destroys for good what a belt, a
+  funnel, a chute, a bucket elevator or a drill in front of it brings; on less than a fifth of its power it takes nothing. At the left of a sorter with nothing
+  set, or at the end of a belt from there, it gets only what has no room further on: the chest at the line's end fills first, and the line runs on. A line
+  that only stands (no power, a slower belt, another belt that joins) loses nothing; with a second sorter on the way it is full after 3 s with nothing going on.
+  Beside a sorter that is set to an item it destroys all of that. Nothing goes in by hand, and a switch stops it. `/give shredder`. Check: `cargo test -p server shred`.
 - The `steam turbine` ([draft]; `["SBS", "BGB", "SBS"]`: 4 steel plates, 4 bronze plates, a generator): put in the steel boiler's casing as a
   generator is; formed, it gives up to 15 kW by wire from the boiler's steam (thick cable carries it), and what it gives the shaft loses.
   `/give steam_turbine`. Check: `cargo test -p server steam_turbine`.

@@ -7710,6 +7710,22 @@ colour = [0.88, 0.70, 0.18]
 colour2 = [0.16, 0.16, 0.18]
 pattern = "frame"
 
+# The shredder ([draft]; `server::chutes`): what a belt, a funnel or a chute brings it is gone for good, while it has power. A sorter
+# with nothing set sends one at its left side only what has no room further on.
+[[block]]
+id = 2717
+name = "shredder"
+model = "shredder"
+tip = ["Destroys what belts, funnels and chutes bring it, for good", "At the left of a sorter set to nothing it gets only what has no room further on", "Needs power by wire"]
+hardness = 4.0
+tool = "pick"
+loose = true
+sound = "metal"
+metal = 0.3
+colour = [0.29, 0.32, 0.37]
+colour2 = [0.85, 0.66, 0.16]
+pattern = "plain"
+
 # The crystal solar panel ([draft]): cells of a crystal grown in orbit (data/power.toml).
 [[block]]
 id = 2715
