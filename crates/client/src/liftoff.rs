@@ -2,7 +2,7 @@
 //! "LIFT-OFF" with who left for where, the ticks of the count, and how hard the engines nearby roar and shake the view.
 use crate::app::App;
 use crate::hud::{self, Paint, LINE};
-use engine::liftoff::{Check, Go, Told, Unfit, LIT_S};
+use engine::liftoff::{Check, Go, Told, Unfit, CARGO, LIT_S};
 use std::time::Instant;
 
 /// How long the list of a ship that cannot fly stays, s (its pilot does not sit in it); one in a cockpit is told anew each second.
@@ -44,6 +44,8 @@ pub(crate) struct LiftOff {
     looked: u32,
     /// The ship it is about, and since when it stands there.
     shown: Option<(u32, Shown, Instant)>,
+    /// The ship near by that last lit its engines to fly by itself, and when.
+    quiet: Option<(u32, Instant)>,
     /// How loud the engines of the ships nearby are here, 0 to 1 (`rigid::exhaust`, each frame).
     pub(crate) roar: f32,
     /// How hard the air roars round what comes in fast near by, or round the ship this player is in, 0 to 1 (`entry`, each frame).
@@ -69,6 +71,10 @@ impl LiftOff {
 
     /// How far the engines of ship `body` have come up while the pad still holds it, 0 to 1.
     pub(crate) fn lit(&self, body: u32, now: Instant) -> f32 {
+        if let Some((_, t)) = self.quiet.filter(|q| q.0 == body) {
+            let s = now.saturating_duration_since(t).as_secs_f32();
+            return if s <= LIT_S as f32 + COUNT_S { (s / LIT_S as f32).min(1.0) } else { 0.0 };
+        }
         match &self.shown {
             // (no news of how it ended: out, not lit for ever)
             Some((b, Shown::Count(n), t)) if *b == body && *n <= LIT_S && now.saturating_duration_since(*t).as_secs_f32() <= COUNT_S => {
@@ -104,6 +110,10 @@ impl LiftOff {
             Told::Count { body, left } => {
                 self.shown = Some((body, Shown::Count(left), now));
                 Some(("count.tick", if left <= LIT_S { 1.5 } else { 1.0 }))
+            }
+            Told::Lit { body } => {
+                self.quiet = Some((body, now));
+                None
             }
             Told::Stopped { body, why } => {
                 // (a lift-off refused before any count: what is in the way, not that a count stopped)
@@ -261,6 +271,8 @@ const COUNT_WIDE: f32 = 140.0;
 struct Says<'a> {
     start: &'a str,
     stop: &'a str,
+    /// The key of the cargo run, before what it does (`CARGO`'s line); empty: it is not this one's to press.
+    run: &'a str,
     drawn: bool,
 }
 
@@ -281,7 +293,9 @@ fn list(p: &mut Paint, v: &[Check], counting: bool, seated: bool, says: Says) ->
     let name = wrong.iter().map(|c| hud::text_width(&c.name)).fold(0.0, f32::max) + 16.0;
     let room = ((p.w / 2.0 - COUNT_WIDE - 16.0 - 24.0 - name) / hud::text_width("n")).max(8.0) as usize;
     let rows: Vec<(&Check, Vec<String>)> = wrong.iter().map(|c| (*c, hud::wrap(&c.say, COLS.min(room)))).collect();
-    let heads: Vec<(&str, [f32; 4])> = [(head, ink), (key, WHITE)].into_iter().filter(|l| !l.0.is_empty()).collect();
+    // (a ship that knows two pads can go on by itself: on the ground alone)
+    let run = v.iter().find(|c| c.name == CARGO && !counting && !says.run.is_empty()).map_or(Vec::new(), |c| hud::wrap(&format!("{}{}", says.run, c.say), room));
+    let heads: Vec<(&str, [f32; 4])> = [(head, ink), (key, WHITE)].into_iter().chain(run.iter().map(|l| (l.as_str(), WHITE))).filter(|l| !l.0.is_empty()).collect();
     let say = rows.iter().flat_map(|r| &r.1).map(|l| name + hud::text_width(l)).fold(0.0, f32::max);
     let w = heads.iter().map(|l| hud::text_width(l.0)).fold(say, f32::max) + 24.0;
     let lines = heads.len() + rows.iter().map(|r| r.1.len()).sum::<usize>();
@@ -339,7 +353,7 @@ pub(crate) fn shake(loud: f32, t: f64) -> [f64; 2] {
 impl App {
     pub(crate) fn told_liftoff(&mut self, t: Told) {
         // (its engines catch as the last seconds begin)
-        if let Told::Count { body, left: LIT_S } = t {
+        if let Told::Count { body, left: LIT_S } | Told::Lit { body } = t {
             if let Some(s) = self.rigid.get(&body) {
                 // (in its own cabin through the hull, where no air carries it)
                 let aboard = self.aboard.is_some_and(|a| a.0 == body);
@@ -355,8 +369,8 @@ impl App {
         let key = |k: &str| crate::guide::keyed(k, &self.settings);
         // (in survival the reading of the radiation is the highest there)
         let bars = self.radiation_top(p.h).map_or(BAR, |y| p.h - y + 8.0);
-        let (start, stop) = if self.is_mate() { (String::new(), String::new()) } else { (key("{jump}: lift off"), key("{sprint}: stop")) };
-        let says = Says { start: &start, stop: &stop, drawn: self.shipcheck.up() };
+        let (start, stop, run) = if self.is_mate() { Default::default() } else { (key("{jump}: lift off"), key("{sprint}: stop"), key("{match_speed}: ")) };
+        let says = Says { start: &start, stop: &stop, run: &run, drawn: self.shipcheck.up() };
         self.liftoff.draw(p, Instant::now(), self.helm.as_ref().map(|h| h.body), says, bars);
     }
 }
@@ -366,7 +380,7 @@ mod tests {
     use super::*;
     use std::time::Duration;
 
-    const SAYS: Says = Says { start: "Space: lift off", stop: "Ctrl: stop", drawn: true };
+    const SAYS: Says = Says { start: "Space: lift off", stop: "Ctrl: stop", run: "X: ", drawn: true };
 
     /// The engines come up over the last seconds of their own ship's count only, and a stop puts them out.
     #[test]
@@ -379,6 +393,10 @@ mod tests {
         l.told(Told::Count { body: 4, left: 1 }, t);
         assert!(half > 0.1 && l.lit(4, t) > half && l.lit(4, t + Duration::from_secs(2)) == 1.0 && l.lit(5, t) == 0.0);
         assert_eq!(l.lit(4, t + Duration::from_secs(9)), 0.0, "out of hearing of how it ended");
+        // (a ship that flies by itself: its engines light, and what stands on the screen stays)
+        l.told(Told::Lit { body: 7 }, t);
+        assert!(matches!(l.shown, Some((4, Shown::Count(1), _))) && l.lit(4, t) > 0.0);
+        assert!(l.lit(7, t) == 0.0 && l.lit(7, t + Duration::from_secs(2)) > 0.5 && l.lit(7, t + Duration::from_secs(9)) == 0.0);
         l.told(Told::Stopped { body: 4, why: "x".into() }, t);
         assert_eq!(l.lit(4, t), 0.0);
         assert_eq!(l.shown.as_ref().unwrap().1, Shown::Stopped("Countdown stopped: x".into()));
@@ -455,6 +473,9 @@ mod tests {
         let fine = [line("Destination", Go::Go), line("Fuel", Go::Go)];
         assert_eq!(said(&fine, false, SAYS), "READYSpace:liftoff");
         assert_eq!(said(&fine, true, SAYS), "Ctrl:stop");
+        let run = [line("Fuel", Go::Go), Check::new(CARGO, Go::Go, "cargo run to Luna")];
+        assert_eq!(said(&run, false, SAYS), "READYSpace:liftoffX:cargoruntoLuna");
+        assert_eq!((said(&run, true, SAYS), said(&run, false, Says { run: "", ..SAYS })), ("Ctrl:stop".into(), "READYSpace:liftoff".into()), "not in the count, nor to a copilot");
         let bad = [line("Fuel", Go::Go), line("Balance", Go::Care), line("Reach", Go::Care), line("Way up", Go::No)];
         assert_eq!(said(&bad, false, SAYS), "NOTREADYWayupitReachit");
         assert_eq!(said(&bad[..3], false, Says { drawn: false, ..SAYS }), "READYSpace:liftoffBalanceitReachit");

@@ -5717,6 +5717,19 @@ grid = ["PVP", "SMS", "PWP"]
 key = { P = "steel plate", V = "propellant valve", S = "steel ingot", M = "drive unit", W = "wiring harness" }
 out = ["fuel loader", 1]
 
+# The cargo loader and unloader ([draft], `server::cargo`): one plan, the chest over the drive or under it.
+[[recipe]]
+name = "cargo loader"
+grid = ["PCP", "SMS", "PWP"]
+key = { P = "steel plate", C = "steel chest", S = "steel ingot", M = "drive unit", W = "wiring harness" }
+out = ["cargo loader", 1]
+
+[[recipe]]
+name = "cargo unloader"
+grid = ["PWP", "SMS", "PCP"]
+key = { P = "steel plate", C = "steel chest", S = "steel ingot", M = "drive unit", W = "wiring harness" }
+out = ["cargo unloader", 1]
+
 [[melt]]
 name = "build large ship engine"
 machine = "rocket works"
