@@ -396,7 +396,12 @@ impl Server {
                 if p.kind == Does::Probe && to == 0 {
                     lacks.push(format!("A destination other than {name}"));
                 }
-                if p.kind == Does::Supply && self.pad_for(b, to).is_none() {
+                let near = p.way != Way::Luna || self.leg(p, b.body, to).is_some();
+                if !near {
+                    // (Ceres: no rocket reaches another world from there)
+                    lacks.push("A world in a rocket's reach".into());
+                }
+                if near && p.kind == Does::Supply && self.pad_for(b, to).is_none() {
                     if self.space.pads.iter().any(|k| unkey(*k).body == to) {
                         lacks.push(if methane { format!("A clear landing pad on {name}") } else { format!("Room on the landing pad on {name}") });
                     } else if self.beacon(to).is_none() {
@@ -799,9 +804,16 @@ impl Server {
         if x == y { Some((p.trip, p.fuel)) } else { orbit::far(&bodies[0].name, &bodies[x].name, &bodies[y].name) }
     }
 
-    /// The body the gantry at `b` flies to.
+    /// The body the gantry at `b` flies to: the one set, else `moon`, else (a moon of a giant, with no ground to land on) the first of the nearest a rocket reaches.
     pub(super) fn bound_for(&self, b: Block) -> u16 {
-        self.space.kept.bound.get(&key(b)).copied().unwrap_or_else(|| self.moon(b.body as usize) as u16)
+        self.space.kept.bound.get(&key(b)).copied().unwrap_or_else(|| {
+            let (p, moon) = (orbit::of(Does::Supply), self.moon(b.body as usize) as u16);
+            if self.leg(p, b.body, moon).is_some() {
+                return moon;
+            }
+            let reached = (0..self.world.bodies.len() as u16).filter_map(|to| Some((to, self.leg(p, b.body, to)?.0)));
+            reached.min_by(|x, y| x.1.total_cmp(&y.1)).map_or(moon, |x| x.0)
+        })
     }
 
     /// Where payload `p` goes from the gantry at `b`, its seconds and its canisters: a satellite's and the station's are its row's.

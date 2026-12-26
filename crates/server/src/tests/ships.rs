@@ -1849,7 +1849,7 @@ fn a_ship_flown_out_between_worlds_lands_on_the_near_one() {
 }
 
 /// One ship and its pilot from world to world at true size, past planets, their moons and the space between; half way on every trip the server is
-/// saved, started from that save and joined again, and the pilot, now standing in the ship, is there when it lands.
+/// saved, started from that save and joined again, and the pilot, now standing in the ship, is there when it lands, with all that lay in its chest.
 #[test]
 fn a_ship_tours_the_worlds_through_a_restart_on_every_trip() {
     let n = engine::bodies::NEW_TERRA;
@@ -1872,6 +1872,10 @@ fn a_ship_tours_the_worlds_through_a_restart_on_every_trip() {
     s.clients[0].phys.pos = s.world.block_centre(air);
     l.send(ToServer::Chat("/structure fusion-ship".into()));
     run(&mut s, 1.0);
+    // (what it carries goes along on every trip, whole)
+    let cargo = [("titanium ingot", 64), ("iron plate", 7)];
+    let hold = s.snapshot().edits.iter().rfind(|e| BLOCKS.id("chest") == e.1).expect("a chest aboard").0;
+    cargo.iter().enumerate().for_each(|(k, c)| put_in(&mut s, hold, k, c.0, c.1));
     let mut at = 0;
     for name in ["Dione", "Phobos", "Luna", "Venus", "Titan", "Pluto"] {
         let to = s.world.rows.iter().position(|r| r.name == name).unwrap();
@@ -1908,6 +1912,11 @@ fn a_ship_tours_the_worlds_through_a_restart_on_every_trip() {
         }
         let me = &s.clients[0];
         assert!(again && s.world.near(me.phys.pos) == to && s.world.altitude(me.phys.pos) < 500.0 && me.vitals.dead.is_none(), "to {name}: {:?}", chat(&l));
+        for (item, n) in cargo {
+            let id = ITEMS.named(item).unwrap();
+            let has: u32 = s.chests.values().chain(s.ships.iter().flat_map(|k| k.chests.iter().map(|c| &c.1))).flatten().flatten().filter(|t| t.item == id).map(|t| t.n as u32).sum();
+            assert_eq!(has, n as u32, "{item} in the ship's chest on {name}");
+        }
         at = to;
     }
 }

@@ -355,7 +355,12 @@ impl App {
     pub(crate) fn launches_card(&self) -> Option<Card> {
         let name = |b: u16| self.world.bodies.get(b as usize).map_or(String::new(), |b| b.name.clone());
         if let Some(g) = self.launches.choosing.and_then(|b| self.gantry(b)) {
-            return Some(Card { title: "Fly where?".into(), lines: vec![line(Sign::Bare, format!("Gantry {} on {}", g.n, name(g.at.body)), WHITE), line(Sign::Bare, "Pick a world", GREY)], acts: vec![(Act::Back, "Back".into())], pic: None });
+            let mut lines = vec![line(Sign::Bare, format!("Gantry {} on {}", g.n, name(g.at.body)), WHITE), line(Sign::Bare, "Pick a world", GREY)];
+            // (once the server has looked at this one)
+            if let Some(o) = self.launches().filter(|o| o.of == Some(g.at)) {
+                lines.extend(too_far(&self.world, g.at.body, &o.goals));
+            }
+            return Some(Card { title: "Fly where?".into(), lines, acts: vec![(Act::Back, "Back".into())], pic: None });
         }
         let o = self.launches()?;
         match self.globe.picked {
@@ -437,6 +442,15 @@ impl App {
     }
 }
 
+/// What a gantry's destinations say on a world no rocket reaches home from: what does bring cargo there.
+fn too_far(w: &World, from: u16, goals: &[engine::launches::Goal]) -> Vec<Line> {
+    if from == 0 || goals.iter().any(|g| g.to == 0) {
+        return Vec::new();
+    }
+    let thrown = w.rows[from as usize].gases.is_none_or(|g| g.pa < engine::cooling::FAB_PA);
+    vec![line(Sign::Warn, format!("No rocket reaches {} from here", w.bodies[0].name), AMBER), line(Sign::Do, if thrown { "Use a mass driver or your ship" } else { "Take cargo home in your ship" }, GREY)]
+}
+
 /// World `b`'s name in a list of all worlds: a moon's with its planet's, so that nobody has to know where Dione is.
 fn far_name(w: &World, b: usize) -> String {
     let b = &w.bodies[b];
@@ -501,6 +515,18 @@ mod tests {
                 }
             }
         }
+    }
+
+    /// Where no rocket reaches home, who picks a destination reads what brings cargo there: a mass driver only where there is no air.
+    #[test]
+    fn a_gantry_too_far_from_home_says_what_brings_cargo_there() {
+        let w = World::new(768, 64, 1);
+        let goal = |to| engine::launches::Goal { to, secs: 300.0, fuel: 24 };
+        let said = |name: &str, to: u16| too_far(&w, w.bodies.iter().position(|b| b.name == name).unwrap() as u16, &[goal(to)]).into_iter().map(|l| l.text).collect::<Vec<_>>();
+        assert!(said("Terra", 1).is_empty() && said("Mars", 0).is_empty());
+        assert_eq!(said("Ganymede", 2), ["No rocket reaches Terra from here", "Use a mass driver or your ship"]);
+        assert_eq!(said("Titan", 2)[1], "Take cargo home in your ship");
+        assert!(["Io", "Titan"].iter().flat_map(|n| said(n, 2)).all(|t| t.chars().count() <= BRIEF));
     }
 
     #[test]

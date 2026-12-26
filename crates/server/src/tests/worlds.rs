@@ -462,3 +462,84 @@ fn the_power_lasts_for_hours_on_every_world() {
     println!("told {told:?}");
     assert!(bad.is_empty(), "{bad:?}");
 }
+
+/// What is mined on each world gets home whole: by a supply pod with its rocket from a gantry there to a landing pad on Terra where a rocket reaches, over a save and restart on the way; else by
+/// a mass driver to a cargo catcher where there is no air. (From Titan, Triton and Pluto only a ship brings it: `a_ship_tours_the_worlds`.) A gantry nobody set names a world a rocket can land on, or says that there is none.
+#[test]
+fn what_is_mined_gets_home_from_every_world() {
+    use super::space::{fill, put, secs};
+    let only = std::env::var("WORLDS_ONLY").unwrap_or_default();
+    let (mut s, _c) = sky(1536, 1);
+    let g = place(&s, 0, false);
+    let base = Block { pos: g.pos + glam::IVec3::Z * 6, ..g };
+    let pad = base;
+    let catcher = Block { pos: base.pos + glam::IVec3::X * 4, ..base };
+    let wheel = set_up(&mut s, catcher, &[(0, 0, 0, "cargo catcher"), (1, 0, 0, "electric flywheel")])[1];
+    let pod = engine::orbit::payload(ITEMS.named("supply pod").unwrap()).unwrap();
+    let holds = |s: &Server, b: Block, n: &str| s.chests.get(&key(b)).map_or(0, |v| v.iter().flatten().filter(|t| t.item == ITEMS.named(n).unwrap()).map(|t| t.n as u32).sum::<u32>());
+    let mut bad = Vec::new();
+    for i in 1..s.world.bodies.len() {
+        let name = s.world.bodies[i].name.clone();
+        if s.world.rows[i].deep.is_some() || s.world.bodies[i].gas || !only.is_empty() && !only.split(',').any(|o| o == name) {
+            continue;
+        }
+        bring(&mut s, i);
+        let g = place(&s, i, false);
+        let at = Block { pos: g.pos + glam::IVec3::Z * 6, ..g };
+        put(&mut s, at, "launch gantry");
+        let to = s.bound_for(at) as usize;
+        let first = s.world.bodies[to].name.clone();
+        fill(&mut s, at, &[("supply pod", 1), ("titanium ingot", 30)]);
+        let crate::space::Ready::Lacks(_, lacks) = s.ready(at) else { panic!("{name}: ready without a rocket") };
+        // (from Ceres no rocket reaches any world, and its gantry says so)
+        let sense = s.leg(pod, i as u16, to as u16).is_some() != (name == "Ceres" && lacks.iter().any(|l| l == "A world in a rocket's reach"));
+        put(&mut s, pad, "landing pad");
+        s.chests.remove(&key(pad));
+        s.aim_gantry(at, 0);
+        let leg = s.leg(pod, i as u16, 0);
+        let mut by = "ship alone".to_string();
+        let mut ok = ["Titan", "Triton", "Pluto"].contains(&name.as_str());
+        if let Some((trip, fuel)) = leg {
+            let mut load = vec![("supply pod", 1), ("carrier rocket", 1), ("titanium ingot", 30)];
+            load.extend([("propellant canister", fuel.div_ceil(4)); 4]);
+            fill(&mut s, at, &load);
+            s.space.hand.insert(key(at));
+            secs(&mut s, 13);
+            let n = s.space.kept.flights.len();
+            s.space.kept = crate::space::Kept::from_bytes(&s.space.kept.to_bytes()).unwrap();
+            let t = s.world.time;
+            s.space.kept.flights.iter_mut().for_each(|f| f.lands = t);
+            secs(&mut s, 2);
+            let got = (holds(&s, pad, "titanium ingot"), holds(&s, pad, "supply pod"), holds(&s, pad, "carrier rocket"));
+            ok = n == 1 && got == (30, 1, 1);
+            by = format!("rocket, {:.0} min, {fuel} canisters: {n} flight, {got:?} home", trip / 60.0);
+        }
+        s.world.set_block(at, AIR);
+        s.space.gantries.remove(&key(at));
+        s.chests.remove(&key(at));
+        if leg.is_none() && s.air_pa(at) < engine::cooling::FAB_PA {
+            let mut line: Vec<(i32, i32, i32, &str)> = vec![(0, 0, 4, "mass driver")];
+            line.extend((1..=8).flat_map(|x| [(x, 0, 4, "driver rail"), (x, 1, 4, "electric flywheel"), (x, -1, 4, "electric flywheel")]));
+            let on = set_up(&mut s, at, &line);
+            let wheels: Vec<(Block, f64)> = on.iter().filter(|b| s.world.block(**b) == BLOCKS.id("electric flywheel")).chain([&wheel]).map(|b| (*b, 9.0e6)).collect();
+            fill(&mut s, on[0], &[("titanium ingot", 30)]);
+            fill(&mut s, catcher, &[]);
+            let mut took = 0;
+            while took < 60 && holds(&s, catcher, "titanium ingot") == 0 {
+                s.restore_charges(&wheels);
+                wait(&mut s, 1.0);
+                took += 1;
+            }
+            let got = holds(&s, catcher, "titanium ingot");
+            ok = got == 30;
+            by = format!("mass driver, {took} s: {got} home, says {:?}", s.doing(on[0]));
+            on.iter().for_each(|b| s.world.set_block(*b, AIR));
+            s.chests.remove(&key(on[0]));
+        }
+        println!("{name}: {by}; an unset gantry is for {first}");
+        if !ok || !sense {
+            bad.push(name);
+        }
+    }
+    assert!(bad.is_empty(), "{bad:?}");
+}

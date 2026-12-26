@@ -822,6 +822,9 @@ Moved out of CLAUDE.md (principle 15) so a feature's keys do not touch the file 
   with every gantry and landing pad, what a gantry still lacks, what flies and what is in orbit. **Stop its launches** holds a gantry's rockets back, **Land on any
   pad** picks the landing pad when there are more. Zoomed out, lines show the cargo routes and dots what flies along them. The map key shows the same from anywhere.
 - A gantry is set on its card there: at its lit mission control, or from anywhere once a **relay satellite** is over that world.
+  Nobody having set it, it flies to a world with ground in reach. From the moons of Jupiter, Saturn, Uranus and Neptune, from Pluto and
+  Ceres no rocket reaches Terra, and picking a destination there says so: a mass driver throws cargo home where there is no air, your ship takes it from
+  everywhere ([draft], 2026-12-26). Check: `cargo test -p server what_is_mined`.
 - Put a carrier rocket, propellant canisters and one payload in the gantry (by hand, chute or belt) and close it: it launches after ten
   seconds. Open it again to stop the count.
 - Payloads: survey, mapping, weather, relay and power satellite (the last needs a **rectenna** on the ground), luna probe, and after a probe has landed, supply pod
