@@ -378,6 +378,22 @@ face = "flight"
 gradient = [[0.0, "lamp light"], [0.6, "copper light"], [1.0, "copper"]]
 glow = 4.0
 
+# the tesla coil's ring (decoration of the electric age): short blue sparks off it, all the while
+[[effect]]
+name = "coil spark"
+rate = 14
+start = "box"
+box = [0.1, 0.06, 0.1]
+speed = [0.5, 1.6]
+drag = 2.0
+gravity = 0.0
+life = [0.08, 0.22]
+size = [0.015, 0.03]
+look = "square"
+face = "flight"
+gradient = [[0.0, "cold light light"], [1.0, "cold light"]]
+glow = 5.0
+
 [[effect]]
 name = "steam"
 rate = 20

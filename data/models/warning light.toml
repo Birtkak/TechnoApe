@@ -1,0 +1,145 @@
+# warning light (a draft of Claude's, listed in data/drafts.txt; drawn by tools/decor-models.py), painted boxes at 32 px a metre:
+# an orange lamp with a shade turning round it
+colours = []
+
+[[part]]
+name = "body"
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [9.0, 0.0, 13.0]
+size = [14, 3, 6]
+uv = [114, 0]
+
+[[part.boxes]]
+at = [9.0, 0.015, 13.0]
+size = [14, 3, 6]
+turn = [0.0, 45.0, 0.0]
+uv = [154, 0]
+
+[[part.boxes]]
+at = [9.0, 0.03, 13.0]
+size = [14, 3, 6]
+turn = [0.0, 90.0, 0.0]
+uv = [194, 0]
+
+[[part.boxes]]
+at = [9.0, 0.045, 13.0]
+size = [14, 3, 6]
+turn = [0.0, 135.0, 0.0]
+uv = [0, 14]
+
+[[part.boxes]]
+at = [10.5, 2.6, 13.5]
+size = [11, 2, 5]
+uv = [40, 14]
+
+[[part.boxes]]
+at = [10.5, 2.615, 13.5]
+size = [11, 2, 5]
+turn = [0.0, 45.0, 0.0]
+uv = [72, 14]
+
+[[part.boxes]]
+at = [10.5, 2.63, 13.5]
+size = [11, 2, 5]
+turn = [0.0, 90.0, 0.0]
+uv = [104, 14]
+
+[[part.boxes]]
+at = [10.5, 2.645, 13.5]
+size = [11, 2, 5]
+turn = [0.0, 135.0, 0.0]
+uv = [136, 14]
+
+[[part.boxes]]
+at = [13.0, 14.0, 15.0]
+size = [6, 2, 2]
+uv = [168, 14]
+
+[[part.boxes]]
+at = [13.0, 14.015, 15.0]
+size = [6, 2, 2]
+turn = [0.0, 45.0, 0.0]
+uv = [184, 14]
+
+[[part.boxes]]
+at = [13.0, 14.03, 15.0]
+size = [6, 2, 2]
+turn = [0.0, 90.0, 0.0]
+uv = [200, 14]
+
+[[part.boxes]]
+at = [13.0, 14.045, 15.0]
+size = [6, 2, 2]
+turn = [0.0, 135.0, 0.0]
+uv = [216, 14]
+
+[[part]]
+name = "glow"
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [11.5, 4.4, 14.0]
+size = [9, 10, 4]
+uv = [0, 0]
+
+[[part.boxes]]
+at = [11.5, 4.415, 14.0]
+size = [9, 10, 4]
+turn = [0.0, 45.0, 0.0]
+uv = [26, 0]
+
+[[part.boxes]]
+at = [11.5, 4.43, 14.0]
+size = [9, 10, 4]
+turn = [0.0, 90.0, 0.0]
+uv = [52, 0]
+
+[[part.boxes]]
+at = [11.5, 4.445, 14.0]
+size = [9, 10, 4]
+turn = [0.0, 135.0, 0.0]
+uv = [78, 0]
+
+[[part]]
+name = "shade"
+pivot = [4.0, 2.0, 4.0]
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [10.677, 4.6, 18.823]
+size = [4, 9, 1]
+turn = [0, -45, 0]
+uv = [104, 0]
+
+[[part.boxes]]
+at = [14.0, 4.6, 20.2]
+size = [4, 9, 1]
+turn = [0, 0, 0]
+uv = [104, 0]
+
+[[part.boxes]]
+at = [17.323, 4.6, 18.823]
+size = [4, 9, 1]
+turn = [0, 45, 0]
+uv = [104, 0]
+
+[[clip]]
+name = "turn"
+length = 1.4
+loop = true
+key = [
+  { part = "shade", t = 0.000, turn = [0.0, 0.0, 0.0] },
+  { part = "shade", t = 0.350, turn = [0.0, 90.0, 0.0] },
+  { part = "shade", t = 0.700, turn = [0.0, 180.0, 0.0] },
+  { part = "shade", t = 1.050, turn = [0.0, 270.0, 0.0] },
+  { part = "shade", t = 1.400, turn = [0.0, 360.0, 0.0] },
+]
+
+[[state]]
+name = "placed"
+clip = "turn"

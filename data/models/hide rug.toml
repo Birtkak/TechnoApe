@@ -1,0 +1,47 @@
+# hide rug (a draft of Claude's, listed in data/drafts.txt; drawn by tools/decor-models.py), painted boxes at 32 px a metre:
+# a deer's hide laid out, a pale stripe down its back
+colours = []
+
+[[part]]
+name = "body"
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [7.0, 0.0, 4.0]
+size = [18, 1, 24]
+uv = [0, 0]
+
+[[part.boxes]]
+at = [2.0, 0.08, 3.0]
+size = [8, 1, 6]
+turn = [0, 28, 0]
+uv = [144, 0]
+
+[[part.boxes]]
+at = [22.0, 0.08, 3.0]
+size = [8, 1, 6]
+turn = [0, -28, 0]
+uv = [172, 0]
+
+[[part.boxes]]
+at = [2.0, 0.08, 22.0]
+size = [8, 1, 7]
+turn = [0, -30, 0]
+uv = [84, 0]
+
+[[part.boxes]]
+at = [22.0, 0.08, 22.0]
+size = [8, 1, 7]
+turn = [0, 30, 0]
+uv = [114, 0]
+
+[[part.boxes]]
+at = [12.5, 0.1, 0.6]
+size = [7, 1, 5]
+uv = [200, 0]
+
+[[part.boxes]]
+at = [15.0, 0.12, 27.0]
+size = [2, 1, 4]
+uv = [224, 0]

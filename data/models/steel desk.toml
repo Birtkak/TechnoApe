@@ -1,0 +1,57 @@
+# steel desk (a draft of Claude's, listed in data/drafts.txt; drawn by tools/decor-models.py), painted boxes at 32 px a metre:
+# a green steel desk with drawers, papers and a mug on it
+colours = []
+
+[[part]]
+name = "body"
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [0.0, 24.0, 0.0]
+size = [32, 2, 32]
+uv = [0, 52]
+
+[[part.boxes]]
+at = [1.0, 1.0, 2.0]
+size = [11, 23, 28]
+uv = [62, 0]
+
+[[part.boxes]]
+at = [28.0, 0.0, 2.0]
+size = [3, 24, 28]
+uv = [0, 0]
+
+[[part.boxes]]
+at = [12.0, 10.0, 28.0]
+size = [16, 14, 1]
+uv = [128, 52]
+
+[[part.boxes]]
+at = [15.0, 26.0, 6.0]
+size = [9, 1, 12]
+turn = [0, 8, 0]
+uv = [162, 52]
+
+[[part.boxes]]
+at = [25.0, 26.0, 8.0]
+size = [1, 1, 6]
+turn = [0, -20, 0]
+uv = [204, 52]
+
+[[part.boxes]]
+at = [4.0, 26.0, 21.0]
+size = [4, 4, 2]
+uv = [218, 52]
+
+[[part.boxes]]
+at = [4.0, 26.015, 21.0]
+size = [4, 4, 2]
+turn = [0.0, 60.0, 0.0]
+uv = [230, 52]
+
+[[part.boxes]]
+at = [4.0, 26.03, 21.0]
+size = [4, 4, 2]
+turn = [0.0, 120.0, 0.0]
+uv = [242, 52]

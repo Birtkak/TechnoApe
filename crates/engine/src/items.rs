@@ -1349,6 +1349,30 @@ mod tests {
         BLOCKS.id("snow")
     }
 
+    /// Decoration by age (the developer, 2026-12-26): each age has walls, a seat and a light of its own, every one of them made at
+    /// the workbench, and an age's things take something that the age before does not have.
+    #[test]
+    fn every_age_has_a_look_of_its_own() {
+        let make = |id: u16| crate::recipes::RECIPES.rows.iter().find(|r| r.out.0 == id);
+        for (from, news) in [
+            (1800, &["plant fibre", "clay", "hide", "loose stone", "stone rubble"][..]),
+            (1900, &["bronze ingot", "bronze plate", "bronze cog", "iron ingot", "iron plate", "copper pipe", "clay", "marble rubble"]),
+            (2000, &["copper wire", "steel plate", "steel ingot", "plastic", "porcelain insulator", "gravel", "copper cable"]),
+            (2100, &["aluminium plate", "aluminium ingot", "plastic"]),
+            (2200, &["titanium plate", "duralumin plate", "duralumin tube", "composite panel", "gold nugget", "sintered regolith", "chip"]),
+        ] {
+            let of: Vec<_> = BLOCKS.placeable().filter(|d| (from..from + 100).contains(&d.id) && d.turn == 0).collect();
+            assert!(of.len() >= 12 && of.iter().all(|d| d.decor), "{from}: {}", of.len());
+            assert!(of.iter().filter(|d| d.model.is_none()).count() >= 3, "{from}: its walls and floors");
+            assert!(of.iter().any(|d| d.seat) && of.iter().any(|d| d.light != [0.0; 3]), "{from}: a seat and a light");
+            for d in of {
+                let r = make(d.id).unwrap_or_else(|| panic!("no recipe makes {}", d.name));
+                let takes = |n: &str| r.cells.iter().flatten().any(|any| any.contains(&ITEMS.named(n).unwrap()));
+                assert!(news.iter().any(|n| takes(n)), "{} takes nothing of its age", d.name);
+            }
+        }
+    }
+
     #[test]
     fn every_block_is_an_item_and_names_and_ids_are_unique() {
         let all: Vec<u16> = ITEMS.all().collect();

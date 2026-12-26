@@ -1,0 +1,151 @@
+# gas lamp (a draft of Claude's, listed in data/drafts.txt; drawn by tools/decor-models.py), painted boxes at 32 px a metre:
+# a glass lamp in a bronze cage on a bracket
+colours = []
+
+[[part]]
+name = "body"
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [12.0, 6.0, 30.0]
+size = [8, 20, 2]
+uv = [0, 0]
+
+[[part.boxes]]
+at = [13.5, 10.5, 28.0]
+size = [5, 3, 2]
+uv = [0, 22]
+
+[[part.boxes]]
+at = [13.5, 10.5, 28.015]
+size = [5, 3, 2]
+turn = [0.0, 0.0, 60.0]
+uv = [14, 22]
+
+[[part.boxes]]
+at = [13.5, 10.5, 28.03]
+size = [5, 3, 2]
+turn = [0.0, 0.0, 120.0]
+uv = [28, 22]
+
+[[part.boxes]]
+at = [15.0, 11.0, 17.0]
+size = [2, 2, 12]
+uv = [20, 0]
+
+[[part.boxes]]
+at = [15.013, 11.013, 17.2]
+size = [2, 4, 2]
+uv = [144, 0]
+
+[[part.boxes]]
+at = [11.5, 14.6, 16.2]
+size = [9, 2, 4]
+uv = [152, 0]
+
+[[part.boxes]]
+at = [11.5, 14.615, 16.2]
+size = [9, 2, 4]
+turn = [0.0, 45.0, 0.0]
+uv = [178, 0]
+
+[[part.boxes]]
+at = [11.5, 14.63, 16.2]
+size = [9, 2, 4]
+turn = [0.0, 90.0, 0.0]
+uv = [204, 0]
+
+[[part.boxes]]
+at = [11.5, 14.645, 16.2]
+size = [9, 2, 4]
+turn = [0.0, 135.0, 0.0]
+uv = [230, 0]
+
+[[part.boxes]]
+at = [12.0, 26.0, 16.7]
+size = [8, 2, 3]
+uv = [42, 22]
+
+[[part.boxes]]
+at = [12.0, 26.015, 16.7]
+size = [8, 2, 3]
+turn = [0.0, 45.0, 0.0]
+uv = [64, 22]
+
+[[part.boxes]]
+at = [12.0, 26.03, 16.7]
+size = [8, 2, 3]
+turn = [0.0, 90.0, 0.0]
+uv = [86, 22]
+
+[[part.boxes]]
+at = [12.0, 26.045, 16.7]
+size = [8, 2, 3]
+turn = [0.0, 135.0, 0.0]
+uv = [108, 22]
+
+[[part.boxes]]
+at = [14.0, 28.0, 17.2]
+size = [4, 2, 2]
+uv = [130, 22]
+
+[[part.boxes]]
+at = [14.0, 28.015, 17.2]
+size = [4, 2, 2]
+turn = [0.0, 60.0, 0.0]
+uv = [142, 22]
+
+[[part.boxes]]
+at = [14.0, 28.03, 17.2]
+size = [4, 2, 2]
+turn = [0.0, 120.0, 0.0]
+uv = [154, 22]
+
+[[part.boxes]]
+at = [19.036, 16.0, 21.236]
+size = [1, 11, 1]
+uv = [128, 0]
+
+[[part.boxes]]
+at = [11.964, 16.0, 21.236]
+size = [1, 11, 1]
+uv = [132, 0]
+
+[[part.boxes]]
+at = [11.964, 16.0, 14.164]
+size = [1, 11, 1]
+uv = [136, 0]
+
+[[part.boxes]]
+at = [19.036, 16.0, 14.164]
+size = [1, 11, 1]
+uv = [140, 0]
+
+[[part]]
+name = "glow"
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [12.5, 16.4, 16.7]
+size = [7, 10, 3]
+uv = [48, 0]
+
+[[part.boxes]]
+at = [12.5, 16.415, 16.7]
+size = [7, 10, 3]
+turn = [0.0, 45.0, 0.0]
+uv = [68, 0]
+
+[[part.boxes]]
+at = [12.5, 16.43, 16.7]
+size = [7, 10, 3]
+turn = [0.0, 90.0, 0.0]
+uv = [88, 0]
+
+[[part.boxes]]
+at = [12.5, 16.445, 16.7]
+size = [7, 10, 3]
+turn = [0.0, 135.0, 0.0]
+uv = [108, 0]
