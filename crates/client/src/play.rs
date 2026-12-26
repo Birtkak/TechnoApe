@@ -1853,7 +1853,7 @@ impl App {
             // the recipe window's tab k (cat:k), its rows scrolled (wheel:n), JEI's keys over the pointer
             a if a.starts_with("cat:") && self.menu == Some(Menu::Inventory) => self.recipe_view.choose(a[4..].parse().unwrap_or(0)),
             a if a.starts_with("wheel:") && self.menu == Some(Menu::Inventory) => self.scroll_by(a[6..].parse().unwrap_or(1)),
-            "recipes" | "uses" | "favourite" if self.menu == Some(Menu::Inventory) => self.screen_key(a),
+            "recipes" | "uses" | "favourite" | "pin" if self.menu == Some(Menu::Inventory) => self.screen_key(a),
             "viewback" if self.menu == Some(Menu::Inventory) => {
                 self.recipe_view.back();
                 self.lack.clear();

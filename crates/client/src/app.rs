@@ -385,6 +385,8 @@ pub(crate) struct App {
     /// The favourites docked left (JEI's bookmarks) and their file beside the settings' (none off play).
     pub(crate) favs: Vec<u16>,
     pub(crate) favs_file: Option<String>,
+    /// The recipes pinned to the screen (`pins`).
+    pub(crate) pins: crate::pins::Pins,
     /// The favourites file's lines that name no item (an item renamed, or from a newer game), written back as read.
     pub(crate) favs_unknown: Vec<String>,
     /// The item list's search field has the keys (JEI's: a click on it; a click elsewhere, Enter or Esc let go).

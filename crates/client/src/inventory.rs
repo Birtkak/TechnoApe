@@ -37,6 +37,62 @@ pub(crate) fn gained(was: &[Option<Stack>], now: &[Option<Stack>]) -> u32 {
     n.values().filter(|v| **v > 0).sum::<i64>() as u32
 }
 
+/// The moves (from, to, how many) that fill the hotbar's slots used up between `was` and `now` with the next stack of the same out of
+/// the pack's rows: the last block put down, the last bite eaten, a tool broken (what its last use leaves goes back in its place).
+/// A stack only moved about, all of it still held, fills nothing.
+pub(crate) fn refills(was: &[Slot], now: &[Slot]) -> Vec<(usize, usize, u16)> {
+    let mut taken = Vec::new();
+    for to in 0..items::HOTBAR.min(was.len()).min(now.len()) {
+        let Some(w) = was[to] else { continue };
+        let tool = items::tool(Some(w));
+        let left = |s: Stack| tool.as_ref().is_some_and(|t| t.leaves == Some(s.item));
+        let held = |s: &[Slot]| s.iter().flatten().filter(|s| s.item == w.item).map(|s| s.n as u32).sum::<u32>();
+        if now[to].is_some_and(|s| !left(s)) || held(now) >= held(was) {
+            continue;
+        }
+        let same = |s: Stack| s.item == w.item && (tool.is_some() || s.payload == w.payload);
+        let next = (items::ROWS_AT..items::open(now).min(items::APE_SLOTS).min(now.len())).find_map(|k| now[k].filter(|s| same(*s) && !taken.iter().any(|t: &(usize, usize, u16)| t.0 == k)).map(|s| (k, to, s.n)));
+        taken.extend(next);
+    }
+    taken
+}
+
+#[test]
+fn a_used_up_slot_takes_the_next_stack_of_the_same_from_the_pack() {
+    let id = |n: &str| ITEMS.named(n).unwrap();
+    let s = |n: &str, k: u16| Some(Stack::new(id(n), k));
+    let mut was: Vec<Slot> = vec![None; items::SLOTS];
+    (was[2], was[12], was[15]) = (s("torch", 1), s("stick", 9), s("torch", 40));
+    let mut now = was.clone();
+    now[2] = None;
+    assert_eq!(refills(&was, &now), [(15, 2, 40)], "the last torch put down");
+    // two left of three: nothing yet
+    let mut some = was.clone();
+    some[2] = s("torch", 3);
+    assert!(refills(&some, &was).is_empty());
+    // moved within the pack, not used
+    let mut moved = now.clone();
+    moved[20] = s("torch", 1);
+    assert!(refills(&was, &moved).is_empty());
+    // none left in the pack
+    now[15] = None;
+    assert!(refills(&was, &now).is_empty());
+    // a broken tool leaves its stick where it was: the next takes its place, the stick goes into the pack, however worn the next is
+    let pick = id("copper pick");
+    let leaves = items::tool(Some(Stack::new(pick, 1))).unwrap().leaves.expect("a copper tool leaves its stick");
+    let mut was: Vec<Slot> = vec![None; items::SLOTS];
+    (was[0], was[11]) = (Some(Stack::new(pick, 1)), Some(Stack { payload: 7, ..Stack::new(pick, 1) }));
+    let mut now = was.clone();
+    now[0] = Some(Stack::new(leaves, 1));
+    let moves = refills(&was, &now);
+    assert_eq!(moves, [(11, 0, 1)]);
+    assert!(items::shift(&mut now, 11, None, 0, 1) && now[0].unwrap().item == pick && now[11].unwrap().item == leaves);
+    // another thing picked up into the emptied slot stays
+    let mut other = was.clone();
+    other[0] = s("flint", 2);
+    assert!(refills(&was, &other).is_empty());
+}
+
 /// The sound of `n` things picked up at once: one knock, two or three, or a rattle of them.
 pub(crate) fn pickup_sound(n: u32) -> &'static str {
     match n {
@@ -675,6 +731,8 @@ pub(crate) struct RowBoxes {
     pub station: [f32; 4],
     pub text: [f32; 4],
     pub fill: [f32; 4],
+    /// Its pin: over Fill, or in its place on a work's row, which has none.
+    pub pin: [f32; 4],
 }
 
 pub(crate) fn row_boxes(l: &Layout, k: usize, cat: Cat, outs: usize) -> RowBoxes {
@@ -699,6 +757,7 @@ pub(crate) fn row_boxes(l: &Layout, k: usize, cat: Cat, outs: usize) -> RowBoxes
     r.station = [last[0] + PSIZE + 16.0, r.out[1], PSIZE, PSIZE];
     let right = l.body[0] + l.body[2] - l.bar[2] - 2.0;
     r.fill = [right - 8.0 - 20.0, y + gh - 20.0, 20.0, 20.0];
+    r.pin = if rows > 1.0 { [r.fill[0], y, 20.0, 20.0] } else { r.fill };
     let tx = r.station[0] + PSIZE + 12.0;
     r.text = [tx, y, r.fill[0] - 8.0 - tx, PSIZE];
     r
@@ -771,6 +830,7 @@ fn the_recipe_window_fits_between_the_docks_its_parts_apart() {
                         }
                         assert!(r3.text[2] >= 7.0 * hud::ADV * hud::SMALL, "{at}: three outputs' text {:?}", r3.text);
                     }
+                    boxes.push(r.pin);
                     if fills {
                         boxes.push(r.fill);
                     }
@@ -1135,6 +1195,12 @@ pub(crate) fn fav_toggle(favs: &mut Vec<u16>, item: u16) {
 /// The favourites' file: an item's name a line.
 pub(crate) fn favs_text(favs: &[u16], unknown: &[String]) -> String {
     favs.iter().map(|&i| ITEMS.name(i)).chain(unknown.iter().map(String::as_str)).map(|n| format!("{n}\n")).collect()
+}
+
+/// A list written to its file through one beside it renamed over it: a crash mid-write leaves the old list whole.
+pub(crate) fn save_list(f: &str, text: &str) -> std::io::Result<()> {
+    let tmp = format!("{f}.tmp");
+    std::fs::write(&tmp, text).and_then(|_| std::fs::rename(&tmp, f))
 }
 
 /// The favourites from their file, names no item has (an item renamed or gone) skipped.
@@ -2297,9 +2363,10 @@ impl App {
             let v = &self.recipe_view;
             // (a dim "+" and hidden page arrows do nothing: no tick)
             let fills = (0..l.fit).filter_map(|k| v.in_view(k, l.fit).filter(|c| self.fills(*c) == Some(true)).zip(v.cat()).map(|(_, c)| row_boxes(&l, k, c, 1).fill));
+            let pins = (0..l.fit).filter(|_| !self.creative).filter_map(|k| v.in_view(k, l.fit).zip(v.cat())).enumerate().map(|(k, (_, c))| row_boxes(&l, k, c, 1).pin);
             let back = v.can_go_back().then_some(l.win_back);
             let pages = l.win_pages.into_iter().filter(|_| v.page(l.fit).1 > 1);
-            let parts = self.win_slots(&l).into_iter().map(|s| s.0).chain(l.win_tabs).chain(back).chain([l.win_close]).chain(l.cat_tabs.iter().copied()).chain(pages).chain(fills);
+            let parts = self.win_slots(&l).into_iter().map(|s| s.0).chain(l.win_tabs).chain(back).chain([l.win_close]).chain(l.cat_tabs.iter().copied()).chain(pages).chain(fills).chain(pins);
             return parts.chain(docks).filter(|b| b[2] > 0.0).find(|b| inside(*b, p));
         }
         let parts = l.spots.iter().map(|s| s.2).chain(docks).chain([l.out, l.sort, l.stack, l.chest_sort]).chain(l.tabs.iter().copied());
@@ -2319,7 +2386,7 @@ impl App {
         docked.or_else(|| l.spots.iter().find(|s| inside(s.2, p)).and_then(|s| self.slot_at(s.0, s.1)).map(|s| s.item))
     }
 
-    /// The recipe window's keys over an item: its recipes, its uses, or a favourite made or unmade (kept in its file).
+    /// The recipe window's keys over an item: its recipes, its uses, its recipe pinned (`pins`), or a favourite made or unmade (kept in its file).
     pub(crate) fn screen_key(&mut self, a: &str) {
         let Some(i) = self.hovered_item() else { return };
         self.audio.play("ui.tick", None, 1.0, 1.0, false);
@@ -2328,12 +2395,13 @@ impl App {
                 self.recipe_view.show(i, a == "uses");
                 self.lack.clear();
             }
+            // (creative's bare hands take nothing: no pin)
+            "pin" if self.creative => {}
+            "pin" => self.pin_item(i, self.shift),
             _ => {
                 fav_toggle(&mut self.favs, i);
                 if let Some(f) = &self.favs_file {
-                    // through a file beside it renamed over it: a crash mid-write leaves the old list whole
-                    let tmp = format!("{f}.tmp");
-                    if let Err(e) = std::fs::write(&tmp, favs_text(&self.favs, &self.favs_unknown)).and_then(|_| std::fs::rename(&tmp, f)) {
+                    if let Err(e) = save_list(f, &favs_text(&self.favs, &self.favs_unknown)) {
                         let f = f.clone();
                         self.note(format!("the favourites could not be saved to {f}: {e}"));
                     }
@@ -2599,12 +2667,13 @@ impl App {
         let v = &self.recipe_view;
         let (cats, cat) = (v.cats(), v.cat());
         let fill = (0..l.fit).filter_map(|k| Some((v.in_view(k, l.fit)?, row_boxes(l, k, cat?, 1).fill))).find(|(c, b)| self.fills(*c) == Some(true) && inside(*b, p)).map(|f| f.0);
+        let pin = (0..l.fit).filter(|_| !self.creative).filter_map(|k| Some((v.in_view(k, l.fit)?, row_boxes(l, k, cat?, 1).pin))).find(|(_, b)| inside(*b, p)).map(|f| f.0);
         let back = v.can_go_back() && inside(l.win_back, p);
         let tab = l.win_tabs.iter().position(|b| inside(*b, p));
         let cat_tab = l.cat_tabs.iter().position(|b| inside(*b, p));
         let page = l.win_pages.iter().position(|b| inside(*b, p)).filter(|_| v.page(l.fit).1 > 1);
         let slot = slots.iter().find(|s| inside(s.0, p)).copied();
-        if back || tab.is_some() || cat_tab.is_some() || page.is_some() || slot.is_some() || fill.is_some() || inside(l.win_close, p) {
+        if back || tab.is_some() || cat_tab.is_some() || page.is_some() || slot.is_some() || fill.is_some() || pin.is_some() || inside(l.win_close, p) {
             self.audio.play("ui.tick", None, 1.0, 1.0, false);
         }
         let v = &mut self.recipe_view;
@@ -2627,6 +2696,8 @@ impl App {
             v.turn(if k == 0 { -1 } else { 1 }, l.fit);
         } else if let Some(c) = fill {
             return self.fill_card(c);
+        } else if let Some(c) = pin {
+            return self.pin_card(c, self.shift);
         } else if let Some((_, i, _, _, on)) = slot {
             match on {
                 On::Item => v.show(i, right),
@@ -3039,7 +3110,7 @@ impl App {
                 };
                 use crate::settings::Act;
                 let key = |a: Act| self.settings.binds[a as usize].iter().flatten().next().map(|b| b.label());
-                key_hints(of, [key(Act::Recipes), key(Act::Uses), key(Act::Favourite)], self.favs.contains(&s.item))
+                key_hints(of, [key(Act::Recipes), key(Act::Uses), key(Act::Favourite), key(Act::Pin).filter(|_| !self.creative)], self.favs.contains(&s.item), crate::book::way_card(s.item).is_some_and(|c| self.pins.has(c)))
             } else {
                 Vec::new()
             };
@@ -3319,6 +3390,20 @@ impl App {
             let cols = (r.text[2] / (hud::ADV * small)) as usize;
             for (j, (s, c)) in lines.iter().flat_map(|(s, c)| wrap(s, cols).into_iter().map(move |w| (w, *c))).take(2).enumerate() {
                 p.text_px(r.text[0], r.text[1] + 4.0 + j as f32 * TEXT_LH, &s, c, small);
+            }
+            // its pin: cyan while it is pinned
+            if !self.creative {
+                let (b, on) = (r.pin, self.pins.has(card));
+                let lit = inside(b, pointer);
+                hud::cut(p, b[0], b[1], b[2], b[3], if on || lit { CYAN } else { [0.16, 0.22, 0.3, 1.0] });
+                let ink = if on || lit { [0.01, 0.06, 0.12, 1.0] } else { [0.9, 0.95, 1.0, 1.0] };
+                // (a pushpin: its head, its collar and its needle)
+                for (x, y, w, h) in [(7.0, 4.0, 6.0, 5.0), (5.0, 9.0, 10.0, 2.0), (9.0, 11.0, 2.0, 5.0)] {
+                    p.rect(b[0] + x, b[1] + y, w, h, ink, 0);
+                }
+                if lit {
+                    tip_of = Some((if on { "Unpin it. Shift: one more" } else { "Pin what it takes to the screen" }.into(), b));
+                }
             }
             // JEI's "+": lit to press, dim where it cannot fill (a bench recipe at the 2 x 2)
             if let Some(live) = self.fills(card) {
@@ -3891,6 +3976,7 @@ pub(crate) fn inv_key_acts(code: winit::keyboard::KeyCode, text: Option<&str>, f
             Act::Recipes => Some("recipes".to_string()),
             Act::Uses => Some("uses".to_string()),
             Act::Favourite => Some("favourite".to_string()),
+            Act::Pin => Some("pin".to_string()),
             Act::Sort => Some("sort".to_string()),
             Act::Drop => Some("drop".to_string()),
             // over an item: the journal's entry about it (ADR 0403)
@@ -3948,9 +4034,10 @@ pub(crate) enum HintOf {
 }
 
 /// The tooltip's hints (developer, 2026-11-28: the one green line was "not clear enough"): a short plain line naming
-/// the keys for Recipes, Uses and Favourite (`keys`; none: the click alone), `fav` whether the item is a favourite.
-pub(crate) fn key_hints(of: HintOf, keys: [Option<String>; 3], fav: bool) -> Vec<String> {
-    let [r, u, a] = keys;
+/// the keys for Recipes, Uses, Favourite and Pin (`keys`; none: the click alone), `fav` whether the item is a favourite,
+/// `pinned` whether its recipe is on the screen.
+pub(crate) fn key_hints(of: HintOf, keys: [Option<String>; 4], fav: bool, pinned: bool) -> Vec<String> {
+    let [r, u, a, pin] = keys;
     let or = |click: &str, k: &Option<String>| k.as_ref().map_or(click.to_string(), |k| format!("{click} / {k}"));
     let mut v = match of {
         HintOf::Station => vec!["Left click: everything it makes".to_string()],
@@ -3963,22 +4050,28 @@ pub(crate) fn key_hints(of: HintOf, keys: [Option<String>; 3], fav: bool) -> Vec
         HintOf::Made => vec![format!("{}: how to make it", or("Left click", &r)), format!("{}: what it is used in", or("Right click", &u))],
         HintOf::Unmade => vec![format!("{}: where it comes from", or("Left click", &r)), format!("{}: what it is used in", or("Right click", &u))],
     };
+    // (only what has a recipe can be pinned)
+    v.extend(pin.filter(|_| of == HintOf::Made).map(|k| if pinned { format!("{k}: unpin it, Shift+{k}: one more") } else { format!("{k}: pin what it takes") }));
     v.extend(a.map(|k| format!("{k}: {} favourites", if fav { "remove from" } else { "add to" })));
     v
 }
 
 #[test]
 fn the_tooltips_hints_say_in_plain_words_what_each_key_does() {
-    let k = |r: &str, u: &str, a: &str| [Some(r.to_string()), Some(u.to_string()), Some(a.to_string())];
-    assert_eq!(key_hints(HintOf::Made, k("R", "U", "A"), false), ["Left click / R: how to make it", "Right click / U: what it is used in", "A: add to favourites"]);
-    assert_eq!(key_hints(HintOf::Made, k("R", "U", "A"), true)[2], "A: remove from favourites");
+    let k = |r: &str, u: &str, a: &str| [Some(r.to_string()), Some(u.to_string()), Some(a.to_string()), None];
+    assert_eq!(key_hints(HintOf::Made, k("R", "U", "A"), false, false), ["Left click / R: how to make it", "Right click / U: what it is used in", "A: add to favourites"]);
+    assert_eq!(key_hints(HintOf::Made, k("R", "U", "A"), true, false)[2], "A: remove from favourites");
     // a rebound key shows its own name; an unbound one drops out of its line
-    assert_eq!(key_hints(HintOf::Made, [Some("K".into()), None, Some("F".into())], false), ["Left click / K: how to make it", "Right click: what it is used in", "F: add to favourites"]);
-    assert_eq!(key_hints(HintOf::Unmade, k("R", "U", "A"), false)[0], "Left click / R: where it comes from");
-    assert_eq!(key_hints(HintOf::Station, k("R", "U", "A"), false)[0], "Left click: everything it makes");
-    let c = key_hints(HintOf::Creative, k("R", "U", "A"), false);
+    assert_eq!(key_hints(HintOf::Made, [Some("K".into()), None, Some("F".into()), None], false, false), ["Left click / K: how to make it", "Right click: what it is used in", "F: add to favourites"]);
+    assert_eq!(key_hints(HintOf::Unmade, k("R", "U", "A"), false, false)[0], "Left click / R: where it comes from");
+    assert_eq!(key_hints(HintOf::Station, k("R", "U", "A"), false, false)[0], "Left click: everything it makes");
+    let c = key_hints(HintOf::Creative, k("R", "U", "A"), false, false);
     assert_eq!(c[..2], ["Left click: take a stack".to_string(), "Right click: take one".to_string()]);
     assert!(c.contains(&"R: how to make it".to_string()) && c.contains(&"U: what it is used in".to_string()));
+    let pin = |of, on| key_hints(of, [None, None, None, Some("P".into())], false, on).pop().unwrap();
+    assert_eq!(pin(HintOf::Made, false), "P: pin what it takes");
+    assert_eq!(pin(HintOf::Made, true), "P: unpin it, Shift+P: one more");
+    assert!(!pin(HintOf::Unmade, false).starts_with('P'), "nothing to pin");
 }
 
 /// The empty favourites' line, with the key the player gave it.
