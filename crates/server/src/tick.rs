@@ -333,6 +333,7 @@ impl Server {
                 site_told: None,
                 site_asked: 0,
                 busy_to: 0,
+                trod: None,
                 stash_to: 0,
                 beam: None,
                 beams_sent: (Vec::new(), 0),
@@ -639,10 +640,14 @@ impl Server {
                     Recv::Msg(ToServer::Eat) => self.eat(i),
                     Recv::Msg(ToServer::Hit(id)) => self.hit(i, id),
                     Recv::Msg(ToServer::Talk(id)) => self.talk(i, id),
+                    Recv::Msg(ToServer::Tally) => self.tell_tally(i),
                     Recv::Msg(ToServer::Stores(item)) => self.tell_stores(i, item),
                     Recv::Msg(ToServer::Stash) => self.stash(i),
                     Recv::Msg(ToServer::Body { seq, id, at, material }) => {
                         let ok = self.body_edit(i, id, glam::IVec3::from_array(at), material);
+                        if ok {
+                            self.tallied(i, |t| if material == AIR { t.dug += 1 } else { t.placed += 1 });
+                        }
                         self.clients[i].done.push((seq, ok));
                         self.clients[i].swing = self.clients[i].swing.wrapping_add(ok as u8);
                         self.clients[i].inv_dirty = true;
@@ -1346,6 +1351,7 @@ impl Server {
         lap.mark("water");
         self.plan_losses();
         self.tell_robots();
+        self.count_tallies();
         let events = std::mem::take(&mut self.events);
         self.send_events(&events);
         lap.mark("send_events");
@@ -1858,6 +1864,10 @@ impl Server {
                 continue;
             }
             let Some((to, fwd)) = phys::carried(&self.world, b, c.phys.pos, feet, look, c.phys.fwd) else { continue };
+            // (carried is not walked: `tally`)
+            if let Some(t) = &mut c.trod {
+                t.1 += to - c.phys.pos;
+            }
             (c.phys.pos, c.phys.fwd) = (to, fwd);
             c.player.pos = to.to_array();
             moved.push(i);
