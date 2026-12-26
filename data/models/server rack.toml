@@ -72,3 +72,4 @@ key = [
 [[state]]
 name = "placed"
 clip = "blink"
+sound = "rack.hum"

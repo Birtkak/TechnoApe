@@ -149,3 +149,4 @@ key = [
 name = "placed"
 clip = "run"
 effects = [{ effect = "steam wisp", point = "at 0" }]
+sound = "engine.toy"

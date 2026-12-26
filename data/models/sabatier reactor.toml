@@ -393,6 +393,57 @@ at = [-1.987, 118.013, 70.013]
 size = [36, 5, 4]
 uv = [0, 587]
 
+[[part]]
+name = "glow fire"
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [6.0, 17.5, -2.32]
+size = [7, 3, 1]
+uv = [210, 596]
+
+[[part.boxes]]
+at = [6.0, 17.5, -2.305]
+size = [7, 3, 1]
+turn = [0.0, 0.0, 45.0]
+uv = [226, 596]
+
+[[part.boxes]]
+at = [6.0, 17.5, -2.29]
+size = [7, 3, 1]
+turn = [0.0, 0.0, 90.0]
+uv = [0, 603]
+
+[[part.boxes]]
+at = [6.0, 17.5, -2.275]
+size = [7, 3, 1]
+turn = [0.0, 0.0, 135.0]
+uv = [16, 603]
+
+[[part.boxes]]
+at = [19.0, 17.5, -2.32]
+size = [7, 3, 1]
+uv = [32, 603]
+
+[[part.boxes]]
+at = [19.0, 17.5, -2.305]
+size = [7, 3, 1]
+turn = [0.0, 0.0, 45.0]
+uv = [48, 603]
+
+[[part.boxes]]
+at = [19.0, 17.5, -2.29]
+size = [7, 3, 1]
+turn = [0.0, 0.0, 90.0]
+uv = [64, 603]
+
+[[part.boxes]]
+at = [19.0, 17.5, -2.275]
+size = [7, 3, 1]
+turn = [0.0, 0.0, 135.0]
+uv = [80, 603]
+
 [[state]]
 name = "working"
 effects = [{ effect = "steam wisp", point = "left" }, { effect = "steam wisp", point = "right" }]

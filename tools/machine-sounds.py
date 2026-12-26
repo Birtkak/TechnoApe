@@ -90,7 +90,8 @@ def beats(secs, n, late=0.0):
     return [secs * k / n + late for k in range(n)]
 
 
-# each voice: seconds a round, and what is on it (gains against a bed's 1; a strike's is its highest point's)
+# each voice: seconds a round, and what is on it (gains against a bed's 1; a strike's is its highest point's); how loud, where it is mostly
+# strikes with silence between (0.22: they would be bent flat)
 VOICES = {
     # a big engine on oil: the recorded generator, low, with a stroke in it
     'engine.diesel': (5, lambda v: v.bed('generator-1', 1.0, 0.3, 4.5, 0.75, low=45).bed('helicopter-2', 0.9, 0.2, 2.0, 0.8, low=40, high=900)),
@@ -137,6 +138,19 @@ VOICES = {
     'cart.roll': (5, lambda v: v.bed('engineCircular_002', 0.8, 0.2, 4.6, 0.6, low=50, high=900).bed('airplane-1', 0.7, 1, 11, 0.7, low=70, high=1600, beat=(5, 0.3)).hits(LIGHT, 1.0, 9, (0.4, 0.55), high=2500)),
     # a lift: the winch's motor and its rope over the wheel
     'lift.run': (5, lambda v: v.bed('generator-2', 1.0, 1, 12, 0.8, low=80, high=2500).bed('fridge-2', 0.6, 6, 8, 1.2).hits(['chain-2'], 0.7, beats(5, 5), (0.8, 0.9), low=300, high=4000)),
+    # small things that stand in a room, heard from a few steps off (each a new row at the end: a voice's chances go by its place here)
+    # a fan on a desk: thin blades, a small motor, a tick at the end of the grille
+    'fan.desk': (5, lambda v: v.bed('airplane-2', 1.0, 1, 11, 1.9, low=250, high=4200, beat=(15, 0.2)).bed('generator-2', 0.25, 1, 12, 1.6, low=200, high=1800)),
+    # a rack of computers: many small fans, a disk that seeks
+    'rack.hum': (6, lambda v: v.bed('fridge-1', 1.0, 1, 12, 2.0, low=140, high=5000).bed('airplane-2', 0.3, 1, 11, 2.2, low=600, high=5000).hits(LEVERS, 0.8, 11, (2.2, 2.8), low=1500)),
+    # brass wheels that turn each other over slowly: a tooth at a time, the axle now and then
+    'gears.turn': (6, lambda v: v.hits(LEVERS, 1.0, beats(6, 12), (1.3, 1.6), low=500, high=6000).hits(['chain-2'], 0.5, [0.9, 3.9], (0.9, 1.0), low=300, high=3000, long=0.6).bed('airplane-1', 0.03, 1, 11, 0.8, low=150, high=900), 0.06),
+    # a steam engine small enough for a table: two soft puffs a turn over its ticking rod
+    'engine.toy': (4, lambda v: v.hits(['hiss-1', 'hiss-3'], 1.0, beats(4, 4), (0.9, 1.05), low=300, high=5000, long=0.3).hits(LEVERS, 0.5, beats(4, 4, 0.5), (1.5, 1.7), low=700).bed('fridge-1', 0.06, 1, 12, 1.2, low=80, high=900), 0.06),
+    # a valve that sighs: a thread of steam, and a puff when it has had enough
+    'pipe.hiss': (6, lambda v: v.bed('hiss-1', 0.12, 0.1, 0.6, 1.3, low=1200, high=8000).hits(['hiss-3', 'hiss-1'], 1.0, [0.8, 4.1], (0.8, 1.0), low=250, high=6000), 0.06),
+    # sparks off a coil: short snaps, some in a run, over a thin hum
+    'coil.zap': (5, lambda v: v.hits(['electric-1'], 1.0, [0.2, 0.42, 1.5, 2.3, 2.45, 2.62, 3.9, 4.5], (0.9, 1.5), low=250, high=8000, long=0.16).bed('electric-1', 0.07, 0.1, 2.9, 0.7, low=90, high=1500), 0.06),
 }
 
 
@@ -176,13 +190,13 @@ def save(path, x):
 
 def main():
     src, out = sys.argv[1], sys.argv[2] if len(sys.argv) > 2 else 'data/sounds'
-    for k, (name, (secs, make)) in enumerate(VOICES.items()):
+    for k, (name, (secs, make, *level)) in enumerate(VOICES.items()):
         if len(sys.argv) > 3 and name not in sys.argv[3:]:
             continue
         v = Voice(src, secs, k)
         x = make(v).out
         # (the highest points bent and not cut, so a strike does not make its bed soft)
-        x = np.tanh(x / loud(x) * 0.22) / 0.98
+        x = np.tanh(x / loud(x) * (level[0] if level else 0.22)) / 0.98
         save(f'{out}/{name}.wav', x)
         print(name, f'{secs} s, {20 * np.log10(loud(x)):.1f} dB, highest {np.abs(x).max():.2f}')
     for name, takes in TAKES.items():

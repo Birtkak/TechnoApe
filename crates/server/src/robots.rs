@@ -120,8 +120,12 @@ pub(super) struct Net {
 }
 
 impl Net {
-    fn reaches(&self, body: u16, p: DVec3) -> bool {
+    pub(super) fn reaches(&self, body: u16, p: DVec3) -> bool {
         self.stations.iter().any(|s| s.0.body == body && s.1.distance(p) <= REACH_M)
+    }
+
+    pub(super) fn stations(&self) -> impl Iterator<Item = Block> + '_ {
+        self.stations.iter().map(|s| s.0)
     }
 }
 
@@ -272,6 +276,28 @@ pub(super) fn few(need: BTreeMap<u16, u32>, kinds: usize) -> String {
     let more = v.len().saturating_sub(kinds);
     let said: Vec<String> = v.iter().take(kinds).map(|(item, n)| format!("{n} {}", ITEMS.name(*item))).collect();
     said.join(", ") + &if more > 0 { format!(" and {more} other kind{}", if more == 1 { "" } else { "s" }) } else { String::new() }
+}
+
+impl Robots {
+    /// The network the robot chest at `b` is in, of those `robot_nets` found.
+    pub(super) fn net_of(&self, b: Block) -> Option<&Net> {
+        self.nets.iter().flatten().find(|n| n.chests.iter().any(|c| c.0 == b))
+    }
+
+    /// The network of the station at `b`.
+    pub(super) fn net_at(&self, b: Block) -> Option<&Net> {
+        self.nets.iter().flatten().find(|n| n.stations.iter().any(|s| s.0 == b))
+    }
+
+    /// What the station at `b` has stored, J.
+    pub(super) fn store(&self, b: Block) -> f64 {
+        self.stations.get(&key(b)).copied().unwrap_or(0.0)
+    }
+
+    /// Where each robot in the air set out from.
+    pub(super) fn set_out(&self) -> impl Iterator<Item = Block> + '_ {
+        self.air.values().map(|r| r.from)
+    }
 }
 
 impl Server {
