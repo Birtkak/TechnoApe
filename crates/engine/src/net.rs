@@ -13,7 +13,7 @@ pub const DEFAULT_PORT: u16 = 7777;
 /// told `other_version`'s reason and let go. Raise it with every change to a message's layout,
 /// or to what the ground is made of from it (a melt's stages).
 /// (High, so no player id an older server put first in its Welcome, from 1 up, reads as this one.)
-pub const PROTOCOL: u32 = 0x7A_0056;
+pub const PROTOCOL: u32 = 0x7A_0058;
 
 impl ToServer {
     /// This build's first message.
@@ -129,6 +129,8 @@ pub enum ToServer {
     Choose { at: Block, cast: Option<String> },
     /// Eat food in hand (ADR 0210): alive, survival, a `feeds` item, not full. Answered by `Vitals`, `Inventory`.
     Eat,
+    /// Eat from the pack, whatever is in hand: the stack `items::meal` picks. Else as `Eat`.
+    Meal,
     /// Dig on animal `id` (ADR 0211): alive, in `herds::HIT_REACH`, one per `herds::HIT_WAIT_S`. Fist 1, a tool 2 + 2 a
     /// grade (flint 4), wears a use. Killed: its row's `meat` raw.
     Hit(u32),

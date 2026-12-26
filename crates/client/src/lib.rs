@@ -57,6 +57,7 @@ mod inventory;
 /// The game's font as cells, for the Studio's interface (its `font.rs`).
 pub use hud::font_cells;
 mod maker;
+mod meals;
 mod menu;
 mod minimap;
 mod modes;
@@ -78,6 +79,7 @@ mod pov;
 mod proxy;
 mod play;
 mod nav;
+mod news;
 mod notes;
 mod notices;
 mod sights;
@@ -1074,6 +1076,7 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, mut window: O
         _ => pins::Pins { file: pins_file, ..Default::default() },
     };
     // and the pack's locked places
+    let news_file = favs_file.as_ref().map(|f| std::path::Path::new(f).with_file_name("news_seen.txt").to_string_lossy().into_owned());
     let locks_file = favs_file.as_ref().map(|f| std::path::Path::new(f).with_file_name("locked.txt").to_string_lossy().into_owned());
     let locks = match locks_file.as_ref().map(std::fs::read_to_string) {
         Some(Ok(s)) => locks::Locks { file: locks_file, ..locks::Locks::parse(&s) },
@@ -1431,6 +1434,7 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, mut window: O
         core: ((engine::vitals::CORE * 10.0) as i16, None),
         rad: (0.0, 0.0, None, Instant::now()),
         ate_at: f64::NEG_INFINITY,
+        meal_at: f64::NEG_INFINITY,
         bitten: None,
         dead: None,
         water: water::WaterMesh::default(),
@@ -1465,6 +1469,7 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, mut window: O
         prints: Default::default(),
         ambience: Default::default(),
         living: Default::default(),
+        soarers: Default::default(),
         glints: Default::default(),
         flames: Default::default(),
         watch: Default::default(),
@@ -1514,6 +1519,7 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, mut window: O
         tally_asked: None,
         alarms: Default::default(),
         pickups: Default::default(),
+        news: news::News::read(news_file),
         notes: notes_file.map_or(Default::default(), |f| notes::Notes { list: std::fs::read_to_string(&f).map_or(Vec::new(), |t| notes::Notes::parse(&t)), file: Some(f) }),
         waypoint_file,
         waypoints_back: Menu::Pause,

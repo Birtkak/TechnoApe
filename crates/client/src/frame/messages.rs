@@ -828,7 +828,10 @@ impl App {
                         self.sensed.at = None;
                     }
                 }
-                Recv::Msg(ToClient::Notice(n)) => self.notice(n),
+                Recv::Msg(ToClient::Notice(n)) => {
+                    let n = self.hungry(n);
+                    self.notice(n);
+                }
                 Recv::Msg(ToClient::Chat(text)) => {
                     for line in text.lines() {
                         // (with stderr kept in F1's ring, `chat_line` puts it there already)

@@ -355,7 +355,7 @@ impl App {
         let key = |k: &str| crate::guide::keyed(k, &self.settings);
         // (in survival the reading of the radiation is the highest there)
         let bars = self.radiation_top(p.h).map_or(BAR, |y| p.h - y + 8.0);
-        let (start, stop) = (key("{jump}: lift off"), key("{sprint}: stop"));
+        let (start, stop) = if self.is_mate() { (String::new(), String::new()) } else { (key("{jump}: lift off"), key("{sprint}: stop")) };
         let says = Says { start: &start, stop: &stop, drawn: self.shipcheck.up() };
         self.liftoff.draw(p, Instant::now(), self.helm.as_ref().map(|h| h.body), says, bars);
     }

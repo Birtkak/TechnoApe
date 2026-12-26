@@ -326,25 +326,28 @@ fn the_cutters_words_stand_clear_of_its_view() {
     assert!(right - hud::text_width(CUT_HINT) > head, "the hint beside the heading");
 }
 
-/// What drives a machine with no fire, for its window: `sun` a solar furnace, `wire` it takes a power line, `shaft` it
-/// has a shaft, `turns` which turns (or its power is on).
-fn runs_on(sun: bool, wire: bool, shaft: bool, turns: bool) -> &'static str {
-    match (wire, shaft, turns) {
-        _ if sun => "Runs on sunlight",
-        (true, true, _) => "Runs on a shaft or by wire",
-        (true, false, _) => "Runs by wire",
-        (_, _, true) => "The shaft turns",
-        _ => "The shaft stands",
+/// What drives a machine with no fire, for its window while it stands empty.
+fn runs_on(d: &engine::recipes::FurnaceDef) -> &'static str {
+    match (by_wire(d), engine::shaft::SHAFTS.of(d.block).is_some()) {
+        _ if d.suns > 0.0 => "Runs on sunlight",
+        _ if d.stands == Some(engine::recipes::Stands::Geyser) => "Runs on a geyser's jet",
+        (true, true) => "Runs on a shaft or by wire",
+        (true, false) => "Runs by wire",
+        _ => "Runs on a turning shaft",
     }
 }
 
-/// A crusher and a saw mill are built long before the first power line, and their window said only "Runs by wire".
+/// A crusher and a saw mill are built long before the first power line, and their window said only "Runs by wire"; a plume catcher's spoke of a
+/// shaft it does not have.
 #[test]
 fn a_machine_with_a_shaft_and_a_wire_names_both() {
-    assert_eq!(runs_on(false, true, true, false), "Runs on a shaft or by wire");
-    assert_eq!(runs_on(false, true, false, true), "Runs by wire");
-    assert_eq!(runs_on(false, false, true, true), "The shaft turns");
-    assert_eq!(runs_on(true, false, false, false), "Runs on sunlight");
+    let of = |n: &str| runs_on(&RECIPES.furnaces[RECIPES.furnaces.iter().position(|f| ITEMS.name(f.block) == n).unwrap()]);
+    assert_eq!((of("crusher"), of("plume catcher"), of("solar furnace")), ("Runs on a shaft or by wire", "Runs on a geyser's jet", "Runs on sunlight"));
+    for d in RECIPES.furnaces.iter().filter(|d| d.driven || d.powered) {
+        let (said, name) = (runs_on(d), ITEMS.name(d.block));
+        assert!(!said.contains("shaft") || engine::shaft::SHAFTS.of(d.block).is_some(), "{name}: {said}");
+        assert!(!said.contains("wire") || by_wire(d), "{name}: {said}");
+    }
 }
 
 /// The room over a holder's window for the line that says how it does, two rows of it, and a row's height.
@@ -390,7 +393,8 @@ fn holds(m: u16) -> &'static str {
         "airship engine" => "Wood, charcoal or coal",
         "ship life support" | "habitat air unit" => "Oxygen tanks",
         "space elevator" => "What it needs, and cargo",
-        _ => "Holds",
+        // (a chest: its slots show it)
+        _ => "",
     }
 }
 
@@ -398,12 +402,12 @@ fn holds(m: u16) -> &'static str {
 fn a_window_says_what_goes_in() {
     for n in ["launch gantry", "landing pad", "robot station", "charging bench", "fuel loader", "pod pad", "balloon burner", "hydrogen valve", "supply chest", "request chest", "storage chest", "cargo catcher", "mass driver", "airship engine", "ship life support", "habitat air unit", "space elevator"] {
         let m = BLOCKS.id(n);
-        assert_ne!(holds(m), "Holds", "{n}");
+        assert_ne!(holds(m), "", "{n}");
         // (turned too, and left of the buttons)
         let l = layout(1280.0, 720.0, Screen::Chest(Block { body: 0, face: 0, pos: glam::IVec3::ONE }), (&[], 0), (&[], 0, 8), &[], items::SLOTS, None);
         assert!(l.craft[0] + hud::text_width(holds(m)) < l.chest_sort[0] - 6.0, "{n}: {}", holds(m));
     }
-    assert_eq!(holds(BLOCKS.id("chest")), "Holds");
+    assert_eq!(holds(BLOCKS.id("chest")), "");
 }
 
 /// The slots the window of the furnace `f` (its row `d`) shows.
@@ -805,7 +809,7 @@ pub(crate) fn layout(lw: f32, lh: f32, screen: Screen, (grid, scroll): (&[u16], 
     for k in 0..items::HOTBAR {
         l.spots.push((Holder::Ape, k as u16, [hx + k as f32 * step, hot_y, SIZE, SIZE]));
     }
-    let hints = hint_lines(screen, iw);
+    let hints = hint_lines(hint_of(screen), iw);
     let hw = hints.iter().map(|h| h.chars().count()).max().unwrap_or(0) as f32 * hud::ADV * HINT_PX;
     // (the mouse's outline's row: the width is its hints', shown over it on hover)
     l.hint = [x0, ct + ih + 18.0, hw, 20.0];
@@ -1068,9 +1072,9 @@ fn line_from(p: &mut hud::Paint, from: f32, y: f32, right: f32) {
 }
 
 /// The hint's lines for a window `w` UI pixels wide: its parts (split at a double space) as many to a line as fit.
-fn hint_lines(screen: Screen, w: f32) -> Vec<String> {
+fn hint_lines(hint: &str, w: f32) -> Vec<String> {
     let mut lines: Vec<String> = Vec::new();
-    for part in hint_of(screen).split("  ").map(str::trim).filter(|s| !s.is_empty()) {
+    for part in hint.split("  ").map(str::trim).filter(|s| !s.is_empty()) {
         match lines.last_mut() {
             Some(l) if (l.chars().count() + 3 + part.chars().count()) as f32 * hud::ADV * HINT_PX <= w => {
                 l.push_str("   ");
@@ -1080,6 +1084,35 @@ fn hint_lines(screen: Screen, w: f32) -> Vec<String> {
         }
     }
     lines
+}
+
+/// The lines behind the window's mouse and their box: over the outline, or with the recipe window `open` under its own, the item keys alone.
+fn mouse_box(l: &Layout, screen: Screen, keys: &str, open: bool) -> (Vec<String>, [f32; 4]) {
+    let w = if open { l.win[2] - 44.0 } else { l.hint[2] + 0.5 };
+    let mut lines = if open { Vec::new() } else { hint_lines(hint_of(screen), w) };
+    lines.extend(hint_lines(keys, w));
+    let h = lines.len() as f32 * 10.0 * HINT_PX + 12.0;
+    let b = if open { [l.win[0] + 10.0, l.win[1] + 126.0, l.win[2] - 32.0, h] } else { [l.hint[0] - 6.0, l.hint[1] - h - 6.0, l.hint[2] + 12.0, h] };
+    (lines, b)
+}
+
+/// At every screen and the sizes a player has, the keys' box stays in its window, and no line runs out of it.
+#[test]
+fn the_keys_behind_the_mouse_fit_their_window() {
+    let pile = Block { body: 0, face: 0, pos: glam::IVec3::ZERO };
+    let k = |s: &str| Some(s.to_string());
+    let keys = item_keys([(k("R"), "recipe"), (k("U"), "uses"), (k("A"), "favourite or not"), (k("P"), "pin or unpin recipe"), (k("F"), "find in chests"), (k("L"), "lock or free pack place")]);
+    for (w, h) in [(640.0, 360.0), (853.0, 480.0), (1280.0, 720.0), (1920.0, 1080.0)] {
+        for screen in [Screen::Inventory, Screen::Creative, Screen::Chest(pile)] {
+            let mut l = layout(w, h, screen, (&[], 0), (&[], 0, 8), &[], items::SLOTS, None);
+            win_layout(&mut l, 3, 2, None);
+            for (open, panel) in [(false, l.panel), (true, l.win)] {
+                let (lines, b) = mouse_box(&l, screen, &keys, open);
+                assert!(b[0] >= panel[0] && b[1] >= panel[1] && b[0] + b[2] <= panel[0] + panel[2] && b[1] + b[3] <= panel[1] + panel[3], "{w} x {h}, {open}: {b:?} in {panel:?}");
+                assert!(lines.iter().all(|t| hud::text_width(t) <= b[2]) && lines.join(" ").contains("L: lock or free pack place"), "{w} x {h}, {open}: {lines:?}");
+            }
+        }
+    }
 }
 
 fn hint_of(screen: Screen) -> &'static str {
@@ -3442,21 +3475,9 @@ impl App {
                 crate::locks::padlock(p, b[0] + 5.0, b[1] + 5.0);
             }
         }
-        // the mouse's hints behind a mouse's outline, shown over it while the pointer is on it
-        let mb = [l.hint[0], l.hint[1], 24.0, 20.0];
-        let on_mouse = inside(mb, pointer);
-        glyph(p, mb[0], mb[1], MOUSE, [CYAN[0], CYAN[1], CYAN[2], if on_mouse { 1.0 } else { 0.6 }], 2.0);
-        if on_mouse {
-            let lines = hint_lines(self.screen(), l.hint[2] + 0.5);
-            let h = lines.len() as f32 * 10.0 * HINT_PX + 12.0;
-            let y0 = mb[1] - h - 6.0;
-            hud::cut(p, mb[0] - 6.0, y0, l.hint[2] + 12.0, h, [0.03, 0.05, 0.08, 0.96]);
-            for (k, t) in lines.iter().enumerate() {
-                p.text_px(mb[0], y0 + 6.0 + k as f32 * 10.0 * HINT_PX, t, [0.62, 0.72, 0.82, 0.95], HINT_PX);
-            }
-        }
         // the recipe window over all of it but the lifted stack and the tooltip
         self.win_draw(p, l, season, pointer);
+        self.mouse_draw(p, l, pointer);
         let on_win = self.win_slots(l).into_iter().find(|v| inside(v.0, pointer));
         if let Some((fh, fi, n)) = self.lifted {
             let n = n - preview.iter().map(|v| v.1).sum::<u16>().min(n);
@@ -3470,7 +3491,7 @@ impl App {
             // an item on the recipe window (JEI's): the same, a click its recipes
             on_win.map(|v| (Holder::Ground, Stack::new(v.1, v.2), v.0, [0.0, 0.0, p.w, p.h]))
         }) {
-            let name = ITEMS.name(s.item);
+            let name = cap(ITEMS.name(s.item));
             let on_card = on_win.is_some();
             self.guide.hovered.set(Some(s.item));
             // one line for the guide's key and the journal's (ADR 0403)
@@ -3482,47 +3503,63 @@ impl App {
             let stored = self.stores_on() && l.list.iter().any(|v| inside(v.1, pointer));
             let kept = stored.then(|| format!("{} in chests", self.stores.n(s.item)));
             let said = self.stores.said(s.item);
-            // a dock's or the window's item: a short line a key, in plain words, by the keys it is bound to
-            let hints = if h == Holder::Ground {
-                let of = match (self.crafting() || on_card, RECIPES.making(s.item).is_some() || RECIPES.work_making(s.item).is_some()) {
-                    _ if matches!(on_win, Some((_, _, _, _, On::Station(_)))) => HintOf::Station,
-                    (false, _) => HintOf::Creative,
-                    _ if stored => HintOf::Stored,
-                    (true, true) => HintOf::Made,
-                    (true, false) => HintOf::Unmade,
-                };
-                use crate::settings::Act;
-                let key = |a: Act| self.settings.binds[a as usize].iter().flatten().next().map(|b| b.label());
-                key_hints(of, [key(Act::Recipes), key(Act::Uses), key(Act::Favourite), key(Act::Pin).filter(|_| !self.creative), key(Act::Find)], self.favs.contains(&s.item), crate::book::way_card(s.item).is_some_and(|c| self.pins.has(c)))
-            } else if let Some(i) = l.spots.iter().find(|v| h == Holder::Ape && v.0 == h && v.2 == b).map(|v| v.1).filter(|&i| crate::locks::Locks::can(i as usize)) {
-                // (a place of the pack: its lock)
-                let key = self.settings.binds[crate::settings::Act::Lock as usize].iter().flatten().next().map(|b| b.label());
-                key.map(|k| if self.locks.has(i as usize) { format!("{k}: unlock this place") } else { format!("{k}: lock it in place") }).into_iter().collect()
-            } else {
-                Vec::new()
-            };
-            // the row's own lines (its `tip`, each in its colour), then what the slot says, then the hints after a gap
+            // a dock's or the window's item: what a click on it does
+            let hint = (h == Holder::Ground).then(|| match (self.crafting() || on_card, RECIPES.making(s.item).is_some() || RECIPES.work_making(s.item).is_some()) {
+                _ if matches!(on_win, Some((_, _, _, _, On::Station(_)))) => HintOf::Station,
+                (false, _) => HintOf::Creative,
+                _ if stored => HintOf::Stored,
+                (true, true) => HintOf::Made,
+                (true, false) => HintOf::Unmade,
+            }).map(click_hint);
+            // the row's own lines (its `tip`, each in its colour), then what the slot says, then the click after a gap
             let lines: Vec<([f32; 4], &str)> = ITEMS.tip(s.item).iter().map(|t| items::tip_line(t)).map(|(c, t)| ([c[0], c[1], c[2], 1.0], t)).chain(kept.as_deref().map(|m| (dim, m))).chain(said.map(|m| ([1.0, 0.72, 0.30, 1.0], m))).chain(more.as_deref().map(|m| (wear_colour(s).unwrap_or(dim), m))).chain(guide.as_deref().map(|g| ([1.0, 0.82, 0.35, 1.0], g))).collect();
             const HINT_GAP: f32 = 6.0;
-            let gap = if hints.is_empty() { 0.0 } else { HINT_GAP };
-            let w = lines.iter().map(|l| l.1).chain(hints.iter().map(String::as_str)).map(|l| l.chars().count() as f32 * hud::ADV * small).fold(hud::text_width(name), f32::max) + 20.0;
-            let th = hud::LINE + 8.0 + 16.0 * lines.len() as f32 + 20.0 * hints.len() as f32 + gap;
+            // (a letter is 16 high: closer lines touched)
+            const ROW: f32 = 20.0;
+            let foot = if hint.is_some() { HINT_GAP + ROW } else { 0.0 };
+            let w = lines.iter().map(|l| l.1).chain(hint).map(|l| l.chars().count() as f32 * hud::ADV * small).fold(hud::text_width(&name), f32::max) + 20.0;
+            let th = hud::LINE + 8.0 + ROW * lines.len() as f32 + foot;
             let (x, y) = tip_place(b, w, th, room);
             hud::glass(p, x, y, w, th);
             // edged in its row's first coloured line's colour (the accent when it has none)
             let tint = lines.iter().map(|l| l.0).find(|c| *c != dim && c[..3] != items::TIP_COLOURS[0].1).unwrap_or(CYAN);
             edge(p, [x - 1.0, y - 1.0, w + 2.0, th + 2.0], [tint[0], tint[1], tint[2], 0.45]);
             p.rect(x, y, 2.0, th, tint, 0);
-            p.text(x + 10.0, y + 5.0, name, [0.97, 0.97, 0.97, 1.0]);
+            p.text(x + 10.0, y + 5.0, &name, [0.97, 0.97, 0.97, 1.0]);
             for (k, (c, m)) in lines.iter().enumerate() {
-                p.text_px(x + 10.0, y + hud::LINE + 4.0 + 16.0 * k as f32, m, *c, small);
+                p.text_px(x + 10.0, y + hud::LINE + 6.0 + ROW * k as f32, m, *c, small);
             }
-            // the hints in a dim grey-blue, readable, apart from the item's own coloured lines
-            let hy = y + hud::LINE + 4.0 + 16.0 * lines.len() as f32 + gap;
-            for (k, m) in hints.iter().enumerate() {
-                p.text_px(x + 10.0, hy + 20.0 * k as f32, m, [0.68, 0.74, 0.82, 0.95], small);
+            // the click in a dim grey-blue, readable, apart from the item's own coloured lines
+            if let Some(m) = hint {
+                p.text_px(x + 10.0, y + hud::LINE + 6.0 + ROW * lines.len() as f32 + HINT_GAP, m, [0.68, 0.74, 0.82, 0.95], small);
             }
         }
+    }
+
+    /// A mouse's outline, and over it while the pointer is on it what clicks and keys do: at the window's foot; on the recipe window, which
+    /// covers that, left of its name line, with the keys alone.
+    fn mouse_draw(&self, p: &mut hud::Paint, l: &Layout, pointer: (f32, f32)) {
+        let open = self.recipe_view.open;
+        let at = if open { [l.win[0] + 16.0, l.win[1] + 100.0, 24.0, 20.0] } else { [l.hint[0], l.hint[1], 24.0, 20.0] };
+        let on = inside(at, pointer);
+        glyph(p, at[0], at[1], MOUSE, [CYAN[0], CYAN[1], CYAN[2], if on { 1.0 } else { 0.6 }], 2.0);
+        if on {
+            let (lines, b) = mouse_box(l, self.screen(), &self.keys_at_items(), open);
+            hud::cut(p, b[0], b[1], b[2], b[3], [0.03, 0.05, 0.08, 0.96]);
+            for (k, t) in lines.iter().enumerate() {
+                p.text_px(b[0] + 6.0, b[1] + 6.0 + k as f32 * 10.0 * HINT_PX, t, [0.62, 0.72, 0.82, 0.95], HINT_PX);
+            }
+        }
+    }
+
+    /// `item_keys` by the keys they are bound to.
+    fn keys_at_items(&self) -> String {
+        use crate::settings::Act;
+        let key = |a: Act| self.settings.binds[a as usize].iter().flatten().next().map(|b| b.label());
+        let pin = key(Act::Pin).filter(|_| !self.creative);
+        // (only a worn pack's places lock)
+        let lock = key(Act::Lock).filter(|_| !self.recipe_view.open && items::open(&self.inv) > items::ROWS_AT);
+        item_keys([(key(Act::Recipes), "recipe"), (key(Act::Uses), "uses"), (key(Act::Favourite), "favourite or not"), (pin, "pin or unpin recipe"), (key(Act::Find), "find in chests"), (lock, "lock or free pack place")])
     }
 
     /// The line over the open window of a holder, when there is one.
@@ -4046,7 +4083,7 @@ impl App {
             (Some(_), Some((d, ..))) => cap(&d.name),
         };
         for (k, s) in wrap(&say, cutter_words(l)).iter().take(3).enumerate() {
-            p.text_px(l.craft[0] + SIZE + 8.0, l.craft[1] + 2.0 + k as f32 * 16.0, s, dim, small);
+            p.text_px(l.craft[0] + SIZE + 8.0, l.craft[1] + 2.0 + k as f32 * TEXT_LH, s, dim, small);
         }
         // the presets and designs, the one shown lit
         let rows = self.cutter_rows();
@@ -4211,8 +4248,8 @@ impl App {
                 // (heated by wire: its heat first)
                 (Some(w), true) if def.powered && f.heat < w.heat => (format!("Heating to {:.0} °C", w.heat), [1.0, 0.7, 0.35, 1.0]),
                 // (at its full power: how much of it a machine gets is not told to a window; one that waits on a geyser or a vent says no number)
-                (Some(_), true) if place.is_some() => (format!("Working {:.0} %", done * 100.0), [0.55, 0.9, 0.5, 1.0]),
-                (Some(w), true) => (format!("Working {:.0} %, up to {} a minute", done * 100.0, crate::factory::count(w.a_minute(def.speed) * w.out.1 as f32)), [0.55, 0.9, 0.5, 1.0]),
+                (Some(_), true) if place.is_some() => ("Working".to_string(), [0.55, 0.9, 0.5, 1.0]),
+                (Some(w), true) => (format!("Up to {} a minute", crate::factory::count(w.a_minute(def.speed) * w.out.1 as f32)), [0.55, 0.9, 0.5, 1.0]),
                 (Some(_), false) => (match (by_wire(def), engine::shaft::SHAFTS.of(def.block).is_some()) {
                     (true, true) => "Needs a shaft or wired power",
                     (true, false) => "Needs power by wire",
@@ -4237,8 +4274,10 @@ impl App {
                 return;
             }
             p.text_px(i[0], i[1] + SIZE + 8.0, &doing, c, small);
-            let shaft = runs_on(sun, by_wire(def), engine::shaft::SHAFTS.of(def.block).is_some(), turns);
-            p.text_px(i[0], i[1] + SIZE + 30.0, shaft, if turns { dim } else { faint }, small);
+            // (what it runs on, before anything is in it and while it stands: with work in it the line above asks for it)
+            if want.is_none() && !turns && stuck_text(&f.stuck(def, &RECIPES)).is_none() {
+                p.text_px(i[0], i[1] + SIZE + 30.0, runs_on(def), faint, small);
+            }
             return;
         }
         head(p, u[0], u[1], "Fuel");
@@ -4277,7 +4316,7 @@ impl App {
             Some(w) if boiler && f.heat >= w.heat => format!("Steam up, water for {:.0} s", water * w.secs),
             None if boiler && f.slots[engine::furnace::OUT].is_some() => "Take the empty bucket out".into(),
             None if boiler => "Put in a water bucket".into(),
-            Some(w) if f.heat >= w.heat => format!("Working {:.0} %, {} a minute", done * 100.0, crate::factory::count(w.a_minute(def.speed) * w.out.1 as f32)),
+            Some(w) if f.heat >= w.heat => format!("{} a minute", crate::factory::count(w.a_minute(def.speed) * w.out.1 as f32)),
             Some(w) if flame.is_some_and(|h| w.heat > h + def.blast.map_or(0.0, |b| b.1)) => hotter_fuel(def, w.heat),
             // hotter than its fuel burns by itself: a blast furnace with no bellows turning beside it (ADR 0399)
             Some(w) if flame.is_some_and(|h| w.heat > h) && !blown => "Needs turning bellows".into(),
@@ -4312,8 +4351,11 @@ impl App {
             (true, true, _) | (false, _, true) => [1.0, 0.45, 0.38, 1.0],
             (false, _, false) => faint,
         };
-        p.text_px(u[0] + SIZE + 14.0, u[1] + 6.0, &fire, fire_c, small);
-        p.text_px(u[0] + SIZE + 14.0, u[1] + 26.0, &format!("{:.0} °C", f.heat), if f.lit() { glow_colour(f.heat) } else { faint }, small);
+        // (cold, with nothing to do: its empty slots say so)
+        if f.burning() || f.lit() || want.is_some() {
+            p.text_px(u[0] + SIZE + 14.0, u[1] + 6.0, &fire, fire_c, small);
+            p.text_px(u[0] + SIZE + 14.0, u[1] + 26.0, &format!("{:.0} °C", f.heat), if f.lit() { glow_colour(f.heat) } else { faint }, small);
+        }
         // the heat's bar, marked at what the work needs
         let h = l.heat;
         // a steel boiler: which of its fire, its water and its demand holds it back, under its heat (ADR 0430)
@@ -4584,55 +4626,34 @@ pub(crate) enum HintOf {
     Unmade,
 }
 
-/// The tooltip's hints (developer, 2026-11-28: the one green line was "not clear enough"): a short plain line naming
-/// the keys for Recipes, Uses, Favourite, Pin and Find (`keys`; none: the click alone), `fav` whether the item is a favourite,
-/// `pinned` whether its recipe is on the screen.
-pub(crate) fn key_hints(of: HintOf, keys: [Option<String>; 5], fav: bool, pinned: bool) -> Vec<String> {
-    let [r, u, a, pin, find] = keys;
-    let or = |click: &str, k: &Option<String>| k.as_ref().map_or(click.to_string(), |k| format!("{click} / {k}"));
-    let mut v = match of {
-        HintOf::Station => vec!["Left click: everything it makes".to_string()],
-        HintOf::Creative => {
-            let mut c = vec!["Left click: take a stack".to_string(), "Right click: take one".to_string()];
-            c.extend(r.as_ref().map(|k| format!("{k}: how to make it")));
-            c.extend(u.as_ref().map(|k| format!("{k}: what it is used in")));
-            c
-        }
-        HintOf::Stored => {
-            let mut c = vec!["Left click: show where it is".to_string()];
-            c.extend(r.as_ref().map(|k| format!("{k}: how to make it")));
-            c.push(format!("{}: what it is used in", or("Right click", &u)));
-            c
-        }
-        HintOf::Made => vec![format!("{}: how to make it", or("Left click", &r)), format!("{}: what it is used in", or("Right click", &u))],
-        HintOf::Unmade => vec![format!("{}: where it comes from", or("Left click", &r)), format!("{}: what it is used in", or("Right click", &u))],
-    };
-    // (only what has a recipe can be pinned)
-    v.extend(pin.filter(|_| of == HintOf::Made).map(|k| if pinned { format!("{k}: unpin it, Shift+{k}: one more") } else { format!("{k}: pin what it takes") }));
-    v.extend(find.filter(|_| !matches!(of, HintOf::Stored | HintOf::Station)).map(|k| format!("{k}: find it in your chests")));
-    v.extend(a.map(|k| format!("{k}: {} favourites", if fav { "remove from" } else { "add to" })));
-    v
+/// The tooltip's one line of what a click does. The keys that do the same and more stand behind the window's mouse (`item_keys`): up to five
+/// lines of them at every item pointed at were clutter (the developer, 2026-12-26; asked for on 2026-11-28, when there was one green line).
+pub(crate) fn click_hint(of: HintOf) -> &'static str {
+    match of {
+        HintOf::Station => "Click: all it makes",
+        HintOf::Creative => "Click: a stack   Right: one",
+        HintOf::Stored => "Click: where it is   Right: uses",
+        HintOf::Made => "Click: recipe   Right: uses",
+        HintOf::Unmade => "Click: where from   Right: uses",
+    }
+}
+
+/// What each key does to the item under the pointer, for the hints behind the window's mouse; one without a key is left out.
+pub(crate) fn item_keys(keys: [(Option<String>, &str); 6]) -> String {
+    let said: Vec<String> = keys.into_iter().filter_map(|(k, does)| Some(format!("{}: {does}", k?))).collect();
+    if said.is_empty() { String::new() } else { format!("At an item  {}", said.join("  ")) }
 }
 
 #[test]
-fn the_tooltips_hints_say_in_plain_words_what_each_key_does() {
-    let k = |r: &str, u: &str, a: &str| [Some(r.to_string()), Some(u.to_string()), Some(a.to_string()), None, None];
-    assert_eq!(key_hints(HintOf::Made, k("R", "U", "A"), false, false), ["Left click / R: how to make it", "Right click / U: what it is used in", "A: add to favourites"]);
-    assert_eq!(key_hints(HintOf::Made, k("R", "U", "A"), true, false)[2], "A: remove from favourites");
-    // a rebound key shows its own name; an unbound one drops out of its line
-    assert_eq!(key_hints(HintOf::Made, [Some("K".into()), None, Some("F".into()), None, None], false, false), ["Left click / K: how to make it", "Right click: what it is used in", "F: add to favourites"]);
-    assert_eq!(key_hints(HintOf::Unmade, k("R", "U", "A"), false, false)[0], "Left click / R: where it comes from");
-    assert_eq!(key_hints(HintOf::Station, k("R", "U", "A"), false, false)[0], "Left click: everything it makes");
-    let c = key_hints(HintOf::Creative, k("R", "U", "A"), false, false);
-    assert_eq!(c[..2], ["Left click: take a stack".to_string(), "Right click: take one".to_string()]);
-    assert!(c.contains(&"R: how to make it".to_string()) && c.contains(&"U: what it is used in".to_string()));
-    let pin = |of, on| key_hints(of, [None, None, None, Some("P".into()), None], false, on).pop().unwrap();
-    assert_eq!(pin(HintOf::Made, false), "P: pin what it takes");
-    assert_eq!(pin(HintOf::Made, true), "P: unpin it, Shift+P: one more");
-    assert!(!pin(HintOf::Unmade, false).starts_with('P'), "nothing to pin");
-    let find = |of| key_hints(of, [None, None, None, None, Some("F".into())], false, false);
-    assert!(find(HintOf::Unmade).contains(&"F: find it in your chests".to_string()));
-    assert_eq!(find(HintOf::Stored), ["Left click: show where it is", "Right click: what it is used in"], "its click finds it");
+fn a_tooltip_says_its_clicks_in_one_line_and_the_mouse_names_the_keys() {
+    assert!(click_hint(HintOf::Made).contains("recipe") && click_hint(HintOf::Unmade).contains("where from") && click_hint(HintOf::Creative).contains("a stack"));
+    for of in [HintOf::Station, HintOf::Creative, HintOf::Stored, HintOf::Made, HintOf::Unmade] {
+        assert!(click_hint(of).starts_with("Click: ") && click_hint(of).len() <= 34, "{}", click_hint(of));
+    }
+    // a rebound key shows its own name; an unbound one drops out
+    let k = |s: &str| Some(s.to_string());
+    assert_eq!(item_keys([(k("K"), "recipe"), (None, "uses"), (k("A"), "favourite"), (None, ""), (None, ""), (None, "")]), "At an item  K: recipe  A: favourite");
+    assert_eq!(item_keys([(None, ""), (None, ""), (None, ""), (None, ""), (None, ""), (None, "")]), "");
 }
 
 /// The empty favourites' line, with the key the player gave it.
@@ -4751,7 +4772,7 @@ pub(crate) fn edge(p: &mut hud::Paint, b: [f32; 4], c: [f32; 4]) {
 
 
 /// The tooltip's second line for stack `s` in a slot of `h`, when there is something to say: a tool's uses left,
-/// what a pack opens worn, a stack's count against its size (creative's grid: the size).
+/// a battery's charge, a suit's air, steam gear's steam, what a bucket holds.
 fn tip(h: Holder, s: Stack) -> Option<String> {
     // the item list's and the recipe window's (JEI's): a tool's uses when new (bugs/2026-11-30_20-19-30), else nothing
     if h == Holder::Ground {
@@ -4759,9 +4780,6 @@ fn tip(h: Holder, s: Stack) -> Option<String> {
     }
     if let (Some(t), Some(left)) = (items::tool(Some(s)), items::left(Some(s))) {
         return Some(format!("Uses left: {left} / {}", t.uses));
-    }
-    if let Some(d) = ITEMS.get(s.item).filter(|d| d.pack > 0) {
-        return Some(format!("Worn: +{} slots", d.pack));
     }
     if let (Some(full), Some(left)) = (ITEMS.get(s.item).and_then(|d| d.battery), items::charge_left(s)) {
         return Some(format!("Charge: {:.0} / {:.0} kJ", left / 1000.0, full / 1000.0));
@@ -4783,12 +4801,8 @@ fn tip(h: Holder, s: Stack) -> Option<String> {
             false => format!("Holds {mb} / 1000 mB"),
         });
     }
-    let stack = ITEMS.stack(s.item);
-    match h {
-        _ if stack <= 1 => None,
-        Holder::Grid => Some(format!("Stacks to {stack}")),
-        _ => Some(format!("Stack: {} / {stack}", s.n)),
-    }
+    // (how many there are stands on the slot, what a pack opens in the item's own line)
+    None
 }
 
 /// A tool's wear as its tooltip's line shows it: green while most is left, gold under half, red under a fifth.
@@ -4877,7 +4891,7 @@ fn tip_place(b: [f32; 4], w: f32, h: f32, panel: [f32; 4]) -> (f32, f32) {
 }
 
 #[test]
-fn a_tooltip_says_a_tools_uses_and_what_a_pack_opens() {
+fn a_tooltip_says_a_tools_uses_and_not_what_is_seen() {
     let axe = ITEMS.named("flint axe").unwrap();
     let pack = ITEMS.named("frame pack").unwrap();
     let granite = ITEMS.named("granite").unwrap();
@@ -4886,9 +4900,12 @@ fn a_tooltip_says_a_tools_uses_and_what_a_pack_opens() {
     assert_eq!(wear_colour(Stack { payload: 96, ..Stack::new(axe, 1) }).map(|c| c[0]), Some(1.0), "4 of 100: red");
     assert!(wear_colour(Stack::new(granite, 1)).is_none());
     assert!(glow_colour(300.0)[1] < glow_colour(1000.0)[1] && glow_colour(2000.0)[2] > 0.8);
-    assert_eq!(tip(Holder::Ape, Stack::new(pack, 1)).as_deref(), Some("Worn: +27 slots"));
-    assert_eq!(tip(Holder::Ape, Stack::new(granite, 12)), Some(format!("Stack: 12 / {}", ITEMS.stack(granite))));
-    assert_eq!(tip(Holder::Grid, Stack::new(granite, 64)), Some(format!("Stacks to {}", ITEMS.stack(granite))));
+    // (its own line says it, every pack's)
+    assert_eq!(tip(Holder::Ape, Stack::new(pack, 1)).as_deref(), None);
+    for (i, d) in ITEMS.defs.iter().enumerate().filter(|d| d.1.pack > 0) {
+        assert!(d.tip.iter().any(|t| t.contains(&d.pack.to_string())), "{}: {:?}", ITEMS.name(i as u16), d.tip);
+    }
+    assert_eq!(tip(Holder::Ape, Stack::new(granite, 12)), None, "its slot says how many");
     // a full bucket says how much it holds: a block is 1000 mB (bugs/2026-11-30_18-39-32)
     let water = ITEMS.named("water bucket").unwrap();
     assert_eq!(tip(Holder::Ape, Stack { payload: (engine::liquid::U / 4) as u64, ..Stack::new(water, 1) }).as_deref(), Some("Holds 250 / 1000 mB"));

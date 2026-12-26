@@ -125,6 +125,9 @@ impl Server {
         if watched {
             self.ships[k].hurts.faults.iter_mut().for_each(|f| f.age += dt);
         }
+        if std::mem::take(&mut self.ships[k].trip.burst) {
+            self.overheats(k, watched);
+        }
         self.mend(k);
         if struck.is_some() || self.tick.is_multiple_of(TICK_HZ as u64) {
             self.tell_dangers(k, struck);
@@ -208,6 +211,22 @@ impl Server {
     fn used_aboard(&mut self, item: u16) {
         *self.item_made.entry(item).or_default() -= 1;
         *self.matter_out.entry("ships").or_default() += engine::recipes::mass(item);
+    }
+
+    /// The engines of ship k were boosted too hot for too long: its pilot is told, and a coolant pipe bursts where there is a cabin to mend it from (nothing
+    /// breaks while someone aboard is logged off).
+    fn overheats(&mut self, k: usize, watched: bool) {
+        let had = self.ships[k].hurts.faults.len();
+        if watched {
+            let seed = (self.seed as u64) << 32 ^ self.tick0.wrapping_add(self.tick);
+            self.breaks(k, &dg::Strain { at: 0.0, roll: 0.0, seed }, Some(Broken::Coolant));
+        }
+        // (what broke stands on the screen with what to do: no card says it too)
+        if self.ships[k].hurts.faults.len() == had {
+            if let Some(c) = self.clients.iter().find(|c| Some(c.player.id) == self.ships[k].pilot) {
+                c.tell(Notice::new(Tone::Care, "danger", "The engines overheated", "They cool down for a while"));
+            }
+        }
     }
 
     /// Strain `n` on ship k: with its luck something breaks, `what` or one of the things that can; those aboard are told, and what it takes.

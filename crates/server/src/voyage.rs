@@ -5,11 +5,13 @@
 //! Breath, hunger and the walk of who is awake go by the clock.
 use super::*;
 use crate::ships::{gaze, Airs, Ship};
+use engine::boost::{Boost, Shown, Shut};
 use engine::farm;
 use engine::notice::{Notice, Tone};
+use engine::rigid::Rigid;
 use engine::ship;
 use engine::voyage::{self, Berth, VOYAGE};
-use glam::IVec3;
+use glam::{DQuat, IVec3};
 
 /// How a ship's trip goes by (none of it saved: a crew asleep at a restart falls asleep anew).
 #[derive(Clone, Debug)]
@@ -18,6 +20,14 @@ pub(super) struct Trip {
     pub(super) pace: f64,
     /// How far it came on its crossing this tick, in the crossing's seconds.
     pub(super) step: f64,
+    /// Its engine boost, whether the key was let go since the crossing began (it is held on from a burn by hand), why it does nothing now, whether the engines
+    /// gave up this tick, and whether there was enough on this trip for the way back (it is told once
+    /// when there no longer is).
+    pub(super) boost: Boost,
+    free: bool,
+    pub(super) shut: Option<Shut>,
+    pub(super) burst: bool,
+    returns: bool,
     /// Of those aboard who are in the game, how many lie in a pod, and all.
     pub(super) pods: [u8; 2],
     /// Oxygen gone through the holes in its hull since its life support last ran, kg.
@@ -30,7 +40,7 @@ pub(super) struct Trip {
 
 impl Default for Trip {
     fn default() -> Trip {
-        Trip { pace: 1.0, step: 0.0, pods: [0, 0], leaked: 0.0, grown: 0.0, told: false }
+        Trip { pace: 1.0, step: 0.0, boost: Boost::default(), free: false, shut: None, burst: false, returns: false, pods: [0, 0], leaked: 0.0, grown: 0.0, told: false }
     }
 }
 
@@ -64,6 +74,62 @@ impl Server {
     /// The seconds of its own time ship k goes through this tick.
     pub(super) fn ship_dt(&self, k: usize) -> f64 {
         self.dt * self.ships[k].trip.pace
+    }
+
+    /// The engine boost of ship `s` a tick on, on its crossing `c` between two worlds; `ahead`: the change of speed the rest of the way and the landing take,
+    /// m/s; `back`: what the way back takes, kg, and whether that must stay in the tanks, for nothing fills them there. It lets go by itself while nobody is at the helm, or its pilot works through a drone.
+    pub(super) fn boost_ship(&self, s: &mut Ship, c: &ship::Crossing, ahead: f64, (back, keep): (f64, bool)) {
+        let pilot = s.pilot.and_then(|p| self.clients.iter().find(|c| c.player.id == p)).filter(|c| c.avatar.is_none() && c.drone.is_none());
+        let asks = pilot.is_some_and(|c| c.last.jump);
+        s.trip.free |= !asks;
+        let asks = asks && s.trip.free;
+        if !asks && s.trip.boost.over() {
+            s.trip.shut = None;
+            return;
+        }
+        let (left, ve) = (c.all - c.gone, s.craft.thrust / s.craft.flow.max(1e-9));
+        // (what is in the tanks once it has landed)
+        let mass = s.craft.dry + s.flight.fuel;
+        let lands = |mass: f64| mass * (-ahead / ve).exp() - s.craft.dry;
+        let spare = lands(mass) - if keep { back } else { 0.0 };
+        let t = &mut s.trip;
+        t.shut = if t.boost.rest > 0.0 {
+            Some(Shut::Rests)
+        } else if s.hurts.slow() < 1.0 {
+            Some(Shut::Leaks)
+        } else if !Boost::may(left) {
+            Some(Shut::Near)
+        } else if spare <= 0.0 {
+            Some(Shut::Dry)
+        } else {
+            None
+        };
+        let holds = asks && t.shut.is_none() && t.pace == 1.0 && self.world.loaded(c.to as usize);
+        let thrust = s.craft.thrust / ((s.craft.dry + s.craft.tank) * 9.81);
+        t.burst = t.boost.step(self.dt, holds, thrust);
+        t.boost.brake(left);
+        let burnt = (mass * (1.0 - (-VOYAGE.boost.spend * t.boost.flow * self.dt / ve).exp())).min(spare.max(0.0));
+        s.flight.fuel -= burnt;
+        // (told once a trip, as it happens: what is left was enough to come back on, and is no longer)
+        t.returns |= back > 0.0 && lands(mass) >= back;
+        if t.returns && !keep && lands(mass - burnt) < back {
+            t.returns = false;
+            if let Some(p) = pilot {
+                p.link.send(card(Tone::Care, "No fuel left for the way back", "Let go, or fill up there"));
+            }
+        }
+    }
+
+    /// What the pilot of ship `s` is shown of its boost, wherever there may be one: not on the way to a station or down, nor to a world not made yet.
+    pub(super) fn boosts(&self, s: &Ship) -> Option<Shown> {
+        let b = &s.trip.boost;
+        s.cross.filter(|c| c.from != c.to && (!b.over() || s.trip.shut.is_some() || Boost::may(c.all - c.gone) && self.world.loaded(c.to as usize)))?;
+        Some(Shown { heat: b.heat as f32, red: b.red() as f32, pace: b.pace as f32, shut: s.trip.shut })
+    }
+
+    /// The real seconds ship `s` still has to go on crossing `c`, as fast as it goes now.
+    pub(super) fn left_s(&self, s: &Ship, c: &ship::Crossing) -> f64 {
+        s.trip.boost.takes(c.all - c.gone) / s.hurts.slow()
     }
 
     /// The way ship `s` is on between two worlds: its own, or that of the ship it stands on.
@@ -101,20 +167,54 @@ impl Server {
         if pod && !crossing {
             c.link.send(card(Tone::Info, "The pod waits for the trip", "Between two worlds it makes the time go by quickly"));
         }
-        self.hold_berths(k);
+        self.hold_berths(k, None);
         true
     }
 
+    /// The copilots of ship `s` with its `body`: those in a copilot's seat of it, and the seat's place in its cells.
+    pub(super) fn mates(&self, s: &Ship, body: &Rigid) -> Vec<(usize, [f64; 3])> {
+        let seat = |c: &Client| c.berth.filter(|l| l.body == s.body && ship::is_mate(body.cell(l.at))).and_then(|l| Berth::of(body, l.at, s.flip)).map(|o| o.seat);
+        self.clients.iter().enumerate().filter_map(|(i, c)| Some((i, seat(c)?))).collect()
+    }
+
+    /// The ship player `id` reads the instruments of, as its pilot or a copilot. (What flies it asks `Ship::pilot`.)
+    pub(super) fn at_controls(&self, id: u32) -> Option<usize> {
+        let mate = || {
+            let l = self.clients.iter().find(|c| c.player.id == id)?.berth?;
+            self.world.rigid.get(l.body).filter(|b| ship::is_mate(b.cell(l.at)))?;
+            self.ships.iter().position(|s| s.body == l.body)
+        };
+        self.ships.iter().position(|s| s.pilot == Some(id)).or_else(mate)
+    }
+
+    /// Those who sit in a copilot's seat on the ground, by the seat's block, of whom one of `blocks` is taken into a ship.
+    pub(super) fn seated_mates(&self, blocks: &HashSet<Block>) -> Vec<(usize, Block)> {
+        let sits = |c: &Client| c.seat.filter(|s| s.1.is_finite() && !c.rides).map(|s| self.world.block_at(s.0)).filter(|b| blocks.contains(b) && ship::is_mate(self.world.block(*b)));
+        self.clients.iter().enumerate().filter_map(|(i, c)| Some((i, sits(c)?))).collect()
+    }
+
+    /// Client i, who sat in the copilot's seat that is now cell `at` of ship k, stays in it.
+    pub(super) fn stay_seated(&mut self, i: usize, k: usize, at: IVec3) {
+        (self.clients[i].seat, self.clients[i].rides) = (None, false);
+        self.sit_aboard(i, k, at);
+    }
+
     /// Those in a seat or bed of ship k held there where the ship is now; who asks to get up, or whose seat is gone, stands beside it.
-    pub(super) fn hold_berths(&mut self, k: usize) {
+    /// `was`: how the ship was turned a tick ago: flown by hand, a copilot's look goes round with it as its pilot's does.
+    pub(super) fn hold_berths(&mut self, k: usize, was: Option<DQuat>) {
         let (id, flip) = (self.ships[k].body, self.ships[k].flip);
+        let was = was.filter(|_| self.ships[k].steer.is_some());
         for i in 0..self.clients.len() {
             let Some(l) = self.clients[i].berth.filter(|l| l.body == id) else { continue };
             let Some(b) = self.world.rigid.get(id) else { return };
             let mid = b.to_world(l.at.as_dvec3() + 0.5);
             let at = Berth::of(b, l.at, flip).map(|o| b.to_world(DVec3::from_array(o.seat)));
             let asks = self.clients[i].last.down || self.clients[i].last.jump;
+            let turn = was.filter(|_| ship::is_mate(b.cell(l.at))).map(|w| (b.rot * w.inverse(), b.rot * DVec3::Z));
             let c = &mut self.clients[i];
+            if let Some((turn, up)) = turn {
+                c.phys.fwd = phys::tangent(turn * c.phys.fwd, up, c.phys.fwd);
+            }
             if let Some(at) = at {
                 c.seat = Some((at, DVec3::INFINITY));
                 (c.phys.pos, c.phys.vel) = (at, DVec3::ZERO);
@@ -139,6 +239,7 @@ impl Server {
                     (c.seat, c.rides) = (None, false);
                 }
                 c.berth = None;
+                c.link.send(ToClient::Helm(None));
                 c.link.send(ToClient::Berth(None));
             }
         }
@@ -168,6 +269,7 @@ impl Server {
         let Some(c) = s.cross.filter(|c| c.from != c.to) else {
             for s in self.ships.iter_mut().filter(|s| s.body == id || s.aboard.is_some_and(|a| a.host == id)) {
                 (s.trip.pace, s.trip.pods, s.trip.told) = (1.0, [0, 0], false);
+                (s.trip.boost, s.trip.free, s.trip.shut, s.trip.returns) = Default::default();
             }
             return;
         };

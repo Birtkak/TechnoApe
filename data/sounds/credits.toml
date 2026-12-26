@@ -3144,3 +3144,24 @@ source = "https://www.npmjs.com/package/game-sound-effects/v/0.2.6"
 licence = "CC0"
 author = "Kenney and authors on OpenGameArt and Freesound, collected by Anvol"
 title = "crow-1 (tools/machine-sounds.py)"
+
+[[credit]]
+name = "wings.flap.wav"
+source = "https://www.npmjs.com/package/game-sound-effects/v/0.2.6"
+licence = "CC0"
+author = "Kenney and authors on OpenGameArt and Freesound, collected by Anvol"
+title = "cloth3, whoosh-1 (tools/machine-sounds.py)"
+
+[[credit]]
+name = "wings.flap.1.wav"
+source = "https://www.npmjs.com/package/game-sound-effects/v/0.2.6"
+licence = "CC0"
+author = "Kenney and authors on OpenGameArt and Freesound, collected by Anvol"
+title = "cloth3, whoosh-1 (tools/machine-sounds.py)"
+
+[[credit]]
+name = "wings.flap.2.wav"
+source = "https://www.npmjs.com/package/game-sound-effects/v/0.2.6"
+licence = "CC0"
+author = "Kenney and authors on OpenGameArt and Freesound, collected by Anvol"
+title = "cloth3, whoosh-1 (tools/machine-sounds.py)"

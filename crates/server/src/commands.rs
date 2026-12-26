@@ -713,6 +713,7 @@ impl Server {
         (c.seat, c.rides) = (None, false);
         // (at once: another who sits down aboard this tick has all in a berth held there, `hold_berths`)
         if c.berth.take().is_some() {
+            c.link.send(ToClient::Helm(None));
             c.link.send(ToClient::Berth(None));
         }
         (c.player.pos, c.player.fwd) = (p.to_array(), c.phys.fwd.as_vec3().to_array());

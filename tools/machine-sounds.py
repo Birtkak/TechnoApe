@@ -183,6 +183,8 @@ TAKES = {
     'wear.metal': [[('cloth1', 0.0, 0.5, 0.85, 0.5, 0.0, 90, 4000), ('chain-2', f, 0.3, 0.75, 0.6, 0.05, 250, 6000), (m, 0.0, 0.35, p, 0.8, 0.16, 180, 5000), ('metalLatch', 0.0, 0.2, 0.8, 0.5, 0.4, 250, 6000)]
                    for f, m, p in ((0.0, 'impactMetal_light_000', 0.6), (0.1, 'impactMetal_light_003', 0.62), (0.05, 'impactMetal_light_002', 0.65))],
     'wear.suit': [[('cloth1', 0.0, 0.5, 0.6, 1.0, 0.0, 70, 3500), ('cloth3', 0.0, 0.45, 0.65, 0.8, 0.35, 70, 3500), ('metalLatch', 0.0, 0.25, p, 0.7, 0.72, 200, 6000), (h, 0.05, 0.7, 0.8, 0.35, 0.8, 300, 5000)] for p, h in ((0.65, 'hiss-1'), (0.7, 'hiss-2'))],
+    # film on ribs, a stroke of arms long
+    'wings.flap': [[('cloth3', 0.0, 0.45, p, 1.0, 0.0, 70, 3000), ('whoosh-1', 0.0, 0.7, p * 0.9, 0.6, 0.03, 80, 2500)] for p in (0.62, 0.68, 0.56)],
     # a thump, then fire that swells
     'ship.ignite': [[('lowFrequency_explosion_000', 0.05, 1.9, 0.7, 1.0, 0.0, 25, 2000), ('whoosh-3', f, 0.8, p, 0.6, 0.1, 60, 4000), ('thunder-1', 0.45, 2.6, 0.8, 0.7, 0.15, 30, 3000)] for f, p in ((0.0, 0.42), (1.2, 0.38))],
     # the blow, then plates that tear and settle

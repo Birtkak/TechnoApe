@@ -547,3 +547,120 @@ fn a_friend_aboard_is_told_where_the_ship_is_told() {
     }
     assert!(seen > 100 && worst < 4.0, "{seen} seen, {worst:.1} m off");
 }
+
+/// Ann at the helm keeps the engines hot and out of the red for up to `seconds`, or to the end of the crossing; the seconds it took.
+fn boosted(s: &mut Server, l: &L, seconds: f64) -> f64 {
+    let mut t = 0.0;
+    while t < seconds && s.ships[0].cross.is_some() {
+        let b = &s.ships[0].trip.boost;
+        l.send(ToServer::Input(Input { jump: b.heat < b.red() - 0.08, ..Default::default() }));
+        run(s, 0.1);
+        t += 0.1;
+    }
+    l.send(ToServer::Input(Input::default()));
+    t
+}
+
+/// A pilot who keeps the engines hot is there in far less time, at the ship's own speed at the end, for some propellant, with enough left to land; nothing
+/// breaks, and the world's clock goes as ever. The strip shows it.
+#[test]
+fn a_boosted_trip_is_much_shorter() {
+    let (mut s, l, _tx) = crossing(&["ann"], 900.0);
+    let left = |s: &Server| s.ships[0].cross.map_or(0.0, |c| c.all - c.gone);
+    let (was, fuel, t0) = (left(&s), s.ships[0].flight.fuel, s.world.time);
+    // a boost asks for a key let go first: one held on from a burn by hand is none
+    let t = boosted(&mut s, &l[0], 40.0);
+    let got = drain(&l[0]);
+    let seen: Vec<_> = got.iter().filter_map(|m| if let ToClient::Helm(Some(h)) = m { h.boost.map(|b| (b, h.eta)) } else { None }).collect();
+    assert!(seen.len() > 200 && seen.iter().any(|b| b.0.pace > 3.0) && seen.last().unwrap().1 < 0.6 * left(&s) as f32, "{:?}", seen.last());
+    assert!((s.world.time - t0 - t).abs() < 0.2);
+    let mut all = t;
+    // (what the crossing itself burns comes at its end: only the boost's is counted here)
+    let burnt = fuel - s.ships[0].flight.fuel;
+    let tank = s.ships[0].craft.tank;
+    println!("40 s of boost: {:.0} of {was:.0} s flown, {burnt:.1} of {tank:.0} kg", was - left(&s));
+    assert!(burnt > 0.0 && burnt < 0.05 * tank, "{burnt} of {tank}");
+    while left(&s) > 1.0 {
+        all += boosted(&mut s, &l[0], 1.0);
+        if left(&s) < 40.0 {
+            assert_eq!(s.ships[0].trip.boost.pace, 1.0, "at its own speed near the end");
+        }
+    }
+    println!("{was:.0} s of way in {all:.0} s");
+    assert!(all < was * 0.5 && s.ships[0].hurts.faults.is_empty(), "{all} of {was}");
+}
+
+/// Held into the red a coolant pipe bursts, no boost before it is mended; nobody at the helm, or a tank with only the landing in it, and there is none either.
+#[test]
+fn too_hot_breaks_and_a_landing_is_never_burnt() {
+    let (mut s, l, _tx) = crossing(&["ann"], 4000.0);
+    let hold = |on: bool| l[0].send(ToServer::Input(Input { jump: on, ..Default::default() }));
+    hold(true);
+    let mut t = 0.0;
+    while s.ships[0].hurts.faults.is_empty() && t < 60.0 {
+        run(&mut s, 0.1);
+        t += 0.1;
+    }
+    assert!((5.0..30.0).contains(&t) && s.ships[0].hurts.faults[0].what == Broken::Coolant, "after {t} s");
+    run(&mut s, 30.0);
+    let b = s.ships[0].trip.boost;
+    assert!(b.heat < 0.1 && b.pace < 1.05 && s.ships[0].trip.shut == Some(engine::boost::Shut::Leaks), "{b:?}");
+    assert_eq!(s.ships[0].hurts.faults.len(), 1);
+    // mended it goes again, and lets go by itself when its pilot gets up
+    s.ships[0].hurts.faults.clear();
+    run(&mut s, 4.0);
+    assert!(s.ships[0].trip.boost.heat > 0.3);
+    hold(false);
+    s.tick();
+    hold(true);
+    stand_up(&mut s, &l[0]);
+    run(&mut s, 60.0);
+    assert!(s.ships[0].trip.boost.over() && s.ships[0].hurts.faults.is_empty(), "{:?}", s.ships[0].trip);
+    // the pilot is told once when what is left no longer brings it back
+    let helm = s.ships[0].helm;
+    touch(&s, &l[0], helm);
+    run(&mut s, 0.5);
+    assert!(s.ships[0].pilot.is_some());
+    hold(true);
+    run(&mut s, 2.0);
+    assert!(s.ships[0].trip.boost.heat > 0.1);
+    // (more than its tanks hold: enough to come back with)
+    s.ships[0].flight.fuel = 40e3;
+    let mut told = 0;
+    while s.ships[0].trip.shut.is_none() && s.ships[0].flight.fuel > 1.0 {
+        s.ships[0].flight.fuel *= 0.97;
+        hold(s.ships[0].trip.boost.heat < 0.5);
+        run(&mut s, 0.1);
+        told += chat(&l[0]).iter().filter(|t| t.contains("way back")).count();
+    }
+    assert_eq!(told, 1);
+    // and almost dry
+    hold(true);
+    s.ships[0].flight.fuel = 1.0;
+    let fuel = s.ships[0].flight.fuel;
+    run(&mut s, 5.0);
+    assert!(s.ships[0].trip.shut == Some(engine::boost::Shut::Dry) && s.ships[0].flight.fuel == fuel);
+    // one that lands nowhere finds no propellant there: what brings it back is kept
+    let k = &s.ships[0];
+    let back = s.way_back(&engine::ship::Craft { orbit: true, ..k.craft.clone() }, 0, 1);
+    s.ships[0].craft.orbit = true;
+    s.ships[0].flight.fuel = back;
+    run(&mut s, 1.0);
+    assert!(s.ships[0].trip.shut == Some(engine::boost::Shut::Dry) && s.ships[0].flight.fuel == back, "{back} kg");
+    s.ships[0].flight.fuel = 40e3;
+    run(&mut s, 1.0);
+    assert!(s.ships[0].trip.shut.is_none(), "{:?}", s.ships[0].trip);
+}
+
+/// The key held on from a burn by hand heats nothing, and a real trip of the ready-made ship boosted all the way still lands.
+#[test]
+fn a_key_held_on_is_no_boost() {
+    let (mut s, l, _tx) = crossing(&["ann"], 900.0);
+    let c = s.ships[0].cross.unwrap();
+    s.ships[0].trip = Default::default();
+    l[0].send(ToServer::Input(Input { jump: true, ..Default::default() }));
+    s.tick();
+    s.ships[0].trip = Default::default();
+    run(&mut s, 5.0);
+    assert!(s.ships[0].trip.boost.over() && (s.ships[0].cross.unwrap().gone - c.gone - 5.0).abs() < 0.2);
+}
