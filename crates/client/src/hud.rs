@@ -1136,14 +1136,6 @@ pub fn night(p: &mut Paint, secs: f32) {
 /// Where `night`'s planet begins, of the height.
 const EDGE: f32 = 0.86;
 
-/// The icon's ape in its helmet, `size` across, round (x, y).
-fn ape(p: &mut Paint, x: f32, y: f32, size: f32) {
-    let dot = size / crate::icon::DOTS as f32;
-    for &(rx, ry, w, c) in crate::icon::runs() {
-        p.rect(x - size / 2.0 + rx * dot, y - size / 2.0 + ry * dot, w * dot, dot, c, 0);
-    }
-}
-
 /// Text centred on the screen.
 fn centred(p: &mut Paint, y: f32, s: &str, colour: [f32; 4], px: f32) {
     p.text_px(((p.w - s.chars().count() as f32 * ADV * px) / 2.0).floor(), y, s, colour, px);
@@ -1153,9 +1145,9 @@ fn centred(p: &mut Paint, y: f32, s: &str, colour: [f32; 4], px: f32) {
 const LOGO: f32 = 12.0;
 const LOGO_W: f32 = 9.0 * 7.0 * LOGO - 2.0 * LOGO;
 
-/// A start or a world loading: the game's name, what is done (`what`), the stage and a bar with its share that the ape
-/// rides, a line on how the game works, and what it is built with; `quit` a button under the bar: its box (the review of
-/// bugs/2026-11-25_19-56-13). Over whatever is drawn before it (`night`, or the title's world). 
+/// A start or a world loading: the game's name, what is done (`what`), the stage and a bar with its share that the
+/// logo's planet rides, a line on how the game works, and what it is built with; `quit` a button under the bar: its box
+/// (the review of bugs/2026-11-25_19-56-13). Over whatever is drawn before it (`night`, or the title's world). 
 pub fn loading(p: &mut Paint, what: &str, stage: &str, f: f32, quit: bool) -> [f32; 4] {
     let (bw, bh) = ((p.w * 0.5).min(720.0).floor(), 14.0);
     let (x, y) = (((p.w - bw) / 2.0).floor(), (p.h * 0.53).floor());
@@ -1167,7 +1159,7 @@ pub fn loading(p: &mut Paint, what: &str, stage: &str, f: f32, quit: bool) -> [f
     let done = (bw * f.clamp(0.0, 1.0)).floor();
     p.rect(x, y, done, bh, [0.42, 0.86, 0.45, 0.95], 0);
     p.rect(x, y, done, 4.0, [0.72, 1.0, 0.72, 0.5], 0);
-    ape(p, x + done, y + bh / 2.0, 48.0);
+    planet(p, x + done, y + bh / 2.0, 17.0);
     let q = [((p.w - 160.0) / 2.0).floor(), y + bh + 36.0, 160.0, 40.0];
     if quit {
         cut(p, q[0], q[1], q[2], q[3], [0.05, 0.09, 0.14, 0.9]);
@@ -1551,10 +1543,11 @@ pub fn thing_ghost(world: &World, still: &engine::clutter::Still, b: engine::wor
 
 /// The twelve edges of cell `c` of rigid body `b` at its pose as the server last told it: the outline on a body's
 /// aimed block (bugs/2026-11-26_14-51-04).
-pub fn body_ghost(world: &World, b: &engine::rigid::Rigid, c: IVec3, colour: [u8; 4]) -> Vec<GhostVert> {
+pub fn body_ghost(world: &World, b: &engine::rigid::Rigid, at: (glam::DVec3, glam::DQuat), c: IVec3, colour: [u8; 4]) -> Vec<GhostVert> {
     let bi = world.nearest(b.pos);
     let centre = world.bodies[bi].centre;
-    let v = |k: IVec3| GhostVert { pos: (b.to_world((c + k).as_dvec3()) - centre).as_vec3().to_array(), body: crate::gpu::gpu_body(bi as u16) as u32, colour };
+    let com = b.shape.as_ref().map_or(glam::DVec3::ZERO, |s| s.com);
+    let v = |k: IVec3| GhostVert { pos: (at.0 + at.1 * ((c + k).as_dvec3() - com) - centre).as_vec3().to_array(), body: crate::gpu::gpu_body(bi as u16) as u32, colour };
     let mut out = Vec::new();
     for a in 0..3 {
         for k in 0..4 {
@@ -3528,7 +3521,7 @@ pub(crate) mod tests {
         let centre = w.bodies[0].centre + glam::DVec3::Y * (w.bodies[0].radius + 30.0);
         let id = rigid.spawn(IVec3::splat(2), vec![engine::blocks::BLOCKS.id("stone"); 8], centre, glam::DQuat::from_rotation_x(0.7), false);
         let b = rigid.get(id).unwrap();
-        let v = body_ghost(&w, b, IVec3::new(1, 0, 1), [255; 4]);
+        let v = body_ghost(&w, b, (b.pos, b.rot), IVec3::new(1, 0, 1), [255; 4]);
         assert_eq!(v.len(), 24);
         for e in v.chunks(2) {
             let d = glam::Vec3::from_array(e[0].pos).distance(glam::Vec3::from_array(e[1].pos));

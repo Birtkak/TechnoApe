@@ -1853,7 +1853,7 @@ impl App {
             // off-screen films: what the hotbar holds of clothes and gear, put on
             "wear" => {
                 for k in 0..engine::items::HOTBAR {
-                    if let Some(to) = self.inv[k].and_then(|s| engine::items::worn_at(s.item)).filter(|&to| self.inv[to].is_none()) {
+                    if let Some(to) = self.inv[k].and_then(|s| self.worn_in(s.item)).filter(|&to| self.inv[to].is_none()) {
                         self.send_items((engine::items::Holder::Ape, k as u16), (engine::items::Holder::Ape, to as u16), 1);
                     }
                 }
@@ -3339,7 +3339,12 @@ impl App {
 
     /// The slot the thing in hand is worn in, if it is worn.
     fn wears_at(&self) -> Option<usize> {
-        self.inv.get(self.slot).copied().flatten().and_then(|s| engine::items::worn_at(s.item))
+        self.inv.get(self.slot).copied().flatten().and_then(|s| self.worn_in(s.item))
+    }
+
+    /// The slot `item` is worn in: through a player drone a pack alone, it has no body to dress.
+    pub(crate) fn worn_in(&self, item: u16) -> Option<usize> {
+        engine::items::worn_at(item).filter(|&k| self.avatar.is_none() || k == engine::items::WORN)
     }
 
     /// Whether the hand holds a food (an item whose row `feeds`, ADR 0210), in survival.
@@ -3927,7 +3932,7 @@ impl App {
         self.aim = if idle { None } else { edit::aim(&self.world, p.pos, p.fwd, AIM_REACH) };
         // a rigid body in front of the aimed block takes the aim (bugs/2026-11-26_14-51-04); shortcut: no outline of
         // its cell yet, the planet's outline goes instead
-        self.aim_body = self.world.rigid.aim(p.pos, p.fwd, AIM_REACH).filter(|b| !idle && self.aim.is_none_or(|(hit, _)| b.1 < (self.world.block_centre(hit) - p.pos).length() - 0.5));
+        self.aim_body = self.aim_bodies(p.pos, p.fwd, AIM_REACH).filter(|b| !idle && self.aim.is_none_or(|(hit, _)| b.1 < (self.world.block_centre(hit) - p.pos).length() - 0.5));
         if self.aim_body.is_some() {
             self.aim = None;
         }
@@ -4026,7 +4031,7 @@ impl App {
             let colour = crate::settings::outline_colour(&self.settings);
             let mut verts = match (body, thing) {
                 _ if line.is_some() => line.map(|(a, b)| hud::line_ghost(&self.world, a, b, colour)).unwrap_or_default(),
-                (Some((b, hit)), _) => hud::body_ghost(&self.world, b, hit, colour),
+                (Some((b, hit)), _) => hud::body_ghost(&self.world, b, self.drawn(b), hit, colour),
                 (None, Some((b, th))) => hud::thing_ghost(&self.world, &gpu.still, b, &th, crate::settings::outline_colour(&self.settings)),
                 (None, None) if pile.is_some() => pile.map(|b| hud::slab(&self.world, b, 0.4, crate::settings::outline_colour(&self.settings))).unwrap_or_default(),
                 // (with the build hammer the aimed block is outlined too: the box of what it would place, before it, read as the block's
@@ -4243,6 +4248,7 @@ impl App {
             // each waypoint where it is now in the camera's frame (it may be on another body, or this one in
             // space), and its up there; those its view lets show from here, unless the marks are switched off
             // (the death's stays: its card and hint send the player after it)
+            let aboard = self.ship_pings();
             let wd = &self.world;
             let here: Vec<(&nav::Waypoint, DVec3, DVec3)> = nav::drawn(&self.waypoints, self.marks.iter().chain(&self.factory.mark), self.settings.on(S::Marks))
                 .filter(|p| p.body < wd.bodies.len())
@@ -4255,6 +4261,8 @@ impl App {
                     (p, rot * p.rel + off, rot * p.rel.normalize())
                 })
                 .filter(|(p, at, _)| p.shown(on, at.distance(eye)))
+                // (those on a ship go with it, in space too)
+                .chain(aboard.into_iter().map(|(k, at)| (&self.pings[k].mark, at, p.up)))
                 .collect();
             let colour = |p: &nav::Waypoint| nav::colour(p.colour);
             if let Some(line) = nav::space_line(wd, eye) {
@@ -4352,7 +4360,8 @@ impl App {
                 // a beam from where it stands to a height that grows with how far it is, so the tag stays
                 // over the ground between: 3 m up close by, 60 m from 400 m on
                 let far = at.distance(eye);
-                let rise = (far * 0.15).clamp(3.0, 60.0);
+                // (on a ship close to it: its deck is no ground to look over)
+                let rise = (far * 0.15).clamp(if self.on_ship(w) { 0.6 } else { 3.0 }, 60.0);
                 let screen = |d: DVec3| {
                     let clip = vp * d.as_vec3().extend(1.0);
                     (clip.w > 0.01).then(|| ((clip.x / clip.w * 0.5 + 0.5) * lw, (0.5 - clip.y / clip.w * 0.5) * lh))
