@@ -1,0 +1,219 @@
+# hologram globe (a draft of Claude's, listed in data/drafts.txt; drawn by tools/decor-models.py), painted boxes at 32 px a metre:
+# a globe of blue light turning over a black foot
+colours = []
+
+[[part]]
+name = "body"
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [4.0, 0.0, 11.0]
+size = [24, 3, 10]
+uv = [0, 19]
+
+[[part.boxes]]
+at = [4.0, 0.015, 11.0]
+size = [24, 3, 10]
+turn = [0.0, 45.0, 0.0]
+uv = [68, 19]
+
+[[part.boxes]]
+at = [4.0, 0.03, 11.0]
+size = [24, 3, 10]
+turn = [0.0, 90.0, 0.0]
+uv = [136, 19]
+
+[[part.boxes]]
+at = [4.0, 0.045, 11.0]
+size = [24, 3, 10]
+turn = [0.0, 135.0, 0.0]
+uv = [0, 32]
+
+[[part.boxes]]
+at = [7.0, 3.0, 12.5]
+size = [18, 6, 7]
+uv = [68, 32]
+
+[[part.boxes]]
+at = [7.0, 3.015, 12.5]
+size = [18, 6, 7]
+turn = [0.0, 45.0, 0.0]
+uv = [118, 32]
+
+[[part.boxes]]
+at = [7.0, 3.03, 12.5]
+size = [18, 6, 7]
+turn = [0.0, 90.0, 0.0]
+uv = [168, 32]
+
+[[part.boxes]]
+at = [7.0, 3.045, 12.5]
+size = [18, 6, 7]
+turn = [0.0, 135.0, 0.0]
+uv = [0, 45]
+
+[[part.boxes]]
+at = [4.5, 9.0, 11.0]
+size = [23, 2, 10]
+uv = [50, 45]
+
+[[part.boxes]]
+at = [4.5, 9.015, 11.0]
+size = [23, 2, 10]
+turn = [0.0, 45.0, 0.0]
+uv = [116, 45]
+
+[[part.boxes]]
+at = [4.5, 9.03, 11.0]
+size = [23, 2, 10]
+turn = [0.0, 90.0, 0.0]
+uv = [182, 45]
+
+[[part.boxes]]
+at = [4.5, 9.045, 11.0]
+size = [23, 2, 10]
+turn = [0.0, 135.0, 0.0]
+uv = [0, 58]
+
+[[part]]
+name = "glow"
+pivot = [4.0, 5.25, 4.0]
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [8.5, 10.6, 13.0]
+size = [15, 1, 6]
+uv = [66, 58]
+
+[[part.boxes]]
+at = [8.5, 10.615, 13.0]
+size = [15, 1, 6]
+turn = [0.0, 45.0, 0.0]
+uv = [108, 58]
+
+[[part.boxes]]
+at = [8.5, 10.63, 13.0]
+size = [15, 1, 6]
+turn = [0.0, 90.0, 0.0]
+uv = [150, 58]
+
+[[part.boxes]]
+at = [8.5, 10.645, 13.0]
+size = [15, 1, 6]
+turn = [0.0, 135.0, 0.0]
+uv = [192, 58]
+
+[[part.boxes]]
+at = [8.513, 10.9, 8.5]
+size = [15, 1, 15]
+uv = [174, 0]
+
+[[part.boxes]]
+at = [7.0, 13.0, 15.5]
+size = [18, 18, 1]
+uv = [0, 0]
+
+[[part.boxes]]
+at = [7.0, 13.0, 15.5]
+size = [18, 18, 1]
+turn = [0, 45, 0]
+uv = [0, 0]
+
+[[part.boxes]]
+at = [7.0, 13.0, 15.5]
+size = [18, 18, 1]
+turn = [0, 90, 0]
+uv = [0, 0]
+
+[[part.boxes]]
+at = [7.0, 13.0, 15.5]
+size = [18, 18, 1]
+turn = [0, 135, 0]
+uv = [0, 0]
+
+[[part.boxes]]
+at = [8.0, 17.0, 8.0]
+size = [16, 1, 16]
+uv = [110, 0]
+
+[[part.boxes]]
+at = [7.013, 21.5, 7.0]
+size = [18, 1, 18]
+uv = [38, 0]
+
+[[part.boxes]]
+at = [8.0, 26.0, 8.0]
+size = [16, 1, 16]
+uv = [110, 0]
+
+[[part.boxes]]
+at = [13.5, 21.22, 23.659]
+size = [5, 3, 1]
+turn = [0, 0.0, 0]
+uv = [8, 70]
+
+[[part.boxes]]
+at = [18.447, 24.09, 10.101]
+size = [4, 4, 1]
+turn = [0, 137.5, 0]
+uv = [234, 58]
+
+[[part.boxes]]
+at = [5.848, 17.53, 16.169]
+size = [3, 3, 1]
+turn = [0, 275.0, 0]
+uv = [20, 70]
+
+[[part.boxes]]
+at = [18.704, 25.32, 19.493]
+size = [5, 4, 1]
+turn = [0, 412.5, 0]
+uv = [244, 58]
+
+[[part.boxes]]
+at = [12.083, 19.58, 7.465]
+size = [4, 3, 1]
+turn = [0, 550.0, 0]
+uv = [28, 70]
+
+[[part.boxes]]
+at = [9.297, 22.86, 22.097]
+size = [3, 4, 1]
+turn = [0, 687.5, 0]
+uv = [0, 70]
+
+[[part.boxes]]
+at = [20.115, 15.89, 13.728]
+size = [5, 3, 1]
+turn = [0, 825.0, 0]
+uv = [8, 70]
+
+[[part.boxes]]
+at = [6.309, 21.63, 11.757]
+size = [4, 4, 1]
+turn = [0, 962.5, 0]
+uv = [234, 58]
+
+[[part.boxes]]
+at = [16.216, 18.35, 22.961]
+size = [3, 3, 1]
+turn = [0, 1100.0, 0]
+uv = [20, 70]
+
+[[clip]]
+name = "turn"
+length = 10.0
+loop = true
+key = [
+  { part = "glow", t = 0.000, turn = [0.0, 0.0, 0.0] },
+  { part = "glow", t = 2.500, turn = [0.0, 90.0, 0.0] },
+  { part = "glow", t = 5.000, turn = [0.0, 180.0, 0.0] },
+  { part = "glow", t = 7.500, turn = [0.0, 270.0, 0.0] },
+  { part = "glow", t = 10.000, turn = [0.0, 360.0, 0.0] },
+]
+
+[[state]]
+name = "placed"
+clip = "turn"

@@ -223,7 +223,7 @@ predicts with the same `phys::sit`; the seat ends too when the chair is dug, the
 Not saved: a player who joins again stands. Open: the seated eye height and whether the ape is drawn sitting (it is
 drawn standing at the seat; the figure's look is the renderer's).
 
-### Shift gets out of every seat [draft, 2026-12-25]
+### Shift gets out of every seat (ADR 0702, 2026-12-25)
 The developer's call: "make it so shift also lets u get out of chairs and cockpit not right click". The crouch key (Shift, rebindable) gets out of
 chairs, beds, pods, carts, cockpits, airship wheels, rovers and diving crafts; the place button gets out of none of them.
 - A press gets out of a craft, not the key held (`getout`, `App::get_out`): a crouch begun before sitting down does nothing, and a press while a
@@ -280,6 +280,13 @@ Claude's.
   its own, never over an older file.
 
 Open: a sitter's shadow is the standing one pressed lower; riders of carts and cockpits still stand.
+
+### A ping shows the others a place (ADR 0713, 2026-12-26)
+A key (the one left of 1) shows everyone the block looked at, up to 512 m off (`PING_M`), for 12 s: a waypoint's tag and beam with the
+pinger's name and the distance, a mark on the compass, a chime, and the pinger's arm pointing. The client says which block
+(`ToServer::Ping`), the server passes it on to all (`ToClient::Ping`, half a second apart at least) and keeps nothing. One a player.
+The waypoints' switch (K) leaves pings on. Key, time and reach are Claude's picks, not judged by the developer yet.
+Open: a ping on a ship in flight stays where the ship was.
 
 ## Sprint
 
@@ -478,7 +485,8 @@ All in `phys::step`, shared by server and prediction; no new field, message or s
 - The HUD (the developer: "Tough As Nails' indicator does not look like that", so one round sign as theirs): a
   16-pixel picture of our own, 2 px a pixel, centred over the vitals' panes, by level (`hud::core_level`): a
   snowflake under 35 C, a pale blue orb to 36.5, a grey one to 37.5, an amber one to 40, a flame over 40; it
-  flashes white for 0.6 s when the level changes and shakes while icy or hot. No number on the HUD (F3 has none
+  flashes white for 0.6 s when the level changes and shakes while icy or hot. A word stands left of it unless it is
+  grey (`hud::core_word`: Freezing, Cold, Warm, Overheated) [draft, 2026-12-26]. No number on the HUD (F3 has none
   either yet); the first look (a pane with bands, a needle, the value and an arrow) is gone.
 - Replaces: needs.md's "Warmth is not a bar" (now a gauge) and its cold-drains-hunger effect (not built).
 - Open: clothes and fire widening the band; water and wind chill; sprinting warming; hunger as its cost;
@@ -971,14 +979,22 @@ Cost: about 0.5 ms of the frame thread while a guide is open at 2560 x 1440 (doc
   and is written to `settings.txt` (`settings=` names another). Only play reads it. A new size remakes the surface, depth,
   capture buffer and bounce light's targets (`App::resize`) [0023, 0028]. Arrows change values on the settings pages
   only; elsewhere Enter presses [0023].
-- Title menu: a start without arguments opens "TechnoApe": Singleplayer, Settings, Quit game, over a throwaway world
-  (`title=1 save=0 record=0`) seen from orbit (`App::title_view`: 1.7 km up, the sun 100 degrees from the planet's
-  centre, the view rolled, drifting around the line to the sun). The HUD and chat are hidden under it. Singleplayer
+- Title menu: a start without arguments opens "TechnoApe" over a throwaway world (`title=1 save=0 record=0`) seen from
+  orbit: its rows and view as in "The start is one picture ..." [draft] below. The HUD and chat are hidden under it. Singleplayer
   lists the newest six saves under `saves/` by name, New world (the first free `saves/world-N.sav`, seed from the clock)
   and Back. Picking one closes this world and starts the game again as `run=play onscreen=1 save=<file>`; Main menu
   from the pause menu goes back the same way: a fresh process per world; the old window stays until the new one has
   drawn (ADR 0038 A) [0023]. Open: one process, one window, a loading screen (the developer's "separate task next")
   [0041].
+- The start is one picture from the double click to the title, the title goes on with the last world, and the game has an icon
+  [draft, 2026-12-26; the developer asked for a better start and menu and an icon, the looks are Claude's]: every loading screen is
+  `hud::loading` over `hud::night` (stars, a planet's edge), at the interface's scale: what is done, a bar an ape rides, a line on the
+  game every 7 s, and at the foot what the game is built with. DLSS's name so stands from the first picture on, and the splash is only
+  what is left of its 2.5 s (`boot::shown`). The title's rows and the world list's are cards (`hud::card_boxes`, a label's part
+  after `:` the line under it): Continue (the newest save that can still be played; not there without one), Singleplayer, Multiplayer
+  with the server's state, Settings, Credits, Quit game; the list has New universe first. The planet stands right of the menu
+  (`menu::title_pose`, field of view 40 whatever the setting). The icon is painted by `tools/icon.py` into `data/icon/`: in the exe
+  by `build.rs`, on the window and the taskbar by `icon.rs`.
 - Removing a world: right click or Delete on a world of the Singleplayer list asks first; the row that removes is never
   the one under the pointer that asked. The save moves to `saves/removed/` under the first free name
   (`menu::remove_world`); nothing is deleted. Scripted: `rclick:k`, then `click:` the removing row; `remove` is Delete
@@ -1257,7 +1273,7 @@ the viewer's buttons (`data/sounds.toml` `ui.*`). The research behind it: `docs/
 Alternatives rejected: Auto in whole steps only (1440p would get 100 % or 200 %); a scale by width (an ultrawide
 screen would draw a giant HUD).
 
-### Words over marks, marks over the world [draft, 2026-12-26]
+### Words over marks, marks over the world (ADR 0705, 2026-12-26)
 The developer's call: "make text go over everything also waypoints" (a waypoint's tag covered the cockpit's text). The 2D layer is
 laid from the back, whenever each is drawn (`hud::Under`): what is part of the world (signs' writing, satellites, a ship's
 way), the screen's glows and the dark of sleep, the blocks in the hands, the marks on places (waypoints, names, leaks,
@@ -1534,14 +1550,25 @@ The production overview is a view of the map, not a screen of its own (the devel
 uses): the view `Factory`, or P, which opens the map on it close to the player. Beside the globe: how many of the body's machines work; those
 that stand still in rows by reason (no power, too little, no shaft, no fuel, unlit, too cold a fire, no water, no input, full, no recipe, too hot, no vacuum, wrong air,
 no sun, nothing left to dig), the most machines first, five at most; and what is made and used a minute, the most first, as many as fit
-(no list scrolls: numbers by the hundred are what the developer calls clunky). A click on a row shows its nearest machine on the globe and marks it in the world until one is there.
+(numbers by the hundred are what the developer calls clunky; the wheel goes through the rest since 2026-12-26, below). A click on a row shows its nearest machine on the globe and marks it in the world until one is there.
 - Counted: what furnaces, machines, drills, quarries, borers and harvesters make and use. Not hand crafting, building, launches, or fluids in pipes.
 - A minute is the last one, but for an item of which under 50 moved in five minutes, which shows the five minutes' average.
 - A machine out of input, fuel or room counts as at work for 10 s after it last made something. A fire furnace out of ore shows for 5 minutes, then it is a hand's.
 - The server counts always (a hash an item made) and looks the machines over only for a player with the view open, once a second.
-- PROTOCOL 0x7A_0031 (`ToServer::Factory`, `ToClient::Factory`). Nothing is saved: the count fills again after a load.
+- PROTOCOL 0x7A_0031 (`ToServer::Factory`, `ToClient::Factory`). The minute's count is not saved: it fills again after a load.
 - Belts are not listed: one without power shows at the machines it feeds.
 Open: ships' own machines in flight; a body nobody went to since the server started says only that it stands still.
+
+### An item over time, behind a click in the Factory view (ADR 0706, 2026-12-26)
+A huge factory has some sixty items and the panel showed six, of this minute alone: whether steel grew or fell since an hour ago, or how much was ever
+made, could not be seen. The first look stays as it was (0592); what is new waits behind the wheel and a click. Claude's choice in the swarm round
+the developer asked for, not judged by them yet.
+- The wheel over either list goes through it; a bar at its right says where one is. What machines made once and do not now stands last, with no rate.
+- A click on an item opens its page in the same panel: made and used a minute, made in all, a graph (made as columns, used as a line) over 10 minutes,
+  1 hour or 10 hours in 60 points each, and the machines that wait for it or are full of it. The last point is not over: it stands at its pace so far.
+- The server keeps three rings of 60 points and two totals an item and body (`engine::output`), filled every 5 s from the minute's count, and saves
+  them as the named part `output`. Its seconds are its own: setting the world's clock moves nothing. A graph is sent only of the item asked for.
+- PROTOCOL 0x7A_004A (`ToServer::Factory::item`, `Overview::graph`).
 
 ### Alarms from far factories (ADR 0663, 2026-12-24)
 The developer's call, 2026-12-24: "Mars has no power" or "Luna's titanium stopped" reaches the player wherever they are, with one press to go there.

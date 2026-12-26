@@ -877,6 +877,25 @@ out = ["glass", 3]
 heat = 1400
 seconds = 6
 
+# The same lime from marble (limestone the heat and squeeze of a mountain belt baked) and from shells (what limestone was
+# before it was rock; Rome's glass took its lime from shelly beach sand): limestone seldom shows at the ground. A handful of shells is little lime, so
+# less of the sand melts with it.
+[[melt]]
+name = "glass with marble"
+in = ["sand", 4]
+with = ["marble rubble", 1]
+out = ["glass", 3]
+heat = 1400
+seconds = 6
+
+[[melt]]
+name = "glass with shells"
+in = ["sand", 4]
+with = ["shells", 1]
+out = ["glass", 2]
+heat = 1400
+seconds = 6
+
 # Glass with Ceres's soda in place of the limestone (ADR 0654): soda melts sand at some 1000 C (the glass before Rome's; it weathers, not followed).
 [[melt]]
 name = "glass with soda"
@@ -2335,6 +2354,409 @@ name = "side table"
 grid = ["PP", "SS"]
 key = { P = "planks", S = ["twig", "stick"] }
 out = ["side table", 1]
+
+# --- Decoration by age (docs/decisions/items-and-crafting.md): each made of what its age gives. ---
+
+# The camp (the first fire and the first knife).
+
+[[recipe]]
+name = "thatch"
+grid = ["FFF", "SFS"]
+key = { F = "plant fibre", S = ["twig", "stick"] }
+out = ["thatch", 4]
+
+[[recipe]]
+name = "daub wall"
+grid = ["SCS", "CSC"]
+key = { S = ["twig", "stick"], C = "clay" }
+out = ["daub wall", 4]
+
+[[recipe]]
+name = "cobblestone"
+grid = ["RR", "RR"]
+key = { R = ["stone rubble", "granite rubble", "gneiss rubble", "sandstone rubble", "shale rubble", "limestone rubble", "slate rubble", "marble rubble", "quartzite rubble", "schist rubble", "tuff rubble", "andesite rubble", "basalt rubble", "gabbro rubble", "anorthosite rubble", "mare basalt rubble", "kreep rubble", "breccia rubble", "gypsum rubble", "tessera rock rubble", "ropy lava rubble", "boninite rubble", "enstatite rubble", "graphite rock rubble", "stone", "peridotite rubble", "sulfur rock rubble", "komatiite rubble", "serpentinite rubble"] }
+out = ["cobblestone", 4]
+
+[[recipe]]
+name = "log seat"
+grid = ["L", "R"]
+key = { L = ["log", "birch log", "oak log", "pine log", "willow log", "palm log", "rubber log"], R = "loose stone" }
+out = ["log seat", 1]
+
+[[recipe]]
+name = "stone table"
+grid = ["RRR", "R R"]
+key = { R = "loose stone" }
+out = ["stone table", 1]
+
+[[recipe]]
+name = "standing torch"
+grid = ["T", "S", "R"]
+key = { T = "torch", S = ["twig", "stick"], R = "loose stone" }
+out = ["standing torch", 1]
+
+[[recipe]]
+name = "clay lamp"
+grid = ["T", "C"]
+key = { T = "torch", C = "clay" }
+out = ["clay lamp", 2]
+
+[[recipe]]
+name = "clay jar"
+grid = ["C C", "C C", "CCC"]
+key = { C = "clay" }
+out = ["clay jar", 1]
+
+[[recipe]]
+name = "hide rug"
+grid = ["HH"]
+key = { H = "hide" }
+out = ["hide rug", 1]
+
+[[recipe]]
+name = "drying rack"
+grid = ["SSS", "SHS"]
+key = { S = ["twig", "stick"], H = "hide" }
+out = ["drying rack", 1]
+
+[[recipe]]
+name = "hide screen"
+grid = ["SHS", "SHS"]
+key = { S = ["twig", "stick"], H = "hide" }
+out = ["hide screen", 4]
+
+[[recipe]]
+name = "cairn"
+grid = [" R ", "RRR"]
+key = { R = "loose stone" }
+out = ["cairn", 1]
+
+# The steam works.
+
+[[recipe]]
+name = "red bricks"
+grid = ["CCC", "CHC", "CCC"]
+key = { C = "clay", H = "charcoal" }
+out = ["red bricks", 8]
+
+[[recipe]]
+name = "checkered floor"
+grid = ["MLM", "LML"]
+key = { M = ["marble rubble", "limestone rubble", "quartzite rubble"], L = ["slate rubble", "shale rubble", "basalt rubble"] }
+out = ["checkered floor", 6]
+
+[[recipe]]
+name = "bronze wall"
+grid = ["BB", "BB"]
+key = { B = "bronze plate" }
+out = ["bronze wall", 4]
+
+[[recipe]]
+name = "bronze railing"
+grid = ["BBB", "B B"]
+key = { B = "bronze ingot" }
+out = ["bronze railing", 6]
+
+[[recipe]]
+name = "iron window"
+grid = ["IGI", "IGI"]
+key = { I = "iron ingot", G = "glass" }
+out = ["iron window", 2]
+
+[[recipe]]
+name = "gas lamp"
+grid = ["B", "G", "T"]
+key = { B = "bronze ingot", G = "glass", T = "torch" }
+out = ["gas lamp", 2]
+
+[[recipe]]
+name = "turning gears"
+grid = ["GIG"]
+key = { G = "bronze cog", I = "iron plate" }
+out = ["turning gears", 1]
+
+[[recipe]]
+name = "puffing pipes"
+grid = ["PP", "PG"]
+key = { P = "copper pipe", G = "pressure gauge" }
+out = ["puffing pipes", 2]
+
+[[recipe]]
+name = "bronze stool"
+grid = ["L", "B", "I"]
+key = { L = "leather", B = "bronze ingot", I = "iron plate" }
+out = ["bronze stool", 1]
+
+[[recipe]]
+name = "riveted table"
+grid = ["ILI", "I I"]
+key = { I = "iron plate", L = "leather" }
+out = ["riveted table", 1]
+
+[[recipe]]
+name = "globe"
+grid = [" C ", "CBC", " P "]
+key = { C = "clay", B = "bronze ingot", P = "planks" }
+out = ["globe", 1]
+
+[[recipe]]
+name = "small beam engine"
+grid = ["BGB", "PPP"]
+key = { B = "bronze plate", G = "bronze cog", P = "planks" }
+out = ["small beam engine", 1]
+
+# The electric works.
+
+[[recipe]]
+name = "concrete"
+grid = ["GSG", "SLS", " I "]
+key = { G = "gravel", S = "sand", L = "limestone rubble", I = "steel ingot" }
+out = ["concrete", 6]
+
+[[recipe]]
+name = "tread plate"
+grid = ["SIS", "ISI"]
+key = { S = "steel plate", I = "iron rivet" }
+out = ["tread plate", 6]
+
+[[recipe]]
+name = "white tiles"
+grid = ["PP", "PP"]
+key = { P = "porcelain insulator" }
+out = ["white tiles", 4]
+
+[[recipe]]
+name = "red neon tube"
+grid = ["GGG", "WCW"]
+key = { G = "blown glass", W = "copper wire", C = "crushed hematite" }
+out = ["red neon tube", 4]
+
+[[recipe]]
+name = "blue neon tube"
+grid = ["GGG", "WCW"]
+key = { G = "blown glass", W = "copper wire", C = "crushed fluorite" }
+out = ["blue neon tube", 4]
+
+[[recipe]]
+name = "green neon tube"
+grid = ["GGG", "WCW"]
+key = { G = "blown glass", W = "copper wire", C = "crushed malachite" }
+out = ["green neon tube", 4]
+
+[[recipe]]
+name = "shade lamp"
+grid = ["W", "S", "L"]
+key = { W = "copper wire", S = "steel plate", L = "electric lamp" }
+out = ["shade lamp", 1]
+
+[[recipe]]
+name = "warning light"
+grid = ["P", "L", "S"]
+key = { P = "plastic", L = "electric lamp", S = "steel plate" }
+out = ["warning light", 1]
+
+[[recipe]]
+name = "tesla coil"
+grid = [" S ", "WCW", "SPS"]
+key = { S = "steel plate", W = "copper wire", C = "line coil", P = "plastic" }
+out = ["tesla coil", 1]
+
+[[recipe]]
+name = "desk fan"
+grid = ["SMS", " S "]
+key = { S = "steel plate", M = "electric motor" }
+out = ["desk fan", 2]
+
+[[recipe]]
+name = "radio"
+grid = ["W  ", "PVP", "PCP"]
+key = { W = "copper wire", P = "plastic", V = "vacuum tube", C = "circuit" }
+out = ["radio", 1]
+
+[[recipe]]
+name = "swivel chair"
+grid = ["P  ", "PLP", " S "]
+key = { P = "plastic", L = "leather", S = "steel ingot" }
+out = ["swivel chair", 1]
+
+[[recipe]]
+name = "steel desk"
+grid = ["SSS", "S S", "S S"]
+key = { S = "steel plate" }
+out = ["steel desk", 1]
+
+[[recipe]]
+name = "chain-link fence"
+grid = ["SIS", "ISI"]
+key = { S = "steel ingot", I = "iron ingot" }
+out = ["chain-link fence", 6]
+
+[[recipe]]
+name = "traffic cone"
+grid = [" P ", "PPP"]
+key = { P = "plastic" }
+out = ["traffic cone", 2]
+
+[[recipe]]
+name = "cable reel table"
+grid = ["PPP", " C ", "PPP"]
+key = { P = "planks", C = "copper cable" }
+out = ["cable reel table", 1]
+
+# The computer room.
+
+[[recipe]]
+name = "light panel"
+grid = ["AGA", "GLG", "AGA"]
+key = { A = "aluminium plate", G = "glass", L = "electric lamp" }
+out = ["light panel", 4]
+
+[[recipe]]
+name = "circuit wall"
+grid = ["AB", "BA"]
+key = { A = "aluminium plate", B = "circuit board" }
+out = ["circuit wall", 4]
+
+[[recipe]]
+name = "data floor"
+grid = ["AAA", "PPP"]
+key = { A = "aluminium plate", P = "plastic" }
+out = ["data floor", 6]
+
+[[recipe]]
+name = "glass railing"
+grid = ["AAA", "GGG"]
+key = { A = "aluminium plate", G = "glass" }
+out = ["glass railing", 6]
+
+[[recipe]]
+name = "server rack"
+grid = ["ABA", "ACA", "ABA"]
+key = { A = "aluminium plate", B = "circuit board", C = "chip" }
+out = ["server rack", 2]
+
+[[recipe]]
+name = "hologram globe"
+grid = ["GLG", "ACA"]
+key = { G = "glass", L = "electric lamp", A = "aluminium plate", C = "chip" }
+out = ["hologram globe", 1]
+
+[[recipe]]
+name = "wall screen"
+grid = ["AXA"]
+key = { A = "aluminium plate", X = "screen" }
+out = ["wall screen", 2]
+
+[[recipe]]
+name = "console desk"
+grid = [" X ", "AAA", "A A"]
+key = { X = "screen", A = "aluminium plate" }
+out = ["console desk", 1]
+
+[[recipe]]
+name = "operator chair"
+grid = ["P  ", "PLP", " A "]
+key = { P = "plastic", L = "leather", A = "aluminium ingot" }
+out = ["operator chair", 1]
+
+[[recipe]]
+name = "blue light strip"
+grid = ["PPP", "WLW"]
+key = { P = "plastic", W = "aluminium ingot", L = "electric lamp" }
+out = ["blue light strip", 6]
+
+[[recipe]]
+name = "violet light strip"
+grid = ["PPP", "WLW", " F "]
+key = { P = "plastic", W = "aluminium ingot", L = "electric lamp", F = "crushed fluorite" }
+out = ["violet light strip", 6]
+
+[[recipe]]
+name = "cable tray"
+grid = ["CCC", "AAA"]
+key = { C = "copper cable", A = "aluminium plate" }
+out = ["cable tray", 4]
+
+[[recipe]]
+name = "office plant"
+grid = ["L", "D", "P"]
+key = { L = ["broadleaf leaves", "jungle leaves", "palm leaves", "oak leaves", "birch leaves", "bamboo leaves", "rubber leaves", "willow leaves", "acacia leaves", "spruce leaves", "pine leaves"], D = "dirt", P = "aluminium plate" }
+out = ["office plant", 1]
+
+# The space base.
+
+[[recipe]]
+name = "padded wall"
+grid = ["TCT", "CTC"]
+key = { T = "titanium plate", C = "balloon cloth" }
+out = ["padded wall", 8]
+
+[[recipe]]
+name = "gold foil wall"
+grid = ["GG", "AA"]
+key = { G = "gold nugget", A = "aluminium plate" }
+out = ["gold foil wall", 4]
+
+[[recipe]]
+name = "deck plate"
+grid = ["DDD", "DLD", "DDD"]
+key = { D = "duralumin plate", L = "electric lamp" }
+out = ["deck plate", 8]
+
+[[recipe]]
+name = "regolith bricks"
+grid = ["RR", "RR"]
+key = { R = "sintered regolith" }
+out = ["regolith bricks", 4]
+
+[[recipe]]
+name = "porthole"
+grid = [" T ", "TGT", " T "]
+key = { T = "titanium plate", G = "glass" }
+out = ["porthole", 2]
+
+[[recipe]]
+name = "orrery"
+grid = ["GLG", " N ", "TTT"]
+key = { G = "glass", L = "electric lamp", N = "gold nugget", T = "titanium plate" }
+out = ["orrery", 1]
+
+[[recipe]]
+name = "flight chair"
+grid = ["C  ", "CLC", "TTT"]
+key = { C = "composite panel", L = "leather", T = "titanium plate" }
+out = ["flight chair", 1]
+
+[[recipe]]
+name = "cabin table"
+grid = ["CCC", " D "]
+key = { C = "composite panel", D = "duralumin tube" }
+out = ["cabin table", 1]
+
+[[recipe]]
+name = "plant tube"
+grid = ["TLT", "GSG", "TDT"]
+key = { T = "titanium plate", L = "electric lamp", G = "glass", S = ["broadleaf leaves", "jungle leaves", "palm leaves", "oak leaves", "birch leaves", "bamboo leaves", "rubber leaves", "willow leaves", "acacia leaves", "spruce leaves", "pine leaves"], D = "dirt" }
+out = ["plant tube", 1]
+
+[[recipe]]
+name = "landing light"
+grid = ["L", "T", "T"]
+key = { L = "electric lamp", T = "titanium plate" }
+out = ["landing light", 2]
+
+[[recipe]]
+name = "moon flag"
+grid = ["DCC", "DCC", "D  "]
+key = { D = "duralumin tube", C = "balloon cloth" }
+out = ["moon flag", 1]
+
+[[recipe]]
+name = "dish antenna"
+grid = ["A A", "ACA", " T "]
+key = { A = "aluminium plate", C = "chip", T = "titanium plate" }
+out = ["dish antenna", 1]
+# --- End of decoration by age.
 
 # Family 6, things the world moves, and factory dressing (ADR 0419).
 [[recipe]]
@@ -3876,8 +4298,17 @@ heat = 1085
 seconds = 30
 machine = "induction furnace"
 
-# Duralumin: 6 % copper (AA 2219, the alloy real propellant tanks are welded of).
+# Solder too ([draft], 2026-12-26): every circuit takes it, and a crucible by hand was all that made it.
+[[melt]]
+name = "solder by the batch"
+in = ["lead ingot", 16]
+with = ["tin ingot", 16]
+out = ["solder", 32]
+heat = 327
+seconds = 20
+machine = "induction furnace"
 
+# Duralumin: 6 % copper (AA 2219, the alloy real propellant tanks are welded of).
 [[melt]]
 name = "duralumin"
 in = ["aluminium ingot", 30]
@@ -5645,3 +6076,9 @@ name = "fast conveyor"
 grid = ["CRC", "SMS", "CRC"]
 key = { C = "conveyor", R = "rubber", S = "steel plate", M = "electric motor" }
 out = ["fast conveyor", 4]
+# The belt tunnel ([draft]): a pair, its belts and its iron sides.
+[[recipe]]
+name = "belt tunnel"
+grid = ["C C", "PPP"]
+key = { C = "conveyor", P = "iron plate" }
+out = ["belt tunnel", 2]

@@ -1,0 +1,84 @@
+# office plant (a draft of Claude's, listed in data/drafts.txt; drawn by tools/decor-models.py), painted boxes at 32 px a metre:
+# long green leaves in a square white pot
+colours = []
+
+[[part]]
+name = "body"
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [9.0, 0.0, 9.0]
+size = [14, 11, 14]
+uv = [0, 0]
+
+[[part.boxes]]
+at = [8.6, 0.3, 8.6]
+size = [15, 2, 15]
+uv = [92, 0]
+
+[[part.boxes]]
+at = [13.5, 10.718, 17.798]
+size = [5, 19, 1]
+turn = [14, 0.0, 0]
+uv = [56, 0]
+
+[[part.boxes]]
+at = [15.936, 10.0, 12.842]
+size = [5, 14, 1]
+turn = [31, 137.5, 0]
+uv = [176, 0]
+
+[[part.boxes]]
+at = [10.883, 10.584, 15.729]
+size = [5, 17, 1]
+turn = [18, 275.0, 0]
+uv = [80, 0]
+
+[[part.boxes]]
+at = [16.23, 9.915, 17.595]
+size = [5, 12, 1]
+turn = [35, 412.5, 0]
+uv = [200, 0]
+
+[[part.boxes]]
+at = [13.012, 10.454, 12.733]
+size = [5, 15, 1]
+turn = [22, 550.0, 0]
+uv = [164, 0]
+
+[[part.boxes]]
+at = [10.457, 8.994, 20.277]
+size = [5, 18, 1]
+turn = [39, 687.5, 0]
+uv = [68, 0]
+
+[[part.boxes]]
+at = [16.252, 10.342, 14.763]
+size = [5, 13, 1]
+turn = [26, 825.0, 0]
+uv = [188, 0]
+
+[[part.boxes]]
+at = [8.66, 8.851, 12.981]
+size = [5, 16, 1]
+turn = [43, 962.5, 0]
+uv = [152, 0]
+
+[[part.boxes]]
+at = [15.125, 9.727, 19.964]
+size = [5, 19, 1]
+turn = [30, 1100.0, 0]
+uv = [56, 0]
+
+[[part.boxes]]
+at = [14.283, 10.694, 13.609]
+size = [5, 14, 1]
+turn = [17, 1237.5, 0]
+uv = [176, 0]
+
+[[part.boxes]]
+at = [9.192, 9.547, 17.509]
+size = [5, 17, 1]
+turn = [34, 1375.0, 0]
+uv = [80, 0]

@@ -1,0 +1,46 @@
+# moon flag (a draft of Claude's, listed in data/drafts.txt; drawn by tools/decor-models.py), painted boxes at 32 px a metre:
+# an orange flag with a white cog, held out by a rod
+colours = []
+
+[[part]]
+name = "body"
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [4.5, 0.0, 15.0]
+size = [3, 2, 3]
+turn = [0, 0, 0]
+uv = [56, 0]
+
+[[part.boxes]]
+at = [2.243, 0.0, 16.295]
+size = [3, 2, 3]
+turn = [0, 30, 0]
+uv = [68, 0]
+
+[[part.boxes]]
+at = [2.265, 0.0, 13.693]
+size = [3, 2, 3]
+turn = [0, 60, 0]
+uv = [80, 0]
+
+[[part.boxes]]
+at = [4.0, 0.2, 15.5]
+size = [1, 42, 1]
+uv = [0, 0]
+
+[[part.boxes]]
+at = [4.5, 40.0, 15.52]
+size = [26, 1, 1]
+uv = [100, 0]
+
+[[part.boxes]]
+at = [3.5, 42.0, 15.0]
+size = [2, 2, 2]
+uv = [92, 0]
+
+[[part.boxes]]
+at = [5.0, 23.0, 15.6]
+size = [25, 17, 1]
+uv = [4, 0]

@@ -721,7 +721,7 @@ fn the_wind_sea_is_sent_to_the_clients_near_it() {
     tx.send(sv).unwrap();
     // past its rest state's laying, to a round's sending tick: the sea steps every WAVE_TICKS, so it stands as sent
     // (the rest state lands at its tick only if done: both wait for theirs, so both land at the same tick)
-    let done = |x: &Server| x.seas.iter().flat_map(|q| &q.spin).all(|(j, ..)| j.is_finished());
+    let done = |x: &Server| x.seas.iter().flat_map(|q| &q.job).all(|j| j.work.is_finished());
     for _ in 0..=2 * FAR_TICKS + FAR_TICKS / 2 {
         while !done(&s) || !done(&t) {
             std::thread::sleep(std::time::Duration::from_millis(5));
@@ -826,25 +826,74 @@ fn gas_let_out_far_from_every_player_makes_no_cell() {
 }
 
 /// A wind sea's rest state laid slower than its tick (a busy PC: 7 s on the 8 km planet, 2026-12-15) never holds the
-/// tick: it lands at the first wave step after it is done.
+/// tick: it lands on the first tick after it is done.
 #[test]
 fn a_slow_wind_sea_never_holds_the_tick() {
     let mut s = banded(channel().1);
-    while s.seas.iter().all(|x| x.spin.is_none()) {
+    while s.seas.iter().all(|x| x.job.is_none()) {
         s.tick();
     }
-    let sea = s.seas.iter_mut().find(|x| x.spin.is_some()).unwrap();
-    let (job, at, cells) = sea.spin.take().unwrap();
-    let w = job.join().unwrap();
-    sea.spin = Some((std::thread::spawn(move || { std::thread::sleep(std::time::Duration::from_secs(3)); w }), at, cells));
-    s.tick = at + WAVE_SPIN_LAG + cells / WAVE_SPIN_CELLS;
+    let sea = s.seas.iter_mut().find(|x| x.job.is_some()).unwrap();
+    let mut job = sea.job.take().unwrap();
+    let w = job.work.join().unwrap();
+    job.work = std::thread::spawn(move || { std::thread::sleep(std::time::Duration::from_secs(3)); w });
+    s.tick = job.due;
+    sea.job = Some(job);
     let t0 = std::time::Instant::now();
-    s.step_waves();
+    s.land_waves();
     assert!(t0.elapsed().as_secs_f64() < 1.0, "the tick waited {:.1} s for the sea", t0.elapsed().as_secs_f64());
-    assert!(s.seas.iter().any(|x| x.spin.is_some()), "not landed before it is done");
-    while !s.seas.iter().flat_map(|x| &x.spin).all(|(j, ..)| j.is_finished()) {
+    assert!(s.seas.iter().any(|x| x.job.is_some()), "not landed before it is done");
+    while !s.seas.iter().flat_map(|x| &x.job).all(|j| j.work.is_finished()) {
         std::thread::sleep(std::time::Duration::from_millis(50));
     }
+    s.land_waves();
+    assert!(s.seas.iter().all(|x| x.job.is_none()) && s.seas.iter().any(|x| x.waves.is_some()), "landed once done");
+}
+
+/// A wind sea's step, on a worker, is the step done at once on the tick (`Waves::step` with the air of that moment), at the world's
+/// time it went out; a round of sending due meanwhile waits for it.
+#[test]
+fn a_wind_sea_steps_beside_the_tick_as_it_did_on_it() {
+    let mut s = banded(channel().1);
+    let back = |s: &mut Server| {
+        let due = s.seas[0].job.as_ref().expect("a job is out").due;
+        while !s.seas[0].job.as_ref().unwrap().work.is_finished() {
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
+        s.tick = due;
+        s.land_waves();
+    };
     s.step_waves();
-    assert!(s.seas.iter().all(|x| x.spin.is_none()) && s.seas.iter().any(|x| x.waves.is_some()), "landed once done");
+    back(&mut s);
+    // the step as it was done on the tick, on the same sea
+    s.world.time += 1.0;
+    let (sea, view) = (&s.seas[0], s.weather.as_ref().unwrap().view());
+    let mut slow = engine::waves::Waves::new(&s.world.bodies[0], engine::fluids::FLUIDS.now().get(engine::fluids::WATER)).unwrap();
+    let now = sea.waves.as_ref().unwrap();
+    (slow.e, slow.d) = (now.e.clone(), now.d.clone());
+    let was = slow.e.clone();
+    let air: Vec<(DVec3, f64)> = (0..slow.up.len())
+        .map(|k| {
+            let (d, c) = (slow.up[k], sea.cols[k]);
+            let e = DVec3::Z.cross(d).try_normalize().unwrap_or(DVec3::X);
+            let ([u, n], t) = (view.wind[c].map(f64::from), view.theta[c] as f64);
+            let pa = engine::liquid::phases::pressure(&sea.gases, slow.over[k], t, slow.g);
+            (e * u + d.cross(e) * n, engine::waves::Waves::air_density(&sea.gases, pa, t))
+        })
+        .collect();
+    slow.step(s.world.time - sea.t, |k| air[k]);
+    s.step_waves();
+    // out: nothing to send from, and the round due is kept for when it is back
+    s.tick = FAR_TICKS / 2;
+    s.waves_round();
+    assert!(s.seas[0].waves.is_none() && s.waves_owed);
+    let went = s.world.time;
+    s.world.time += 0.5;
+    back(&mut s);
+    assert!(slow.e != was, "the sea moved");
+    let new = s.seas[0].waves.as_ref().unwrap();
+    assert!(new.e == slow.e && new.d == slow.d, "the same sea");
+    assert_eq!(s.seas[0].t, went);
+    s.waves_round();
+    assert!(!s.waves_owed, "sent once it is back");
 }

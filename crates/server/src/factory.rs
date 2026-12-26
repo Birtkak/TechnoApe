@@ -13,7 +13,7 @@ const FED_S: u64 = 300;
 /// Ticks at least between two answers to one player.
 const ANSWER: u64 = 10;
 
-/// What the server keeps for the overview; not saved.
+/// What the server keeps for the overview; of it only what was made over time is saved.
 #[derive(Default)]
 pub(super) struct Factory {
     count: Count,
@@ -30,6 +30,15 @@ impl Factory {
         if moved.iter().any(|m| m.1 > 0) {
             self.done.insert(at, now);
         }
+    }
+
+    pub fn output(&mut self) -> &mut engine::output::Output {
+        &mut self.count.long
+    }
+
+    /// What was made over time, as it is saved.
+    pub fn output_file(&self) -> engine::output::Output {
+        self.count.file()
     }
 
     #[cfg(test)]
@@ -68,10 +77,10 @@ fn heated(f: &Furnace, def: &engine::recipes::FurnaceDef, item: u16, blast: f32)
 }
 
 impl Server {
-    /// Client i opens the overview on a body, or the nearest; or closes it.
-    pub(super) fn see_factory(&mut self, i: usize, open: bool, body: Option<u16>) {
+    /// Client i opens the overview on a body, or the nearest, with the graph of an item; or closes it.
+    pub(super) fn see_factory(&mut self, i: usize, open: bool, body: Option<u16>, item: Option<u16>) {
         let body = body.filter(|b| (*b as usize) < self.world.bodies.len());
-        self.clients[i].factory = open.then_some(body);
+        self.clients[i].factory = open.then_some((body, item.filter(|i| ITEMS.known(*i))));
         if open && self.tick >= self.clients[i].factory_told + ANSWER {
             self.tell_factory(i, &mut HashMap::new());
         }
@@ -96,11 +105,12 @@ impl Server {
     /// Client i's overview, if it is open, sent; `seen`: the bodies looked over already.
     fn tell_factory(&mut self, i: usize, seen: &mut HashMap<u16, Vec<(Block, Does)>>) {
         let c = &self.clients[i];
-        let Some(body) = c.factory else { return };
+        let Some((body, item)) = c.factory else { return };
         let near = c.phys.pos;
         let body = body.unwrap_or_else(|| self.world.near(near) as u16);
         let all = seen.entry(body).or_insert_with(|| self.look_over(body));
-        let mut o = Overview { body, machines: all.len() as u32, rates: self.factory.count.rates(body), asleep: !self.world.loaded(body as usize), ..Default::default() };
+        let mut o = Overview { body, machines: all.len() as u32, rates: self.factory.count.rows(body), asleep: !self.world.loaded(body as usize), ..Default::default() };
+        o.graph = item.map(|i| self.factory.count.long.graph(body, i));
         o.drawn = self.elec.readings().filter(|r| r.0 == body).map(|r| r.1.drawn).sum();
         let mut spots: Vec<(f64, (Block, Why))> = Vec::new();
         let mut stuck: HashMap<(Why, u16, u16), (Stuck, f64)> = HashMap::new();
@@ -169,6 +179,7 @@ impl Server {
         let Some(def) = hand_fed(m) else {
             return match (MACHINES.of(m).map(|r| r.kind), engine::shaft::SHAFTS.of(m).map(|p| p.kind)) {
                 _ if RECIPES.furnace(m).is_some() => None,
+                _ if engine::belt::tunnel(m).is_some() => engine::belt::other_end(&self.world, b).is_none().then_some((Why::NoEnd, 0)),
                 // (a boiler's own generator is the boiler's to tell)
                 (Some(Kind::Dynamo { .. }), Some(engine::shaft::Kind::Load { .. })) if engine::multiblocks::of(&self.world, b).is_some() => None,
                 (_, Some(engine::shaft::Kind::Load { .. })) => (!self.shafts.led(&self.world, b)).then_some((Why::NoTurn, 0)),

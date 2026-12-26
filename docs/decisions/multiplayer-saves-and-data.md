@@ -393,7 +393,8 @@ first took 8-34 s against 1 s).
   the code asks for some by name); an item or a creature gone, renamed or moved (their ids are their rows'
   places). Rows are changed in place and added at the end [0134].
 - The game's own server (local or dedicated; never a soak, a replay or a test: `Server::live_data`) looks at
-  `data/blocks.toml`, `items.toml`, `creatures.toml` and `herds.toml` once a second. A changed file is put in force;
+  `data/blocks.toml`, `items.toml`, `creatures.toml` and `herds.toml` once a second, on a thread of its own (`state::Watch`:
+  a disk that hangs must not hold the tick). A changed file is put in force;
   `World::refresh_defs` derives the lights and models of placed blocks again; `Herds::reload` takes the speeds and
   shares and keeps the animals; `ToClient::Defs { blocks, items }` carries the two texts to every client. A client
   that joins later gets `Defs` before its `Welcome`, whose hashes then agree [0134].

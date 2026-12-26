@@ -748,6 +748,8 @@ pub struct State {
     /// How close: 1 is the whole globe of the focused body, up to `most` closer; under 1 the system around
     /// it (`system`), down to `least`.
     pub zoom: f64,
+    /// How the system around it is turned (`seen_from`): round the ecliptic's north and tipped over from it, radians; (0, 0) from straight above.
+    pub look: (f64, f64),
     /// The focused body.
     pub body: usize,
     /// Where a press on the globe began, and whether it has moved since (a drag, not a click).
@@ -849,6 +851,7 @@ impl State {
             marked: None,
             view,
             zoom: 1.0,
+            look: (0.0, 0.0),
             body: 0,
             drag: None,
             page: Default::default(),
@@ -1320,20 +1323,37 @@ pub fn least(r: f64, extent: f64) -> f64 {
     (0.45 / 0.4 * r / extent.max(r)).min(1.0)
 }
 
-/// A body (or the sun) on the system view: its middle and radius, pixels.
+/// A body (or the sun) on the system view: its middle and radius, pixels, and how far it is before the focused one's middle.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Dot {
     pub x: f64,
     pub y: f64,
     pub r: f64,
+    pub z: f64,
 }
 
-/// Every body of `w` in row order, then the sun, on the system view: looked down on from the ecliptic's north
-/// (inertial +z towards the viewer, +y up the screen), the focused body's centre at (cx, cy), `s` pixels a metre, each at least
+/// Offset `o` (inertial) as the system view shows it, turned by `look` (`State::look`): x to the right, y up the screen, z towards
+/// the viewer. Tipped over by a quarter turn the ecliptic is a line and its north is up.
+pub fn seen_from(o: DVec3, (turn, tip): (f64, f64)) -> DVec3 {
+    let ((s, c), (st, ct)) = (turn.sin_cos(), tip.sin_cos());
+    let (x, y) = (o.x * c - o.y * s, o.x * s + o.y * c);
+    DVec3::new(x, y * ct + o.z * st, o.z * ct - y * st)
+}
+/// `look` after a drag of (dx, dy) pixels: what is near the viewer goes with the pointer; tipped from straight above to edge-on.
+pub fn turned((turn, tip): (f64, f64), dx: f64, dy: f64) -> (f64, f64) {
+    const RAD_PX: f64 = 0.006;
+    ((turn + dx * RAD_PX) % std::f64::consts::TAU, (tip - dy * RAD_PX).clamp(0.0, std::f64::consts::FRAC_PI_2))
+}
+
+/// Every body of `w` in row order, then the sun, on the system view, turned by `look` (`seen_from`; (0, 0): looked down on
+/// from the ecliptic's north, inertial +z towards the viewer, +y up the screen), the focused body's centre at (cx, cy), `s` pixels a metre, each at least
 /// `MIN_PX` across. Where they are is the sky's own (`World::pose`), now.
-pub fn dots(w: &World, focus: usize, (cx, cy): (f64, f64), s: f64) -> Vec<Dot> {
+pub fn dots(w: &World, focus: usize, look: (f64, f64), (cx, cy): (f64, f64), s: f64) -> Vec<Dot> {
     let c = w.pose(focus, w.time).centre;
-    let at = |p: DVec3, r: f64| Dot { x: cx + (p - c).x * s, y: cy - (p - c).y * s, r: (r * s).max(MIN_PX) };
+    let at = |p: DVec3, r: f64| {
+        let o = seen_from(p - c, look) * s;
+        Dot { x: cx + o.x, y: cy - o.y, r: (r * s).max(MIN_PX), z: o.z }
+    };
     (0..w.bodies.len()).map(|i| at(w.pose(i, w.time).centre, w.bodies[i].radius)).chain([at(w.sky.sun(w.time), w.sky.sun_radius)]).collect()
 }
 
@@ -1427,7 +1447,10 @@ pub enum SystemClick {
     Globe,
 }
 pub fn system_click(dots: &[Dot], focus: usize, x: f64, y: f64, large: f64) -> SystemClick {
-    match pick(dots, x, y) {
+    // (what the focused body's disc hides is not clicked through it)
+    let f = dots[focus];
+    let seen: Vec<Dot> = dots.iter().map(|d| if d.z < f.z && (d.x - f.x).hypot(d.y - f.y) + d.r <= f.r { Dot { r: f64::NEG_INFINITY, ..*d } } else { *d }).collect();
+    match pick(&seen, x, y) {
         Some(k) if k == focus && dots[k].r >= large => SystemClick::Globe,
         Some(k) => SystemClick::Focus(k),
         None => SystemClick::Nothing,
@@ -1783,7 +1806,7 @@ mod tests {
         let w = world_at(0.0);
         for zoom in [0.05, 0.5, 0.99] {
             let vr = fit(h) * zoom;
-            let d = dots(&w, 0, (0.0, 0.0), vr / w.bodies[0].radius);
+            let d = dots(&w, 0, (0.0, 0.0), (0.0, 0.0), vr / w.bodies[0].radius);
             assert!((d[0].r - vr.max(MIN_PX)).abs() < 1e-9, "{zoom}: {} against {vr}", d[0].r);
             assert!((scale(h, zoom, w.bodies[0].radius) - vr / w.bodies[0].radius).abs() < 1e-12);
         }
@@ -1795,7 +1818,7 @@ mod tests {
     fn every_body_shows_at_its_least_size() {
         let w = world_at(4321.0);
         let s = 1e-6;
-        let d = dots(&w, 0, (500.0, 400.0), s);
+        let d = dots(&w, 0, (0.0, 0.0), (500.0, 400.0), s);
         assert_eq!(d.len(), w.bodies.len() + 1, "every body and the sun");
         assert_eq!(w.bodies.len(), engine::bodies::BODIES.len());
         assert!(d.iter().all(|d| d.x.is_finite() && d.y.is_finite() && d.r >= MIN_PX));
@@ -1804,17 +1827,34 @@ mod tests {
         assert_eq!(d[0].r, MIN_PX);
         assert!((d[w.bodies.len()].r - (w.sky.sun_radius * s).max(MIN_PX)).abs() < 1e-9);
         // close in, a body is its real size
-        let near = dots(&w, 1, (0.0, 0.0), 1.0);
+        let near = dots(&w, 1, (0.0, 0.0), (0.0, 0.0), 1.0);
         assert!((near[1].r - w.bodies[1].radius).abs() < 1e-9);
         // the whole system fits at the least zoom
         let s = scale(1080.0, least(w.bodies[0].radius, extent(&w, 0)), w.bodies[0].radius);
-        assert!(dots(&w, 0, (0.0, 0.0), s).iter().all(|d| d.x.abs() <= 0.45 * 1080.0 + 1e-6 && d.y.abs() <= 0.45 * 1080.0 + 1e-6));
+        for look in [(0.0, 0.0), (1.0, 0.7)] {
+            assert!(dots(&w, 0, look, (0.0, 0.0), s).iter().all(|d| d.x.abs() <= 0.45 * 1080.0 + 1e-6 && d.y.abs() <= 0.45 * 1080.0 + 1e-6));
+        }
+    }
+
+    /// The system turned by a drag (bug 2026-12-25_23-12-55): tipped right over Terra's way round the sun is a line and what is
+    /// nearer the viewer than the focused body lies before it; a turn keeps every distance; it tips no further than edge-on.
+    #[test]
+    fn the_system_turns_with_a_drag() {
+        let o = DVec3::new(3.0, -4.0, 12.0);
+        assert_eq!(seen_from(o, (0.0, 0.0)), o, "from straight above, as before");
+        let look = turned((0.0, 0.0), 200.0, -5000.0);
+        assert_eq!(look.1, std::f64::consts::FRAC_PI_2);
+        assert_eq!(turned(look, 0.0, 9000.0).1, 0.0);
+        assert!((seen_from(o, (look.0, 0.4)).length() - 13.0).abs() < 1e-9);
+        let near = seen_from(DVec3::new(0.0, -1.0, 0.0), look);
+        assert!(near.z > 0.0 && near.x > 0.0 && near.y.abs() < 1e-9, "what is near goes with the pointer: {near}");
+        assert!(seen_from(DVec3::Z, look).y > 0.999, "its north is up");
     }
 
     /// A click picks the dot under it, a small moon over its planet on itself, nothing off every dot.
     #[test]
     fn a_click_picks_the_body_under_it() {
-        let d = [Dot { x: 100.0, y: 100.0, r: 40.0 }, Dot { x: 130.0, y: 100.0, r: 4.0 }, Dot { x: 400.0, y: 300.0, r: 4.0 }];
+        let d = [Dot { x: 100.0, y: 100.0, r: 40.0, z: 0.0 }, Dot { x: 130.0, y: 100.0, r: 4.0, z: 0.0 }, Dot { x: 400.0, y: 300.0, r: 4.0, z: 0.0 }];
         assert_eq!(pick(&d, 131.0, 101.0), Some(1), "the moon on itself");
         assert_eq!(pick(&d, 90.0, 95.0), Some(0));
         assert_eq!(pick(&d, 405.0, 305.0), Some(2), "a far dot a little off its edge");
@@ -1823,9 +1863,9 @@ mod tests {
         let width = |s: &str| 6.0 * s.len() as f64;
         assert_eq!(labels(&d, &names, width), [Some("Terra, Luna".to_string()), None, Some("Mars".to_string())], "a moon on its planet named with it");
         // a dot clear of another's disc but under its label is named with it; one past the label has its own
-        let row = [Dot { x: 100.0, y: 100.0, r: 4.0 }, Dot { x: 130.0, y: 102.0, r: 4.0 }, Dot { x: 200.0, y: 100.0, r: 4.0 }];
+        let row = [Dot { x: 100.0, y: 100.0, r: 4.0, z: 0.0 }, Dot { x: 130.0, y: 102.0, r: 4.0, z: 0.0 }, Dot { x: 200.0, y: 100.0, r: 4.0, z: 0.0 }];
         assert_eq!(labels(&row, &names, width), [Some("Terra, Luna".to_string()), None, Some("Mars".to_string())]);
-        let many: Vec<Dot> = (0..6).map(|k| Dot { x: 100.0 + 5.0 * k as f64, y: 100.0, r: 4.0 }).collect();
+        let many: Vec<Dot> = (0..6).map(|k| Dot { x: 100.0 + 5.0 * k as f64, y: 100.0, r: 4.0, z: 0.0 }).collect();
         let six = ["Jupiter", "Io", "Europa", "Ganymede", "Callisto", "Amalthea"].map(String::from);
         assert_eq!(labels(&many, &six, width)[0].as_deref(), Some("Jupiter +5"));
     }
@@ -1936,13 +1976,16 @@ mod tests {
     /// focus that would turn it back; a small one, or another body, is focused.
     #[test]
     fn a_click_on_the_large_focused_disc_is_the_globes() {
-        let d = [Dot { x: 500.0, y: 400.0, r: 420.0 }, Dot { x: 960.0, y: 400.0, r: 6.0 }];
+        let d = [Dot { x: 500.0, y: 400.0, r: 420.0, z: 0.0 }, Dot { x: 960.0, y: 400.0, r: 6.0, z: 0.0 }];
         assert_eq!(system_click(&d, 0, 300.0, 300.0, 40.0), SystemClick::Globe);
         assert_eq!(system_click(&d, 0, 961.0, 401.0, 40.0), SystemClick::Focus(1), "a moon over it is itself");
         assert_eq!(system_click(&d, 1, 300.0, 300.0, 40.0), SystemClick::Focus(0));
         let small = [Dot { r: 20.0, ..d[0] }, d[1]];
         assert_eq!(system_click(&small, 0, 505.0, 405.0, 40.0), SystemClick::Focus(0));
         assert_eq!(system_click(&d, 0, 10.0, 10.0, 40.0), SystemClick::Nothing);
+        let (globe, moon) = (Dot { x: 500.0, y: 400.0, r: 200.0, z: 0.0 }, Dot { x: 560.0, y: 400.0, r: 5.0, z: -9.0 });
+        assert_eq!(system_click(&[globe, moon], 0, 560.0, 400.0, 40.0), SystemClick::Globe, "a moon behind it is not clicked through it");
+        assert_eq!(system_click(&[globe, Dot { z: 9.0, ..moon }], 0, 560.0, 400.0, 40.0), SystemClick::Focus(1), "one before it is");
     }
 
     /// ADR 0351, the review: a scar that comes while body b's picture is on a worker (the scars sent on joining, as

@@ -358,7 +358,7 @@ pub const CAVE: u32 = 1 << 30;
 /// table's slope, a few cm a column at most, in steps).
 pub fn cave_quads(body: &Body, key: Key, wet: &[Col], gen: &Gen) -> Vec<[u32; 2]> {
     let (0, Gen::Cells(c)) = (key.level, gen) else { return Vec::new() };
-    if !body.cave_cols.contains_key(&(key.face, key.pos.x, key.pos.y)) || body.baked.as_ref().is_none_or(|b| b.map.table.is_empty()) {
+    if !body.hollow(key.face, key.pos.x, key.pos.y) || body.baked.as_ref().is_none_or(|b| b.map.table.is_empty()) {
         return Vec::new();
     }
     let (base, n) = (key.base(), CS as usize);

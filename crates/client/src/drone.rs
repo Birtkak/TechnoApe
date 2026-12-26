@@ -16,6 +16,26 @@ const EASE_S: f64 = 0.12;
 /// The lamp: warm white, the colour of the electric lamp's light.
 const LAMP: [f32; 3] = [1.3, 1.2, 1.0];
 
+/// The sound of a drone's jets, how far they are heard, m (its row's `reach`), and how far from its dock's middle one is in flight:
+/// the one that waits hangs a metre over it, still.
+pub(crate) const FLY: &str = "drone.fly";
+pub(crate) const HEARD_M: f32 = 26.0;
+const OFF_DOCK_M: f64 = 2.0;
+/// How loud the jets of the drone one flies are to its pilot, still and at full speed: a hum that tells it is flown, not a noise.
+const OWN: [f32; 2] = [0.12, 0.4];
+
+/// The jets of a drone at `at` whose dock's middle is `dock`, for `Hall`: none while it waits there.
+fn jets(dock: DVec3, at: DVec3, ear: DVec3, hall: &mut crate::models::Hall) {
+    if at.distance(dock) > OFF_DOCK_M {
+        hall.add(FLY, at - ear, HEARD_M);
+    }
+}
+
+/// How loud the own drone's jets are to its pilot at `pace`, a share of its full speed.
+fn own_gain(pace: f64) -> f32 {
+    OWN[0] + (OWN[1] - OWN[0]) * pace.min(1.0) as f32
+}
+
 /// The drone this player flies.
 pub(crate) struct View {
     pub(crate) feed: d::Feed,
@@ -23,8 +43,7 @@ pub(crate) struct View {
     /// Its battery, a share of full; its lamp on.
     battery: f32,
     lamp: bool,
-    /// When it was taken over, and the server last told of it.
-    since: Instant,
+    /// When the server was last told of it.
     told: Instant,
 }
 
@@ -76,7 +95,7 @@ impl App {
                 self.link.send(ToServer::Dig(None));
                 let flight = d::Flight { pos: DVec3::from_array(feed.pos), vel: DVec3::ZERO, fwd: DVec3::from_array(feed.fwd.map(f64::from)), pitch: feed.pitch as f64 };
                 let lamp = self.drone.as_ref().is_some_and(|v| v.lamp);
-                self.drone = Some(View { battery: feed.battery, feed, flight, lamp, since: Instant::now(), told: Instant::now() });
+                self.drone = Some(View { battery: feed.battery, feed, flight, lamp, told: Instant::now() });
             }
             Told::At { dock, pos, fwd } => {
                 if let Some(v) = self.drone.as_mut().filter(|v| v.feed.dock == dock) {
@@ -178,13 +197,33 @@ impl App {
         on.then(|| (cf as u16, eye.pos + eye.fwd * 0.4, LAMP))
     }
 
+    /// The jets of the drones in flight near the ear.
+    pub(crate) fn drones_heard(&self, ear: DVec3, hall: &mut crate::models::Hall) {
+        // (one just taken over is still in the server's last list: `own_jets` sounds it)
+        let own = self.drone.as_ref().map(|v| v.feed.dock).or(self.avatar.as_ref().map(|a| a.pad)).map(key);
+        for (k, n) in self.drones.iter().filter(|(k, _)| Some(**k) != own) {
+            let dock = Block { body: k.0, face: k.1, pos: glam::IVec3::new(k.2, k.3, k.4) };
+            jets(self.world.block_centre(dock), n.now().0, ear, hall);
+        }
+    }
+
+    /// The jets of the drone this player flies or works through, by its speed; 0 with none.
+    pub(crate) fn own_jets(&self) -> f32 {
+        let pace = match (&self.drone, &self.avatar) {
+            (Some(v), _) => v.flight.vel.length() / d::FAST,
+            (_, Some(_)) => self.me.vel.length() / engine::avatar::FAST,
+            _ => return 0.0,
+        };
+        own_gain(pace)
+    }
+
     /// The drones near the view for `Models::frame`: the body, the middle, the way it faces, and whether it is a player drone.
     pub(crate) fn drones_shown(&self) -> Vec<(usize, DVec3, DVec3, bool)> {
         self.drones.iter().map(|(k, n)| (k.0 as usize, n.now(), n.player)).map(|(b, (p, f), w)| (b, p, f, w)).collect()
     }
 }
 
-/// What is written over a drone's picture: which it is, how high and far it hangs, its battery and signal, and the keys.
+/// What is written over a drone's picture: which it is, how high and far it hangs, its battery and signal (its keys stand at the left: `modes`).
 pub(crate) fn draw(app: &App, paint: &mut hud::Paint, lw: f32, lh: f32) {
     let Some(v) = &app.drone else { return };
     let ink = [0.9, 0.95, 1.0, 0.9];
@@ -220,11 +259,29 @@ pub(crate) fn draw(app: &App, paint: &mut hud::Paint, lw: f32, lh: f32) {
     if !app.world.loaded(v.feed.dock.body as usize) {
         mid(paint, lh / 2.0 + 30.0, &format!("Waiting for the picture from {}", place.name), ink);
     }
-    // the keys, for the first seconds of each picture
-    let age = v.since.elapsed().as_secs_f32();
-    if age < 12.0 {
-        let c = [1.0, 1.0, 1.0, 0.8 * (12.0 - age).min(1.0)];
-        mid(paint, lh - m - 30.0, "Walk keys fly, jump and crouch climb and sink, sprint is fast", c);
-        mid(paint, lh - m - 10.0, "Left click: lamp   Wheel: next drone   H: home   Right click: leave", c);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A drone waiting over its dock is silent, of either kind; one in flight is heard from its side; the own one by its speed.
+    #[test]
+    fn a_drone_in_flight_is_heard_and_a_waiting_one_is_not() {
+        let w = World::new(768, 256, 1);
+        let dock = w.air_over_ground(0, w.bodies[0].spawn);
+        let (c, up) = (w.block_centre(dock), phys::up(&w, w.block_centre(dock)));
+        let ear = c + up.any_orthonormal_vector() * 5.0;
+        let hear = |at: DVec3| {
+            let mut h = crate::models::Hall::default();
+            jets(c, at, ear, &mut h);
+            h.heard(&[]).pop()
+        };
+        assert!(hear(d::home(&w, dock)).is_none(), "a camera drone");
+        assert!(hear(engine::avatar::home(&w, dock) + up * (phys::HEIGHT * 0.5)).is_none(), "a player drone");
+        let at = c + up * 4.0;
+        let (row, g, way) = hear(at).unwrap();
+        assert!(row == FLY && g > 0.3 && way.dot((at - ear).normalize()) > 0.9, "{g} {way}");
+        assert!(own_gain(0.0) > 0.0 && own_gain(0.5) > own_gain(0.0) && own_gain(3.0) == OWN[1]);
     }
 }

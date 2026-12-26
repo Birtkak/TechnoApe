@@ -228,6 +228,18 @@ def iron_find(k):
         lump(k, at, r, broken, n, 20 * n)
 
 
+def shells(k):
+    """A scallop lying open side down, its ribs spread from the hinge in cream and rose, and half a blue mussel beside it, pearl inside."""
+    for a in (-52, -26, 0, 26, 52):
+        c, long = Carve(k), 11 - abs(a) // 26
+        c.block((14.5, 0, 9), (4, 2, long), lambda x, y, z, a=a: ("flint cortex rich", 6 if int(x) in (15, 16) else 3))
+        c.block((15, 2, 11), (2, 1, long - 5), ("flint cortex rich", 7))
+        c.put((0, a, 0), (16, 0, 9), (-3, 0.02 * (a + 52) / 26, 1))
+    Carve(k).block((11, 0, 8), (5, 2, 3), ("flint cortex rich", 4)).put(None, None, (0, 0.01, 0))
+    c = Carve(k).block((21, 0, 15), (5, 2, 9), ("flint rich", 4)).block((22, 0, 24), (3, 2, 2), ("flint rich", 3)).block((22, 2, 16), (3, 1, 7), ("glint rich", 5))
+    c.put((0, -24, 0), (23, 0, 19))
+
+
 def lead_find(k):
     """Galena: bright grey cubes grown through each other, their corners stepped."""
     for x, z, s, y, turn in ((14, 17, 7, 0, (0, 12, 0)), (19.5, 14.5, 6, 0, (0, 40, 0)), (16.5, 14.5, 5, 4, (8, 28, 10)), (20, 19.5, 4, 0, (0, 20, 0)), (11.5, 12.5, 3, 0, (0, 55, 0))):
@@ -1542,6 +1554,7 @@ MODELS = {
     "charcoal": ("three burnt sticks, grey with ash, their rings to be seen", charcoal, 0.4),
     "coke": ("dull grey lumps full of holes", coke, 0.4),
     "flint": ("a white-rinded nodule broken open, black inside, a flake beside it", flint, 0.7),
+    "shells": ("a ribbed scallop and half a blue mussel", shells, 0.6),
     "copper ingot": ("a sloped copper bar, two notches to break it at", ingot("copper", 2, "cut"), "0.18"),
     "bronze ingot": ("a sloped golden bar, a well along its top", ingot("bronze rich", 5, "bar", ("bronze rich", 3)), "0.18"),
     "tin ingot": ("a bright sloped bar, a well along its top", ingot("tin rich", 6, "bar", ("tin rich", 4)), "0.18"),

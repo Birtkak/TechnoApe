@@ -1119,6 +1119,12 @@ fn a_fusion_ship_comes_back_from_venus() {
             t += 1.0;
             // (as above: no meteoroids)
             s.ships.iter_mut().for_each(|k| k.hurts = Default::default());
+            // (bug 2026-12-25_23-39-32: it turned its nose at the ground to brake, on its way up and at its burn's end)
+            if let Some((k, way)) = s.ships.first().and_then(|k| Some((k, k.auto.filter(|a| matches!(a.leg, engine::ship::Leg::Rise | engine::ship::Leg::Burn))?.want?))) {
+                let q = s.world.rigid.get(k.body).unwrap().pos;
+                let dip = way.dot((q - s.world.bodies[s.world.near(q)].centre).normalize());
+                assert!(dip > -0.05, "{t} s to {to}: its nose {:.0} degrees under the horizon", -dip.asin().to_degrees());
+            }
         }
         let c = &s.clients[0];
         println!("to {to} in {t} s: {:.0} kg left, rho {:?}, {:?} C, health {}", s.tanks.values().sum::<f64>(), s.air_at(c.phys.pos).map(|a| a.rho), c.felt, c.vitals.health);
@@ -2724,6 +2730,12 @@ fn the_autopilot_goes_into_orbit_burns_and_is_caught() {
             let q = s.world.rigid.get(k.body).unwrap().pos;
             println!("{t} s: {leg:?}, {:.0} m up, {:.0} m/s, burnt {:.0} m/s of {told:.0}, path {:?}", s.world.altitude(q), s.path_speed(0).length(), engine::ship::reach(&craft, fuel) - engine::ship::reach(&craft, k.flight.fuel), s.path(q, k.flight.v));
             legs.push(leg);
+        }
+        // (bug 2026-12-25_23-39-32: too fast up, it turned its nose at the ground to brake)
+        if let Some(way) = k.auto.filter(|a| a.leg == Leg::Rise).and_then(|a| a.want) {
+            let q = s.world.rigid.get(k.body).unwrap().pos;
+            let dip = way.dot((q - s.world.bodies[s.world.near(q)].centre).normalize());
+            assert!(dip > -0.02, "{t} s: its nose {:.0} degrees under the horizon on its way up", -dip.asin().to_degrees());
         }
         last = k.flight.fuel;
         assert!(s.clients[0].vitals.dead.is_none());

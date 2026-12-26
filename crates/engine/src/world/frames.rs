@@ -272,6 +272,8 @@ impl World {
             // (the walk's ceiling made here, off the frame thread: a few tens of ms on the 4 km planet)
             let b = build(map);
             b.ceiling();
+            // (where `/goto europa` lands)
+            b.broken_ice();
             if ledger {
                 b.ore_blocks();
             }

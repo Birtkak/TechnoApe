@@ -53,7 +53,7 @@ impl Server {
         engine::zone!("tick");
         let _laps = engine::prof::laps(); // the Tracy profiler's zones at `lap.mark`s (ADR 0469)
         let mut lap = Lap::new();
-        if self.live_data && self.tick.is_multiple_of(TICK_HZ as u64) {
+        if self.live_data {
             self.watch_defs();
         }
         // A sleep's warp lands on its hour, then returns (`warp` ticks a tick; `/time set` or a load wakes it).
@@ -330,6 +330,7 @@ impl Server {
                 site_told: None,
                 site_asked: 0,
                 busy_to: 0,
+                stash_to: 0,
                 beam: None,
                 beams_sent: (Vec::new(), 0),
                 dev_hot_sent: false,
@@ -348,6 +349,7 @@ impl Server {
                 fluid: engine::fluids::WATER,
                 swing: 0,
                 gesture: 0,
+                pinged: None,
                 last: Input::default(),
             });
         }
@@ -524,7 +526,7 @@ impl Server {
                     }
                     // (creative too: it would change the mode it leaves to. Kept: Move, for F10 and a teleport; Hand, the
                     // hotbar slot only)
-                    Recv::Msg(ToServer::Dig(_) | ToServer::Strike(_) | ToServer::Seek(..) | ToServer::Craft { .. } | ToServer::Cut { .. } | ToServer::Use(_) | ToServer::Choose { .. } | ToServer::Eat | ToServer::Hit(_) | ToServer::Talk(_) | ToServer::Cart { .. } | ToServer::Creative(_)) if self.clients[i].spectator => {}
+                    Recv::Msg(ToServer::Dig(_) | ToServer::Strike(_) | ToServer::Seek(..) | ToServer::Craft { .. } | ToServer::Cut { .. } | ToServer::Use(_) | ToServer::Choose { .. } | ToServer::Eat | ToServer::Hit(_) | ToServer::Talk(_) | ToServer::Stash | ToServer::Cart { .. } | ToServer::Creative(_)) if self.clients[i].spectator => {}
                     Recv::Msg(ToServer::Edit { seq, shape, material, put }) => {
                         // Steps taken before this edit go first, so the edit falls between the same steps as predicted
                         // (ADR 0015, 0019). Ahead of the credit (below 0, to EDIT_FLOOR) steps are held back; a client
@@ -633,6 +635,8 @@ impl Server {
                     Recv::Msg(ToServer::Eat) => self.eat(i),
                     Recv::Msg(ToServer::Hit(id)) => self.hit(i, id),
                     Recv::Msg(ToServer::Talk(id)) => self.talk(i, id),
+                    Recv::Msg(ToServer::Stores(item)) => self.tell_stores(i, item),
+                    Recv::Msg(ToServer::Stash) => self.stash(i),
                     Recv::Msg(ToServer::Body { seq, id, at, material }) => {
                         let ok = self.body_edit(i, id, glam::IVec3::from_array(at), material);
                         self.clients[i].done.push((seq, ok));
@@ -666,6 +670,7 @@ impl Server {
                     Recv::Msg(ToServer::Land { body, dir, go }) => self.land_at(i, body, dir, go),
                     Recv::Msg(ToServer::Ways) => self.ways(i),
                     Recv::Msg(ToServer::Gesture(g)) => self.clients[i].gesture = g & engine::net::gesture::ALL,
+                    Recv::Msg(ToServer::Ping(at)) => self.ping(i, at),
                     Recv::Msg(ToServer::Mirror(m)) => self.clients[i].mirror = m.filter(|m| self.exists(m.at)),
                     Recv::Msg(ToServer::Match) => self.match_speed(i),
                     Recv::Msg(ToServer::Steer(h)) => self.steer(i, h),
@@ -678,7 +683,7 @@ impl Server {
                     Recv::Msg(ToServer::Plan(o)) => self.blueprint(i, o, &mut changed),
                     Recv::Msg(ToServer::Gantry(at, set)) => self.set_gantry(i, at, set),
                     Recv::Msg(ToServer::Hush(body, item)) => self.hush(body, item),
-                    Recv::Msg(ToServer::Factory { open, body }) => self.see_factory(i, open, body),
+                    Recv::Msg(ToServer::Factory { open, body, item }) => self.see_factory(i, open, body, item),
                     Recv::Msg(ToServer::FarSky(b)) => (self.clients[i].far_sky, self.clients[i].far_told) = (b.map(usize::from).filter(|b| (1..self.world.bodies.len()).contains(b)), None),
                     Recv::Msg(ToServer::Cut { shape }) => self.cut(i, shape),
                     Recv::Msg(ToServer::Design { name, shape }) => self.design(i, name, shape),
@@ -809,6 +814,7 @@ impl Server {
         // ejecta its bodies. Within `NEAR_FORESEEN` of the foreseen cell its worker's dig is used (ADR 0338), else dug
         // now; later ones fly off.
         self.sky_falls();
+        self.showers();
         let dt = 1.0 / TICK_HZ;
         let mut struck = Vec::new();
         let world = &self.world;
@@ -822,10 +828,15 @@ impl Server {
             None => tick < *due + 60 * TICK_HZ as u64,
         });
         for (hit, prev, m, foreseen) in struck {
+            // (somebody landed or built where a shower's comes down while it flew: it goes by)
+            if self.spared(foreseen.map_or(hit, |f| f.0)) {
+                continue;
+            }
             self.meteor_contact(hit, prev, m, foreseen, None, &mut changed);
             // a fall that came by itself: told to who saw it, where (`tell_fall`)
             let at = foreseen.map_or(hit, |f| f.0);
-            if self.quiet_at(at) {
+            // (a shower's was told as it came)
+            if at.body == 0 && self.quiet_at(at) {
                 self.tell_fall(at, m.p - m.v * engine::meteorites::STREAK_S);
             }
         }
@@ -1365,16 +1376,19 @@ impl Server {
         self.build_far();
         lap.mark("build_far");
         // a still view holds its sea too: the rest state's spin-up lands after as many ticks as a load took
-        if self.tick.is_multiple_of(WAVE_TICKS) && !self.still_water {
-            self.step_waves();
+        if !self.still_water {
+            self.land_waves();
+            if self.tick.is_multiple_of(WAVE_TICKS) {
+                self.step_waves();
+            }
         }
         if self.tick.is_multiple_of(TICK_HZ as u64 / 4) {
             for c in self.clients.iter_mut().filter(|c| c.creative || c.spectator) {
                 sightsee(c, &self.world);
             }
         }
-        if self.tick % FAR_TICKS == FAR_TICKS / 2 && !self.still_water {
-            self.send_waves();
+        if !self.still_water {
+            self.waves_round();
         }
         lap.mark("waves");
         if self.tick.is_multiple_of(FAR_TICKS) {
@@ -1459,7 +1473,10 @@ impl Server {
                     c.shade = radiation::shade(&self.world, eye, up);
                     c.glow = reactors.iter().map(|b| radiation::reactor(&self.world, eye, *b)).sum();
                     let was = c.sky[1] > 0.01;
-                    c.sky = radiation::sky(air, self.world.field(self.world.near(eye)));
+                    let on = self.world.near(eye);
+                    c.sky = radiation::sky(air, self.world.field(on));
+                    // (a storm bites harder on a world near the sun)
+                    c.sky[1] *= radiation::near_sun(&self.world, on);
                     c.belt = radiation::belts(&self.world, eye);
                     // (in a ship in flight what it weighs shields, and out between bodies nothing else does: `dangers`)
                     let hull = crate::dangers::aboard(&self.ships, &self.world, eye);

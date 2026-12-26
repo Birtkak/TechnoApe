@@ -48,6 +48,10 @@ mod felt;
 pub use felt::{operative, ray_dir, Dust, Felt, Rays, FELT_AT, FRAME_PROBES, RAYS, RAY_CELLS, RAY_REACH, S0, SIGMA};
 mod ground;
 mod pools;
+mod shell_sea;
+pub use shell_sea::Spans;
+#[cfg(test)]
+pub(crate) use body::fibonacci;
 
 pub const BLOCK: f64 = 1.0;
 /// The planet's sea lies this far under its nominal radius (ADR 0020); the continents decide how much of it
@@ -138,7 +142,7 @@ pub const MANTLE_STEP: i32 = 256;
 /// anorthosite highlands, mare basalt over anorthosite in the maria; Terra as at 3), 5 Mars, the third body
 /// (`bodies::Row::since`; Terra and Luna as at 4), 6 the gas giant, the fourth (step 6a; the three as at 5),
 /// 7 desert-specific gentler hills (all bodies carry generation 7; only Terra's map version changes).
-pub const GENERATION: u8 = SWARM_1;
+pub const GENERATION: u8 = SWARM_2;
 /// The generation of real gravity (ADR 0181): every body's pull from its own mass (Luna of the Moon's make-up,
 /// `bodies::Row::makeup_at`), periods by Kepler's law, the sun's mass from its row,
 /// water by its body's pull, and Terra's map baked over that year. Earlier worlds keep it all as it was.
@@ -216,11 +220,18 @@ pub const CLOSE_ORES: u8 = 41;
 /// The generation of a first malachite near the start (`ore::Kind::near_since`) and a start chosen away from cold hills (`bake::start`; the developer,
 /// 2026-12-25). Whatever else changes the ground of a new world in the same round asks for this number too.
 pub const KIND_START: u8 = 42;
+/// The generation of one sea under all of Europa's ice (`shell_sea`; the developer, 2026-12-25: "i cannot find underground oceans on europa", "a couple super small ones").
+pub const SHELL_SEA: u8 = SWARM_1;
 /// The generation whose iron craters on Luna hold iron and nickel a pick takes (`Body::struck_iron`), one with `KIND_START`.
 pub const IRON_CRATERS: u8 = 42;
-/// The generation of the round begun 2026-12-26: the ground itself is as at `KIND_START` until something asks for it. Who changes new worlds' ground
+/// The generation of the second round of 2026-12-26 (43 was handed over with the ground of `KIND_START`). It is handed over: ask for `SWARM_2`.
+pub const SWARM_1: u8 = 44;
+/// The generation of the round open now: the ground is as at `SWARM_1` until something asks for it. Who changes new worlds' ground
 /// in that round names a constant of its own, equal to this one, and asks for that, so one that comes too late moves to the next number by itself.
-pub const SWARM_1: u8 = 43;
+pub const SWARM_2: u8 = 45;
+/// The generation of more vents on Venus and more moving faults and cracks on the other worlds (`vents::on`, `quakes::Row::more`; the developer, 2026-12-26:
+/// "is environment on alien worlds harsh enough"). They are marked from the start, so an older world keeps what it has.
+pub const HARSH: u8 = SWARM_1;
 /// The block grid's warp of a world of generation `gen` (`Body::warp`): the save and the welcome carry the
 /// generation, so the grid follows from it.
 pub fn grid_warp(gen: u8) -> f64 {
@@ -433,6 +444,27 @@ impl CaveCols {
             t
         })
     }
+    /// A whole footprint's `spans`, a column each in order, merged with the caves' of `on`.
+    fn with(on: Option<&CaveCols>, spans: impl Iterator<Item = (i32, i32)>) -> CaveCols {
+        let mut t = CaveCols { cols: Vec::with_capacity((CS * CS) as usize + 1), spans: Vec::with_capacity((CS * CS) as usize) };
+        let mut here: Vec<(i32, i32)> = Vec::new();
+        for (k, s) in spans.enumerate() {
+            here.clear();
+            here.extend(on.map_or(&[][..], |c| c.get(k as u16)));
+            here.extend((s.0 < s.1).then_some(s));
+            here.sort_unstable();
+            t.cols.push((k as u16, t.spans.len() as u32));
+            let first = t.spans.len();
+            for &(lo, hi) in &here {
+                match t.spans[first..].last_mut() {
+                    Some(last) if lo <= last.1 => last.1 = last.1.max(hi),
+                    _ => t.spans.push((lo, hi)),
+                }
+            }
+        }
+        t.cols.push((u16::MAX, t.spans.len() as u32));
+        t
+    }
     /// Digs column k's span whose floor is `level` or a step over it down to `lo`.
     fn dig(&mut self, k: u16, lo: i32, level: i32) {
         let n = self.cols[..self.cols.len() - 1].binary_search_by_key(&k, |c| c.0).expect("a column of a cave");
@@ -527,6 +559,10 @@ pub struct Body {
     cave_tiles: FxMap<(u8, i32, i32), Vec<u32>>,
     /// Every column's cave spans, merged (`col_caves`), by the same footprints: made once in `set_caves`.
     cave_cols: FxMap<(u8, i32, i32), CaveCols>,
+    /// The one sea under its ice, where a world has it so (`shell_sea`).
+    shell_sea: Option<shell_sea::ShellSea>,
+    /// The places over it where the ice is thinnest (`Body::broken_ice`), once asked.
+    thin: std::sync::OnceLock<Vec<DVec3>>,
     /// The lakes on the caves' floors, their pits dug in `cave_cols` (`with_pools`).
     pools: pools::Pools,
     /// Ore bodies (ADR 0063), in the order they were made: their index is their id in the ledger. Every reader

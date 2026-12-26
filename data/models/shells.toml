@@ -1,0 +1,90 @@
+# shells (a draft of Claude's, listed in data/drafts.txt; drawn by tools/item-models.py), painted boxes at 32 px a metre:
+# a ribbed scallop and half a blue mussel
+colours = []
+item = 0.6
+
+[[part]]
+name = "body"
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [7.262, 0.0, 8.664]
+size = [5, 2, 9]
+turn = [0, -52, 0]
+uv = [62, 0]
+
+[[part.boxes]]
+at = [8.848, 2.0, 10.463]
+size = [2, 1, 4]
+turn = [0, -52, 0]
+uv = [168, 0]
+
+[[part.boxes]]
+at = [8.758, 0.02, 9.713]
+size = [5, 2, 10]
+turn = [0, -26, 0]
+uv = [32, 0]
+
+[[part.boxes]]
+at = [10.027, 2.02, 11.545]
+size = [2, 1, 5]
+turn = [0, -26, 0]
+uv = [154, 0]
+
+[[part.boxes]]
+at = [11.0, 0.04, 10.0]
+size = [5, 2, 11]
+uv = [0, 0]
+
+[[part.boxes]]
+at = [12.0, 2.04, 12.0]
+size = [2, 1, 6]
+uv = [138, 0]
+
+[[part.boxes]]
+at = [13.141, 0.06, 9.275]
+size = [5, 2, 10]
+turn = [0, 26, 0]
+uv = [32, 0]
+
+[[part.boxes]]
+at = [13.973, 2.06, 11.545]
+size = [2, 1, 5]
+turn = [0, 26, 0]
+uv = [154, 0]
+
+[[part.boxes]]
+at = [14.354, 0.08, 7.876]
+size = [5, 2, 9]
+turn = [0, 52, 0]
+uv = [62, 0]
+
+[[part.boxes]]
+at = [15.152, 2.08, 10.463]
+size = [2, 1, 4]
+turn = [0, 52, 0]
+uv = [168, 0]
+
+[[part.boxes]]
+at = [11.013, 0.01, 8.0]
+size = [5, 2, 3]
+uv = [180, 0]
+
+[[part.boxes]]
+at = [20.753, 0.0, 15.16]
+size = [5, 2, 9]
+turn = [0, -24, 0]
+uv = [90, 0]
+
+[[part.boxes]]
+at = [21.753, 2.0, 16.16]
+size = [3, 1, 7]
+turn = [0, -24, 0]
+uv = [118, 0]
+
+[[part.boxes]]
+at = [19.516, 0.0, 23.685]
+size = [3, 2, 2]
+turn = [0, -24, 0]
+uv = [196, 0]

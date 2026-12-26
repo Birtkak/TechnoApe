@@ -7,8 +7,6 @@ use engine::biomes::ROWS;
 pub(super) const REACH: u32 = engine::biomes::LEAF_REACH;
 /// Seconds a leaf cut off waits before it falls, at most (each its own share, by its cell).
 pub(super) const WAIT_S: f64 = 6.0;
-/// Most leaves one change looks through; a larger crown is left (shortcut: none falls; reach grows when met).
-const MOST: usize = 4096;
 /// A decaying leaf drops its tree's sapling one time in this many (Minecraft's 1 in 20).
 const SAPLING_ONE_IN: u64 = 20;
 /// The mean seconds a sapling on dirt or grass takes to grow into its tree (a taste default: about a day and a third).
@@ -45,62 +43,83 @@ fn is_wood(m: u16) -> bool {
     m != AIR && engine::biomes::ROWS.plants.iter().any(|p| p.trunk == m)
 }
 
-impl Server {
-    /// Leaves beside changes with no wood within `REACH` steps wait to fall, each its `WAIT_S` share. shortcut: wait
-    /// not saved (a load hangs them); placed leaves fall too; wood across a face's edge doesn't count (`round`).
-    pub(super) fn note_leaves(&mut self, changed: &[(Block, u16)]) {
-        let mut seen = BTreeSet::new();
-        // Only a gone cell (dug, burnt, fallen) cuts leaves off; water and snow don't count; a burnt trunk is ash.
-        let burnt = |m: u16| ROWS.plants.iter().any(|p| p.trunk != AIR && BLOCKS.get(p.trunk).and_then(|d| d.ash) == Some(m));
-        for &(b, m) in changed {
-            if m != AIR && !burnt(m) {
-                continue;
-            }
-            for n in round(&self.world, b).collect::<Vec<_>>() {
-                if !seen.contains(&key(n)) && !self.decaying.contains(&key(n)) && is_leaves(self.world.block(n)) {
-                    self.cut_off(n, &mut seen);
-                }
-            }
-        }
+/// What a cell is to leaf decay.
+#[derive(Clone, Copy, PartialEq)]
+enum Is {
+    Leaves,
+    Wood,
+    Other,
+}
+
+impl Is {
+    fn of(m: u16) -> Is {
+        if m == AIR { Is::Other } else if is_leaves(m) { Is::Leaves } else if is_wood(m) { Is::Wood } else { Is::Other }
+    }
+}
+
+/// The leaves round some cells, each cell asked once: in a thick forest every crown touches the next.
+struct Near<'a> {
+    world: &'a World,
+    known: HashMap<PileKey, Is>,
+    seen: HashSet<PileKey>,
+}
+
+impl<'a> Near<'a> {
+    fn new(world: &'a World) -> Self {
+        Near { world, known: HashMap::new(), seen: HashSet::new() }
     }
 
-    /// The leaves joined to `start` (by the 26 cells round) that lie past `REACH` from wood, put in `decay`.
-    fn cut_off(&mut self, start: Block, seen: &mut BTreeSet<PileKey>) {
-        let world = &self.world;
-        let mut all = vec![start];
-        seen.insert(key(start));
-        let mut k = 0;
-        while k < all.len() {
-            if all.len() > MOST {
-                return;
+    fn is(&mut self, b: Block) -> Is {
+        *self.known.entry(key(b)).or_insert_with(|| Is::of(self.world.block(b)))
+    }
+
+    /// The leaves beside `ring` not seen yet.
+    fn ring(&mut self, ring: &[Block]) -> Vec<Block> {
+        let mut next = Vec::new();
+        for n in ring.iter().flat_map(|b| round(self.world, *b)) {
+            if self.is(n) == Is::Leaves && self.seen.insert(key(n)) {
+                next.push(n);
             }
-            for n in round(world, all[k]) {
-                if is_leaves(world.block(n)) && seen.insert(key(n)) {
-                    all.push(n);
-                }
-            }
-            k += 1;
         }
-        // steps from wood, out from the leaves that touch it
-        let mut near: BTreeMap<PileKey, u32> = BTreeMap::new();
-        let mut ring: Vec<Block> = all.iter().copied().filter(|b| round(world, *b).any(|n| is_wood(world.block(n)))).collect();
-        for b in &ring {
-            near.insert(key(*b), 1);
+        next
+    }
+
+    /// Those of the leaves `may` with no wood within `REACH` steps through leaves; `rim`: the outermost of them, or all.
+    fn unheld(&mut self, may: Vec<Block>, mut rim: Vec<Block>) -> Vec<Block> {
+        let mut all = may.clone();
+        for _ in 1..REACH {
+            rim = self.ring(&rim);
+            all.extend(rim.iter().copied());
         }
-        for step in 2..=REACH {
-            let mut next = Vec::new();
-            for b in ring {
-                for n in round(world, b) {
-                    if is_leaves(world.block(n)) && !near.contains_key(&key(n)) {
-                        near.insert(key(n), step);
-                        next.push(n);
-                    }
-                }
-            }
-            ring = next;
+        // back from the wood, through what was seen
+        let mut ring: Vec<Block> = all.into_iter().filter(|b| round(self.world, *b).any(|n| self.is(n) == Is::Wood)).collect();
+        let mut held: HashSet<PileKey> = ring.iter().map(|b| key(*b)).collect();
+        for _ in 1..REACH {
+            ring = ring.iter().flat_map(|b| round(self.world, *b)).filter(|n| self.seen.contains(&key(*n)) && held.insert(key(*n))).collect();
+        }
+        may.into_iter().filter(|b| !held.contains(&key(*b))).collect()
+    }
+}
+
+impl Server {
+    /// Leaves no wood holds any more (none within `REACH` steps through leaves) once a cell near them is gone wait to fall, each
+    /// its `WAIT_S` share. Looked at: the leaves within `REACH` steps of a change, as only those can have hung on it, and those the
+    /// steps to their wood may lead through; in a thick forest every crown touches the next. shortcut: a leaf that hung on no wood
+    /// before, past `REACH` of the change, stays; the wait is not saved (a load hangs them); placed leaves fall too; wood across
+    /// a face's edge doesn't count (`round`).
+    pub(super) fn note_leaves(&mut self, changed: &[(Block, u16)]) {
+        // Only a gone cell (dug, burnt, fallen) cuts leaves off; water and snow don't count; a burnt trunk is ash.
+        let burnt = |m: u16| ROWS.plants.iter().any(|p| p.trunk != AIR && BLOCKS.get(p.trunk).and_then(|d| d.ash) == Some(m));
+        let gone: Vec<Block> = changed.iter().filter(|&&(_, m)| m == AIR || burnt(m)).map(|c| c.0).collect();
+        // out from the changes, a ring a step
+        let mut near = Near::new(&self.world);
+        let (mut may, mut ring) = (Vec::new(), gone);
+        for _ in 0..REACH {
+            ring = near.ring(&ring);
+            may.extend(ring.iter().copied());
         }
         let wait = (WAIT_S * TICK_HZ) as u64;
-        for b in all.into_iter().filter(|b| !near.contains_key(&key(*b))) {
+        for b in near.unheld(may, ring) {
             let due = self.tick + 1 + cell_hash(b, self.tick) % wait.max(1);
             if self.decaying.insert(key(b)) {
                 self.decay.insert((due, key(b)));
@@ -110,19 +129,20 @@ impl Server {
 
     /// Leaves past their wait fall, `A_TICK` at most, each rechecked; one with wood again (a log put back) stays.
     pub(super) fn drop_leaves(&mut self, changed: &mut Vec<(Block, u16)>) {
-        let mut fell = 0;
-        while fell < A_TICK {
-            let Some(&(due, k)) = self.decay.first() else { break };
-            if due > self.tick {
-                break;
-            }
-            self.decay.pop_first();
+        let mut due = Vec::new();
+        while due.len() < A_TICK && self.decay.first().is_some_and(|d| d.0 <= self.tick) {
+            let (_, k) = self.decay.pop_first().unwrap();
             self.decaying.remove(&k);
-            let b = unkey(k);
+            due.push(unkey(k));
+        }
+        due.retain(|b| is_leaves(self.world.block(*b)));
+        if due.is_empty() {
+            return;
+        }
+        let mut near = Near::new(&self.world);
+        near.seen.extend(due.iter().map(|b| key(*b)));
+        for b in near.unheld(due.clone(), due) {
             let m = self.world.block(b);
-            if !is_leaves(m) || self.held(b) {
-                continue;
-            }
             self.world.set_block(b, AIR);
             changed.push((b, AIR));
             // now and then its tree's sapling, by the cell (the same on every run)
@@ -139,31 +159,7 @@ impl Server {
                 self.lay(b, items::stacks(item, n as u32).collect(), (0, 0));
             }
             self.events.push(Event::Edit { at: b, was: m, now: AIR, by: None });
-            fell += 1;
         }
-    }
-
-    /// Whether wood lies within `REACH` steps of leaf b through leaves.
-    fn held(&self, b: Block) -> bool {
-        let w = &self.world;
-        let mut seen = BTreeSet::from([key(b)]);
-        let mut ring = vec![b];
-        for _ in 0..REACH {
-            let mut next = Vec::new();
-            for c in ring {
-                for n in round(w, c) {
-                    let m = w.block(n);
-                    if is_wood(m) {
-                        return true;
-                    }
-                    if is_leaves(m) && seen.insert(key(n)) {
-                        next.push(n);
-                    }
-                }
-            }
-            ring = next;
-        }
-        false
     }
 }
 
