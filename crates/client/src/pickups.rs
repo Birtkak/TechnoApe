@@ -49,7 +49,7 @@ impl Pickups {
         let lines = self.0.iter().filter_map(|l| Some((l, STAYS - now.saturating_duration_since(l.at).as_secs_f32())).filter(|l| l.1 > 0.0));
         for (k, (l, left)) in lines.rev().enumerate() {
             let a = (left / FADES).min(1.0);
-            let (n, held) = (format!("+{}", l.n), if l.held > l.n { l.held.to_string() } else { String::new() });
+            let (n, held) = (format!("+{}", l.n), if l.held > l.n { format!("({})", l.held) } else { String::new() });
             let room = ((wide - ICON - 24.0) / letter) as usize;
             let taken = n.len() + 1 + if held.is_empty() { 0 } else { held.len() + 1 };
             // (no room for a name that says something: picture and numbers alone)
