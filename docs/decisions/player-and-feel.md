@@ -1088,6 +1088,8 @@ out in space there is none.
 - The Keys page: `Settings::key_rows(query)`: a search row, then each group's heading and actions, then the defaults; a
   query keeps an action with a word that starts with it or a key named by it. A fixed-width table; `hud::menu` takes a
   tone per row: red for a shared key, plain text for a heading [0036].
+- The search is the first row of every settings page and finds on all of them (`Settings::rows`, 2026-12-26): settings by name or option, keys by
+  action or key, by the help's words only where those find none.
 - Waypoint marks hidden by the action `waypoint_overlay`, default K (setting `waypoints_shown`, Accessibility, on; an older
   file that had it off gets it on once, 2026-12-23) [0036].
 - Wheel: a cylinder's or cone's height while the hammer holds one, else the flight speed while flying, else the hotbar,

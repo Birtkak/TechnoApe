@@ -730,9 +730,9 @@ impl App {
             _ => None,
         }
     }
-    /// A settings page's rows: the keys page's as its search leaves them.
+    /// A settings page's rows, as the search leaves them.
     pub(crate) fn page_rows(&self, p: usize) -> Vec<Row> {
-        if p == 3 { self.settings.key_rows(&self.key_query) } else { settings::page_rows(p) }
+        if self.key_query.is_empty() { self.settings.rows(p, "") } else { self.found_rows.clone() }
     }
     /// The open page's rows' tones for `hud::menu`: a key another action shares red, a heading plain.
     pub(crate) fn menu_tones(&self) -> Vec<u8> {

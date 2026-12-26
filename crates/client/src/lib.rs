@@ -1478,6 +1478,7 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, mut window: O
         waypoints_back: Menu::Pause,
         waypoint_from_list: false,
         key_query: String::new(),
+        found_rows: Vec::new(),
         menu_since: Instant::now(),
         lit: (None, Instant::now()),
         ticks: VecDeque::new(),
