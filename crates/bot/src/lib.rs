@@ -72,6 +72,8 @@ pub enum Cmd {
     Ping(DVec3),
     /// Shares a waypoint at this offset with the others, named by the rest of the line (`ToServer::Share`).
     Share(DVec3, String),
+    /// Shares a blueprint of a row of this many of the block named (`ToServer::SharePlan`).
+    ShareRow(usize, String),
     /// The map shows this body (its number in `data/bodies.toml`), so its air is asked for; 0: the home, no other air.
     Map(u16),
     /// Items (ADR 0074): report slots, move within them, throw, pile at a cell, creative grid by name.
@@ -143,6 +145,7 @@ pub fn parse(line: &str) -> Result<Option<Cmd>, String> {
         "report" => Cmd::Report,
         "say" => Cmd::Say(w[1..].join(" ")),
         "ping" => Cmd::Ping(v()?),
+        "sharerow" => Cmd::ShareRow(w.get(1).and_then(|n| n.parse().ok()).unwrap_or(1), w.get(2..).unwrap_or_default().join(" ")),
         "share" => Cmd::Share(v()?, w.get(4..).unwrap_or_default().join(" ")),
         "map" => Cmd::Map(num(1)? as u16),
         "slots" => Cmd::Slots,
@@ -571,6 +574,7 @@ impl Bot {
                     self.asking = None;
                 }
                 Recv::Msg(ToClient::Ping { name, at, .. }) => self.notes.push(format!("{{\"bot\":{:?},\"ping\":{:?},\"by\":{name:?}}}", self.name, at.pos.to_array())),
+                Recv::Msg(ToClient::SharedPlan { by, item }) => self.notes.push(format!("{{\"bot\":{:?},\"blueprint\":{:?},\"by\":{by:?}}}", self.name, item.name())),
                 Recv::Msg(ToClient::Shared { by, spot }) => self.notes.push(format!("{{\"bot\":{:?},\"shared\":{:?},\"by\":{by:?}}}", self.name, spot.name)),
                 Recv::Msg(ToClient::Notice(n)) => self.notes.push(format!("{{\"bot\":{:?},\"notice\":{:?}}}", self.name, n.line())),
                 Recv::Msg(ToClient::Chat(t)) => self.notes.push(format!("{{\"bot\":{:?},\"chat\":{t:?}}}", self.name)),
@@ -718,6 +722,11 @@ impl Bot {
                 if let Some(b) = w.bodies.get(body) {
                     self.link.send(ToServer::Share(engine::net::Spot { name: name.clone(), body: body as u16, rel: (at - b.centre).to_array(), colour: 5, icon: 0 }));
                 }
+            }
+            Cmd::ShareRow(n, name) => {
+                use engine::blueprint::{Blueprint, Cell, Item};
+                let cells = (0..*n as i16).map(|k| Cell { at: [k, 0, 0], block: engine::blocks::BLOCKS.id(name), sets: None }).collect();
+                self.link.send(ToServer::SharePlan(Item::One(Blueprint::of(&format!("Row of {name}"), cells, Vec::new()))));
             }
             Cmd::Strike(d) => self.link.send(ToServer::Strike(w.block_at(self.feet() + *d))),
             Cmd::Bucket(d, fill) => {

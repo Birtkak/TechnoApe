@@ -229,8 +229,10 @@ pub enum ToServer {
     Tally,
     /// This player shows the others the block it looks at, `PING_M` away at most ([draft]): passed on as `ToClient::Ping`.
     Ping(Block),
-    /// This player shares a waypoint with everyone playing ([draft]): passed on as `ToClient::Shared`. Last variant.
+    /// This player shares a waypoint with everyone playing ([draft]): passed on as `ToClient::Shared`.
     Share(Spot),
+    /// This player gives a blueprint or a book of them to everyone playing ([draft]): passed on as `ToClient::SharedPlan`. Last variant.
+    SharePlan(crate::blueprint::Item),
 }
 
 /// What a player does with its body for the others to see (ADR 0625), a bit each. It changes nothing in the world: the player's
@@ -549,8 +551,10 @@ pub enum ToClient {
     Tally(crate::tally::Tally),
     /// Player `id`, called `name`, shows everyone the block at `at` ([draft]), its own ping told back to it too.
     Ping { id: u32, name: String, at: Block },
-    /// The player called `by` shares a waypoint ([draft]): it is this player's own from now on. Last variant.
+    /// The player called `by` shares a waypoint ([draft]): it is this player's own from now on.
     Shared { by: String, spot: Spot },
+    /// The player called `by` gives this player a blueprint or a book of them ([draft]), to keep. Last variant.
+    SharedPlan { by: String, item: crate::blueprint::Item },
 }
 
 impl ToClient {
@@ -864,6 +868,7 @@ pub fn fits(world: &crate::world::World, m: &ToClient) -> bool {
         ToClient::Tally(t) => t.secs.is_finite() && t.walked.is_finite(),
         ToClient::Ping { at, .. } => ok(at),
         ToClient::Shared { spot, .. } => spot.fits(world),
+        ToClient::SharedPlan { item, .. } => item.may_pass().is_ok(),
         ToClient::Aways(v) => v.iter().all(|a| ok(&a.pad) && a.from.as_ref().is_none_or(ok) && a.fits()),
         ToClient::Launches(o) => o.fits(world.bodies.len()) && o.gantries.iter().flat_map(|g| std::iter::once(&g.at).chain(&g.pad)).chain(o.pads.iter().map(|p| &p.at)).chain(o.flights.iter().map(|f| &f.from)).all(ok),
         ToClient::Site(t) => match t {
