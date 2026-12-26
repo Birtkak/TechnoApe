@@ -195,7 +195,7 @@ impl Server {
             _ if !s.craft.air && !bare && !crew.is_empty() => Check::new("Life support", Go::Care, "none on the ship, but everyone aboard has air for now"),
             _ if !s.craft.air => Check::new("Life support", bad, "none on the ship: wear a space suit with air in it"),
             Some(Airs::Good) => Check::new("Life support", Go::Go, "you can breathe in the cabin"),
-            Some(Airs::Leaks) => Check::new("Life support", bad, "the cabin leaks air: close the hatches and any holes in the walls"),
+            Some(Airs::Leaks) => Check::new("Life support", bad, engine::leak::find(body).map_or("the cabin leaks air: close its hatches and walls".into(), |l| l.says(s.helm, s.nose()))),
             Some(Airs::Broken) => Check::new("Life support", bad, "its wiring burnt out: mend it"),
             Some(Airs::Dry) => Check::new("Life support", bad, "no oxygen: put an oxygen tank in the ship life support"),
             None => Check::new("Life support", Go::Care, "filling the cabin with air: wait a moment"),

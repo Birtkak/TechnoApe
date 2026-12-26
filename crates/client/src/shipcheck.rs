@@ -6,9 +6,9 @@ use crate::hud::{self, Paint, LINE};
 use engine::rigid::Rigid;
 use engine::ship::{Pad, SHIPS};
 use engine::trim::{cells, pushes, Shown};
-use glam::{DVec3, Vec2};
+use glam::{DVec3, IVec3, Vec2};
 use std::cell::RefCell;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 const AMBER: [f32; 4] = [1.0, 0.78, 0.35, 1.0];
 const YELLOW: [f32; 4] = [1.0, 0.92, 0.25, 1.0];
@@ -18,6 +18,7 @@ const GREY: [f32; 4] = [0.66, 0.71, 0.78, 1.0];
 const HULL: [f32; 4] = [0.34, 0.39, 0.46, 0.9];
 const TANK: [f32; 4] = [0.30, 0.55, 0.85, 1.0];
 const ENGINE: [f32; 4] = [0.95, 0.52, 0.20, 1.0];
+const LEAK: [f32; 4] = [1.0, 0.16, 0.12, 1.0];
 const SEAT: [f32; 4] = [0.35, 0.90, 0.95, 1.0];
 /// The panel's width, the least it is any use at, and what is kept free either side of the middle, where the ship stands.
 const WIDE: f32 = 300.0;
@@ -29,7 +30,7 @@ const SHAFT: f32 = 4.0;
 
 /// The panel as last drawn, and what of: walking a big ship's cells takes milliseconds, and it stands still on its pad.
 #[derive(Default)]
-pub(crate) struct Drawn(RefCell<Option<((u32, Shown, f32, f32), Vec<hud::Rect>)>>);
+pub(crate) struct Drawn(RefCell<Option<((u32, Shown, f32, f32, u64), Vec<hud::Rect>)>>);
 
 /// A cell's colour, and which shows when several lie behind each other: what flies the ship before its walls. A piece of a large engine or tank
 /// looks as its heart does.
@@ -44,7 +45,8 @@ fn look(m: u16) -> (u8, [f32; 4]) {
 }
 
 /// A ship seen along one way across: `right` is the way that is right on the drawing.
-fn view(p: &mut Paint, b: &Rigid, t: &Shown, right: DVec3, at: [f32; 4]) {
+/// `leak`: the cells its air gets out at, marked over all else.
+fn view(p: &mut Paint, b: &Rigid, t: &Shown, leak: &[IVec3], right: DVec3, at: [f32; 4]) {
     let [x, y, w, h] = at;
     let along = |v: DVec3| Vec2::new(v.dot(right) as f32, v.z as f32);
     // the drawing's cells, and the ends of the ship on it
@@ -84,6 +86,11 @@ fn view(p: &mut Paint, b: &Rigid, t: &Shown, right: DVec3, at: [f32; 4]) {
         }
     }
     lay(run);
+    let holes: BTreeSet<(i32, i32)> = leak.iter().map(|c| along(c.as_dvec3() + 0.5)).map(|q| (q.y.floor() as i32, q.x.floor() as i32)).collect();
+    for (row, col) in holes {
+        let (a, top) = on(Vec2::new(col as f32, row as f32 + 1.0));
+        p.rect(a, top, px, px, LEAK, 0);
+    }
     // an arrow for each engine that is one on this drawing: up from under it, or from the side for a side thruster
     let mut arrows: BTreeMap<(i32, i32, i32), f64> = BTreeMap::new();
     for (c, m) in cells(b) {
@@ -138,9 +145,9 @@ fn arrow(p: &mut Paint, tip: (f32, f32), way: [f32; 2], long: f32) {
 }
 
 /// The panel at the right of the screen: nothing where there is no room beside the ship.
-fn panel(p: &mut Paint, b: &Rigid, t: &Shown) {
+fn panel(p: &mut Paint, b: &Rigid, t: &Shown, leak: &[IVec3]) {
     let w = WIDE.min(p.w / 2.0 - COUNT - 16.0).floor();
-    let foot = 3.0 * LINE + 12.0;
+    let foot = if leak.is_empty() { 3.0 } else { 4.0 } * LINE + 12.0;
     let h = (w * 1.9 + LINE + foot).min(p.h - 200.0).floor();
     let each = ((h - LINE - 12.0 - foot) / 2.0).floor();
     if w < LEAST || each < 90.0 {
@@ -155,7 +162,7 @@ fn panel(p: &mut Paint, b: &Rigid, t: &Shown) {
     for (k, (say, right)) in [("From behind", nose.cross(DVec3::Z)), ("From the side", nose)].into_iter().enumerate() {
         let top = y + LINE + 12.0 + k as f32 * each;
         p.text(x + 12.0, top, say, GREY);
-        view(p, b, t, right, [x + 6.0, top + LINE, w - 12.0, each - LINE]);
+        view(p, b, t, leak, right, [x + 6.0, top + LINE, w - 12.0, each - LINE]);
     }
     let foot = y + h - foot;
     p.rect(x + 14.0, foot + 4.0, 8.0, 8.0, YELLOW, 0);
@@ -164,16 +171,22 @@ fn panel(p: &mut Paint, b: &Rigid, t: &Shown) {
     p.text(x + 28.0, foot + LINE, "Engines, and push", WHITE);
     let say = if even { "Even".to_string() } else { format!("Lopsided: handles {:.0} %", t.even * 100.0) };
     p.text(x + 12.0, foot + 2.0 * LINE + 2.0, &say, if even { GREEN } else { AMBER });
+    if !leak.is_empty() {
+        p.rect(x + 14.0, foot + 3.0 * LINE + 6.0, 8.0, 8.0, LEAK, 0);
+        p.text(x + 28.0, foot + 3.0 * LINE + 2.0, "Air gets out here", LEAK);
+    }
 }
 
 impl App {
     pub(crate) fn shipcheck_draw(&self, p: &mut Paint) {
         let Some((h, t)) = self.helm.as_ref().filter(|h| h.pad != Pad::Off && !self.liftoff.leaving(h.body, std::time::Instant::now())).and_then(|h| Some((h, h.trim?))) else { return };
         let Some(b) = self.world.rigid.get(h.body) else { return };
-        let (of, mut kept) = ((h.body, t, p.w, p.h), self.shipcheck.0.borrow_mut());
+        // (its cells are walked for a leak again only when the checklist says something else of its air)
+        let (of, mut kept) = ((h.body, t, p.w, p.h, self.liftoff.air()), self.shipcheck.0.borrow_mut());
         if kept.as_ref().is_none_or(|k| k.0 != of) {
             let mut own = Paint::new(p.w, p.h);
-            panel(&mut own, b, &t);
+            let leak = engine::leak::find(b).map_or(Vec::new(), |l| l.spots);
+            panel(&mut own, b, &t, &leak);
             *kept = Some((of, own.out));
         }
         p.out.extend(kept.iter().flat_map(|k| &k.1));
@@ -185,7 +198,7 @@ mod tests {
     use super::*;
     use engine::blocks::{AIR, BLOCKS};
     use engine::trim::Trim;
-    use glam::{DQuat, IVec3};
+    use glam::DQuat;
 
     /// A ship with its tanks all on one side, drawn at every size of the screen: all on it, clear of the ship, and the middle of its weight left
     /// of its engine from behind when that is the side its tanks are on.
@@ -207,7 +220,7 @@ mod tests {
         let mut drawn = 0;
         for (_, _, _, w, h) in crate::ui_fit::ui_sizes() {
             let mut p = Paint::new(w, h);
-            panel(&mut p, &b, &shown);
+            panel(&mut p, &b, &shown, &[]);
             assert!(p.out.iter().all(|r| r.xy.iter().all(|c| (-1.0..=1.0).contains(c)) && r.xy[0] * w / 2.0 > COUNT), "{w} x {h}");
             assert!(p.out.len() < 4000, "{}", p.out.len());
             drawn += !p.out.is_empty() as usize;
@@ -217,5 +230,18 @@ mod tests {
             }
         }
         assert!(drawn > 0);
+        // a hole two blocks tall in its left wall: seen from behind both blocks at the left, from the side as well, and in the list under them
+        let leak = [IVec3::new(3, 8, 6), IVec3::new(3, 8, 7)];
+        for (_, _, _, w, h) in crate::ui_fit::ui_sizes() {
+            let (mut plain, mut p) = (Paint::new(w, h), Paint::new(w, h));
+            panel(&mut plain, &b, &shown, &[]);
+            panel(&mut p, &b, &shown, &leak);
+            let red: Vec<_> = p.out.iter().filter(|r| r.colour == LEAK && r.glyph == 0).collect();
+            assert!(p.out.iter().all(|r| r.xy.iter().all(|c| (-1.0..=1.0).contains(c))), "{w} x {h}");
+            assert!(!plain.out.iter().any(|r| r.colour == LEAK) && (red.len() == 5 || p.out.is_empty()), "{w} x {h}: {}", red.len());
+            if let (Some(hole), Some(mid)) = (red.first(), p.out.iter().find(|r| r.colour == YELLOW)) {
+                assert!(hole.xy[0] < mid.xy[0], "{w} x {h}: on the left from behind");
+            }
+        }
     }
 }
