@@ -243,7 +243,7 @@ chairs, beds, pods, carts, cockpits, airship wheels, rovers and diving crafts; t
 - Between two worlds only that press gets the pilot up; the server no longer takes `Input::down` for it there.
 - Alternative rejected: Shift gets out only where it had no other use. Then it would sink a ship over the ground and get you up in space.
 
-### A copilot sees all the pilot sees and flies nothing ([draft], 2026-12-26)
+### A copilot sees all the pilot sees and flies nothing (ADR 0740, 2026-12-26)
 
 The developer asked for a seat that "cannot fly but can have 3rd person view and look at all the other tools and engine etc".
 - A `copilot seat` is a part of its own (`Part::mate`), not a second cockpit: the ship check still wants exactly one of those. Any number of them may be aboard, on ships and
