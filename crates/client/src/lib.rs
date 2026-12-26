@@ -54,6 +54,7 @@ mod modes;
 pub mod models;
 mod photo;
 mod pins;
+mod stores;
 mod piles;
 mod ragdoll;
 mod rigid;
@@ -1447,6 +1448,7 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, mut window: O
         guide: Default::default(),
         globe,
         factory: Default::default(),
+        stores: Default::default(),
         alarms: Default::default(),
         waypoint_file,
         waypoints_back: Menu::Pause,

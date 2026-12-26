@@ -560,6 +560,8 @@ pub(crate) struct App {
     pub(crate) globe: crate::globe::State,
     /// The map's Factory view (ADR 0592, factory.rs).
     pub(crate) factory: crate::factory::State,
+    /// What the chests hold and where an item lies (`stores`).
+    pub(crate) stores: crate::stores::State,
     /// The alarms from the factories ([draft], alarms.rs).
     pub(crate) alarms: crate::alarms::State,
     /// What the keys page's search holds (bugs/2026-11-11_13-13-42); a new page starts it empty.

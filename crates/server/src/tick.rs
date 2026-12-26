@@ -633,6 +633,7 @@ impl Server {
                     Recv::Msg(ToServer::Eat) => self.eat(i),
                     Recv::Msg(ToServer::Hit(id)) => self.hit(i, id),
                     Recv::Msg(ToServer::Talk(id)) => self.talk(i, id),
+                    Recv::Msg(ToServer::Stores(item)) => self.tell_stores(i, item),
                     Recv::Msg(ToServer::Body { seq, id, at, material }) => {
                         let ok = self.body_edit(i, id, glam::IVec3::from_array(at), material);
                         self.clients[i].done.push((seq, ok));

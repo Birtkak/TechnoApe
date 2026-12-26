@@ -109,6 +109,7 @@ mod voyage;
 mod tide;
 mod weight;
 mod arrival;
+mod stores;
 mod street;
 pub use replay::*;
 
