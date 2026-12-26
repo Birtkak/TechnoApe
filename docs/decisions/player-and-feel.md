@@ -1574,6 +1574,17 @@ Claude's choice in the same round, not judged by the developer yet.
 - Kept as the line of item 0 (`output::POWER`) in kJ, so the save's part `output` needs no change; the server adds each body's step once a second.
 - PROTOCOL 0x7A_004C (`Overview::power` and `grid`; `ToServer::Factory::item` may be 0).
 
+### Who makes and who uses an item ([draft], 2026-12-26)
+An item's page said that iron ran short, not where it is made, nor what eats it, nor whether more smelters would help. Claude's choice in the same round,
+not judged by the developer yet.
+- Under the graph, side by side: the two kinds of machine that make the most of it and the two that use the most, how many of each worked in the last 5 minutes
+  and what they do a minute together; "(+3 more)" counts the kinds left out. A click finds the nearest, as a row of the machines that stand still does.
+- "Too few make it: build more" only when it is true: every machine that made it works, none of their kind stands still, next to nothing is left over and
+  another machine waits for it. In any other case the trouble is power, room or a belt, and the rows under it say which.
+- A kind's numbers are counted by kind in the same buckets as the item's (`Count::kinds`), so they add up to the number above them.
+- What one machine makes a minute stands in its recipe and in its window (at full power there), so how many are needed can be planned.
+- PROTOCOL stays 0x7A_004C, not out yet (`Overview::parts`).
+
 ### Alarms from far factories (ADR 0663, 2026-12-24)
 The developer's call, 2026-12-24: "Mars has no power" or "Luna's titanium stopped" reaches the player wherever they are, with one press to go there.
 Calm by rule: one line a trouble, said once, and only its root. It is no screen of its own: the lines stand under their worlds in the map's Factory view.

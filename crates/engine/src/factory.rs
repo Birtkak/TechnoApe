@@ -166,6 +166,39 @@ impl Power {
     }
 }
 
+/// The machines of one kind that made, or used, an item in the last minutes: how many, their part of what is made (used) a minute, and the one nearest to
+/// the player.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Part {
+    pub machine: u16,
+    pub n: u32,
+    pub rate: f32,
+    pub at: Block,
+}
+
+/// Who makes and who uses an item, the most first, at most `PARTS` kinds each.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct Parts {
+    pub made: Vec<Part>,
+    pub used: Vec<Part>,
+    /// How many kinds of each there are beside those.
+    pub more: (u16, u16),
+    /// Every machine that makes it is at work, all of it is used and others still wait for it: only more of them help.
+    pub short: bool,
+}
+
+pub const PARTS: usize = 2;
+
+impl Parts {
+    fn fits(&self) -> bool {
+        [&self.made, &self.used].into_iter().all(|v| v.len() <= PARTS && v.iter().all(|p| crate::blocks::BLOCKS.get(p.machine).is_some() && p.rate.is_finite() && p.rate >= 0.0))
+    }
+    /// The cells it names.
+    pub fn cells(&self) -> impl Iterator<Item = &Block> {
+        self.made.iter().chain(&self.used).map(|p| &p.at)
+    }
+}
+
 /// What the overview shows of one body (`ToClient::Factory`).
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct Overview {
@@ -188,6 +221,8 @@ pub struct Overview {
     pub asleep: bool,
     /// The item asked for (`ToServer::Factory`), over time.
     pub graph: Option<Graph>,
+    /// Who makes and uses it.
+    pub parts: Parts,
 }
 
 /// Rows of a list at most, and places.
@@ -207,6 +242,7 @@ impl Overview {
             && self.power.as_ref().is_none_or(Power::fits)
             && self.rates.iter().all(|r| crate::items::ITEMS.known(r.item) && rate(r.made) && rate(r.used))
             && self.graph.as_ref().is_none_or(Graph::fits)
+            && self.parts.fits()
             && self.stuck.iter().all(|s| item(s.item) && (s.machine == 0 || crate::blocks::BLOCKS.get(s.machine).is_some()))
     }
 }
@@ -221,6 +257,8 @@ const MINUTE: usize = 12;
 const FEW: u32 = 50;
 
 type Bucket = HashMap<(u16, u16), Moved>;
+/// By body, item and machine.
+type Kinds = HashMap<(u16, u16, u16), Moved>;
 
 /// What the machines made and used, by body and item, in buckets of `BUCKET_S`, the newest last: not saved, it fills again after a load. `long`
 /// is: what they made over hours, and in all.
@@ -228,17 +266,37 @@ type Bucket = HashMap<(u16, u16), Moved>;
 pub struct Count {
     now: Bucket,
     past: VecDeque<Bucket>,
+    /// The same by the kind of machine as well.
+    kinds: (Kinds, VecDeque<Kinds>),
     /// The energy made and used on each body and not in `long` yet, J.
     energy: BTreeMap<u16, (f64, f64)>,
     pub long: Output,
 }
 
 impl Count {
-    /// A machine on `body` moved `n` of `item`: made (+) or used (-).
-    pub fn add(&mut self, body: u16, item: u16, n: i64) {
-        let e = self.now.entry((body, item)).or_default();
-        let to = if n > 0 { &mut e.0 } else { &mut e.1 };
-        *to = to.saturating_add(n.unsigned_abs().min(u32::MAX as u64) as u32);
+    /// A `machine` on `body` moved `n` of `item`: made (+) or used (-).
+    pub fn add(&mut self, body: u16, machine: u16, item: u16, n: i64) {
+        for e in [self.now.entry((body, item)).or_default(), self.kinds.0.entry((body, item, machine)).or_default()] {
+            let to = if n > 0 { &mut e.0 } else { &mut e.1 };
+            *to = to.saturating_add(n.unsigned_abs().min(u32::MAX as u64) as u32);
+        }
+    }
+
+    /// What each kind of machine on `body` made and used of `item` a minute, over the same time as `rates` tells of it.
+    pub fn kinds(&self, body: u16, item: u16) -> Vec<(u16, f32, f32)> {
+        let mut by: BTreeMap<u16, [(u64, u64); 2]> = BTreeMap::new();
+        let first = self.kinds.1.is_empty().then_some(&self.kinds.0);
+        for (k, b) in first.into_iter().chain(self.kinds.1.iter().rev()).enumerate() {
+            for (&(_, _, machine), n) in b.iter().filter(|(k, _)| k.0 == body && k.1 == item) {
+                for t in &mut by.entry(machine).or_default()[if k < MINUTE { 0 } else { 1 }..] {
+                    (t.0, t.1) = (t.0 + n.0 as u64, t.1 + n.1 as u64);
+                }
+            }
+        }
+        let few = by.values().map(|t| t[1].0 + t[1].1).sum::<u64>() < FEW as u64;
+        let (of, most) = if few { (1, BUCKETS) } else { (0, MINUTE) };
+        let a_minute = 60.0 / (self.past.len().clamp(1, most) as u32 * BUCKET_S) as f32;
+        by.into_iter().map(|(m, t)| (m, t[of].0 as f32 * a_minute, t[of].1 as f32 * a_minute)).collect()
     }
 
     /// So many J were made and used on `body`.
@@ -259,8 +317,10 @@ impl Count {
         // (what is less than one waits for more: a lamp's 40 W is one in five turns)
         self.energy.values_mut().for_each(|e| (e.0, e.1) = (e.0 % 1e3, e.1 % 1e3));
         self.past.push_back(std::mem::take(&mut self.now));
+        self.kinds.1.push_back(std::mem::take(&mut self.kinds.0));
         if self.past.len() > BUCKETS {
             self.past.pop_front();
+            self.kinds.1.pop_front();
         }
     }
 
@@ -322,14 +382,39 @@ mod tests {
         c.rates(0).iter().find(|r| r.item == item).map_or((0.0, 0.0), |r| (r.made, r.used))
     }
 
+    /// The kinds of machine add up to what is told of the item, in a fast line (the last minute) and in a slow one (all five).
+    #[test]
+    fn the_kinds_add_up_to_the_item() {
+        for (every, stops) in [(1, 20), (15, 60)] {
+            let mut c = Count::default();
+            for k in 0..60 {
+                if k % every == 0 {
+                    c.add(0, 1, 7, 2);
+                    if k < stops {
+                        c.add(0, 2, 7, 1);
+                        c.add(0, 2, 7, -1);
+                    }
+                    c.add(3, 1, 7, 9);
+                    c.add(0, 1, 8, 9);
+                }
+                c.turn();
+                let kinds = c.kinds(0, 7);
+                let sum = kinds.iter().fold((0.0, 0.0), |s, k| (s.0 + k.1, s.1 + k.2));
+                let all = of(&c, 7);
+                assert!((sum.0 - all.0).abs() < 0.01 && (sum.1 - all.1).abs() < 0.01, "{k}: {kinds:?} of {all:?}");
+            }
+            assert_eq!(c.kinds(0, 7)[1].1 > 0.0, every > 1, "one that stopped makes nothing a minute after");
+        }
+    }
+
     /// A steady line reads its rate from its first bucket on, and nothing a minute after it stops; bodies are kept apart.
     #[test]
     fn a_steady_line_reads_its_rate_and_stops() {
         let mut c = Count::default();
         for k in 0..100 {
-            c.add(0, 7, 5);
-            c.add(0, 8, -10);
-            c.add(3, 7, 1);
+            c.add(0, 1, 7, 5);
+            c.add(0, 1, 8, -10);
+            c.add(3, 1, 7, 1);
             c.turn();
             assert_eq!((of(&c, 7), of(&c, 8)), ((60.0, 0.0), (0.0, 120.0)), "bucket {k}");
         }
@@ -350,7 +435,7 @@ mod tests {
     #[test]
     fn power_is_counted_over_time() {
         let mut c = Count::default();
-        c.add(2, 7, 1);
+        c.add(2, 1, 7, 1);
         for _ in 0..120 {
             (0..BUCKET_S).for_each(|_| c.energy(2, 5e6, 40.0));
             c.turn();
@@ -373,7 +458,7 @@ mod tests {
         let mut c = Count::default();
         for k in 0..240 {
             if k % 24 == 0 {
-                c.add(0, 7, 1);
+                c.add(0, 1, 7, 1);
             }
             c.turn();
             if k >= BUCKETS {

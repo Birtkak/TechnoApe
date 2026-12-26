@@ -275,7 +275,7 @@ impl Server {
             let burnt = burnt(fuel, f.slots[engine::furnace::FUEL]);
             let (lit, smoke) = (fuel_burnt(&burnt), smoke_of(&burnt));
             self.removed += before - water(f);
-            self.factory.note(self.tick, k, &moved);
+            self.factory.note(self.tick, k, def.block, &moved);
             if !def.generates && !def.open && !engine::boiler::formed(def.block) {
                 self.alarms.made(self.tick, k, &moved);
             }

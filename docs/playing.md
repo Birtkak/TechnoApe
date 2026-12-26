@@ -69,7 +69,8 @@ Moved out of CLAUDE.md (principle 15) so a feature's keys do not touch the file 
   of the planet work, which stand still and why, and what is made and used a minute; on the globe a red square on each that stands still.
   Click a row to see its nearest machine on the map and have it marked in the world until you are there. Another planet's factory:
   its row in the list. The wheel goes through a list; click an item for its graph over 10 minutes, 1 hour or 10 hours, how much was ever made of it, and
-  which machines wait for it. The watts at its top right open the same page for power: made, used, how long the batteries last, and what takes the most.
+  which machines wait for it; and which machines make it and use it, how much each kind: click one to find the nearest. "Too few make it: build more"
+  stands there when all that make it work, all of it is used and others still wait. The watts at its top right open the same page for power: made, used, how long the batteries last, and what takes the most.
   Off-screen: `acts="1:say:/start compute,6:factory"`, `globe:mode:factory`; `factory:0` clicks the first row,
   `factory:item:iron ingot` opens an item and `factory:item:power` the power, `factory:span:1` shows its hour, `factory:rows:8` turns the list.
 - Signal lights ([draft]): every machine has a small light on top. Green: it works. Amber, slowly breathing: it waits (nothing to do, or full). Red, blinking twice: it is stuck

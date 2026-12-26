@@ -7,7 +7,7 @@ use crate::nav::{self, Waypoint};
 use crate::places::View;
 use crate::{globe, App};
 use engine::blocks::BLOCKS;
-use engine::factory::{Overview, Power, Rate, Stuck, Why};
+use engine::factory::{Overview, Part, Power, Rate, Stuck, Why, PARTS};
 use engine::items::{Stack, ITEMS};
 use engine::net::ToServer;
 use engine::output::{Graph, POINTS, POWER};
@@ -70,8 +70,9 @@ pub(crate) struct Page {
 /// What a click on the panel does.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) enum Key {
-    /// Row k of the machines that stand still; the item's page; back from it; its span.
+    /// Row k of the machines that stand still; of those that use (true) or make the item; the item's page; back from it; its span.
     Stuck(usize),
+    Part(bool, usize),
     Item(u16),
     Back,
     Span(usize),
@@ -94,13 +95,15 @@ struct ItemPage {
     back: [f32; 4],
     spans: [[f32; 4]; SPANS.len()],
     graph: [f32; 4],
+    /// Who makes it and who uses it, side by side: whether it uses, its place in its list, and where.
+    parts: Vec<(bool, usize, [f32; 4])>,
 }
 
 impl Layout {
     /// What there is to click, and where.
     pub(crate) fn keys(&self, o: Option<&Overview>) -> Vec<(Key, [f32; 4])> {
         let rates = o.map_or(&[][..], |o| &o.rates);
-        let page = self.item.iter().flat_map(|i| std::iter::once((Key::Back, i.back)).chain(i.spans.iter().enumerate().map(|(k, r)| (Key::Span(k), *r))));
+        let page = self.item.iter().flat_map(|i| std::iter::once((Key::Back, i.back)).chain(i.spans.iter().enumerate().map(|(k, r)| (Key::Span(k), *r))).chain(i.parts.iter().map(|&(u, k, r)| (Key::Part(u, k), r))));
         let rows = self.stuck.iter().map(|(k, r)| (Key::Stuck(*k), *r)).chain(self.rates.iter().filter_map(|(k, r)| Some((Key::Item(rates.get(*k)?.item), *r))));
         page.chain(rows).chain(self.power.map(|r| (Key::Item(POWER), r))).collect()
     }
@@ -120,10 +123,16 @@ pub(crate) fn layout(frame: [f32; 4], o: Option<&Overview>, page: &Page) -> Layo
     let dark = |s: &Stuck| matches!(s.why, Why::NoPower | Why::Slow);
     if let Some(item) = page.item {
         // (the graph has what its rows under it leave)
-        let (y, foot) = (top + 152.0, 24.0 + TITLE + ROW * if item == POWER { OF_POWER } else { OF_ITEM } as f32 + 6.0);
+        // (what was told of the item before says nothing of this one)
+        let told = o.graph.as_ref().is_some_and(|g| g.item == item);
+        let who = if item == POWER { 0.0 } else { TITLE + ROW * PARTS as f32 };
+        let (y, foot) = (top + 152.0, 24.0 + TITLE + who + ROW * if item == POWER { OF_POWER } else { OF_ITEM } as f32 + 6.0);
         let each = (w - 24.0) / SPANS.len() as f32;
         let graph = [x + 12.0, y + KEY + 8.0, w - 24.0, (top + h - y - KEY - 8.0 - foot).max(60.0)];
-        let of = graph[1] + graph[3] + 24.0 + TITLE;
+        let of = graph[1] + graph[3] + 24.0 + TITLE + who;
+        let half = (w - 24.0) / 2.0;
+        let part = |used: bool, n: usize| (0..n.min(PARTS)).map(move |k| (used, k, [x + 8.0 + if used { half + 8.0 } else { 0.0 }, graph[1] + graph[3] + 24.0 + TITLE + ROW * k as f32, half, ROW - 4.0]));
+        let parts = if !told || item == POWER { Vec::new() } else { part(false, o.parts.made.len()).chain(part(true, o.parts.used.len())).collect() };
         let (about, users): (Vec<usize>, usize) = if item == POWER {
             let about: Vec<usize> = o.stuck.iter().enumerate().filter(|(_, s)| dark(s)).map(|(k, _)| k).take(DARK).collect();
             let users = o.power.as_ref().map_or(0, |p| p.users.len()).min(OF_POWER.min(room(of)).saturating_sub(about.len()));
@@ -131,7 +140,7 @@ pub(crate) fn layout(frame: [f32; 4], o: Option<&Overview>, page: &Page) -> Layo
         } else {
             (o.stuck.iter().enumerate().filter(|(_, s)| s.item == item).map(|(k, _)| k).take(OF_ITEM.min(room(of))).collect(), 0)
         };
-        let page = ItemPage { item, span: page.span.min(SPANS.len() - 1), back: [x + 8.0, top + 8.0, w - 16.0, KEY], spans: std::array::from_fn(|k| [x + 12.0 + each * k as f32, y, each - 4.0, KEY]), graph };
+        let page = ItemPage { item, span: page.span.min(SPANS.len() - 1), back: [x + 8.0, top + 8.0, w - 16.0, KEY], spans: std::array::from_fn(|k| [x + 12.0 + each * k as f32, y, each - 4.0, KEY]), graph, parts };
         let under = of + ROW * if item == POWER { users.max(1) } else { 0 } as f32;
         return Layout { frame, stuck: rows(under, &mut about.into_iter()), rates: Vec::new(), power: None, users: rows(of, &mut (0..users)), item: Some(page) };
     }
@@ -156,6 +165,9 @@ fn bar(p: &mut Paint, rows: &[(usize, [f32; 4])], n: usize) {
         p.rect(x, a[1] + h * *from as f32 / n as f32, 3.0, h * rows.len() as f32 / n as f32, [1.0, 1.0, 1.0, 0.55], 0);
     }
 }
+
+/// Beside the title of what is held up: all that make it work, and it is not enough.
+const FEW: &str = "Too few make it: build more";
 
 /// What a machine that stands still says of itself.
 pub(crate) fn why(s: &Stuck) -> String {
@@ -403,7 +415,32 @@ pub(crate) fn draw(p: &mut Paint, l: &Layout, name: &str, o: Option<&Overview>, 
             }
             return stuck_rows(p, l, o, far, lit, look);
         }
+        let half = w / 2.0;
+        // (the kinds with no room among the rows)
+        let list = |s: &str, more: u16| if more > 0 && g.is_some() { format!("{s} (+{more} more)") } else { s.to_string() };
+        title(p, y, &list("MADE BY", o.parts.more.0));
+        p.text_px(x + half + 4.0, y + 9.0, &list("USED BY", o.parts.more.1), hud::CYAN, px);
+        // (nothing told yet of an item just clicked: no word of nobody)
+        for (dx, none) in [(12.0, o.parts.made.is_empty()), (half + 4.0, o.parts.used.is_empty())] {
+            if none && g.is_some() {
+                p.text_px(x + dx, y + TITLE + 10.0, "No machine of late", DIM, px);
+            }
+        }
+        for &(used, k, r) in &i.parts {
+            let Some(m) = (if used { &o.parts.used } else { &o.parts.made }).get(k) else { continue };
+            if lit == Some(Key::Part(used, k)) {
+                p.rect(r[0], r[1], r[2], r[3], [0.20, 0.25, 0.32, 1.0], 0);
+            }
+            slot(p, &r);
+            look(p, m.machine, r[0] + 3.0, r[1] + 3.0, 32.0);
+            p.text_px(r[0] + 44.0, r[1] + 2.0, &fit(BLOCKS.get(m.machine).map_or("machine", |d| d.name.as_str()), r[2] - 48.0, px), INK, px);
+            p.text_px(r[0] + 44.0, r[1] + 20.0, &fit(&format!("{} x: {} / min", m.n, count(m.rate)), r[2] - 48.0, px), if used { USED } else { GOOD }, px);
+        }
+        let y = y + TITLE + ROW * PARTS as f32;
         title(p, y, "HELD UP");
+        if o.parts.short && g.is_some() {
+            right(p, x + w - 12.0, y + 9.0, FEW, USED);
+        }
         if l.stuck.is_empty() {
             p.text_px(x + 12.0, y + TITLE + 10.0, "No machine is held up by it.", GOOD, px);
         }
@@ -527,6 +564,13 @@ impl App {
         let (lw, lh) = self.ui_size();
         match self.factory_layout(lw, lh).keys(self.factory_told()).get(k).map(|k| k.0) {
             Some(Key::Stuck(k)) => self.factory_click(k),
+            Some(Key::Part(used, k)) => {
+                let m = self.factory_told().and_then(|o| (if used { &o.parts.used } else { &o.parts.made }).get(k)).cloned();
+                if let Some(m) = m {
+                    let what = self.factory.page.item.map_or("", |i| ITEMS.name(i));
+                    self.factory_show(m.at, format!("{}: {} {what}", BLOCKS.get(m.machine).map_or("machine", |d| d.name.as_str()), if used { "uses" } else { "makes" }));
+                }
+            }
             Some(Key::Item(i)) => self.factory.page.item = Some(i),
             Some(Key::Back) => self.factory.page.item = None,
             Some(Key::Span(k)) => self.factory.page.span = k,
@@ -684,11 +728,18 @@ pub(crate) mod tests {
     fn an_items_page_has_its_graph_and_what_it_holds_up() {
         let mut o = full();
         let iron = ITEMS.named("iron ingot").unwrap();
+        let of = |m: &str, n: u32| Part { machine: BLOCKS.id(m), n, rate: 12_345.6, at: o.stuck[0].at };
+        o.parts = engine::factory::Parts { made: vec![of("electric furnace", 1234)], used: vec![of("industrial assembler", 1234), of("crusher", 1)], more: (0, 12), short: true };
+        o.graph = Some(Graph { item: POWER, ever: (0, 0), spans: Default::default() });
         let page = Page { item: Some(iron), span: 1, ..Page::default() };
+        assert!(layout(frame(1280.0, 720.0), Some(&o), &page).item.unwrap().parts.is_empty(), "what was told of another item");
+        assert!(hud::text_width("HELD UP") + 24.0 < W - 24.0 - hud::text_width(FEW));
+        o.graph.as_mut().unwrap().item = iron;
         let l = layout(frame(1280.0, 720.0), Some(&o), &page);
         assert_eq!(l.stuck.iter().map(|s| s.0).collect::<Vec<_>>(), [2], "the furnaces full of it");
         let keys = l.keys(Some(&o));
-        assert_eq!(keys.iter().map(|k| k.0).collect::<Vec<_>>(), [Key::Back, Key::Span(0), Key::Span(1), Key::Span(2), Key::Stuck(2)]);
+        assert_eq!(keys.iter().map(|k| k.0).collect::<Vec<_>>(), [Key::Back, Key::Span(0), Key::Span(1), Key::Span(2), Key::Part(false, 0), Key::Part(true, 0), Key::Part(true, 1), Key::Stuck(2)]);
+        assert!(keys.iter().enumerate().all(|(n, (_, a))| keys[..n].iter().all(|(_, b)| a[0] + a[2] <= b[0] || b[0] + b[2] <= a[0] || a[1] + a[3] <= b[1] || b[1] + b[3] <= a[1])), "none over another");
         assert!(keys.iter().all(|(_, b)| b[1] + b[3] <= l.frame[1] + l.frame[3]));
         // (a graph of a line that stops and starts, made and used, and of nothing)
         let v = |f: fn(u32) -> (u32, u32)| (0..POINTS as u32).map(f).collect::<Vec<_>>();

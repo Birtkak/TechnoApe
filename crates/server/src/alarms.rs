@@ -360,7 +360,7 @@ impl Server {
 
 /// Whether block `m` is a machine that makes a thing of its own: it digs, or works what is put in it (not a generator, a boiler or an open fire, whose
 /// ash is not what they are for).
-fn makes(m: u16) -> bool {
+pub(super) fn makes(m: u16) -> bool {
     let digs = || drills::mine_way(m).is_some() || diggers::is_digger(m) || luna::is_harvester(m);
     RECIPES.furnace(m).map_or_else(digs, |d| !d.generates && !d.open && !engine::boiler::formed(d.block))
 }
