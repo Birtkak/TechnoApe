@@ -129,6 +129,7 @@ pub mod signal;
 pub mod signs;
 pub mod site;
 pub mod starts;
+pub mod rules;
 pub mod same;
 pub mod sky;
 pub mod telescope;

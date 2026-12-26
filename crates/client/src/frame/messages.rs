@@ -524,6 +524,7 @@ impl App {
                         self.audio.play("ui.done", None, 1.0, 1.0, false);
                     }
                 }
+                Recv::Msg(ToClient::Rules(r)) => self.rules = r,
                 Recv::Msg(ToClient::Tally(t)) => self.tally = Some(t),
                 Recv::Msg(ToClient::Factory(o)) => self.factory.told = Some(o),
                 Recv::Msg(ToClient::Signs(v)) => {

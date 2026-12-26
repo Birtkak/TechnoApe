@@ -2771,7 +2771,7 @@ kept by the server's world and each client's from the same spans: `phys::blocked
 rigid bodies or vehicles yet), so a line is walked into and stood on and a pole is not walked through. A span whose line passes through
 a solid block is refused ("blocked"); a solid block is not placed in a line's, a post's or a crossarm's cell (`edit::changes`, as where
 a player stands). The aim's ray meets the lines (`Lines::ray`, 0.2 m round them): the line nearer than the aimed block is outlined,
-`ToServer::LookSpan` reads it as its own edge of the graph (`ToClient::Cable` at its first pole; panel: flow, loss, 11 kV, metres), and
+`ToServer::LookSpan` reads it as its own edge of the graph (`ToClient::Cable` at its first pole; panel: flow, loss, metres), and
 the place button on it with the coil or a pick, `ToServer::UseSpan`, takes that one span down and gives its coil back (PROTOCOL 0x7A_0023).
 The review (2026-12-18): a pole or a span whose pieces would meet a player's or an animal's box is refused ("in the way"), and a box
 already inside one (a ride into it, a spawn on it) takes any move that leaves it no deeper in, so nothing is held for good; the index

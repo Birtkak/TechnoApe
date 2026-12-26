@@ -517,6 +517,8 @@ pub(crate) enum Menu {
     News,
     /// The player's own to-do list of this world (`notes`).
     Notes,
+    /// The world's own rules (`rules`).
+    Rules,
     /// Waypoint k's own page: its name, colour, icon and where it shows (bugs/2026-11-11_13-15-26).
     Waypoint(usize),
     /// The choices for row `.1` (`nav::COLOUR_ROW` and the two after it) of waypoint `.0`'s page, all drawn; a click takes
@@ -668,7 +670,7 @@ pub(crate) fn menu_fit(h: f32) -> usize {
 }
 
 /// The main menu's rows.
-const PAUSE: [&str; 8] = ["Back to game", "Settings", "Waypoints", "Overlays", "Your ape", "To-do list", "Main menu", "Quit game"];
+const PAUSE: [&str; 9] = ["Back to game", "Settings", "Waypoints", "Overlays", "Your ape", "To-do list", "World rules", "Main menu", "Quit game"];
 
 /// How many of the main menu's `n` rows show on a UI `h` pixels high: all where they stand on the screen (no hotbar shows under it), so
 /// "Quit game" needs no scrolling at 1280 x 720; else as on any page.
@@ -809,6 +811,9 @@ impl App {
         if self.menu == Some(Menu::Overlays) {
             return self.overlay_rows().into_iter().map(|r| r.1).collect();
         }
+        if self.menu == Some(Menu::Rules) {
+            return crate::rules::rows(self.rules).into_iter().map(|r| r.1).collect();
+        }
         if self.menu == Some(Menu::News) {
             return self.news_rows().into_iter().map(|r| r.1).collect();
         }
@@ -844,6 +849,7 @@ impl App {
                 });
                 rows.collect()
             }
+            Some(Menu::Rules) => crate::rules::rows(self.rules).into_iter().map(|r| r.0).collect(),
             Some(Menu::News) => self.news_rows().into_iter().map(|r| r.0).collect(),
             Some(Menu::Credits) => credits(crate::upscale::DLSS_BUILT).into_iter().map(|r| r.0.to_string()).chain(["Back".into()]).collect(),
             Some(Menu::Worlds) => {
@@ -1262,7 +1268,7 @@ impl App {
                 2 => self.set_menu(Some(Menu::Credits)),
                 _ => {}
             },
-            (Some(Menu::Pause), 7) => self.finish(),
+            (Some(Menu::Pause), 8) => self.finish(),
             (Some(Menu::Pause), 2) => {
                 self.waypoints_back = Menu::Pause;
                 self.set_menu(Some(Menu::Waypoints));
@@ -1416,7 +1422,9 @@ impl App {
             (Some(Menu::Ape), k) => self.ape_press(k, back),
             (Some(Menu::Pause), 5) => self.set_menu(Some(Menu::Notes)),
             (Some(Menu::Notes), k) => self.notes_press(k, back),
-            (Some(Menu::Pause), 6) => self.start_again(TITLE_ARGS[2..].iter().map(|s| s.to_string()).collect()),
+            (Some(Menu::Pause), 6) => self.set_menu(Some(Menu::Rules)),
+            (Some(Menu::Rules), k) => self.rules_press(k),
+            (Some(Menu::Pause), 7) => self.start_again(TITLE_ARGS[2..].iter().map(|s| s.to_string()).collect()),
             (Some(Menu::Confirm), 0) => {
                 self.revert = None;
                 self.save_settings();
