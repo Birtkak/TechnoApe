@@ -1199,7 +1199,7 @@ enthalpies, 52.5 kWh/kg H2 for electrolysis (IEA 2021): 24 MJ/kg O2 from ice, 36
 charge used. Where the head cannot breathe or the air harms, it breathes from the tank, and only while the tank has
 air does the air outside harm nothing (an empty suit is no gas mask); its heater draws `heater` W/K under `warm`
 (`vitals::suit_power_draw`) and while charged the core feels at least `warm`. Its `cooler` holds the body under 28 C
-in the same way ([draft, 2026-12-26]: Luna's noon killed a player in it within five minutes, and no text said so): 2.4 W/K, some 20 minutes of that noon.
+in the same way (ADR 0709, 2026-12-26: Luna's noon killed a player in it within five minutes, and no text said so): 2.4 W/K, some 20 minutes of that noon.
 An oxygen tank in hand, the place button, fills it while the suit lacks air (`items::refill`, the tank's grams drawn; dry, its empty tank).
 The charging bench fills it (`items::charge`, 2026-12-24). No suit: the 30-second breath rule stays. HUD: O2 and BAT
 bars right of the core's sign, from the worn stack's payload (no wire change).
@@ -1256,7 +1256,7 @@ developer's absence, all `[draft]`:
 - Silicon panels lose 0.45 % a degree over 60 C: nothing changes at home, on Luna or on Mars; at Mercury a panel gives about what it gives at home. The
   `solar dish` (4 m2, a quarter made current, needs the ceramic) does not lose: 9 kW there, 1.4 kW at home.
 - Her danger is her day. The `mirror suit` (a space suit in aluminium with a cooler) lasts a quarter of an hour at noon and most of an hour by night, on its
-  battery; the space suit cools for five minutes there ([draft, 2026-12-26]).
+  battery; the space suit cools for five minutes there (ADR 0709, 2026-12-26).
 Nothing new is saved or sent. Block ids 2900 to 2999 are Mercury's. Alternatives rejected: a rule that names the body (no fakes); a boiler run by mirrors
 (no water there to spare). Open: every number, once played.
 
@@ -3369,7 +3369,7 @@ The developer's calls, from a list of what felt slow or double in the game ("Do 
 - The ore washer is off the main path. `alumina` is made in the chemical reactor as well (2 crushed bauxite to 3 at 160 C, 15 s); the washer's own row stays for
   worlds that leach in one. The battery's page points on to aluminium.
 
-### Decoration by age (ADR 0714, 2026-12-26)
+### Decoration by age (ADR 0712, 2026-12-26)
 The developer's call: "more deocration depending on tech level". Five sets of 12 to 16 blocks (ids 1800 to 2299 set aside, 100 an age): camp, steam, electric, compute and space. Each
 set has walls or floors, a seat, a light and things that stand or move, listed in `docs/playing.md`.
 - **The age is in the recipe, not in a lock**: each takes something its age makes (red bricks and the checkered floor alone go by their look), so a base shows how far its players are. Nothing is hidden before.

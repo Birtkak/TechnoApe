@@ -1120,7 +1120,7 @@ For the map's landing spots. `Server::bound_at`: a body and a direction from its
 - Such a hop is paid for as a throw to that place (`ship::throw`), twice where no air brakes it; for a trip to another world half way round is reckoned, since where it arrives is not known
   before. Over the place by 100 m or less it only lands. The place is forgotten on landing, by a hand on the stick, and by another trip.
 
-### A ship nobody gave a place finds one itself ([draft, 2026-12-26])
+### A ship nobody gave a place finds one itself (ADR 0708, 2026-12-26)
 
 The developer: "do some more testing that each planet is visitable". Measured on three new worlds, 400 places a body (`cargo run --example stocks`): a small ship that
 came straight down stood level on 48 % of Callisto, 37 % of Rhea, 33 % of Phoebe and 1 % of Hyperion; 1 % of Io was lava and 2 % of Titan methane, where it
@@ -1245,7 +1245,7 @@ Rejected: only real sizes (flashes, seen in the numbers); rocks that travel alon
 Open: a ship that keeps pace with a belt far from any world may see its rocks smear a little while the picture is built up over frames; they cast no
 shadow; the drone and the telescope see them as the eye does.
 
-### Rocks are solid for ships ([draft] solid rocks, 2026-12-26)
+### Rocks are solid for ships (ADR 0710, 2026-12-26)
 The developer, 2026-12-25: "all these astroids are fake", and of the two ways offered to make them real the first: hitting one damages the ship, and the autopilot
 steers around them. Not landing on them, nor mining. Ends "scenery: nothing meets them" of 0675 and 0676. The rest are taste defaults.
 - **What is met is what is drawn** (`engine::rocks`): at the place, the size and the turn it shows at the ship's speed, made of the same 44 cubes a side. So the
@@ -1280,7 +1280,7 @@ The developer: "make rings and dust rings look better". Looks alone, in every wo
 - Rejected: a picture painted once and laid over them (it blurs from near); rocks out to where the sheet ends (hundreds of thousands).
 - Open: a moon behind the rings is drawn over them, for they are part of the sky; how strong the spokes and the glow of the dust are is a taste call.
 
-### Meteorites fall on the worlds without air, and more of the ground moves (ADR 0713, 2026-12-26)
+### Meteorites fall on the worlds without air, and more of the ground moves (ADR 0711, 2026-12-26)
 The developer asked whether the alien worlds are harsh enough. By numbers (`harsh_tests::how_harsh_is_each_world`) cold, heat, pressure and radiation were,
 but on nineteen worlds nothing ever happened. The rest is Claude's pick, every number a taste default:
 - `data/strikes.toml`: a shower of 1 to 5 meteorites, once in 10 to 25 minutes for each walker out under the open sky on a world without air (not Io,
