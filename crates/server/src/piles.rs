@@ -719,6 +719,7 @@ impl Server {
                 self.clients[i].tell(Notice::new(Tone::Care, "seat", "Somebody is in it", "Take another one"));
                 return;
             }
+            let claimed = if BLOCKS.get(self.world.block(at)).is_some_and(|d| d.lie) { self.home_line(at) } else { "" };
             let c = &mut self.clients[i];
             if c.vitals.dead.is_none() && self.world.block_centre(at).distance(c.phys.pos) <= items::BENCH_REACH {
                 // (sat again while seated: it still stands up where it stood before the first)
@@ -732,7 +733,7 @@ impl Server {
                     if home {
                         c.marks.home = Some(at);
                     }
-                    let line = if home { "This is your home now: you wake here if you die" } else { "This is not your home: leave room to stand on the bed" };
+                    let line = if home { claimed } else { "This is not your home: leave room to stand on the bed" };
                     c.tell(Notice::told(Tone::Info, "home", line));
                 }
             }
@@ -766,6 +767,7 @@ impl Server {
         // A bed claimed only in sight: nothing solid on the eye-to-stand line (no wall into another's room).
         let p = self.clients[i].phys.pos;
         let bed = leaves && vitals::sleeping_place(&self.world, at) && clear_line(&self.world, p + phys::up(&self.world, p) * phys::EYE, vitals::wake_at(&self.world, at), at);
+        let claimed = if bed { self.home_line(at) } else { "" };
         let c = &mut self.clients[i];
         if near && c.vitals.dead.is_none() && window == Some("workbench") {
             c.bench = Some(at);
@@ -792,7 +794,7 @@ impl Server {
             // a sleeping place claimed (needs.md): a respawn wakes it here while it stands
             let answer = if bed {
                 c.marks.home = Some(at);
-                "This is your home now: you wake here if you die"
+                claimed
             } else {
                 "You cannot sleep here: put a torch beside the leaves and leave room to stand"
             };

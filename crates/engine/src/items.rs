@@ -1184,9 +1184,9 @@ pub fn shift(a: &mut [Slot], i: usize, b: Option<&mut [Slot]>, j: usize, n: u16)
 }
 
 /// Sort (2026-11-30): (from, to, n) moves tidying the pack's open rows (not the hotbar): stacks merged, then laid from
-/// the first row in `ItemDefs::all` order, fuller first. Plain `rule` moves.
-pub fn sort_moves(slots: &[Slot]) -> Vec<(usize, usize, u16)> {
-    sort_moves_in(slots, (ROWS_AT..open(slots).min(APE_SLOTS).min(slots.len())).collect())
+/// the first row in `ItemDefs::all` order, fuller first. Plain `rule` moves. A slot whose bit is in `locked` stays as it is.
+pub fn sort_moves(slots: &[Slot], locked: u64) -> Vec<(usize, usize, u16)> {
+    sort_moves_in(slots, (ROWS_AT..open(slots).min(APE_SLOTS).min(slots.len())).filter(|k| locked & 1 << k == 0).collect())
 }
 
 /// Sort's moves within the slots `pack` of `slots` (the pack's open rows, or a chest's every slot).
@@ -1224,10 +1224,10 @@ pub fn sort_moves_in(slots: &[Slot], pack: Vec<usize>) -> Vec<(usize, usize, u16
 }
 
 /// Quick-stack (2026-11-30): (ape slot, container slot, n) moves taking from the pack's open rows every item the
-/// container `into` already holds: matching stacks first, then empty slots. Plain moves.
-pub fn stack_moves(ape: &[Slot], into: &[Slot]) -> Vec<(usize, usize, u16)> {
+/// container `into` already holds: matching stacks first, then empty slots. Plain moves. A slot whose bit is in `locked` stays.
+pub fn stack_moves(ape: &[Slot], into: &[Slot], locked: u64) -> Vec<(usize, usize, u16)> {
     let (mut a, mut c, mut moves) = (ape.to_vec(), into.to_vec(), Vec::new());
-    for j in ROWS_AT..open(ape).min(APE_SLOTS).min(ape.len()) {
+    for j in (ROWS_AT..open(ape).min(APE_SLOTS).min(ape.len())).filter(|j| locked & 1 << j == 0) {
         let Some(st) = a[j].filter(|st| into.iter().flatten().any(|t| t.item == st.item && t.payload == st.payload)) else { continue };
         let same = |t: &Slot| t.is_some_and(|t| t.item == st.item && t.payload == st.payload && t.n < ITEMS.stack(t.item));
         // its stacks with room first, then the empty slots, until the slot is emptied or the container full
@@ -1939,7 +1939,7 @@ mod tests {
         s[ROWS_AT + 9] = Some(Stack::new(second, 4));
         s[ROWS_AT + 17] = Some(Stack::new(first, 5));
         let before = (count(&s, first), count(&s, second));
-        let moves = sort_moves(&s);
+        let moves = sort_moves(&s, 0);
         assert!(!moves.is_empty(), "an untidy pack moves");
         for (a, b, n) in moves {
             assert!(shift(&mut s, a, None, b, n) && ape_fits(&s), "each move is a plain one: {a} {b} {n}");
@@ -1948,7 +1948,28 @@ mod tests {
         assert_eq!(s[2], Some(Stack::new(second, 3)), "the hotbar is not the pack's");
         assert_eq!(&s[ROWS_AT..ROWS_AT + 3], &[Some(Stack::new(first, 7)), Some(Stack::new(second, 14)), None], "merged, in order");
         assert!(s[ROWS_AT + 3..APE_SLOTS].iter().all(Option::is_none));
-        assert!(sort_moves(&s).is_empty(), "sorted already: nothing to move");
+        assert!(sort_moves(&s, 0).is_empty(), "sorted already: nothing to move");
+    }
+
+    #[test]
+    fn a_locked_slot_stays_when_the_pack_is_sorted_or_put_away() {
+        use super::*;
+        let id = |n: &str| ITEMS.named(n).unwrap();
+        let (flint, stick) = (id("flint"), id("stick"));
+        let mut s = ape();
+        s[ROWS_AT + 1] = Some(Stack::new(flint, 3));
+        s[ROWS_AT + 6] = Some(Stack::new(flint, 4));
+        s[ROWS_AT + 7] = Some(Stack::new(stick, 5));
+        // the first place, empty, and the flint of the seventh
+        let locked = 1 << ROWS_AT | 1 << (ROWS_AT + 6);
+        let chest = vec![Some(Stack::new(flint, 1)), None];
+        assert_eq!(stack_moves(&s, &chest, locked), [(ROWS_AT + 1, 0, 3)]);
+        for (a, b, n) in sort_moves(&s, locked) {
+            assert!(shift(&mut s, a, None, b, n));
+        }
+        assert_eq!((s[ROWS_AT], s[ROWS_AT + 6]), (None, Some(Stack::new(flint, 4))));
+        assert!(s[ROWS_AT + 1].is_some() && s[ROWS_AT + 2].is_some() && s[ROWS_AT + 7].is_none(), "the rest is tidied round them");
+        const { assert!(APE_SLOTS <= 64) }; // a bit each
     }
 
     /// A chest sorts as the pack does, all its slots (bugs/2026-11-30_20-24-43).
@@ -1983,7 +2004,7 @@ mod tests {
         let mut chest = vec![None; CHEST_SLOTS];
         chest[2] = Some(Stack::new(flint, 1));
         chest[7] = Some(Stack::new(stick, ITEMS.stack(stick) - 1));
-        for (a, k, n) in stack_moves(&s, &chest) {
+        for (a, k, n) in stack_moves(&s, &chest, 0) {
             assert!(shift(&mut s, a, Some(&mut chest), k, n), "a plain move: {a} {k} {n}");
         }
         assert_eq!((s[0], s[ROWS_AT], s[ROWS_AT + 3], s[ROWS_AT + 5]), (Some(Stack::new(flint, 4)), None, None, Some(Stack::new(fibre, 2))), "the hotbar and what the chest lacks stay");
@@ -2030,7 +2051,7 @@ mod tests {
         assert_eq!(s[CRAFT_AT], Some(Stack::new(flint, 5)), "the grid is not gathered from");
         // a short list of slots (a bot before its first inventory): nothing, no panic (the review)
         let short = vec![Some(Stack::new(flint, 1)), None, Some(Stack::new(flint, 2))];
-        assert!(gather_moves(&short, 0).is_empty() && sort_moves(&short).is_empty());
+        assert!(gather_moves(&short, 0).is_empty() && sort_moves(&short, 0).is_empty());
     }
 
     #[test]

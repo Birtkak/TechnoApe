@@ -12,6 +12,8 @@ const RED: [f32; 3] = [1.0, 0.42, 0.18];
 /// Dots of the ring round an area on the map, and the least of its radius there, px.
 const DOTS: usize = 40;
 const LEAST_PX: f32 = 7.0;
+/// This near a geyser's mouth the ground is called by it, m.
+const BY_MOUTH: f64 = 25.0;
 
 /// How hard the ground shakes by a vent in phase `p`, `s` s from its eruption's start (0 to 1): in short bouts while it stirs, closer and
 /// harder towards the end, without a break while it erupts, once hard as the ground falls in (`falls`).
@@ -94,6 +96,12 @@ impl App {
         })
     }
 
+    /// What the ground's tag says by a geyser's mouth: when it blows next, None away from one.
+    pub(crate) fn geyser_ground(&self) -> Option<String> {
+        let (j, _) = self.world.mouth_under(self.me.pos, BY_MOUTH)?;
+        Some(j.next_in(self.world.time).map_or("geyser, blowing".into(), |s| resting("geyser", "blows", s)))
+    }
+
     /// The vents of the body the map looks at: a ring of dots round each one's area, bright while it stirs or erupts, and its name where there
     /// is room.
     pub(crate) fn vents_draw(&self, p: &mut hud::Paint, at: &dyn Fn(DVec3) -> Option<(f32, f32)>) {
@@ -140,10 +148,10 @@ fn ring(v: &Vent, radius: f64, edge: f32, at: &dyn Fn(DVec3) -> Option<(f32, f32
         .collect()
 }
 
-/// A vent at rest: its name, what it does and in how many minutes (bug 2026-12-25_23-15-15: one waited at an ice volcano that
+/// A vent at rest: its name, what it does and in how long (bug 2026-12-25_23-15-15: one waited at an ice volcano that
 /// was three quarters of an hour from its next eruption, and nothing said so).
 fn resting(what: &str, does: &str, secs: f64) -> String {
-    format!("{what}, {does} in {:.0} min", (secs / 60.0).ceil())
+    format!("{what}, {does} in {}", engine::notice::wait(secs))
 }
 
 #[cfg(test)]
@@ -153,6 +161,7 @@ mod tests {
     #[test]
     fn a_vent_at_rest_says_when_it_goes_next() {
         assert_eq!(resting("ice volcano", "erupts", 2650.0), "ice volcano, erupts in 45 min");
+        assert_eq!(resting("geyser", "blows", 27.3), "geyser, blows in 28 s");
         let v = Vent { dir: DVec3::Z, reach: 100.0, kind: Kind::Lava };
         for t in (0..20_000).step_by(37) {
             let (t, n) = (t as f64, v.next_in(7, 3, t as f64));
