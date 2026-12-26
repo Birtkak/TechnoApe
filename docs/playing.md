@@ -581,6 +581,8 @@ Moved out of CLAUDE.md (principle 15) so a feature's keys do not touch the file 
   4 metres a second and 32 items a second at full power, 30 W by wire. It is laid, turned and fed as the conveyor is and joins with it; the slower of two in a row sets the
   pace. A sorter it feeds keeps up with it; funnels do too. Ctrl+U over an old line swaps its belts for it and leaves what lies on them. `/give fast conveyor 64`.
   Check: `cargo test -p engine a_fast_belt`, `cargo test -p server an_old_line_becomes_a_fast_one`.
+- How much one machine makes ([draft]): a recipe of a machine says it a minute under its time, and the pointer over that text lists all it gives and takes; with an
+  assembler open its recipes say it too. The window of a machine at work says it beside how far it is, at full power. `acts="4:inventory,7:view:solder,8:point:600:200"`.
 - The `belt tunnel` ([draft]; `["C C", "PPP"]`: 2 conveyors and 3 iron plates make 2) takes a line under whatever is in its way: set one down at the end of a belt, then a second
   further on in the same line, with up to 7 blocks between them. The first is the way in, the second becomes the way out by itself. Items keep their order and pace, and the
   power goes through too (10 W an end). It takes from behind only. `/give belt tunnel 8`. Check: `cargo test -p engine a_tunnel`, `cargo test -p server a_belt_tunnel`.
@@ -887,8 +889,8 @@ Moved out of CLAUDE.md (principle 15) so a feature's keys do not touch the file 
 - **Upgrade in one sweep**: `Ctrl+U` and two corners lays out the better kind of every machine there (`Ctrl+Shift+U` the plainer); a robot
   swaps each in place, contents and settings kept. What is better than what: `data/upgrades.toml`.
 - `Ctrl+Z` takes back what you laid out, `Ctrl+Y` lays it out again.
-- **The window** (`L`): keep, name, delete; books hold 64 each (`Shift`+wheel in hand turns the page); Copy text gives a line to send to a
-  friend, Paste text takes one. They are kept in `blueprints.txt` beside the settings, for every world you play.
+- **The window** (`L`): keep, name, delete; books hold 64 each (`Shift`+wheel in hand turns the page); Share gives the chosen blueprint or
+  book to everyone playing, who find it on top of their own; Copy text gives a line to send to a friend who isn't, Paste text takes one. They are kept in `blueprints.txt` beside the settings, for every world you play.
 - For films: `acts=` takes `prints`, `prints:blocks`, `bp:copy`, `cut`, `clear`, `upgrade`, `down`, `paste`, `undo`, `redo`, `turn`, `flip`, `bp:ghost:<block>`,
   `bp:use:<n>` (the n-th kept, from 0).
 
@@ -1033,7 +1035,7 @@ ordinary and `play` builds have no hooks at all.
 - A chest's lid is up while you have it open. Others' chests are not seen to open yet.
 - Emotes (2026-12-23): hold V, move the mouse to Wave, Point or Sit and let go; the others near you see it. A wave lasts 3 s, pointing 6 s along your look, sitting until you walk, jump or crouch (or Sit again); you can wave or point sitting down, and working with your hands ends a wave or a point. A chair, a stool or a bench is sat on. Off-screen: `acts="1:emote:wave"` (`point`, `sit`), the wheel `emotes`, let go `emotes-`; a bot `gesture sit wave`, `gesture off`. Check: `cargo test -p server gestures`.
 - Ping (2026-12-26): look at a place within 512 m and press the key left of 1 (`` ` ``, rebindable: "Ping: show others a place"). Everyone sees your name and how far it is over that place, through what stands between, and on the compass, for 12 s; your arm points at it. One a player, the last. Off-screen `acts="1:ping"`; a bot `ping dx dy dz`. Check: `cargo test -p server a_ping`.
-- Sharing a waypoint (2026-12-26): "Share with friends" on a waypoint's card on the map, or on its page. Everyone else playing then has it among their own waypoints, to rename, hide or delete as they like; one that stands there already is not doubled. A card says with whom it is shared. A bot `share dx dy dz <name>`. Check: `cargo test -p server a_waypoint_is`.
+- Sharing a waypoint (2026-12-26): "Share with friends" on a waypoint's card on the map, or on its page. Everyone else playing then has it among their own waypoints, to rename, hide or delete as they like; one that stands there already is not doubled. A card says with whom it is shared. A bot `share dx dy dz <name>`; `sharerow <n> <block>` shares a blueprint. Check: `cargo test -p server a_waypoint_is`.
 - Photo mode (2026-12-23): F6. The interface is gone and the camera leaves your eyes: the walk keys, jump and crouch move it (sprint faster), the mouse turns it, Q and E tilt it, the wheel zooms 1x to 3x, F5 goes to your face, your back or your own eyes, V held gives the emotes. Left click or F2 saves the picture to `screenshots/<UTC time>.png` in the game's folder; F6 or Esc leaves. The camera stays within 6 m of your head and where your head can see it, so not behind a wall. The world runs on and you stand still: being hurt ends it. Off-screen: `acts="1:photo,3:photo:1,0.3,2.5,5:screenshot"` (metres to the right, up and ahead of you).
 - F2 saves the screen as it is, the interface with it, at any time (2026-12-23). Off-screen `screenshot`.
 - Lighting a fire (2026-12-25): the bow drill without tinder says so on a card; on a fire with no fuel it opens the window. Charcoal put under

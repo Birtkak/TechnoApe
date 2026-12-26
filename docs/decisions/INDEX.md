@@ -729,3 +729,4 @@ States: `in force`; `amended by NNNN` (the topic document states the current for
 | 0719 | Power has its own page in the Factory view, behind the watts: made, used, stored, over time, and what takes the most; kept as item 0 of `output` | [player-and-feel.md](player-and-feel.md) - Power has its page in the Factory view | in force |
 | 0720 | Acid rain on Venus burns and stops machines without a roof | [bodies-and-orbits.md](bodies-and-orbits.md) - Acid rain on Venus burns and stops machines without a roof | in force |
 | 0721 | Hurricanes go round Titan's poles | [bodies-and-orbits.md](bodies-and-orbits.md) - Hurricanes go round Titan's poles | in force |
+| 0722 | A blueprint or a book is shared by giving a copy to everyone playing (`ToServer::SharePlan`); the map and the blueprint window say themselves what a card says of sharing | [player-and-feel.md](player-and-feel.md) - A blueprint is shared the same way | in force |
