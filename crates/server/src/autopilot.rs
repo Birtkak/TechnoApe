@@ -32,6 +32,8 @@ const IN: f64 = 2.6;
 /// Its engines light once they point within this of the way they burn, radians; the seconds it turns ahead of the burn.
 const TRUE: f64 = 0.35;
 const TURNS_S: f64 = 10.0;
+/// This near the place to leave from, or right over from it, a ship takes off to either side, as the sine of that angle.
+const FAR_SIDE: f64 = 0.2;
 
 /// By hand: how far to either side of the best place the burn may be, radians; the share of the speed that may lack once the engines are off, and the
 /// angle its way may be off the level then, as a cosine (its computer mends both, at what that costs); the share of a trip the crossing then takes.
@@ -126,7 +128,9 @@ impl Server {
         // (straight up and level: the push that holds it up while it goes slower than round)
         let held = (k.round * k.round - k.level.length_squared()) / k.r;
         // the way round: the one it goes, else the shorter one to the far side
-        let ahead = if k.level.length() > 0.5 * k.round { k.level.normalize() } else { (-way).reject_from(k.up).try_normalize().unwrap_or(k.up.any_orthonormal_vector()) };
+        // (at the far side already every way is as short: it keeps to the one it goes, or it would turn back at each step and never get round)
+        let back = (-way).reject_from(k.up);
+        let ahead = if k.level.length() > 0.5 * k.round || back.length() < FAR_SIDE && k.level.length() > 1.0 { k.level.normalize() } else { back.try_normalize().unwrap_or(k.up.any_orthonormal_vector()) };
         let stick = match a.leg {
             // (engines that push less than it weighs, of a ship too big to land: its speed across first, borne by the air's end)
             Leg::Rise if s.craft.orbit && k.most < 1.3 * k.round * k.round / k.r && k.level.length() < k.round - 2.0 => {
@@ -209,7 +213,7 @@ impl Server {
     /// What it takes ship `c` weighing `mass` to be caught by body `t` and land there, m/s.
     fn arrives(&self, c: &Craft, mass: f64, t: usize) -> f64 {
         let (g, r) = (self.world.surface_g(t), self.world.bodies[t].radius);
-        ship::away(g, r) + if self.world.bodies[t].gas || c.orbit { 0.0 } else { ship::well(c, mass, g, 0.0, true) }
+        ship::away(g, r) + if self.world.bodies[t].gas || c.orbit { 0.0 } else { ship::sink(c, mass, (g, r), 0.0, ship::CLEAR) }
     }
 
     /// How ship `s` at `p` gets from its orbit to body `t`, flown by hand or waiting to burn; None where it goes round nothing.
