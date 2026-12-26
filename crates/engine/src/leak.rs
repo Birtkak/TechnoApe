@@ -21,16 +21,18 @@ pub enum Why {
     Hole,
     /// Block `m` stands there, and is no wall.
     Through(u16),
-    /// More than `MOST` blocks are missing.
+    /// More than `MOST` blocks are missing, or a side of it.
     Wide,
     /// The life support has no room round it at all.
     Bare,
+    /// Nothing found open within the most cells one life support fills.
+    Big,
 }
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Leak {
     pub why: Why,
-    /// The cells of the ship's body it is at.
+    /// The cells of the ship's body it is at, one at least.
     pub spots: Vec<IVec3>,
 }
 
@@ -53,13 +55,14 @@ pub fn find(b: &Rigid) -> Option<Leak> {
     let shut = |c: IVec3| b.solid(c) || open_door(b.cell(c)).is_some();
     let room: HashSet<IVec3> = units.iter().flat_map(|u| ship::closed(b.dims, shut, *u, ship::MOST)).collect();
     if !room.is_empty() {
-        return Some(doors(b, &room));
+        return Some(doors(b, &room).unwrap_or(Leak { why: Why::Big, spots: units }));
     }
     Some(hole(b, &units, shut))
 }
 
-/// The open doors of `room`, shut but for them, that lead out of the ship (one to a closet lets nothing out).
-fn doors(b: &Rigid, room: &HashSet<IVec3>) -> Leak {
+/// The open doors of `room`, shut but for them, that lead out of the ship (one to a closet lets nothing out). None: they join it to rooms too big
+/// together.
+fn doors(b: &Rigid, room: &HashSet<IVec3>) -> Option<Leak> {
     let beside: HashSet<IVec3> = room.iter().flat_map(|c| FACES.map(|d| *c + d)).filter(|c| open_door(b.cell(*c)).is_some()).collect();
     let out = |from: IVec3| {
         let (mut seen, mut todo) = (HashSet::from([from]), vec![from]);
@@ -75,8 +78,7 @@ fn doors(b: &Rigid, room: &HashSet<IVec3>) -> Leak {
     spots.sort_unstable_by_key(|c| (c.z, c.y, c.x));
     // (a door two blocks tall is one)
     let feet: Vec<IVec3> = spots.iter().copied().filter(|c| !spots.contains(&(*c - IVec3::Z))).collect();
-    let door = feet.first().map_or(AIR, |c| b.cell(*c));
-    Leak { why: Why::Open { door, n: feet.len() }, spots }
+    feet.first().map(|c| Leak { why: Why::Open { door: b.cell(*c), n: feet.len() }, spots })
 }
 
 /// How many of its six ways out are open from cell `c` to the edge of the ship.
@@ -87,7 +89,10 @@ fn ways(b: &Rigid, shut: &impl Fn(IVec3) -> bool, c: IVec3) -> usize {
 /// The fewest blocks that keep the air round `units` from the open, the outermost where there is a choice: a least cut between the cells deep inside
 /// and those outside (each cell of air may be filled once).
 fn hole(b: &Rigid, units: &[IVec3], shut: impl Fn(IVec3) -> bool) -> Leak {
-    let outside = |c: IVec3| !within(b, c) || ways(b, &shut, c) >= OUTSIDE;
+    // (each cell is asked for by all its neighbours, and its ways are six walks through the ship)
+    let known = std::cell::RefCell::new(HashMap::<IVec3, usize>::new());
+    let open = |c: IVec3| *known.borrow_mut().entry(c).or_insert_with(|| ways(b, &shut, c));
+    let outside = |c: IVec3| !within(b, c) || open(c) >= OUTSIDE;
     let from: Vec<IVec3> = units.iter().flat_map(|u| FACES.map(|d| *u + d)).filter(|c| !shut(*c) && !outside(*c)).collect();
     if from.is_empty() {
         return Leak { why: Why::Bare, spots: units.to_vec() };
@@ -127,8 +132,11 @@ fn hole(b: &Rigid, units: &[IVec3], shut: impl Fn(IVec3) -> bool) -> Leak {
         next.push(to);
         ends.push(end);
     }
+    if !ends.contains(&true) {
+        return Leak { why: Why::Big, spots: units.to_vec() };
+    }
     // deep inside: no way out in a straight line, and nearer to the life support than the open is, or joined to such cells
-    let hidden: Vec<bool> = cells.iter().map(|c| ways(b, &shut, *c) == 0).collect();
+    let hidden: Vec<bool> = cells.iter().map(|c| open(*c) == 0).collect();
     let mut deep: Vec<bool> = (0..cells.len()).map(|k| hidden[k] && far[k] < nearest).collect();
     let mut todo: Vec<usize> = (0..cells.len()).filter(|k| deep[*k]).collect();
     while let Some(k) = todo.pop() {
@@ -139,7 +147,8 @@ fn hole(b: &Rigid, units: &[IVec3], shut: impl Fn(IVec3) -> bool) -> Leak {
             }
         }
     }
-    let cut = least_cut(first, &next, &ends, &deep);
+    // (a whole side gone, fewer blocks shut the life support in than the cabin: no hole to point at, but the side)
+    let cut = least_cut(first, &next, &ends, &deep).filter(|v| v.iter().all(|k| ends[*k]));
     let why = match &cut {
         None => Why::Wide,
         Some(v) => v.iter().map(|k| b.cell(cells[*k])).find(|m| *m != AIR).map_or(Why::Hole, Why::Through),
@@ -228,25 +237,29 @@ impl Leak {
         format!("{n:.0} block{} {way} the seat", if n > 1.0 { "s" } else { "" })
     }
 
-    /// Its line in the launch checklist.
+    /// Its line in the launch checklist (its pilot sits: blocks are placed once they are up and the ship stands as blocks again).
     pub fn says(&self, seat: IVec3, nose: DVec3) -> String {
+        let place = self.place(seat, nose);
         match self.why {
-            Why::Open { door, n: 0 | 1 } => format!("the {} is open: close it, or the cabin's air gets out", name(door)),
-            Why::Open { door, n } => format!("{n} doors stand open, one a {}: close them, or the cabin's air gets out", name(door)),
-            Why::Hole if self.spots.len() == 1 => format!("the cabin has a hole, {}: put a block of hull in it", self.place(seat, nose)),
-            Why::Hole => format!("the cabin has a hole of {} blocks, {}: fill it with hull", self.spots.len(), self.place(seat, nose)),
-            Why::Through(m) => format!("the {} lets the cabin's air out, {}: put hull there", name(m), self.place(seat, nose)),
-            Why::Wide => "one side of the cabin is open: close it with hull".into(),
+            Why::Open { door, n: 1 } => format!("the {} {place} is open: close it, or the air gets out", name(door)),
+            Why::Open { n, .. } => format!("{n} doors are open, {place}: close them, or the air gets out"),
+            Why::Hole if self.spots.len() == 1 => format!("the cabin has a hole {place}: get up and put hull in it"),
+            Why::Hole => format!("the cabin has a hole of {} blocks, {place}: get up and fill it with hull", self.spots.len()),
+            Why::Through(m) => format!("the {} {place} lets the air out: get up and put hull there", name(m)),
+            Why::Wide => "one side of the cabin is open: get up and close it with hull".into(),
             Why::Bare => "the life support stands in the open: build a closed cabin round it".into(),
+            Why::Big => "the cabin is too big for its life support: put a wall across it".into(),
         }
     }
 
-    /// The card those aboard get: what is the matter, and what to do.
+    /// The card those aboard get, in flight too, where nothing can be placed: what is the matter, and what to do.
     pub fn card(&self) -> (String, &'static str) {
         match self.why {
-            Why::Open { door, n: 0 | 1 } => (format!("No air: {} open", name(door)), "Close it, or wear a suit"),
+            Why::Open { door, n: 1 } => (format!("No air: {} open", name(door)), "Close it, or wear a suit"),
             Why::Open { .. } => ("No air: doors are open".into(), "Close them, or wear a suit"),
-            _ => ("No air: the cabin has a hole".into(), "Fill it, or wear a suit"),
+            Why::Bare => ("No air: no cabin".into(), "Wear a suit. Build walls round the life support once landed"),
+            Why::Big => ("No air: the cabin is too big".into(), "Wear a suit. Put a wall across it once landed"),
+            Why::Hole | Why::Through(_) | Why::Wide => ("No air: the cabin has a hole".into(), "Wear a suit. Fill it with hull once landed"),
         }
     }
 }
@@ -323,7 +336,7 @@ mod tests {
     fn a_side_gone_and_a_life_support_outside_are_told_apart() {
         let side: Vec<([i32; 3], &str)> = (2..=8).flat_map(|y| (2..=8).map(move |x| ([x, y, 6], ""))).collect();
         let (why, spots) = at(&side);
-        assert!(matches!(why, Why::Hole | Why::Wide) && !spots.is_empty(), "{why:?} {spots:?}");
+        assert!(why == Why::Wide && spots.len() >= 25 && spots.iter().all(|c| c[2] >= 5), "{why:?} {spots:?}");
         assert_eq!(at(&[([3, 3, 3], "ship hull"), ([5, 5, 7], "ship life support")]).0, Why::Bare);
     }
 
@@ -337,10 +350,45 @@ mod tests {
             assert!(says(c).contains(way), "{}", says(c));
         }
         let hatch = k(&[([2, 5, 3], "open airlock hatch"), ([2, 5, 4], "open airlock hatch top")]);
-        assert_eq!(hatch.says(seat, DVec3::X), "the airlock hatch is open: close it, or the cabin's air gets out");
-        for l in [hatch, k(&[([2, 5, 4], "")])] {
+        assert_eq!(hatch.says(seat, DVec3::X), "the airlock hatch 3 blocks behind the seat is open: close it, or the air gets out");
+        // two hatches: which one is open is another line, so the drawing is made anew (`client::shipcheck`)
+        let other = k(&[([8, 5, 3], "open airlock hatch"), ([8, 5, 4], "open airlock hatch top"), ([2, 5, 3], "airlock hatch")]);
+        assert!(other.says(seat, DVec3::X).contains("in front of") && other.says(seat, DVec3::X) != hatch.says(seat, DVec3::X));
+        let both = k(&[([8, 5, 3], "open airlock hatch"), ([2, 5, 3], "open airlock hatch")]);
+        assert!(both.says(seat, DVec3::X).starts_with("2 doors are open"), "{}", both.says(seat, DVec3::X));
+        let bare = k(&[([3, 3, 3], "ship hull"), ([5, 5, 7], "ship life support")]);
+        for l in [hatch, both, bare, k(&[([2, 5, 4], "")]), Leak { why: Why::Big, spots: vec![seat] }] {
             let (title, todo) = l.card();
             assert!(title.chars().count() <= 32 && todo.chars().count() <= 60, "{title}");
+        }
+    }
+
+    /// A box of hull as big as a ship gets round one life support, its roof on or off.
+    fn hall(side: i32, roof: bool) -> Rigid {
+        let dims = IVec3::splat(side);
+        let mut all = crate::rigid::Bodies::default();
+        let id = all.spawn(dims, vec![BLOCKS.id("ship hull"); (side * side * side) as usize], DVec3::ZERO, DQuat::IDENTITY, false);
+        let mut r = all.get(id).unwrap().clone();
+        for k in 0..r.cells.len() as i32 {
+            let c = IVec3::new(k % side, k / side % side, k / (side * side));
+            let wall = c.cmpeq(IVec3::ZERO).any() || c.truncate().cmpeq(glam::IVec2::splat(side - 1)).any() || roof && c.z == side - 1;
+            r.cells[k as usize] = if wall { BLOCKS.id("ship hull") } else { AIR };
+        }
+        r.set_cell(IVec3::new(side / 2, side / 2, 1), BLOCKS.id("ship life support"));
+        r
+    }
+
+    /// A shut cabin of more than one life support fills is told as that, not as a hole of no blocks; and the longest look takes a server's tick little.
+    #[test]
+    fn a_cabin_too_big_is_told_so() {
+        let k = find(&hall(20, true)).unwrap();
+        assert!(k.why == Why::Big && !k.spots.is_empty(), "{k:?}");
+        for side in [12, 17, 20, 26] {
+            let b = hall(side, false);
+            let t = std::time::Instant::now();
+            let k = find(&b).unwrap();
+            println!("{side} m a side, no roof: {:?}, {} spots in {:.1} ms", k.why, k.spots.len(), t.elapsed().as_secs_f64() * 1e3);
+            assert!(!k.spots.is_empty() && k.why == if side < 20 { Why::Wide } else { Why::Big } || side == 20, "{side}: {:?}", k.why);
         }
     }
 }

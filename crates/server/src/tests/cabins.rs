@@ -75,7 +75,7 @@ fn a_gap_of_one_block_in_the_pad_leaves_none_of_the_ship_behind() {
     let helm = helm_of(&s);
     // (under the wall beside the seat, and under a landing leg's side: open to the sky down there)
     let pad = |o: IVec3| (1..20).map(|z| Block { pos: helm.pos + o - IVec3::Z * z, ..helm }).find(|b| s.world.block(*b) == *engine::ship::PAD_ID).unwrap();
-    let (wall, post) = (pad(IVec3::new(0, 3, 0)), pad(IVec3::new(-3, 3, 0)));
+    let (wall, post, seat) = (pad(IVec3::new(0, 3, 0)), pad(IVec3::new(-3, 3, 0)), pad(IVec3::ZERO));
     s.world.set_block(wall, AIR);
     let whole = s.hull(helm).unwrap().len();
     s.world.set_block(wall, *engine::ship::PAD_ID);
@@ -83,7 +83,15 @@ fn a_gap_of_one_block_in_the_pad_leaves_none_of_the_ship_behind() {
     let over = s.pad_from(wall);
     s.world.set_block(post, BLOCKS.id("planks"));
     assert_eq!(s.pad_from(wall).len(), over.len() - 1, "what stands in the gap is the base's");
+    s.world.set_block(post, BLOCKS.id("granite"));
+    assert_eq!(s.pad_from(wall).len(), over.len(), "ground in the gap of a pad laid flush");
+    s.world.set_block(Block { pos: post.pos + IVec3::Z, ..post }, BLOCKS.id("planks"));
+    assert_eq!(s.pad_from(wall).len(), over.len() - 1, "a post on that ground");
+    s.world.set_block(Block { pos: post.pos + IVec3::Z, ..post }, AIR);
     s.world.set_block(post, *engine::ship::PAD_ID);
+    s.world.set_block(seat, AIR);
+    assert_eq!(whole, s.hull(helm).unwrap().len(), "the gap under the cockpit");
+    s.world.set_block(seat, *engine::ship::PAD_ID);
     s.world.set_block(wall, AIR);
     assert_eq!(cabin(&mut s, &l, helm).go, Go::Go);
 }
@@ -100,7 +108,7 @@ fn the_checklist_names_what_lets_the_air_out() {
     }
     let helm = helm_of(&s);
     let says = cabin(&mut s, &l, helm);
-    assert!(says.go == Go::Care && says.say.contains("airlock hatch is open"), "{says:?}");
+    assert!(says.go == Go::Care && says.say.contains("airlock hatch") && says.say.contains("is open"), "{says:?}");
     let k = leak_of(&s).unwrap();
     assert!(matches!(k.why, Why::Open { n: 1, .. }) && k.spots.len() == 2, "{k:?}");
 

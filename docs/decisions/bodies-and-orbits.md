@@ -878,7 +878,7 @@ of it again, and the autopilot says so before the trip, but flies.
 - The times are data (`[[trip]]` in `data/ships.toml`), checked against the bodies there are. No antimatter engine exists yet.
 - **The crossing's clock is not real, the one exception for ships:** it follows the real curves out of and into an orbit, faster than such engines go (below). Climb, hover, landing, weight, thrust and propellant are real (845 kN at 2770 m/s of exhaust, as one kerosene engine).
 - A landed ship is ordinary blocks. In flight it is one rigid body (`server::ships`), with its floor's pull aboard, so one walks about in it.
-  It is what stands on `launch pad` blocks, joined to a cockpit; a ship that has flown needs no pad. At most 4,096 blocks, under 64 m long.
+  It is what stands on `launch pad` blocks, joined to a cockpit; a ship that has flown needs no pad. A gap of one block in the pad, pad on its four sides and nothing built in it, counts as pad [draft, 2026-12-26]: the hull over it was left behind at lift-off. At most 4,096 blocks, under 64 m long.
 - The computer holds the height with nothing pressed, brakes before the ground, lands the ship when nobody is at the helm, and refuses a trip the
   propellant does not reach, saying how much is missing.
 - Mine, open to change: 150 kg hull blocks, 1,000 kg tanks, 250 kg canisters, 3 km as the height a crossing starts and ends.
