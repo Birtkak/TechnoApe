@@ -178,9 +178,9 @@ fn short(need: &BTreeMap<u16, u32>) -> String {
 }
 
 impl Server {
-    /// Where client i works from: its own feet, or those of the player drone it works through (`avatars`).
+    /// Where client i works from: its own feet, those of the player drone it works through (`avatars`), or the camera drone it looks through.
     fn works_at(&self, i: usize) -> DVec3 {
-        self.clients[i].phys.pos
+        self.clients[i].drone.map_or(self.clients[i].phys.pos, |d| d.pos)
     }
 
     /// Whether client i may lay out or change cell `b`: on a world that is there, within a blueprint's reach, and
@@ -201,6 +201,10 @@ impl Server {
     pub(super) fn blueprint(&mut self, i: usize, o: Order, changed: &mut Vec<(Block, u16)>) {
         let c = &self.clients[i];
         if c.vitals.dead.is_some() || c.spectator {
+            return;
+        }
+        // (a camera drone has no hands: it lays out what others build)
+        if c.drone.is_some() && matches!(o, Order::Fill(_) | Order::Sets { .. }) {
             return;
         }
         let id = c.player.id;
@@ -687,7 +691,7 @@ impl Server {
         }
     }
 
-    /// What of `need` neither the robots' chests in reach of `cells` nor client i's own slots hold.
+    /// What of `need` neither the robots' chests in reach of `cells` nor client i's own slots, when they are there themselves, hold.
     fn missing(&mut self, i: usize, mut need: BTreeMap<u16, u32>, cells: &[Block]) -> BTreeMap<u16, u32> {
         self.robot_nets();
         let mut chests: BTreeSet<PileKey> = BTreeSet::new();
@@ -699,8 +703,11 @@ impl Server {
                 *n = n.saturating_sub(s.n as u32);
             }
         }
-        for (item, n) in &mut need {
-            *n = n.saturating_sub(items::count(&self.clients[i].slots, *item));
+        // (who looks through a camera drone has their pack far away)
+        if self.clients[i].drone.is_none() {
+            for (item, n) in &mut need {
+                *n = n.saturating_sub(items::count(&self.clients[i].slots, *item));
+            }
         }
         need.retain(|_, n| *n > 0);
         need

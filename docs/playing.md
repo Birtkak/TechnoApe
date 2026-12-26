@@ -94,6 +94,11 @@ Moved out of CLAUDE.md (principle 15) so a feature's keys do not touch the file 
   away or the power gone brings you back. It looks and flies only, it touches nothing. Others see it. Off-screen: `/give drone dock`,
   `/give drone console`, `/goto luna`. The map's Land view lists every drone: **Look through it** on its card works at a drone
   console with power, and from anywhere once a relay satellite is over the drone's world.
+- Factories from the helm ([draft]): between two worlds a ship's own radio reaches every base. Right click at the helm and you are at a drone:
+  the one you used last, else a player drone before a camera drone, of the world you left first; the map's Land view picks another. No console and no
+  satellite needed, and anybody aboard may, out of their chair. L in a camera drone opens the blueprints, and you lay them out from the air for the robots to build.
+  X (player drone) or right click (camera drone) is back to the helm. A card tells you a minute before the world ahead, at 20 s you are back by yourself, and at once
+  when something breaks aboard that no robot mends. Off-screen, in creative: `/place robot station`, `/place player drone` some blocks on, `/stage trip Luna`, then `acts=` with `R`.
 - The player drone ([draft], Venus): place a `player drone` at a base on any world, within 32 m of a robot station. Open the map's Land view
   at a drone console with power, or anywhere once a relay satellite is over that world, pick the drone and click **Take control**; beside
   its pad, right click. You mine, build, craft and work machines there as on foot, with slots of its own (it wears a pack, no clothes or armour); its first slot holds its arm, a

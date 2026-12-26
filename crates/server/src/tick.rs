@@ -269,6 +269,7 @@ impl Server {
                 watch: None,
                 drone: None,
                 avatar: None,
+                remote: None,
                 look: None,
                 look_span: None,
                 told_cable: None,
@@ -1073,6 +1074,7 @@ impl Server {
         self.drones();
         self.note_robots(&changed);
         self.avatars();
+        self.call_back();
         self.note_elevators(&changed);
         self.overlays();
         lap.mark("note_machines");

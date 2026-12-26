@@ -67,6 +67,7 @@ mod diggers;
 mod doing;
 mod drills;
 mod avatars;
+mod remote;
 mod away;
 mod drones;
 mod instruments;
@@ -429,6 +430,8 @@ struct Client {
     watch: Option<DVec3>,
     /// The camera drone it flies ([draft], `drones`): a watch point too, in any mode. Not saved.
     drone: Option<drones::Flown>,
+    /// At a drone while the ship its body is in is on its way ([draft], `remote`).
+    remote: Option<remote::Remote>,
     /// The player drone it works through ([draft], `avatars`): this client is then the drone, its own body kept in `Server::absent`.
     avatar: Option<avatars::Worn>,
     /// The cable cell it looks at (`ToServer::Look`, ADR 0443), and the reading it was last sent of it (`ToClient::Cable`).

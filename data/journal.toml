@@ -1839,7 +1839,7 @@ name = "camera-drone"
 age = "electric"
 title = "Camera drone"
 question = "You left a base running on another world. What is it doing now?"
-text = "Place a drone dock at the far base, and a drone console with power at home. Right click the console and you fly the drone there, live: the walk keys move it, jump and crouch climb and sink, sprint is fast, left click is its lamp, the wheel takes the next drone, right click leaves. Your body stays at the console, so shut the door first. A dock with power charges its drone. The drone reaches 400 m from its dock."
+text = "Place a drone dock at the far base, and a drone console with power at home. Right click the console and you fly the drone there, live: the walk keys move it, jump and crouch climb and sink, sprint is fast, left click is its lamp, the wheel takes the next drone, right click leaves. Your body stays at the console, so shut the door first. A dock with power charges its drone. The drone reaches 400 m from its dock. From the helm of a ship on its way, right click does the same."
 known_by = ["have:drone dock", "have:drone console"]
 group = "space"
 
@@ -1895,7 +1895,7 @@ at = [3, 0]
 age = "Venus"
 title = "Player drone"
 question = "A belt broke on another world. Must you fly all the way back to mend it?"
-text = "Four bismuth ingots from Venus make a player drone. Place one at each base, within 32 m of a robot station. At a powered drone console, or from anywhere with a relay satellite over that world, pick it on the map and take control: you mine, build and work machines there as if you stood there. It flies only where your robots reach, and keeps what it carries. Press X to leave it."
+text = "Four bismuth ingots from Venus make a player drone. Place one at each base, within 32 m of a robot station. At a powered drone console, or from anywhere with a relay satellite over that world, pick it on the map and take control; from the helm of a ship on its way, right click: you mine, build and work machines there as if you stood there. It flies only where your robots reach, and keeps what it carries. Press X to leave it."
 known_by = ["have:player drone"]
 group = "space"
 

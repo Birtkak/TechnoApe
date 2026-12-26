@@ -2289,7 +2289,7 @@ impl Server {
     }
 
     /// Player `id` told it has no helm any more, and out of its seat if it still sits there.
-    fn let_go_helm(&mut self, id: Option<u32>) {
+    pub(super) fn let_go_helm(&mut self, id: Option<u32>) {
         let Some(c) = id.and_then(|p| self.clients.iter_mut().find(|c| c.player.id == p)) else { return };
         if c.rides {
             (c.seat, c.rides) = (None, false);
@@ -3106,10 +3106,15 @@ impl Server {
             // (those in a small ship that stands on it are on the same way)
             self.hands(k).into_iter().for_each(|i| self.clients[i].link.send(word.clone()));
         }
-        let (Some(c), Some(b)) = (s.pilot.and_then(|p| self.clients.iter().find(|c| c.player.id == p)), self.world.rigid.get(s.body)) else { return };
-        if !self.tick.is_multiple_of(TICK_HZ as u64 / 4) {
-            return;
+        if self.tick.is_multiple_of(TICK_HZ as u64 / 4) {
+            self.show_helm(k);
         }
+    }
+
+    /// What ship k's pilot sees at its helm, sent now; not while they look through a camera drone.
+    pub(super) fn show_helm(&self, k: usize) {
+        let s = &self.ships[k];
+        let (Some(c), Some(b)) = (s.pilot.and_then(|p| self.clients.iter().find(|c| c.player.id == p && c.drone.is_none())), self.world.rigid.get(s.body)) else { return };
         // (aboard, up is the way its floor points: what its height changes by is another)
         let up = self.world.up_at(b.pos);
         let g = self.world.gravity(b.pos).length();
