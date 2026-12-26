@@ -9,7 +9,7 @@ use engine::notice::{Notice, Tone};
 use super::*;
 use engine::power::{self, At, Kind, Store, MACHINES};
 use engine::recipes::RECIPES;
-use std::collections::{BTreeSet, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 /// How far from the feet a pole line is taken down by hand, m ([draft]): the client aims 8 m from an eye 1.6 m up.
 const SPAN_REACH: f64 = 10.0;
@@ -80,6 +80,9 @@ struct Net {
     solved: bool,
     /// What a screen on it shows, from its last step ([draft]; no history: each screen keeps its own).
     reading: power::Reading,
+    /// What its machines and cables asked for at that step, W; its machines at work by block: how many, W.
+    wants: f64,
+    users: BTreeMap<u16, (u32, f64)>,
     /// Its bare cells, by index, found once at the build; and those wet at the last step ([draft], Electric step 2): each cell's
     /// index and what it leaks to ground, W.
     bare: Vec<usize>,
@@ -105,6 +108,8 @@ pub(super) struct Power {
     shares: BTreeMap<PileKey, f32>,
     /// The fridges that had power at the last step.
     cold: BTreeSet<PileKey>,
+    /// Each body's power at the last step that a time warp did not hurry (`factory`).
+    pub(super) bodies: BTreeMap<u16, engine::factory::Power>,
     /// The networks of the machines on loaded bodies; None after an edit that adds, takes or changes one, a load, or a
     /// body coming in (`loaded`, how many were in at the last build).
     nets: Option<Vec<Net>>,
@@ -137,7 +142,7 @@ pub(super) struct Power {
 
 impl Default for Power {
     fn default() -> Power {
-        Power { machines: BTreeMap::new(), stored: BTreeMap::new(), sun: HashMap::new(), masts: HashMap::new(), clear: HashMap::new(), asked: BTreeMap::new(), shares: BTreeMap::new(), cold: BTreeSet::new(), nets: None, loaded: 0, t: f64::NAN, ledger: power::Ledger::default(), heat: BTreeMap::new(), hot: Vec::new(), turbines: Vec::new(), screens: BTreeMap::new(), metered: HashMap::new(), taps: BTreeMap::new(), builds: 0, spans: BTreeSet::new(), charge_rest: BTreeMap::new() }
+        Power { machines: BTreeMap::new(), stored: BTreeMap::new(), sun: HashMap::new(), masts: HashMap::new(), bodies: BTreeMap::new(), clear: HashMap::new(), asked: BTreeMap::new(), shares: BTreeMap::new(), cold: BTreeSet::new(), nets: None, loaded: 0, t: f64::NAN, ledger: power::Ledger::default(), heat: BTreeMap::new(), hot: Vec::new(), turbines: Vec::new(), screens: BTreeMap::new(), metered: HashMap::new(), taps: BTreeMap::new(), builds: 0, spans: BTreeSet::new(), charge_rest: BTreeMap::new() }
     }
 }
 
@@ -185,9 +190,27 @@ impl Power {
         self.sun.get(&k).is_some_and(|w| *w <= 0.0)
     }
 
-    /// Each network's reading at its last step, with its body.
-    pub fn readings(&self) -> impl Iterator<Item = (u16, &power::Reading)> {
-        self.nets.iter().flatten().filter_map(|n| Some((n.cells.first()?.body, &n.reading)))
+    /// Every body's power at this step, its networks `nets` as one.
+    fn sum_up(nets: &[Net]) -> BTreeMap<u16, engine::factory::Power> {
+        let mut by: BTreeMap<u16, (engine::factory::Power, BTreeMap<u16, (u32, f64)>)> = BTreeMap::new();
+        for n in nets {
+            let Some(c) = n.cells.first() else { continue };
+            let (p, users) = by.entry(c.body).or_default();
+            for (a, b) in [(&mut p.made, n.reading.made), (&mut p.used, n.reading.drawn), (&mut p.wants, n.wants as f32), (&mut p.stored, n.reading.stored), (&mut p.capacity, n.reading.capacity), (&mut p.charging, n.reading.charging)] {
+                *a += b;
+            }
+            for (m, u) in &n.users {
+                let e = users.entry(*m).or_default();
+                (e.0, e.1) = (e.0 + u.0, e.1 + u.1);
+            }
+        }
+        let top = |users: BTreeMap<u16, (u32, f64)>| {
+            let mut v: Vec<(u16, u32, f32)> = users.into_iter().map(|(m, u)| (m, u.0, u.1 as f32)).filter(|u| u.2 > 0.0).collect();
+            v.sort_by(|a, b| b.2.total_cmp(&a.2));
+            v.truncate(engine::factory::USERS);
+            v
+        };
+        by.into_iter().map(|(b, (p, users))| (b, engine::factory::Power { users: top(users), ..p })).collect()
     }
 
     /// The cells of the machines at work.
@@ -318,7 +341,7 @@ impl Server {
                 let kinds: Vec<Kind> = n.iter().map(|&i| kinds[i]).collect();
                 let bare: Vec<usize> = (0..cells.len()).filter(|&i| MACHINES.of(self.world.block(cells[i])).is_some_and(|r| r.bare)).collect();
                 let graph = power::Graph::tapped(&cells, &kinds, &self.tapped(&cells, &bare), &spans);
-                Net { flow: vec![0.0; graph.edges.len()], lost: 0.0, solved: false, cells, graph, reading: power::Reading::default(), bare, taps: Vec::new(), spans }
+                Net { flow: vec![0.0; graph.edges.len()], lost: 0.0, solved: false, cells, graph, reading: power::Reading::default(), wants: 0.0, users: BTreeMap::new(), bare, taps: Vec::new(), spans }
             })
             .collect();
         self.elec.nets = Some(nets);
@@ -381,6 +404,7 @@ impl Server {
     /// served, its stores charged or drawn, its runs' flows and loss, and the share it asks of its dynamos next.
     pub(super) fn power(&mut self, changed: &mut Vec<(Block, u16)>) {
         if self.elec.machines.is_empty() {
+            self.elec.bodies.clear();
             self.lifts.iter_mut().for_each(|l| l.power = 0.0);
             return;
         }
@@ -466,6 +490,7 @@ impl Server {
                 _ => 0,
             };
             let fridge = BLOCKS.id("fridge");
+            let mut by_shaft = 0.0;
             let (mut want, mut stores, mut lamps, mut panels) = (0.0, Vec::new(), Vec::new(), Vec::new());
             let (mut dynamos, mut works, mut full) = (Vec::new(), Vec::new(), 0.0);
             // (for a screen, [draft]: each user's want and each source's power by its row's block, W; a dynamo's at the share asked)
@@ -563,6 +588,10 @@ impl Server {
                             // (a hot casing slows it, and one waiting on its vacuum draws nothing, [draft])
                             let watts = watts * self.drawn_share(b, m) * if RECIPES.furnace(m).is_some() || crate::drills::mine_way(m).is_some() { self.geared(b) as f64 } else { 1.0 };
                             want += watts * real;
+                            // (what a shaft turns and no cable reaches asks for no power)
+                            if engine::shaft::SHAFTS.of(m).is_some() && !motor(m) && net.cells.len() == 1 {
+                                by_shaft += watts * real;
+                            }
                             uses[node(i)] += watts * real;
                             works.push(key(b));
                             users.push((row.block, watts * real));
@@ -743,6 +772,12 @@ impl Server {
             let named = |v: Vec<(u16, f64)>, by: f64| v.into_iter().map(|(m, w)| (name(m), w * by)).collect::<Vec<_>>();
             let mut from = named(sources, 1.0);
             from.extend(named(turning, last_tf));
+            net.wants = want - by_shaft + net.lost;
+            net.users.clear();
+            for &(m, w) in users.iter().filter(|u| u.1 * share > 0.0) {
+                let u = net.users.entry(m).or_default();
+                (u.0, u.1) = (u.0 + 1, u.1 + w * share);
+            }
             net.reading = power::Reading {
                 made: (last.made / h) as f32,
                 drawn: ((last.used + last.lost) / h) as f32,
@@ -846,6 +881,10 @@ impl Server {
             if share > 0.0 {
                 self.deed(b, does, watts * share * dt, &mut kept);
             }
+        }
+        // (a machine's work is not hurried by a warp and its lamps are: such a step's watts would say little)
+        if real > 0.9 {
+            self.elec.bodies = Power::sum_up(&nets);
         }
         // (a machine gone by no edit this server saw, a cable melted or a breaker tripped: the networks are built again next tick)
         self.elec.nets = if stale || melted || !trips.is_empty() { None } else { Some(nets) };

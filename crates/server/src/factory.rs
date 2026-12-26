@@ -2,6 +2,7 @@
 //! machines are looked over, once a second a body, only while a player has the overview open there.
 use super::*;
 use engine::factory::{Count, Overview, Stuck, Why, BUCKET_S, ROWS, SLOW, SPOTS};
+use engine::output::POWER;
 use engine::furnace::{Furnace, Stuck as Lacks, FUEL};
 use engine::power::{Kind, MACHINES};
 use engine::recipes::{Stands, RECIPES};
@@ -80,7 +81,7 @@ impl Server {
     /// Client i opens the overview on a body, or the nearest, with the graph of an item; or closes it.
     pub(super) fn see_factory(&mut self, i: usize, open: bool, body: Option<u16>, item: Option<u16>) {
         let body = body.filter(|b| (*b as usize) < self.world.bodies.len());
-        self.clients[i].factory = open.then_some((body, item.filter(|i| ITEMS.known(*i))));
+        self.clients[i].factory = open.then_some((body, item.filter(|i| *i == POWER || ITEMS.known(*i))));
         if open && self.tick >= self.clients[i].factory_told + ANSWER {
             self.tell_factory(i, &mut HashMap::new());
         }
@@ -89,6 +90,12 @@ impl Server {
     /// The count's next bucket when it is time, and every open overview told once a second. After `power`, whose shares it reads.
     pub(super) fn factory(&mut self) {
         let hz = TICK_HZ as u64;
+        if self.tick.is_multiple_of(hz) {
+            // (the watts of now for a second: as the items, it goes by its own seconds, not by a warp's)
+            for (b, p) in &self.elec.bodies {
+                self.factory.count.energy(*b, p.made as f64, p.used as f64);
+            }
+        }
         if self.tick.is_multiple_of(hz * BUCKET_S as u64) {
             self.factory.count.turn();
             let now = self.tick;
@@ -111,7 +118,10 @@ impl Server {
         let all = seen.entry(body).or_insert_with(|| self.look_over(body));
         let mut o = Overview { body, machines: all.len() as u32, rates: self.factory.count.rows(body), asleep: !self.world.loaded(body as usize), ..Default::default() };
         o.graph = item.map(|i| self.factory.count.long.graph(body, i));
-        o.drawn = self.elec.readings().filter(|r| r.0 == body).map(|r| r.1.drawn).sum();
+        let power = self.elec.bodies.get(&body);
+        o.drawn = power.map_or(0.0, |p| p.used);
+        o.grid = power.is_some_and(|p| p.made.max(p.wants).max(p.capacity) >= 1.0);
+        o.power = (item == Some(POWER)).then(|| power.cloned().unwrap_or_default());
         let mut spots: Vec<(f64, (Block, Why))> = Vec::new();
         let mut stuck: HashMap<(Why, u16, u16), (Stuck, f64)> = HashMap::new();
         for &(at, does) in all.iter() {
