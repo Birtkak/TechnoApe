@@ -480,6 +480,10 @@ impl App {
 
 /// How wide that dial is.
 const DIAL_W: f32 = 384.0;
+/// And how far its top stands over the foot of the view.
+const DIAL_UP: f32 = 194.0;
+/// What is said over it when the battery is empty: on wheels, afloat.
+const EMPTY: [&str; 2] = ["It still crawls. The sun fills it, or a rover charger.", "It drops its ballast and rises. A rover charger fills it."];
 
 /// What stands beside the battery of a craft with `battery` percent of `range` m left: how far it still goes, and how fast it goes now (`speed`
 /// m/s, back or ahead).
@@ -494,12 +498,35 @@ fn dial(battery: u8, range: f64, empty: bool, filling: bool, speed: f64) -> [Str
     [left, format!("{pace:.0} km/h")]
 }
 
+/// How far a craft of kind `k` goes on a full battery, m: in a gas planet the way costs it less.
+fn range(k: &r::Kind, gas: bool) -> f64 {
+    if gas { k.range / depths::GAS_PAYS } else { k.range }
+}
+
+/// How fast a craft of kind `k` going `vel` goes for its dial, m/s: one that dives also up and down.
+fn pace(k: &r::Kind, vel: DVec3, fwd: DVec3) -> f64 {
+    if k.hold.is_some() { vel.length() } else { vel.dot(fwd) }
+}
+
+/// Where the dial begins across a view `w` wide and how far over its foot it ends, with the line over it when the battery is `empty`.
+fn dial_at(w: f32, empty: bool) -> (f32, f32) {
+    if empty { ((w - DIAL_W.max(EMPTY.map(hud::text_width).into_iter().fold(0.0, f32::max))) / 2.0, DIAL_UP + 20.0) } else { ((w - DIAL_W) / 2.0, DIAL_UP) }
+}
+
+impl App {
+    /// That for the craft this player sits in: the cards and the chat at the left stand over it.
+    pub(crate) fn dial_box(&self, w: f32) -> Option<(f32, f32)> {
+        let (id, _) = self.rover_in()?;
+        self.rovers.near.get(&id).map(|n| dial_at(w, n.seen.empty))
+    }
+}
+
 /// Its battery, how far that goes and its speed over the hotbar while this player sits in one (its keys stand at the left: `modes`).
 pub(crate) fn draw(app: &App, paint: &mut hud::Paint) {
     let Some((id, _)) = app.rover_in() else { return };
     let Some(n) = app.rovers.near.get(&id) else { return };
     let (w, cx) = (DIAL_W, paint.w / 2.0);
-    let (x, y) = (cx - w / 2.0, paint.h - 194.0);
+    let (x, y) = (cx - w / 2.0, paint.h - DIAL_UP);
     let left = n.seen.battery as f32 / 100.0;
     let low = left < 0.15;
     hud::glass(paint, x, y, w, 26.0);
@@ -509,13 +536,16 @@ pub(crate) fn draw(app: &App, paint: &mut hud::Paint) {
     paint.rect(bx + bw, by + 3.0, 3.0, bh - 6.0, [0.6, 0.68, 0.75, 0.9], 0);
     let ink = if low { [0.95, 0.36, 0.26, 1.0] } else { [0.36, 0.85, 0.48, 1.0] };
     paint.rect(bx + 1.0, by + 1.0, (bw - 2.0) * left, bh - 2.0, ink, 0);
-    let [far, pace] = dial(n.seen.battery, row(n).range, n.seen.empty, n.seen.filling, n.speed);
+    // (as its driver steers it here; what another drives as the server told it, which comes in steps too uneven to measure)
+    let gas = flown(&app.world, &n.seen);
+    let at = app.rovers.mine.as_ref().filter(|m| m.id == id && !gas).map_or(n.seen.at, |m| m.now);
+    let vel = if gas { depths::own(&app.world, &at) } else { at.vel };
+    let [far, pace] = dial(n.seen.battery, range(row(n), gas), n.seen.empty, n.seen.filling, pace(row(n), vel, at.axes().2));
     paint.text_px(bx + bw + 14.0, y + 8.0, &far, [0.92, 0.96, 1.0, 1.0], hud::SMALL);
     paint.text_px(x + w - 10.0 - hud::text_width(&pace), y + 8.0, &pace, [0.92, 0.96, 1.0, 1.0], hud::SMALL);
     let mid = |paint: &mut hud::Paint, y: f32, s: &str, c: [f32; 4]| paint.text_px(cx - hud::text_width(s) / 2.0, y, s, c, hud::SMALL);
     if n.seen.empty {
-        let s = if row(n).floats { "It drops its ballast and rises. A rover charger fills it." } else { "It still crawls. The sun fills it, or a rover charger." };
-        mid(paint, y - 20.0, s, [1.0, 0.85, 0.7, 0.95]);
+        mid(paint, y - 20.0, EMPTY[row(n).floats as usize], [1.0, 0.85, 0.7, 0.95]);
     }
     if let Some(hold) = row(n).hold {
         depth_gauge(app, paint, hold, n.seen.strain as f32 / 100.0);
@@ -564,9 +594,19 @@ fn a_crafts_dial_says_how_far_and_how_fast() {
     assert_eq!(dial(100, 12_000.0, false, false, 0.0), ["12.0 km left", "0 km/h"]);
     assert_eq!(dial(50, 12_000.0, false, true, -5.0), ["6.0 km +", "18 km/h"]);
     assert_eq!(dial(0, 12_000.0, true, false, 0.1), ["Empty", "0 km/h"]);
+    // a diver sinking straight down goes at a speed, a rover falling does not drive
+    let kind = |dives: bool| r::KINDS.iter().find(|k| k.hold.is_some() == dives).unwrap();
+    let down = DVec3::new(3.0, 0.0, -4.0);
+    assert_eq!((pace(kind(true), down, DVec3::X), pace(kind(false), down, DVec3::X)), (5.0, 3.0));
+    assert_eq!(range(kind(true), true).round(), kind(true).range * 10.0, "through gas ten times as far");
+    assert_eq!(range(kind(true), false), kind(true).range);
+    // cards end over it where it reaches under them, with its line when it is empty too
+    let (x, up) = dial_at(1024.0, false);
+    assert!(crate::notices::clear_of(Some((x, up)), crate::notices::card_right()) > DIAL_UP);
+    assert!(dial_at(1024.0, true).0 < x && dial_at(1024.0, true).1 > up);
     // (the widest of every kind stand apart on it)
     for k in r::KINDS.iter() {
-        let [far, pace] = dial(100, k.range, false, false, k.fast * 1.5);
+        let [far, pace] = dial(100, range(k, k.hold.is_some()), false, false, k.fast * 1.5);
         assert!(10.0 + 104.0 + 14.0 + hud::text_width(&far) + 12.0 + hud::text_width(&pace) + 10.0 <= DIAL_W, "{far}, {pace}");
     }
 }

@@ -633,12 +633,12 @@ impl App {
         }
     }
 
-    /// The panel beside the globe.
     /// The map's foot beside the overview: what a click on it does now.
     pub(crate) fn factory_foot(&self, lw: f32, lh: f32) -> &'static str {
         foot(&self.factory_layout(lw, lh))
     }
 
+    /// The panel beside the globe.
     pub(crate) fn factory_draw(&self, p: &mut Paint, lw: f32, lh: f32, season: (f64, f64)) {
         let (b, o) = (self.globe.body, self.factory_told());
         let body = &self.world.bodies[b];

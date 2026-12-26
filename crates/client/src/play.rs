@@ -4183,7 +4183,9 @@ impl App {
             let told = if self.menu.is_none() && !self.f3 { crate::signals::words(self, &mut paint).or_else(|| self.print_draw(&mut paint, season)) } else { None };
             // (nor over the word beside the core's sign)
             let word = if self.creative || self.spectator || self.avatar.is_some() { None } else { hud::core_word_at(lw, self.core.0, self.breath < engine::vitals::MAX) };
-            let clear = |right: f32| crate::notices::clear_of(told, right).max(crate::notices::clear_of(word, right));
+            // (nor over the dial of the craft one sits in)
+            let dial = self.dial_box(lw);
+            let clear = |right: f32| crate::notices::clear_of(told, right).max(crate::notices::clear_of(dial, right)).max(crate::notices::clear_of(word, right));
             let over = clear(crate::notices::card_right());
             let lift = if self.typing.is_some() { 0.0 } else { self.notices_draw(&mut paint, p.fwd, over) };
             cards = if lift > 0.0 { crate::notices::FOOT.max(over) + lift } else { 0.0 };
