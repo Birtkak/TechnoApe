@@ -6,7 +6,7 @@ use crate::menu::Menu;
 use crate::settings::ACTS;
 use serde::Deserialize;
 
-pub(crate) const HINT: &str = "What each update brought. The wheel or the arrow keys scroll. Esc goes back.";
+pub(crate) const HINT: &str = "What each update brought. Green: new since you last looked. Esc goes back.";
 /// The most letters of a line as the file has it.
 const WIDTH: usize = 48;
 const MONTHS: [&str; 12] = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
