@@ -227,13 +227,13 @@ impl Aloft {
         s.flight.burn = self.burn;
     }
 
-    /// What its pilot reads, `rho` the air's density about it.
-    pub(super) fn reading(&self, s: &Ship, rho: f64, creative: bool) -> Reading {
+    /// What its pilot reads, `rho` the air's density about it, which `burns` when a fire has something to breathe.
+    pub(super) fn reading(&self, s: &Ship, rho: f64, burns: bool, creative: bool) -> Reading {
         let f = self.kept.float;
         let hydrogen = f.gas > 0.01 * self.rig.bag.volume || self.rig.heats <= 0.0;
         let full = if hydrogen { f.gas / self.rig.bag.volume.max(1.0) } else { f.hot };
         let wired = if creative || s.charge.iter().any(|c| c.1 > 0.0) { self.wired } else { 0 };
-        let steam = if creative || self.kept.steam > 0.0 || stocked(&s.chests, &self.engines) > 0.0 { self.steam } else { 0 };
+        let steam = if burns && (creative || self.kept.steam > 0.0 || stocked(&s.chests, &self.engines) > 0.0) { self.steam } else { 0 };
         let left = (!hydrogen && !creative).then(|| ((self.kept.fire + stocked(&s.chests, &self.fires)) / self.rig.holding(rho).max(1.0)) as f32);
         Reading { full: (full * 100.0).round() as u8, hydrogen, left, leaks: self.rig.bag.leaks > 0.0, props: self.rig.props.min(255) as u8, turned: (wired + steam).min(self.rig.props).min(255) as u8, ground: self.ground as f32 }
     }
@@ -386,7 +386,7 @@ impl Server {
         }
         let creative = self.free_fire(s);
         let rho = self.air_at(body.pos).map_or(0.0, |a| a.rho);
-        let left = a.reading(s, rho, creative).left;
+        let left = a.reading(s, rho, true, creative).left;
         let low = left.is_some_and(|l| (l as f64) < LOW_S);
         let was = a.low;
         if low && !was && s.flew {

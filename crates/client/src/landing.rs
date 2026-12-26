@@ -120,7 +120,8 @@ impl Kept {
         let spot = on().all(|t| t.is_some()).then(|| spot(on().flatten()));
         // (in metres, as the pilot's strip has it: layers grow taller with height, on a small world soon)
         let floor = on().flatten().map(|t| t.z).max().unwrap_or(here.pos.z).min(here.pos.z);
-        let high = w.block_centre(here).distance(w.block_centre(Block { pos: here.pos.with_z(floor), ..here }));
+        let body = &w.bodies[here.body as usize];
+        let high = (under(0, 0).distance(body.centre) - body.layer_r(floor as f64)).max(0.0);
         Some(View { side, tops, foot, spot, high })
     }
 }
@@ -255,8 +256,9 @@ mod tests {
         let mut all = engine::rigid::Bodies::default();
         let id = all.spawn(IVec3::ONE, vec![BLOCKS.id("ship hull")], at(100), DQuat::from_rotation_arc(DVec3::Z, up), false);
         let v = Kept::default().view(&w, all.get(id).unwrap(), up.any_orthonormal_vector(), Duration::from_secs(9)).unwrap();
+        // (its keel half a block under its middle, the ground's top half a layer under the first air's)
         let metres = at(100).distance(at(0));
-        assert!(metres > 110.0 && (v.high - metres).abs() < 3.0, "{} of {metres}", v.high);
+        assert!(metres > 110.0 && (v.high - metres).abs() < 1.0, "{} of {metres}", v.high);
     }
 
     /// What a look at the ground costs: a column, and a frame that has seen it all.

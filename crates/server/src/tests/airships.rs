@@ -305,6 +305,9 @@ fn hydrogen_lifts_it_and_a_fire_ends_it() {
     run(&mut s, 60.0);
     let (h, coal) = (high(&s), held(&s, "coal lump"));
     assert_eq!((coal, held(&s, "hydrogen tank"), held(&s, "empty tank")), (60, 0, 1), "nothing burns while nothing turns");
+    // (its pilot reads that the engine turns the propeller, but not where its coal cannot burn)
+    let turned = |burns| s.bags[&s.ships[0].body].reading(&s.ships[0], 1.0, burns, false).turned;
+    assert_eq!((turned(true), turned(false)), (1, 0));
     run(&mut s, 60.0);
     assert!((high(&s) - h).abs() < 5.0);
     key_down(&l[0], Input { mv: [0.0, 1.0], ..Default::default() });
