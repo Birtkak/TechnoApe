@@ -537,3 +537,30 @@ hold = [
   { row = "breeze", at = [[0, 0.3]] },
 ]
 play = [{ row = "step.grass", t = 1, every = 0.5, n = 20, at = [0, -1.6, 0] }]
+
+[[scene]]
+name = "rotors"
+say = "Under a windmill in a fresh wind, a blade past the tower every 0.8 s; from 10 s aboard an airship, its propellers coming up to speed"
+seconds = 20
+hold = [
+  { row = "windmill.turn", at = [[0.0, 0.35], [0.15, 0.12], [0.65, 0.12], [0.8, 0.35], [0.95, 0.12], [1.45, 0.12], [1.6, 0.35], [1.75, 0.12], [2.25, 0.12], [2.4, 0.35], [2.55, 0.12], [3.05, 0.12], [3.2, 0.35], [3.35, 0.12], [3.85, 0.12], [4.0, 0.35], [4.15, 0.12], [4.65, 0.12], [4.8, 0.35], [4.95, 0.12], [5.45, 0.12], [5.6, 0.35], [5.75, 0.12], [6.25, 0.12], [6.4, 0.35], [6.55, 0.12], [7.05, 0.12], [7.2, 0.35], [7.35, 0.12], [7.85, 0.12], [8.0, 0.35], [8.15, 0.12], [8.65, 0.12], [8.8, 0.35], [8.95, 0.12], [9.45, 0.12], [9.8, 0.12], [10, 0]], side = 0.2 },
+  { row = "propeller.turn", at = [[0, 0], [10, 0], [12, 1.0]] },
+  { row = "breeze", at = [[0, 0.4]] },
+]
+play = [{ row = "step.grass", t = 1, every = 0.5, n = 16, at = [0, -1.6, 0] }]
+
+[[scene]]
+name = "hands"
+say = "At a base: stone placed, a bucket scooped and poured, a switch and a wrench turned, a thing dropped"
+seconds = 16
+hold = [
+  { row = "breeze", at = [[0, 0.04]] },
+]
+play = [
+  { row = "place.stone", t = 0.8, every = 0.8, n = 2, at = [0, -1, 2] },
+  { row = "bucket.scoop", t = 3, every = 1.1, n = 3, at = [0, -1.5, 2] },
+  { row = "bucket.pour", t = 7, every = 1.8, n = 2, at = [0, -1.5, 2] },
+  { row = "lever.throw", t = 11, every = 0.8, n = 2, at = [0, 0, 1.5] },
+  { row = "wrench.turn", t = 13, every = 0.7, n = 2, at = [0.5, 0, 1.5] },
+  { row = "drop.toss", t = 14.8, every = 0.5, n = 2, at = [0, 0, 0] },
+]

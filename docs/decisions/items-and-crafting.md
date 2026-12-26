@@ -2090,7 +2090,7 @@ windmill. What holds for a new machine's model:
 - A front has a dial, lamps and a plate; the back a cable's gland. Fire and lit lamps are in `glow fire`, dark while it stands.
 - What moves is what would, and nothing that turns cuts what stands still. A shaft lies on its cell's middle line along its axle.
 - A model may stand out of its block, and a formed multiblock's heart may dress the whole (the cooling tower's stack and fan).
-Left as they were: the chute, the water wheel and the driven rail (an earlier age's), and the windmill's blades. No recipe, power or shape changed.
+Left as they were: the chute, the water wheel and the driven rail (an earlier age's), and the windmill's blades (redrawn 2026-12-26, see 0518). No recipe, power or shape changed.
 The developer liked them all but the gearbox and the step gear, open cages of cogs both, so these were drawn anew the same day: the
 gearbox a closed casing of six bevel gears, cut away along the six edges where the teeth truly mesh; the step gear a wide drum
 at its slow end, its gears in sight, and a narrow one at its fast end, with an arrow and x2 on it.
@@ -2794,6 +2794,9 @@ Decision:
   next to the hub or frame (round, flaring to its widest chord), middles, a tip at the free end; a blade alone is drawn whole. The
   player still builds any pattern; `/windmill` builds what a player could: a white steel tower with an iron ladder up its side, the
   nacelle 18 m up, a hub and two straight blades of 9, so nothing staircases; it refuses where anything stands in its place.
+- 2026-12-26, Claude's choice, to judge: the blade has a real one's shape (a round neck, a wide shoulder, a thick nose and a thin
+  trailing edge, a drawn-in tip; `tools/box-models.py`) and narrows evenly from hub to tip, each cell 8 % slimmer than the one before
+  it by its place in the row (`links::blade`). An arm straight across a bearing with no hub narrows both ways from its middle.
 - Used, the bearing gathers its rotor from the end of its axle with more blades: only cells 1 to 3 layers out along the axle and within
   12 m of it, the blades and the frame (hub, steel, iron, planks, logs) on the path to them that crosses the fewest frame cells (so a
   tower, a wall or a tree beside the blades stays), at most 256 cells, folded over face seams. Used again, the body turns on to its

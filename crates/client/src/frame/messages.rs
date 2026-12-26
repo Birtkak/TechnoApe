@@ -62,6 +62,7 @@ impl App {
                 }
                 Recv::Msg(ToClient::Done { seq, ok }) => {
                     self.items_pending.retain(|s| *s != seq);
+                    self.bucket_done(seq, ok);
                     // a take refused may be tried again (ADR 0144); one taken lies there no more
                     if !ok && self.taking.is_some_and(|k| k.1 == seq) {
                         self.taking = None;

@@ -1075,6 +1075,42 @@ pub(crate) fn bucket_press(shift: bool, empty: bool, units: i64) -> Option<bool>
     }
 }
 
+/// The first cell of a body `d` cells big in which a door, hatch or switch has swung from `old` to `new`, and its sound row.
+fn swung_aboard(d: IVec3, old: &[u16], new: &[u16]) -> Option<(IVec3, String)> {
+    let (k, m) = old.iter().zip(new).enumerate().find(|(_, (a, b))| a != b && engine::edit::swings(**a, **b)).map(|(k, (_, m))| (k as i32, *m))?;
+    Some((IVec3::new(k % d.x, k / d.x % d.y, k / (d.x * d.y)), engine::edit::swing_sound(m)?))
+}
+
+#[test]
+fn a_door_aboard_is_heard_where_it_swings() {
+    let (door, d, at) = (BLOCKS.id("iron door"), IVec3::new(3, 2, 4), 2 + 3 * (1 + 2 * 3));
+    let mut old = vec![BLOCKS.id("stone"); 24];
+    old[at] = door;
+    let mut new = old.clone();
+    assert_eq!(swung_aboard(d, &old, &new), None);
+    new[0] = AIR;
+    assert_eq!(swung_aboard(d, &old, &new), None, "a block gone is no door");
+    new[at] = BLOCKS.get(door).unwrap().opens.unwrap();
+    assert_eq!(swung_aboard(d, &old, &new), Some((IVec3::new(2, 1, 3), "open.iron".to_string())));
+    assert_eq!(swung_aboard(d, &new, &old), Some((IVec3::new(2, 1, 3), "close.iron".to_string())));
+}
+
+/// The sound a bucket makes, and its pitch: what is hot enough to glow (lava, molten metal) is thick, and falls slow and deep.
+fn bucket_sound(fill: bool, fluid: Option<u8>) -> (&'static str, f32) {
+    let thick = fluid.is_some_and(|k| engine::fluids::FLUIDS.get(k).heat.as_ref().is_some_and(|h| h.pour > 150.0));
+    (if fill { "bucket.scoop" } else { "bucket.pour" }, if thick { 0.55 } else { 1.0 })
+}
+
+#[test]
+fn lava_leaves_a_bucket_deeper_than_water() {
+    let kind = |name: &str| engine::fluids::FLUIDS.now().kind(name);
+    assert_eq!(bucket_sound(true, kind("water")), ("bucket.scoop", 1.0));
+    assert_eq!(bucket_sound(true, None), ("bucket.scoop", 1.0));
+    assert_eq!(bucket_sound(false, kind("liquid nitrogen")), ("bucket.pour", 1.0));
+    assert_eq!(bucket_sound(false, kind("lava")), ("bucket.pour", 0.55));
+    assert_eq!(bucket_sound(false, kind("molten steel")), ("bucket.pour", 0.55));
+}
+
 #[test]
 fn the_bucket_scoops_on_right_click_and_pours_only_with_shift() {
     let u = engine::liquid::U;
@@ -1489,7 +1525,10 @@ impl App {
             "R" if self.farm_target().is_some() => self.strike(),
             // a copper wrench on a pipe segment makes it clear, or a clear one solid again
             "R" if self.wrench_target().is_some() => {
-                self.link.send(ToServer::Wrench(self.wrench_target().unwrap()));
+                let pipe = self.wrench_target().unwrap();
+                self.link.send(ToServer::Wrench(pipe));
+                // (the server's change of the pipe is no edit and plays nothing)
+                self.audio.play("wrench.turn", Some(self.world.block_centre(pipe)), 1.0, 1.0, true);
                 self.swung(self.start.elapsed().as_secs_f64(), engine::hand::Swing::Place);
             }
             "R" if self.use_target().is_some() => self.use_block(),
@@ -2981,12 +3020,35 @@ impl App {
         let (_, before) = self.aim?;
         let units = self.inv.get(self.slot).copied().flatten().and_then(|s| engine::items::ITEMS.held_fluid(s)).map_or(0, |h| h.1);
         let fill = bucket_press(self.shift, self.bucket_in_hand()?, units)?;
-        self.link.send(ToServer::Bucket { seq: self.pred.fresh(), at: before, fill });
+        let seq = self.pred.fresh();
+        self.link.send(ToServer::Bucket { seq, at: before, fill });
+        self.bucket_asked.push((seq, before, bucket_sound(fill, self.fluid_of_bucket(before, fill))));
         // a pour is seen falling at its real speed, as the server lands it (`land_pours`)
         if !fill && units > 0 {
             self.fx.play(fx::id("pour"), &fx::At::cell(&self.world, before, AIR));
         }
         Some(fill)
+    }
+
+    /// What a bucket press at `at` moves: what the bucket holds, else what lies there, else what a pipe or tank beside it was told to hold.
+    fn fluid_of_bucket(&self, at: Block, fill: bool) -> Option<u8> {
+        let held = self.inv.get(self.slot).copied().flatten().and_then(|s| engine::items::ITEMS.held_fluid(s)).map(|h| h.0);
+        let lies = || {
+            let g = engine::world::Solid::at(&self.world.bodies, &self.world.edits, self.world.time);
+            let beside = || engine::pipes::FACES.iter().find_map(|d| self.world.told_pipes.get(&Block { pos: at.pos + *d, ..at })).map(|t| t.5);
+            self.world.water.kind_in(&g, World::col(at), at.pos.z).or_else(beside)
+        };
+        held.or_else(|| fill.then(lies).flatten())
+    }
+
+    /// The server's answer to `seq`: a bucket it let scoop or pour is heard there, one it refused is not.
+    pub(crate) fn bucket_done(&mut self, seq: u32, ok: bool) {
+        // (a quick second press goes out before the first is answered: each keeps its own)
+        let Some(k) = self.bucket_asked.iter().position(|a| a.0 == seq) else { return };
+        let (_, at, (row, pitch)) = self.bucket_asked.remove(k);
+        if ok {
+            self.audio.play(row, Some(self.world.block_centre(at)), 1.0, pitch, true);
+        }
     }
 
     /// Each frame: the place button held with a bucket scoops on once a SCOOP_S (`scoop`) until it is full, let go,
@@ -3416,6 +3478,15 @@ impl App {
             near.sort_by_key(|b| b.cells.len());
             near.into_iter().map(|b| (b.id, b.to_local(p), b.rot.inverse() * self.me.fwd)).collect()
         };
+        // (a ship's door or switch is told as the ship anew, by no edit; from the ear by where both stand now, for the ear is a frame old and a
+        // ship under way hundreds of metres on)
+        for new in full {
+            let Some(old) = self.world.rigid.get(new.id).filter(|b| b.dims == new.dims) else { continue };
+            if let Some((c, row)) = swung_aboard(old.dims, &old.cells, &new.cells) {
+                let at = self.audio.ear[0] + (old.to_world(c.as_dvec3() + 0.5) - p);
+                self.audio.play(&row, Some(at), 1.0, 1.0, false);
+            }
+        }
         let was = self.helm.and_then(|h| self.world.rigid.get(h.body)).map(|b| b.rot);
         // (floating beside a ship over the air one goes along with it, as on the server)
         let by = self.me.beside.filter(|id| !self.spectator && self.seat.is_none() && poses.iter().any(|x| x.0 == *id));

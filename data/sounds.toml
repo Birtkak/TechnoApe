@@ -1994,6 +1994,28 @@ mix = -6
 layer = [{ wave = "noise", freq = [1800, 1800], q = 0.6, gain = 0.7 }, { wave = "noise", freq = [500, 500], q = 0.7, gain = 0.4 }]
 chain = [{ lowpass = 5000 }]
 
+# a windmill's rotor, swelling as a blade goes past the tower (`rigid::Seen::swish`)
+[[sound]]
+name = "windmill.turn"
+bus = "world"
+reach = 60
+gain = 0.3
+loop = 2.0
+mix = 0
+layer = [{ wave = "noise", freq = [400, 400], q = 0.6, gain = 0.8 }, { wave = "noise", freq = [1100, 1100], q = 0.6, gain = 0.3 }]
+chain = [{ lowpass = 2000 }]
+
+# an airship's propellers, as fast as they turn
+[[sound]]
+name = "propeller.turn"
+bus = "world"
+reach = 45
+gain = 0.3
+loop = 2.0
+mix = -10
+layer = [{ wave = "noise", freq = [250, 250], q = 0.7, gain = 0.8 }, { wave = "square", freq = [62, 62], gain = 0.2 }]
+chain = [{ tremolo = 7.0, depth = 0.6 }, { lowpass = 2500 }]
+
 # a water wheel: the race's rush, drops off its paddles and the axle's creak
 [[sound]]
 name = "wheel.churn"
@@ -2753,3 +2775,60 @@ layer = [
   { wave = "sine", freq = [116, 210], attack = 1.0, decay = 3.0, gain = 0.22, delay = 1.0 },
 ]
 chain = [{ vibrato = 0.7, depth = 0.8 }, { tremolo = 5, depth = 0.25 }, { lowpass = 420 }, { reverb = 0.95, damping = 0.3, mix = 0.5 }]
+
+# What hands do besides digging and placing: a bucket dipped or poured out (deeper for lava and molten metal), a switch, breaker,
+# clutch or funnel turned over, a wrench on a pipe, a thing let go of. Recordings (tools/machine-sounds.py `TAKES`); the layer plays without them.
+[[sound]]
+name = "bucket.scoop"
+bus = "world"
+reach = 24
+gain = 0.6
+variants = 3
+pitch = 0.08
+mix = -5
+layer = [{ wave = "noise", freq = [1200, 500], q = 1.0, decay = 0.4 }]
+chain = [{ lowpass = 3600 }]
+
+[[sound]]
+name = "bucket.pour"
+bus = "world"
+reach = 28
+gain = 0.6
+variants = 2
+pitch = 0.06
+mix = -7
+layer = [{ wave = "noise", freq = [1100, 400], q = 1.0, decay = 0.9 }]
+chain = [{ lowpass = 3300 }]
+
+[[sound]]
+name = "lever.throw"
+bus = "world"
+reach = 24
+gain = 0.6
+variants = 2
+pitch = 0.05
+mix = -3
+layer = [{ wave = "noise", freq = [900, 300], q = 1.0, decay = 0.12 }]
+chain = [{ lowpass = 2700 }]
+
+[[sound]]
+name = "wrench.turn"
+bus = "world"
+reach = 20
+gain = 0.5
+variants = 3
+pitch = 0.06
+mix = -9
+layer = [{ wave = "noise", freq = [5000, 3000], q = 1.0, decay = 0.2 }]
+chain = [{ lowpass = 15000 }]
+
+[[sound]]
+name = "drop.toss"
+bus = "world"
+reach = 8
+gain = 0.4
+variants = 3
+pitch = 0.08
+mix = -8
+layer = [{ wave = "noise", freq = [500, 200], q = 1.0, decay = 0.2 }]
+chain = [{ lowpass = 1500 }]
