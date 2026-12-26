@@ -4114,17 +4114,11 @@ impl App {
             }
             self.ball_draw(&mut p);
             rects.extend(p.out);
-        } else if let Some((to, eta, told, pace, _)) = self.voyage.filter(|v| v.2.elapsed().as_secs() < 3 && !title) {
-            // (who walks about on a trip sees how long yet)
-            let mut p = hud::Paint::new(lw, lh);
-            let name = |b: u16| self.world.rows.get(b as usize).map_or("?".to_string(), |r| r.name.clone());
-            crate::ways::voyage(&mut p, to, eta - told.elapsed().as_secs_f32() * pace, name);
-            rects.extend(p.out);
         }
         if !title {
             let mut p = hud::Paint::new(lw, lh);
             self.doze_draw(&mut under.glow);
-            self.pods_draw(&mut p);
+            self.trip_draw(&mut p);
             rects.extend(p.out);
         }
         if !title {
@@ -4266,7 +4260,10 @@ impl App {
                 .collect();
             let colour = |p: &nav::Waypoint| nav::colour(p.colour);
             if let Some(line) = nav::space_line(wd, eye) {
-                label_y = hud::place_tag(&mut paint, &line) + 10.0;
+                // (between two worlds the way says where one is)
+                if !self.crosses() {
+                    label_y = hud::place_tag(&mut paint, &line) + 10.0;
+                }
             } else if on != engine::world::INERTIAL {
                 let b = &wd.bodies[on];
                 let rel = eye - b.centre;
