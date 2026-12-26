@@ -616,6 +616,7 @@ impl Server {
         s.dev_heat = save.dev_heat.0.iter().copied().collect();
         s.dev_owed = save.dev_heat.1.iter().copied().collect();
         s.restore_alarms(&save.alarms);
+        *s.factory.output() = save.output.clone();
         // (what no body can be, in a broken file, is left out)
         let sound = |t: &TakenIn| (0.0..=vitals::MAX as f64).contains(&t.0.left) && (0.0..=60.0).contains(&t.1.c) && t.2.msv >= 0.0 && t.2.msv.is_finite();
         s.taken_in = save.taken.iter().filter(|t| sound(&t.1) && s.absent.contains_key(&t.0)).cloned().collect();
@@ -741,6 +742,7 @@ impl Server {
             aims: self.aims_file(),
             weight: self.weigh_file(),
             alarms: self.alarms_file(),
+            output: self.factory.output_file(),
             crafts: self.crafts_file(),
             ends: self.ends_file(),
             out: None,

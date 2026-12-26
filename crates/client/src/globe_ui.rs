@@ -342,6 +342,9 @@ impl App {
 
     /// The wheel `y` notches up: the list scrolls under the pointer, else the globe comes nearer.
     pub(crate) fn globe_wheel(&mut self, y: f64) {
+        if self.factory_wheel(y) {
+            return;
+        }
         let (lw, lh) = self.ui_size();
         if places::sheet(&self.globe_shown(), lw, lh).on_list(self.pointer) {
             // (a trackpad's small steps add up to rows)
@@ -718,7 +721,7 @@ impl App {
         let ores = if g.page == View::Ore { g.ores(g.body).into_iter().map(|o| o.0).collect() } else { Vec::new() };
         // (the legend is at most this high: three rows of provinces)
         let foot = if g.mode.picture() == globe::Mode::Terrain { 0.0 } else { 210.0 };
-        let panel = self.factory_on().then(|| self.factory_layout(self.ui_size().0, self.ui_size().1)).map(|l| (l.frame, l.stuck));
+        let panel = self.factory_on().then(|| self.factory_layout(self.ui_size().0, self.ui_size().1)).map(|l| (l.frame, l.keys(self.factory_told()).into_iter().map(|k| k.1).collect()));
         Shown { views: self.globe_views(), view: g.page, ores, rows, scroll: g.list, card: self.globe_card().filter(|_| g.page != View::Factory), panel, foot, alarms: self.alarms.list.len() }
     }
 
@@ -923,7 +926,7 @@ impl App {
                     self.open_new_waypoint();
                 }
             }
-            Button::Stuck(k) => self.factory_click(k),
+            Button::Panel(k) => self.factory_press(k),
             Button::Act(a) => self.globe_do(a),
         }
     }

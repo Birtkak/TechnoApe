@@ -103,8 +103,8 @@ pub enum Button {
     View(View),
     Mode(Mode),
     Ore(usize),
-    /// A row of machines that stand still on the Factory view's panel (`factory`), which draws it.
-    Stuck(usize),
+    /// A key of the Factory view's panel (`factory::Layout::keys`), which draws it.
+    Panel(usize),
     Go(Pick),
     Here,
     Close,
@@ -257,7 +257,7 @@ pub struct Shown {
     /// The first row shown, as asked for by the wheel.
     pub scroll: usize,
     pub card: Option<Card>,
-    /// The Factory view's panel in the card's place, and its rows to click.
+    /// The Factory view's panel in the card's place, and its keys to click.
     pub panel: Option<([f32; 4], Vec<[f32; 4]>)>,
     /// How much of the page's foot at the right is taken by the legend.
     pub foot: f32,
@@ -361,7 +361,7 @@ pub(crate) fn sheet(s: &Shown, lw: f32, lh: f32) -> Sheet {
     out.keys.push(Key { what: Button::Here, words: HERE.into(), at: [EDGE, lh - FOOT - KEY, here, KEY] });
     out.keys.push(Key { what: Button::Close, words: CLOSE.into(), at: [EDGE + here + GAP, lh - FOOT - KEY, list_w - here - GAP, KEY] });
     if let Some((frame, rows)) = &s.panel {
-        out.keys.extend(rows.iter().enumerate().map(|(k, r)| Key { what: Button::Stuck(k), words: String::new(), at: *r }));
+        out.keys.extend(rows.iter().enumerate().map(|(k, r)| Key { what: Button::Panel(k), words: String::new(), at: *r }));
         out.card = Some(*frame);
         return out;
     }
@@ -442,7 +442,7 @@ pub(crate) fn draw(p: &mut Paint, s: &Shown, sh: &Sheet, pointer: (f32, f32), on
     if let Some(c) = sh.card.filter(|_| s.panel.is_none()) {
         hud::glass(p, c[0], c[1], c[2], c[3]);
     }
-    for k in sh.keys.iter().filter(|k| !matches!(k.what, Button::Stuck(_))) {
+    for k in sh.keys.iter().filter(|k| !matches!(k.what, Button::Panel(_))) {
         let (b, lit, now) = (k.at, within(k.at, pointer), on(k.what));
         let ty = b[1] + ((b[3] - 7.0 * PX) / 2.0).round();
         if let Button::Go(pick) = k.what {
@@ -518,7 +518,11 @@ mod tests {
         rows.extend((0..30).map(|k| row(Pick::Waypoint(k), "a waypoint with quite a long name to it", "12.3 km", 1, true)));
         rows.extend((1..7).map(|k| row(Pick::World(k), "Callisto", "No fuel at station", 1, false)));
         let card = card.then(|| Card { title: "Mercury".into(), lines: LINES.map(|t| line(Sign::Fuel, t, WHITE)).to_vec(), acts: vec![(Act::Fly(6), "Fly here".into()), (Act::Mark, "Make a waypoint".into())], pic: Some(1) });
-        let panel = (view == View::Factory).then(|| crate::factory::layout(crate::factory::frame(lw, lh), 5, 12)).map(|l| (l.frame, l.stuck));
+        let panel = (view == View::Factory).then(|| {
+            let o = crate::factory::tests::many(5, 12);
+            let l = crate::factory::layout(crate::factory::frame(lw, lh), Some(&o), &Default::default());
+            (l.frame, l.keys(Some(&o)).into_iter().map(|k| k.1).collect())
+        });
         let ores = if view == View::Ore { ["copper", "iron", "tin", "lead", "gold", "uranium"].map(String::from).to_vec() } else { vec![] };
         Shown { views: View::ALL.to_vec(), view, ores, rows, scroll: 0, card, panel, foot: if view.modes()[0].picture() == Mode::Terrain { 0.0 } else { 210.0 }, alarms: 99 }
     }

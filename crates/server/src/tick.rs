@@ -678,7 +678,7 @@ impl Server {
                     Recv::Msg(ToServer::Plan(o)) => self.blueprint(i, o, &mut changed),
                     Recv::Msg(ToServer::Gantry(at, set)) => self.set_gantry(i, at, set),
                     Recv::Msg(ToServer::Hush(body, item)) => self.hush(body, item),
-                    Recv::Msg(ToServer::Factory { open, body }) => self.see_factory(i, open, body),
+                    Recv::Msg(ToServer::Factory { open, body, item }) => self.see_factory(i, open, body, item),
                     Recv::Msg(ToServer::FarSky(b)) => (self.clients[i].far_sky, self.clients[i].far_told) = (b.map(usize::from).filter(|b| (1..self.world.bodies.len()).contains(b)), None),
                     Recv::Msg(ToServer::Cut { shape }) => self.cut(i, shape),
                     Recv::Msg(ToServer::Design { name, shape }) => self.design(i, name, shape),
