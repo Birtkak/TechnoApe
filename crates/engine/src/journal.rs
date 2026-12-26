@@ -454,6 +454,13 @@ impl Journal {
     }
 }
 
+/// What `of` has done is done in `all` too.
+pub fn share(all: &mut [State], of: &[State]) {
+    for (a, s) in all.iter_mut().zip(of).filter(|(_, s)| **s == State::Known) {
+        *a = *s;
+    }
+}
+
 /// The entries. shortcut: not reloaded live (ADR 0134 has blocks, items, creatures and herds): a reload would
 /// have to tell the clients; when the starter's entries are written.
 pub static JOURNAL: std::sync::LazyLock<Journal> = std::sync::LazyLock::new(|| {

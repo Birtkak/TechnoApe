@@ -858,6 +858,19 @@ only out of them, no depth of snow and no voltage of a pole line; a steel boiler
 - Not done: a tick by looking (`look:` in `known_by`; no row has one), a notice or sound when an entry is done,
   rewards.
 
+### Friends share the journal (ADR 0745, 2026-12-26)
+- Claude's pick (the coordinator's go-ahead), not judged by the developer yet; amends 0405.
+- What one of a world's players has done is ticked for all of them, here, away or new: the next goal follows the base, not
+  who held the item. It opens the small upgrades for everybody too; an upgrade is still paid for and owned by each.
+- Each their own stays what hangs on what one carries: the rare finds (0729) go by a player's own journal, for they need the
+  pick, and a page one tracks stays tracked until one holds its thing.
+- `Server::pages` is everybody's journals put together (`share_pages`), and what a client is told. It is worked out, never
+  saved: a save keeps each player's own as before, so going back to a journal each is telling `Client::journal` again and
+  asking it in `boost`.
+- `/start` moves the journal of the whole world on, as its camp stands there for all; one of an earlier age opens again only
+  what no other player has done.
+- Not taken: only friends nearby (who was away would be asked for machines the base has), and a journal each (the same).
+
 ### The journal's book is drawn half as large again [0406, 2026-12-09]
 - The developer's call, on seeing the quest book: "Make a bit bigger and the texts even more clear".
 - On a UI of 1920 x 1080 or more the book is laid out for a UI 1.5 times smaller and drawn that much larger

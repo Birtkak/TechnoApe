@@ -79,6 +79,24 @@ impl Server {
     }
 }
 
+impl Server {
+    /// The journals of all who play here put together (`pages`): of those in the game every tick, of those away when it is worked out anew.
+    pub(super) fn share_pages(&mut self) {
+        use engine::journal::{share, JOURNAL};
+        if self.pages.is_empty() {
+            self.pages = JOURNAL.fresh();
+            self.absent.values().for_each(|p| share(&mut self.pages, &JOURNAL.load(&p.journal)));
+        }
+        self.clients.iter().for_each(|c| share(&mut self.pages, &c.journal));
+    }
+
+    /// Whether anybody of this world has done the journal's page named so.
+    pub(super) fn page_done(&self, page: &str) -> bool {
+        use engine::journal::{State, JOURNAL};
+        JOURNAL.index(page).is_some_and(|k| self.pages.get(k) == Some(&State::Known))
+    }
+}
+
 #[test]
 fn the_card_tells_the_most_kept_and_fits() {
     let id = |n: &str| ITEMS.named(n).unwrap();

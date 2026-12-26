@@ -229,6 +229,9 @@ impl App {
                     // (the pins count by what the server says: a stack out of a furnace is in `inv` before its answer)
                     if slots.len() == engine::items::SLOTS {
                         self.pins_told(&slots);
+                        if !creative {
+                            self.book.holds(slots.iter().flatten().map(|s| s.item));
+                        }
                     }
                     // the slots once every move sent is answered: until then the prediction stands
                     if self.items_pending.is_empty() && slots.len() == engine::items::SLOTS {

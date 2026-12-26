@@ -466,6 +466,8 @@ Moved out of CLAUDE.md (principle 15) so a feature's keys do not touch the file 
   stack chutes for a longer drop. A whole line, top to bottom: a chest of rubble, a chute, the crusher (its shaft and
   wheel beside it), a chute, a lit campfire with a crucible and charcoal, a chute, a chest: ingots come out with no
   hand on them. Check: `cargo test -p server machines`, `cargo test -p engine shaft`.
+- Look at a machine that does nothing and its panel says why: a lamp, fridge, lift, sorter or belt with no cable needs power, a flux mast a giant planet's field and open sky,
+  a rectenna a power satellite, a well head a bored well, hot rock and water; a drill head says when its rock is hot enough.
 - A windmill turns on Terra alone (at three of four places, 18 m up): no other world has wind enough at its ground, and one that stands still says why when
   looked at. Venus's clouds let 2.5 % of the sun through to panels, solar furnaces and rovers, Titan's haze 10 % (`sunlight` in data/bodies.toml).
 - The windmill ([draft], `server::wind`), as Create's, built free-form from general blocks plus three of its own: a `windmill
@@ -1001,7 +1003,7 @@ Moved out of CLAUDE.md (principle 15) so a feature's keys do not touch the file 
   (build your own spaceship) and `liftoff` (a ship stands ready on its pad). `/start` alone lists them.
 - It finds level, dry ground that nobody has built on within 160 m, clears it, and sets a camp there: chests with a sign each at the front, the
   machines of the ages before it behind them on one power network, whole multiblocks too. You stand before the chests in survival, dressed, with tools in
-  the hotbar, at full health, in the morning. The journal is ticked up to that point, so its goal is the next step.
+  the hotbar, at full health, in the morning. The journal is ticked up to that point, so its goal is the next step (what other players of that world have done stays ticked: friends share the journal).
 - What you had goes into the last chests. Earlier camps stay. An operator's command, like `/give`.
 - The camps from Electric on make their power from diesel generators that light themselves; the Electric camp's steel boiler stands beside its own, for the bow drill
   and a pump.
