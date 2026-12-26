@@ -157,20 +157,27 @@ fn a_respawn_wakes_at_the_claimed_sleeping_place_while_it_stands_else_at_the_spa
     };
     let woke = die(&mut s);
     assert!(woke.distance(vitals::wake_at(&s.world, bed)) < 0.01, "on the bed: {woke:?}");
+    assert!(!said(&drain(l), "You could not wake"), "nothing to tell there");
     // the review: a block placed on the bed after the claim leaves no room: the spawn, and Home is forgotten
     let top = at(glam::IVec3::new(3, 0, 1));
     s.world.set_block(top, stone);
     drain(l);
     let woke = die(&mut s);
     assert!(woke.distance(s.spawn()) < 0.01, "at the spawn: {woke:?}");
-    assert_eq!(marks_of(&drain(l)).map(|m| m.1), Some(None));
+    let got = drain(l);
+    assert!(said(&got, "You could not wake at your bed"), "it says why the ape is not at its bed");
+    assert_eq!(marks_of(&got).map(|m| m.1), Some(None));
     // room again, claimed again; the fire gone, it is no sleeping place
     s.world.set_block(top, AIR);
     claim(&mut s);
     s.world.set_block(torch, AIR);
     let woke = die(&mut s);
     assert!(woke.distance(s.spawn()) < 0.01, "at the spawn: {woke:?}");
-    assert_eq!(marks_of(&drain(l)).map(|m| m.1), Some(None));
+    let got = drain(l);
+    assert!(said(&got, "You could not wake at your bed"), "it says why the ape is not at its bed");
+    assert_eq!(marks_of(&got).map(|m| m.1), Some(None));
+    die(&mut s);
+    assert!(!said(&drain(l), "You could not wake"), "told once: it has no home now");
 }
 
 /// The review: the death mark follows its pile. Dug under, the pile falls and the mark is on its new cell; once

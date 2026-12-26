@@ -622,6 +622,9 @@ impl Server {
                                 self.clients[i].marks.death = laid;
                             }
                             self.clients[i].inv_dirty = true;
+                            if self.clients[i].marks.home.is_some() && home.is_none() {
+                                self.clients[i].tell(Notice::new(Tone::Info, "home", "You could not wake at your bed", "It is gone, blocked or unlit. Use a bed to set a new home."));
+                            }
                             self.clients[i].marks.home = home;
                             self.put(i, p, DVec3::X);
                             self.clients[i].vitals = Vitals::default();
