@@ -109,12 +109,6 @@ pub fn apply(blocks: &str, items: &str) -> Result<bool, String> {
     Ok(true)
 }
 
-/// Reads the two files from `dir` (the game's `data` folder) and applies them; an unreadable file counts as refused.
-pub fn load(dir: &std::path::Path) -> Result<bool, String> {
-    let read = |f: &str| std::fs::read_to_string(dir.join(f)).map_err(|e| format!("{}: {e}", dir.join(f).display()));
-    apply(&read("blocks.toml")?, &read("items.toml")?)
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -53,7 +53,7 @@ impl Server {
         engine::zone!("tick");
         let _laps = engine::prof::laps(); // the Tracy profiler's zones at `lap.mark`s (ADR 0469)
         let mut lap = Lap::new();
-        if self.live_data && self.tick.is_multiple_of(TICK_HZ as u64) {
+        if self.live_data {
             self.watch_defs();
         }
         // A sleep's warp lands on its hour, then returns (`warp` ticks a tick; `/time set` or a load wakes it).
@@ -1365,16 +1365,19 @@ impl Server {
         self.build_far();
         lap.mark("build_far");
         // a still view holds its sea too: the rest state's spin-up lands after as many ticks as a load took
-        if self.tick.is_multiple_of(WAVE_TICKS) && !self.still_water {
-            self.step_waves();
+        if !self.still_water {
+            self.land_waves();
+            if self.tick.is_multiple_of(WAVE_TICKS) {
+                self.step_waves();
+            }
         }
         if self.tick.is_multiple_of(TICK_HZ as u64 / 4) {
             for c in self.clients.iter_mut().filter(|c| c.creative || c.spectator) {
                 sightsee(c, &self.world);
             }
         }
-        if self.tick % FAR_TICKS == FAR_TICKS / 2 && !self.still_water {
-            self.send_waves();
+        if !self.still_water {
+            self.waves_round();
         }
         lap.mark("waves");
         if self.tick.is_multiple_of(FAR_TICKS) {

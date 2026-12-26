@@ -350,6 +350,7 @@ impl Server {
         self.climb();
         self.ride_up();
         self.air_crew();
+        self.survey_pass();
         if !self.tick.is_multiple_of(TICK_HZ as u64) {
             return;
         }
@@ -372,7 +373,6 @@ impl Server {
             self.tell_satellites(None);
         }
         self.land_flights(changed);
-        self.survey_pass();
         self.beam_down();
         self.hatch();
     }
@@ -1182,7 +1182,8 @@ impl Server {
         true
     }
 
-    /// The survey satellites a second on: the big ore bodies within their swath are put on the map.
+    /// The survey satellites a tick on: the big ore bodies within their swath are put on the map, each body of ore looked for
+    /// once a second, a twentieth of them a tick (all at once was up to 25 ms of the tick on a full-size world).
     pub(super) fn survey_pass(&mut self) {
         let t = self.world.time;
         let p = orbit::of(Does::Survey);
@@ -1193,9 +1194,11 @@ impl Server {
             let rel = s.orbit.at(&self.world, t) - b.centre;
             let (d, high) = (rel.normalize(), rel.length() - b.radius);
             let (far, least) = (p.sees(high, b.radius).cos(), p.makes_out(high, SEEN_BLOCKS));
-            for (k, o) in b.ores.iter().enumerate() {
+            let turn = (self.tick % TICK_HZ as u64) as usize;
+            for (k, o) in b.ores.iter().enumerate().skip(turn).step_by(TICK_HZ as usize) {
                 let big = engine::ore::MINERALS.kinds[o.kind as usize].blocks >= least;
-                if big && o.middle(b).normalize().dot(d) > far && !self.space.kept.told.contains(&(i as u16, k as u32)) {
+                // (straight over its middle: how high the ground stands there, the dear part, changes nothing)
+                if big && b.dir(o.face as usize, o.at.x, o.at.y).dot(d) > far && !self.space.kept.told.contains(&(i as u16, k as u32)) {
                     found.push((i as u16, k as u32));
                 }
             }

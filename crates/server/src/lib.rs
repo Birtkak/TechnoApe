@@ -203,6 +203,8 @@ const FAR_BYTES: usize = 64 * 1024;
 /// The wind sea (ADR 0255) steps every this many ticks (a second), and goes to a client within WAVE_RANGE (m) in the
 /// rounds of FAR_TICKS, half a round after the far water's, at most WAVE_BYTES a round, nearest first.
 const WAVE_TICKS: u64 = 20;
+/// A step's job lands this many ticks after it went out, or as soon as it is done after that.
+const WAVE_LAG: u64 = 5;
 const WAVE_RANGE: f64 = 2048.0;
 const WAVE_BYTES: usize = 64 * 1024;
 /// Wind sea's rest state, laid at start: WAVE_SPIN steps of WAVE_SPIN_S of wind (12 h, three growth times of a 10 m/s
@@ -214,14 +216,21 @@ const WAVE_SPIN_S: f64 = 300.0;
 const WAVE_SPIN_LAG: u64 = 100;
 const WAVE_SPIN_CELLS: u64 = 300;
 /// One body's wind sea (ADR 0255): its field (None while its rest state is laid), air column per cell, gases (air
-/// density), world time stepped to (NaN: not yet), and that job with its tick and cells (`step_waves`).
+/// density), world time stepped to (NaN: not yet), and the job out with it (`step_waves`).
 pub struct Sea {
     pub body: usize,
     pub waves: Option<engine::waves::Waves>,
-    cols: Vec<usize>,
+    cols: std::sync::Arc<Vec<usize>>,
     gases: engine::bodies::Gases,
     t: f64,
-    spin: Option<(std::thread::JoinHandle<engine::waves::Waves>, u64, u64)>,
+    job: Option<SeaJob>,
+}
+/// A wind sea out on a worker: it lands on the first tick from `due` it is done by, standing at world time `to` (its
+/// rest state's NaN: the time it lands).
+struct SeaJob {
+    work: std::thread::JoinHandle<engine::waves::Waves>,
+    due: u64,
+    to: f64,
 }
 
 /// The time a tick may spend making far copies (`build_far`, ms; about 0.2 ms a tile with a third of it wet, play build):
@@ -707,14 +716,16 @@ pub struct Server {
     save_owed: bool,
     /// Wind sea of each body with seas or lakes under air (ADR 0255; `water::seas`). shortcut: not saved.
     pub seas: Vec<Sea>,
+    /// A round of the wind sea's sending is due (`waves_round`).
+    waves_owed: bool,
     /// The air's ledger plus the rain it handed the rivers when this server started (`air_ledger`).
     air0: i128,
     /// Each ore body's blocks as generated: the ledger's opening (`ore_ledger`).
     pub ore_open: Vec<i64>,
     /// The animals (ADR 0083): what the seed makes near players and the kept delta of met sites.
     pub herds: engine::herds::Herds,
-    /// The data files as last looked at (`watch_defs`): each one's time and size.
-    defs_seen: Option<[Option<(std::time::SystemTime, u64)>; 4]>,
+    /// The worker that looks at the data files (`watch_defs`), once `live_data` had it started.
+    defs: Option<state::Watch>,
     /// Whether `data/` is watched (`watch_defs`): the game's servers; never a soak, a replay or a test, which
     /// run on the build's rows whatever lies beside them.
     pub live_data: bool,

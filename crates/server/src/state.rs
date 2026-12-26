@@ -144,7 +144,8 @@ impl Server {
             map_post: None,
             ore_open,
             herds: engine::herds::compiled(seed),
-            defs_seen: None,
+            defs: None,
+            waves_owed: false,
             live_data: false,
             still_water: false,
             water_cap: WATER_CAP,
@@ -1059,19 +1060,25 @@ impl Server {
         }
     }
 
-    /// Live definitions (ADR 0134): once a second the block, item, creature and herd files of `data/` are
-    /// looked at (four stats); a changed one is read and put in force here and on every client, a bad one is
-    /// named on stderr and the rows before stay. No `data/` folder beside the server: the build's rows.
-    /// shortcut: read and parsed on the tick thread (about a millisecond for 25 kB); a recording keeps no
+    /// Live definitions (ADR 0134): the block, item, creature and herd files of `data/`, changed on the disk
+    /// (`Watch`), are put in force here and on every client; a bad one is named on stderr and the rows before stay.
+    /// No `data/` folder beside the server: the build's rows.
+    /// shortcut: parsed on the tick thread (about a millisecond for 25 kB); a recording keeps no
     /// reload, so a session that reloaded replays with the build's rows.
     pub(super) fn watch_defs(&mut self) {
-        let dir = std::path::Path::new("data");
-        let seen = ["blocks.toml", "items.toml", "creatures.toml", "herds.toml"].map(|f| std::fs::metadata(dir.join(f)).ok().and_then(|m| Some((m.modified().ok()?, m.len()))));
-        if seen.iter().any(|s| s.is_none()) || self.defs_seen == Some(seen) {
-            return;
-        }
-        self.defs_seen = Some(seen);
-        match engine::live::load(dir) {
+        let read = match &self.defs {
+            Some(watch) => watch.read.try_recv().ok(),
+            None => {
+                // (the first look here, before a player is let in or anything moves: a world may hold a row only the files have)
+                let mut look = changed_defs("data".into());
+                let first = look();
+                self.defs = Some(Watch::new(look));
+                first
+            }
+        };
+        let Some((ground, animals)) = read else { return };
+        let refused = |e: String| eprintln!("[server] data: refused, the rows before stay: {e}");
+        match ground.and_then(|[blocks, items]| engine::live::apply(&blocks, &items)) {
             Ok(false) => {}
             Ok(true) => {
                 self.world.refresh_defs();
@@ -1081,10 +1088,9 @@ impl Server {
                 }
                 eprintln!("[server] data: blocks and items reloaded");
             }
-            Err(e) => eprintln!("[server] data: refused, the rows before stay: {e}"),
+            Err(e) => refused(e),
         }
-        let read = |f: &str| std::fs::read_to_string(dir.join(f)).map_err(|e| format!("data/{f}: {e}"));
-        match read("creatures.toml").and_then(|c| self.herds.reload(&c, &read("herds.toml")?)) {
+        match animals.and_then(|[creatures, herds]| self.herds.reload(&creatures, &herds)) {
             Ok(false) => {}
             Ok(true) => {
                 for c in &self.clients {
@@ -1092,8 +1098,67 @@ impl Server {
                 }
                 eprintln!("[server] data: creatures and herds reloaded");
             }
-            Err(e) => eprintln!("[server] data: refused, the rows before stay: {e}"),
+            Err(e) => refused(e),
         }
+    }
+}
+
+/// The text of the data files a server reads live (`DEFS`), the blocks' and items' and the creatures' and herds', or why a pair
+/// could not be read.
+pub(crate) type Defs = (Result<[String; 2], String>, Result<[String; 2], String>);
+const DEFS: [&str; 4] = ["blocks.toml", "items.toml", "creatures.toml", "herds.toml"];
+
+/// The data files looked at once a second on a thread of its own, until this is dropped. Never on the tick: the home
+/// server's folder is on a network share, where asking for a file's time can wait seconds behind a big copy (its ticks of
+/// 5.8 s and 3.4 s, 2026-12-25; the share as the cause is inferred, not measured).
+pub(crate) struct Watch {
+    read: std::sync::mpsc::Receiver<Defs>,
+    _kept: std::sync::Arc<()>,
+}
+
+impl Watch {
+    /// `look` gives the files' text when they are not as it last saw them.
+    pub(crate) fn new(mut look: impl FnMut() -> Option<Defs> + Send + 'static) -> Watch {
+        let (tx, read) = std::sync::mpsc::channel();
+        let kept = std::sync::Arc::new(());
+        let on = std::sync::Arc::downgrade(&kept);
+        let run = move || {
+            while on.strong_count() > 0 {
+                std::thread::sleep(Duration::from_secs(1));
+                if let Some(d) = look() {
+                    let _ = tx.send(d);
+                }
+            }
+        };
+        if let Err(e) = std::thread::Builder::new().name("data files".into()).spawn(run) {
+            eprintln!("[server] data: not watched: {e}");
+        }
+        Watch { read, _kept: kept }
+    }
+}
+
+/// `Watch`'s look at `dir`: four stats, and the files read when one's time or size is another. None without all four. A file that
+/// could not be read is tried again at the next look, and told of once.
+pub(crate) fn changed_defs(dir: std::path::PathBuf) -> impl FnMut() -> Option<Defs> + Send {
+    let (mut seen, mut told) = (None, None);
+    move || {
+        let mut now = Vec::new();
+        for f in DEFS {
+            let m = std::fs::metadata(dir.join(f)).ok()?;
+            now.push((m.modified().ok()?, m.len()));
+        }
+        if seen.as_ref() == Some(&now) {
+            return None;
+        }
+        let read = |f: &str| std::fs::read_to_string(dir.join(f)).map_err(|e| format!("data/{f}: {e}"));
+        let pair = |a, b| Ok([read(a)?, read(b)?]);
+        let defs: Defs = (pair(DEFS[0], DEFS[1]), pair(DEFS[2], DEFS[3]));
+        if defs.0.is_ok() && defs.1.is_ok() {
+            (seen, told) = (Some(now), None);
+        } else if told.replace(now.clone()) == Some(now) {
+            return None;
+        }
+        Some(defs)
     }
 }
 
