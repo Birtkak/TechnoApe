@@ -583,6 +583,8 @@ struct Client {
     site_asked: u64,
     /// The tick before which it is not heard again on what costs the server a look round (`busy`).
     busy_to: u64,
+    /// The tick before which it does not put its pack away again (`stash`): its own, or a list asked for would swallow the press.
+    stash_to: u64,
     /// A dev tool's beam while its use button is held (`ToServer::Beam`, `devtools`). Not saved.
     beam: Option<devtools::Beam>,
     /// The other players' beams it was last told (`ToClient::Beams`) and the tick it was. Not saved.
