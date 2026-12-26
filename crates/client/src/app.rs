@@ -90,10 +90,14 @@ pub(crate) struct App {
     pub(crate) animals: std::collections::BTreeMap<u32, (engine::net::Animal, DVec3, Instant)>,
     /// When each animal's hurt last rose (ADR 0229): its flinch starts there.
     pub(crate) animal_hits: std::collections::BTreeMap<u32, Instant>,
+    /// This player's last blow at each animal: their eye from its feet, their look, and when (`blow_on`).
+    pub(crate) blows: std::collections::BTreeMap<u32, (DVec3, DVec3, Instant)>,
     /// The bodies of the dead, each with when it died (ADR 0231): drawn falling for `models::CORPSE_S`, then a puff.
     pub(crate) corpses: Vec<(crate::models::Corpse, Instant)>,
     /// The animal the dig button would hit (ADR 0211): nearer than the aimed block, within `herds::HIT_REACH`.
     pub(crate) aim_animal: Option<u32>,
+    /// The eye and the look it was found with.
+    pub(crate) aim_from: (DVec3, DVec3),
     pub(crate) streamer: Streamer,
     /// Bodies loading on approach (step 6b, `App::bodies_in`), one thread each; unmakeable ones stay points.
     pub(crate) body_loads: (Vec<(usize, std::sync::mpsc::Receiver<Result<engine::world::Body, String>>)>, Vec<usize>),
@@ -150,6 +154,8 @@ pub(crate) struct App {
     pub(crate) struck: f64,
     /// Where the last prospecting strike fell: its answer's knock plays there (ADR 0138).
     pub(crate) struck_at: glam::DVec3,
+    /// The kinds alone the tool of the last strike finds (`Tool::seeks`): the answer may come with another in hand.
+    pub(crate) struck_for: &'static [String],
     /// Effects (ADR 0031): particle pool and those drawn; held block's dip (from `start`; HUD fallback cube).
     pub(crate) fx: fx::Fx,
     /// The voxel models and this frame's draws of them (ADR 0047).
@@ -385,6 +391,8 @@ pub(crate) struct App {
     pub(crate) fire_seen: Option<(Block, engine::furnace::Furnace)>,
     /// The chest used (lane C), while its window is open: its slots as the server last sent them.
     pub(crate) chest: Option<(Block, Vec<engine::items::Slot>)>,
+    /// The chests other players have open (`ToClient::Lids`).
+    pub(crate) lids: Vec<Block>,
     /// How that holder does, as the server last said (`ToClient::Doing`).
     pub(crate) doing: Option<(Block, String, String)>,
     /// `chest` is a yard's store, opened by the block standing here (`ToClient::Opened`): none stands in its own cell.
@@ -427,12 +435,11 @@ pub(crate) struct App {
     pub(crate) pins: crate::pins::Pins,
     /// What came into the pack just now (`pickups`).
     pub(crate) pickups: crate::pickups::Pickups,
+    pub(crate) unbuilt: crate::unbuilt::Unbuilt,
     /// When the light goes or comes next (`clock`).
     pub(crate) dusk: crate::clock::Kept,
     /// The name of the open chest as it is typed, and as it was then (`labels`).
     pub(crate) naming: Option<(String, String)>,
-    /// What of "What's new" was seen (`news`).
-    pub(crate) news: crate::news::News,
     /// The player's own to-do list (`notes`).
     pub(crate) notes: crate::notes::Notes,
     /// The pack's locked places (`locks`).

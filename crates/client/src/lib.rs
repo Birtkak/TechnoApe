@@ -69,6 +69,7 @@ pub mod models;
 mod photo;
 mod gather;
 mod locks;
+mod captions;
 mod pickups;
 mod pins;
 mod planner;
@@ -83,7 +84,6 @@ mod pov;
 mod proxy;
 mod play;
 mod nav;
-mod news;
 mod notes;
 mod notices;
 mod sights;
@@ -115,6 +115,7 @@ mod yards;
 mod tips;
 mod icon;
 mod textedit;
+mod unbuilt;
 mod update;
 mod fsr;
 #[cfg_attr(not(feature = "dlss"), path = "dlss_off.rs")]
@@ -133,6 +134,7 @@ mod voyage;
 mod lay;
 mod rules;
 mod worlds;
+mod wounds;
 mod ways;
 mod weather;
 
@@ -1086,7 +1088,6 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, mut window: O
         _ => pins::Pins { file: pins_file, ..Default::default() },
     };
     // and the pack's locked places
-    let news_file = favs_file.as_ref().map(|f| std::path::Path::new(f).with_file_name("news_seen.txt").to_string_lossy().into_owned());
     let locks_file = favs_file.as_ref().map(|f| std::path::Path::new(f).with_file_name("locked.txt").to_string_lossy().into_owned());
     let locks = match locks_file.as_ref().map(std::fs::read_to_string) {
         Some(Ok(s)) => locks::Locks { file: locks_file, ..locks::Locks::parse(&s) },
@@ -1244,8 +1245,10 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, mut window: O
         kind_info: Vec::new(),
         animals: Default::default(),
         animal_hits: Default::default(),
+        blows: Default::default(),
         corpses: Vec::new(),
         aim_animal: None,
+        aim_from: Default::default(),
         streamer,
         run,
         start: Instant::now(),
@@ -1278,6 +1281,7 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, mut window: O
         hand_sent: None,
         struck: f64::MIN,
         struck_at: glam::DVec3::ZERO,
+        struck_for: &[],
         held_name: (usize::MAX, Instant::now()),
         vote: None,
         vote_btns: [[0.0; 4]; 2],
@@ -1410,6 +1414,7 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, mut window: O
         furnace: None,
         fire_seen: None,
         chest: None,
+        lids: Vec::new(),
         doing: None,
         store: None,
         drill: None,
@@ -1536,9 +1541,9 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, mut window: O
         tally_asked: None,
         alarms: Default::default(),
         pickups: Default::default(),
+        unbuilt: Default::default(),
         dusk: Default::default(),
         naming: None,
-        news: news::News::read(news_file),
         notes: notes_file.map_or(Default::default(), |f| notes::Notes { list: std::fs::read_to_string(&f).map_or(Vec::new(), |t| notes::Notes::parse(&t)), file: Some(f) }),
         waypoint_file,
         waypoints_back: Menu::Pause,

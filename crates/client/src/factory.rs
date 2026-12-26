@@ -228,10 +228,11 @@ fn need(n: &Need, rate: f32) -> String {
     format!("{} {}", count(n.items * rate), ITEMS.name(n.item))
 }
 
-/// What the chests of row `n`, laid out, are to be filled with: two things a chest each, more of them all in each.
-fn brought(n: &Need) -> String {
-    let ins: Vec<_> = engine::needs::work(n).map_or(Vec::new(), |w| w.0.inputs().map(|i| ITEMS.name(i.0)).collect());
+/// What the chests of `steps`, laid out, are to be filled with: two things a chest each, more of them all in each.
+fn brought(steps: &[(Need, u32)]) -> String {
+    let ins: Vec<_> = lineup::brought(steps).into_iter().map(|i| ITEMS.name(i)).collect();
     match &ins[..] {
+        _ if steps.len() > 1 && ins.len() > 1 => format!("Its chests, first line first: {}", ins.join(", ")),
         [a] => format!("Fill its chest with {a}"),
         [a, b] => format!("One chest takes {a}, the other {b}"),
         [a, b, more @ ..] => format!("Each chest takes {a}, {b} and {} more", more.len()),
@@ -260,7 +261,7 @@ pub(crate) fn why(s: &Stuck) -> String {
         (Why::Slow, _) => "slow: too little power".into(),
         (Why::NoShaft, _) => "no shaft or power".into(),
         // (only one looked at says these)
-        (Why::NoTurn | Why::NoMould | Why::More | Why::Wrong | Why::Part | Why::NoAir | Why::NoEnd | Why::NoSteam | Why::Heavy | Why::NoStream | Why::NoIntake | Why::NoCrucible | Why::Hotter | Why::Misplaced | Why::NoRotor | Why::Calm | Why::Windless | Why::Furled, _) => s.why.needs(item).to_lowercase(),
+        (Why::NoTurn | Why::NoMould | Why::More | Why::Wrong | Why::Part | Why::NoAir | Why::NoEnd | Why::NoSteam | Why::Heavy | Why::NoStream | Why::NoIntake | Why::NoCrucible | Why::Hotter | Why::Misplaced | Why::NoRotor | Why::Calm | Why::Windless | Why::Furled | Why::NoField | Why::Roofed | Why::NoBeam | Why::Below | Why::NoBore | Why::CoolRock | Why::Bored, _) => s.why.needs(item).to_lowercase(),
         (Why::NoWater, _) => "out of water".into(),
         (Why::Cold, _) => "fire too cold for it".into(),
         (Why::NoFuel, _) => "out of fuel".into(),
@@ -716,8 +717,9 @@ impl App {
             }
             Some(Key::Span(k)) => self.factory.page.span = k,
             Some(Key::Lay(k)) => {
-                let some = self.factory_layout(lw, lh).plan.and_then(|p| p.lays.into_iter().find(|l| l.0 == k)).map_or(0, |l| l.1);
-                let laid = self.factory_told().and_then(|o| o.needs.get(k)).and_then(|n| Some((lineup::lay(n, some)?, brought(n))));
+                let wish = self.factory_layout(lw, lh).plan.map_or(0, |p| p.wish);
+                let steps = self.factory_told().map_or(Vec::new(), |o| lineup::chain(&o.needs, k, |n| n.count(WISHES[wish]).saturating_sub(n.have)));
+                let laid = lineup::lay_all(&steps).map(|b| (b, brought(&steps)));
                 if let Some((b, todo)) = laid {
                     self.set_menu(None);
                     self.notice(Notice::new(Tone::Info, "laid out", b.name.clone(), todo));
@@ -948,7 +950,7 @@ pub(crate) mod tests {
     /// An item's plan: its rows and keys in the panel and apart at the smallest page, words cut to it, the wheel's last row; materials only.
     #[test]
     fn a_plan_says_what_materials_it_takes() {
-        let (iron, ore) = (ITEMS.named("iron ingot").unwrap(), ITEMS.named("bog iron").unwrap());
+        let (iron, ore) = (ITEMS.named("iron ingot").unwrap(), ITEMS.named("hematite rubble").unwrap());
         let (furnace, drill) = (BLOCKS.id("electric furnace"), BLOCKS.id("mining drill"));
         let of = |i: &str, m: &str| engine::needs::needs(ITEMS.named(i).unwrap(), &Default::default(), &[BLOCKS.id(m)].into())[0];
         let row = Need { busy: 1.0 / 12.0, have: 3, ..of("iron ingot", "electric furnace") };
@@ -978,8 +980,8 @@ pub(crate) mod tests {
         };
         assert_eq!((short(3, 30.0), short(1, 30.0), short(0, 30.0)), (vec![], vec![(0, 2)], vec![(0, 3)]));
         assert!((20..100).contains(&short(0, 16000.0)[0].1), "{:?}", short(0, 16000.0));
-        assert_eq!(brought(&of("titanium ingot", "electrolyser")), "One chest takes empty tank, the other reduced ilmenite");
-        assert!(brought(&of("robot station", "assembler")).ends_with(" more"));
+        assert_eq!(brought(&[(of("titanium ingot", "electrolyser"), 1)]), "One chest takes empty tank, the other reduced ilmenite");
+        assert!(brought(&[(of("robot station", "assembler"), 1)]).ends_with(" more"));
         // (just clicked, nothing told of it yet)
         let other = layout(frame(1280.0, 720.0), Some(&o), &Page { item: Some(ore), ..page });
         assert!(other.plan.unwrap().rows.is_empty());

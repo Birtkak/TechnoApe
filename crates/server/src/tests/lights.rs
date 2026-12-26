@@ -12,7 +12,7 @@ fn told(l: &Link<ToServer, ToClient>) -> (HashMap<PileKey, Option<Sign>>, usize)
 
 fn ore() -> Furnace {
     let mut f = Furnace::default();
-    f.slots[IN] = Some(Stack::new(ITEMS.named("bog iron").unwrap(), 60));
+    f.slots[IN] = Some(Stack::new(ITEMS.named("hematite rubble").unwrap(), 60));
     f
 }
 

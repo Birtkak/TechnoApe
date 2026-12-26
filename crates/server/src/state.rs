@@ -117,6 +117,7 @@ impl Server {
             rec: None,
             absent: BTreeMap::new(),
             taken_in: BTreeMap::new(),
+            pages: Vec::new(),
             loaded: None,
             autosave: None,
             admin_all: true,

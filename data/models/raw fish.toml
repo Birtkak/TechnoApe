@@ -1,7 +1,7 @@
 # raw fish (a draft of Claude's, listed in data/drafts.txt; drawn by tools/item-models.py), painted boxes at 32 px a metre:
 # a green-backed fish on its side
 colours = []
-item = 0.465
+item = 0.394
 
 [[part]]
 name = "body"
@@ -9,91 +9,101 @@ box = [1, 1, 1]
 voxels = "."
 
 [[part.boxes]]
-at = [4.0, 0.0, 16.0]
-size = [17, 4, 1]
-uv = [14, 0]
-
-[[part.boxes]]
-at = [5.0, 0.0, 15.0]
-size = [16, 4, 1]
-uv = [50, 0]
-
-[[part.boxes]]
-at = [5.0, 0.0, 17.0]
-size = [16, 4, 1]
-uv = [84, 0]
-
-[[part.boxes]]
-at = [6.0, 0.0, 14.0]
-size = [13, 3, 1]
-uv = [118, 0]
-
-[[part.boxes]]
-at = [6.0, 0.0, 18.0]
-size = [13, 3, 1]
-uv = [146, 0]
-
-[[part.boxes]]
-at = [8.0, 0.0, 13.0]
-size = [10, 3, 1]
-uv = [174, 0]
-
-[[part.boxes]]
-at = [8.0, 0.0, 19.0]
-size = [10, 3, 1]
-uv = [196, 0]
-
-[[part.boxes]]
-at = [11.0, 0.0, 12.0]
-size = [5, 1, 1]
-uv = [218, 0]
-
-[[part.boxes]]
-at = [12.0, 0.0, 20.0]
-size = [4, 1, 1]
-uv = [230, 0]
-
-[[part.boxes]]
-at = [21.0, 0.0, 14.0]
-size = [2, 1, 5]
+at = [3.0, 0.0, 15.0]
+size = [20, 4, 2]
 uv = [0, 0]
 
 [[part.boxes]]
-at = [22.0, 0.0, 13.0]
-size = [4, 1, 1]
-uv = [240, 0]
+at = [4.0, 0.0, 14.0]
+size = [19, 4, 1]
+uv = [58, 0]
 
 [[part.boxes]]
-at = [22.0, 0.0, 19.0]
-size = [4, 1, 1]
+at = [4.0, 0.0, 17.0]
+size = [19, 4, 1]
+uv = [98, 0]
+
+[[part.boxes]]
+at = [5.0, 0.0, 13.0]
+size = [18, 3, 1]
+uv = [138, 0]
+
+[[part.boxes]]
+at = [5.0, 0.0, 18.0]
+size = [18, 3, 1]
+uv = [176, 0]
+
+[[part.boxes]]
+at = [7.0, 0.0, 12.0]
+size = [14, 3, 1]
+uv = [214, 0]
+
+[[part.boxes]]
+at = [7.0, 0.0, 19.0]
+size = [14, 3, 1]
 uv = [0, 6]
 
 [[part.boxes]]
-at = [23.0, 0.0, 12.0]
+at = [11.0, 0.0, 11.0]
+size = [8, 1, 1]
+uv = [78, 6]
+
+[[part.boxes]]
+at = [11.0, 0.0, 20.0]
+size = [5, 1, 1]
+uv = [96, 6]
+
+[[part.boxes]]
+at = [12.0, 0.0, 21.0]
 size = [3, 1, 1]
-uv = [10, 6]
+uv = [108, 6]
+
+[[part.boxes]]
+at = [13.0, 0.0, 10.0]
+size = [4, 1, 1]
+uv = [116, 6]
 
 [[part.boxes]]
 at = [23.0, 0.0, 14.0]
-size = [2, 1, 1]
-uv = [18, 6]
+size = [3, 2, 4]
+uv = [44, 0]
 
 [[part.boxes]]
-at = [23.0, 0.0, 18.0]
-size = [2, 1, 1]
-uv = [24, 6]
-
-[[part.boxes]]
-at = [23.0, 0.0, 20.0]
-size = [3, 1, 1]
+at = [24.0, 0.0, 13.0]
+size = [4, 2, 1]
 uv = [30, 6]
 
 [[part.boxes]]
-at = [24.0, 0.0, 11.0]
-size = [2, 1, 1]
-uv = [38, 6]
+at = [24.0, 0.0, 18.0]
+size = [4, 2, 1]
+uv = [40, 6]
 
 [[part.boxes]]
-at = [24.0, 0.0, 21.0]
+at = [25.0, 0.0, 12.0]
+size = [4, 2, 1]
+uv = [50, 6]
+
+[[part.boxes]]
+at = [25.0, 0.0, 19.0]
+size = [4, 2, 1]
+uv = [60, 6]
+
+[[part.boxes]]
+at = [26.0, 0.0, 14.0]
+size = [1, 2, 1]
+uv = [70, 6]
+
+[[part.boxes]]
+at = [26.0, 0.0, 17.0]
+size = [1, 2, 1]
+uv = [74, 6]
+
+[[part.boxes]]
+at = [27.0, 0.0, 11.0]
 size = [2, 1, 1]
-uv = [44, 6]
+uv = [126, 6]
+
+[[part.boxes]]
+at = [27.0, 0.0, 20.0]
+size = [2, 1, 1]
+uv = [132, 6]

@@ -1,7 +1,7 @@
 # lead ingot (a draft of Claude's, listed in data/drafts.txt; drawn by tools/item-models.py), painted boxes at 32 px a metre:
-# a dull blue pig of two humps with a lug at each end
+# a cast dull blue bar
 colours = []
-item = 0.222
+item = 0.24
 
 [[part]]
 name = "body"
@@ -9,51 +9,11 @@ box = [1, 1, 1]
 voxels = "."
 
 [[part.boxes]]
-at = [5.0, 0.0, 10.0]
-size = [22, 3, 12]
+at = [4.0, 0.0, 10.0]
+size = [24, 8, 12]
 uv = [0, 0]
 
 [[part.boxes]]
-at = [6.0, 3.0, 11.0]
-size = [20, 1, 10]
-uv = [140, 0]
-
-[[part.boxes]]
-at = [6.0, 4.0, 11.0]
-size = [8, 2, 10]
-uv = [68, 0]
-
-[[part.boxes]]
-at = [18.0, 4.0, 11.0]
-size = [8, 2, 10]
-uv = [104, 0]
-
-[[part.boxes]]
-at = [7.0, 6.0, 12.0]
-size = [7, 1, 8]
-uv = [200, 0]
-
-[[part.boxes]]
-at = [18.0, 6.0, 12.0]
-size = [7, 1, 8]
-uv = [0, 15]
-
-[[part.boxes]]
-at = [3.0, 1.0, 14.0]
-size = [2, 3, 4]
-uv = [30, 15]
-
-[[part.boxes]]
-at = [27.0, 1.0, 14.0]
-size = [2, 3, 4]
-uv = [42, 15]
-
-[[part.boxes]]
-at = [5.0, 3.0, 14.0]
-size = [1, 1, 4]
-uv = [54, 15]
-
-[[part.boxes]]
-at = [26.0, 3.0, 14.0]
-size = [1, 1, 4]
-uv = [64, 15]
+at = [6.0, 8.0, 12.0]
+size = [20, 2, 8]
+uv = [72, 0]

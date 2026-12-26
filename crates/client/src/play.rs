@@ -203,7 +203,8 @@ pub(crate) fn looked(w: &World, look: edit::Look, live: Option<f64>) -> Looked {
             // (with the multimeter in hand, [draft]: a machine's watts now of its rating, the server's reading)
             let told = w.told_cable.filter(|c| c.0 == b);
             let metered = told.filter(|_| w.meter);
-            let wire = match engine::power::MACHINES.of(m).map(|p| p.kind) {
+            // (a space elevator takes what its stage does, its row's watts at the last: its desk and the meter say how much)
+            let wire = match engine::power::MACHINES.of(m).map(|p| p.kind).filter(|_| metered.is_some() || !engine::tether::is_elevator(m)) {
                 Some(engine::power::Kind::Dynamo { watts }) => metered.map_or(format!("Wire +{watts:.0} W, "), |t| format!("Wire +{:.0}/{:.0} W, ", t.1, t.2)),
                 Some(engine::power::Kind::Use { watts, .. }) => metered.map_or(format!("Wire -{watts:.0} W, "), |t| format!("Wire -{:.0}/{:.0} W, ", t.1, t.2)),
                 Some(engine::power::Kind::Store { .. } | engine::power::Kind::Panel { .. }) => metered.map_or(String::new(), |t| format!("Wire {:.0}/{:.0} W, ", t.1, t.2)),
@@ -356,10 +357,20 @@ fn still_wants(w: &World, b: Block) -> String {
         }
     }
     let wrong = plan.iter().filter(|c| c.2 == Holds::Wrong).count();
+    // (an elevator's anchor holds together without them, but has no list of what it takes and no way up)
+    let anchor = engine::multiblocks::heart(w.block(b)).is_some_and(|h| h.0.name == "space elevator");
+    if let Some(k) = Some(()).filter(|_| anchor).and_then(|_| wants.iter().position(|x| x.0 == BLOCKS.id("anchor footing"))) {
+        for part in ["elevator desk", "elevator cabin"].map(|n| BLOCKS.id(n)) {
+            if wants[k].1 > 0 && !plan.iter().any(|c| w.block(c.0) == part) {
+                wants[k].1 -= 1;
+                wants.push((part, 1));
+            }
+        }
+        wants.retain(|x| x.1 > 0);
+    }
     let list = wants.iter().map(|&(m, n)| format!("{n} {}", placed_as(m))).collect::<Vec<_>>().join(" and ");
     let way = if wrong > 0 { format!("Blocked {wrong}, ") } else { String::new() };
     // (an elevator's anchor where no tether can hang: said by its interface alone, before 146 footings stand round it for nothing)
-    let anchor = engine::multiblocks::heart(w.block(b)).is_some_and(|h| h.0.name == "space elevator");
     if let Some(why) = Some(b).filter(|_| anchor && !wants.is_empty()).and_then(|b| engine::tether::stands(w, b).err()) {
         return format!("Can't stand here: {why}, ");
     }
@@ -1278,8 +1289,14 @@ const SCOPE_AIM: f64 = 2000.0;
 const SOUGHT_UP: f32 = 177.0;
 
 /// Those words, how to change it, and where they begin across a view `lw` px wide: they end with the hotbar.
-fn sought(lw: f32, set: Option<usize>) -> (String, &'static str, f32) {
-    let (s, how) = (format!("Prospecting: {}", set.map_or("Any ore", |k| engine::ore::SOUGHT[k].name.as_str())), "  Shift + wheel");
+fn sought(lw: f32, set: Option<usize>, seeks: &[String]) -> (String, &'static str, f32) {
+    let what = match set {
+        // (a tool that finds a few kinds alone names them: other ore may lie near)
+        _ if !seeks.is_empty() => crate::notices::sought_name(set.map_or("", |k| &engine::ore::SOUGHT[k].gives), seeks),
+        Some(k) => engine::ore::SOUGHT[k].name.clone(),
+        None => "Any ore".into(),
+    };
+    let (s, how) = (format!("Prospecting: {what}"), "  Shift + wheel");
     let x = lw / 2.0 + 268.0 - (s.len() + how.len()) as f32 * hud::ADV * hud::SMALL;
     (s, how, x)
 }
@@ -1652,7 +1669,14 @@ impl App {
             "R" if self.rover_goes().is_some() => self.put_rover(self.rover_goes().unwrap()),
             // an animal aimed at: the dig button hits it (ADR 0211); the server judges reach and the wait
             "L" if self.aim_animal.is_some() => {
-                self.link.send(ToServer::Hit(self.aim_animal.unwrap()));
+                let id = self.aim_animal.unwrap();
+                self.link.send(ToServer::Hit(id));
+                // (its wound goes where this look meets it)
+                let now = std::time::Instant::now();
+                if let Some(feet) = self.animal_at(id, now) {
+                    self.blows.retain(|_, b| now.duration_since(b.2).as_secs_f32() < crate::frame::BLOW_S);
+                    self.blows.insert(id, (self.aim_from.0 - feet, self.aim_from.1, now));
+                }
                 self.swung(self.start.elapsed().as_secs_f64(), engine::hand::Swing::Strike);
             }
             // a pick-up aimed at by its own faces (ADR 0144): the dig button takes it at once (it has
@@ -1778,7 +1802,7 @@ impl App {
                 let under = self.menu_boxes.iter().position(|b| x >= b[0] && x < b[0] + b[2] && y >= b[1] && y < b[1] + b[3]).map(|v| v + self.scroll);
                 match (self.menu, self.sel.or(under)) {
                     (Some(Menu::Worlds), Some(k)) => self.ask_remove(k),
-                    (Some(Menu::Waypoints), Some(k)) if k > 0 => self.remove_waypoint(k - 1),
+                    (Some(Menu::Waypoints), Some(k)) if crate::menu::way_at(k, self.waypoints.len()).is_some() => self.remove_waypoint(k - crate::menu::WAY_TOP),
                     (Some(Menu::Notes), Some(k)) if k > 0 && self.edit.is_none() => self.notes_remove(k - 1),
                     _ => {}
                 }
@@ -1886,9 +1910,8 @@ impl App {
             "match" if self.flies() && self.menu.is_none() && !self.texting() => self.link.send(ToServer::Match),
             "ping" => self.ping_due = self.menu.is_none() && !self.texting(),
             "waypoints" => {
-                let on = !self.settings.on(S::Marks);
-                self.settings.set(S::Marks, on as u8 as f64);
-                self.save_settings();
+                self.show_marks();
+                let on = self.settings.on(S::Marks);
                 self.notice(engine::notice::Notice::new(engine::notice::Tone::Info, "waypoints", if on { "Waypoints shown" } else { "Waypoints hidden" }, crate::guide::keyed(if on { "" } else { "{waypoint_overlay}: show them again" }, &self.settings)));
             }
             // F10: the playtest menu, opened or closed (bugs/2026-11-11_13-12-42)
@@ -2113,8 +2136,7 @@ impl App {
                 Some(Menu::Inventory) | Some(Menu::Book) | Some(Menu::Prints) | Some(Menu::Guide) | Some(Menu::Sleep) | Some(Menu::Drill) | Some(Menu::Signal) | Some(Menu::Overlays) | Some(Menu::Screen) | Some(Menu::Sign) => None,
                 Some(Menu::Console) => (self.home() == Menu::Title).then_some(Menu::Title),
                 Some(Menu::Pause) | Some(Menu::Confirm) => None,
-                Some(Menu::Credits) => Some(Menu::News),
-                Some(Menu::Page(_) | Menu::News | Menu::Ape | Menu::Notes | Menu::Rules) => Some(self.home()),
+                Some(Menu::Page(_) | Menu::Credits | Menu::Ape | Menu::Notes | Menu::Rules) => Some(self.home()),
                 Some(Menu::Title | Menu::Worlds) => Some(Menu::Title),
                 Some(Menu::World(_) | Menu::Remove(..) | Menu::NewWorld) => Some(Menu::Worlds),
                 Some(Menu::Waypoints) => Some(self.waypoints_back),
@@ -3441,16 +3463,21 @@ impl App {
         (rock && !self.hammer && engine::items::tool_at(&self.inv, self.slot)?.prospects().is_some()).then_some(hit)
     }
 
-    /// How far the prospecting tool in hand hears (`Tool::prospects`), with the build hammer down.
-    pub(crate) fn seeker(&self) -> Option<f64> {
-        engine::items::tool_at(&self.inv, self.slot).filter(|_| !self.hammer && !self.spectator)?.prospects()
+    /// The prospecting tool in hand (`Tool::prospects`), with the build hammer down.
+    pub(crate) fn seeker(&self) -> Option<&'static engine::items::Tool> {
+        engine::items::tool_at(&self.inv, self.slot).filter(|t| !self.hammer && !self.spectator && t.prospects().is_some())
+    }
+
+    /// The only kinds of ore body the tool in hand finds (`Tool::seeks`); empty: every one.
+    fn seeks(&self) -> &'static [String] {
+        self.seeker().map_or(&[], |t| &t.seeks)
     }
 
     /// What the prospecting tool in hand can look for where the player stands (`ore::choices`), and which it is set to: a place in
     /// `ore::SOUGHT`, None any (also where the ore last chosen does not form, or the tool in hand is too weak for it).
     pub(crate) fn seeking(&self) -> Option<(Vec<usize>, Option<usize>)> {
-        let range = self.seeker()?;
-        let all = self.world.bodies.get(self.world.frame_at(self.me.pos)).map_or(Vec::new(), |b| engine::ore::choices(b, range));
+        let tool = self.seeker()?;
+        let all = self.world.bodies.get(self.world.frame_at(self.me.pos)).map_or(Vec::new(), |b| engine::ore::choices(b, tool.prospects().unwrap_or(0.0), &tool.seeks));
         let set = (self.settings.get(S::SeekOre) as usize).checked_sub(1).filter(|k| all.contains(k));
         Some((all, set))
     }
@@ -3552,6 +3579,7 @@ impl App {
         // the drill's light: sparks (the fire itself comes with the server's word); a till or a plant: a puff of the soil
         self.fx.play(fx::id(if kindle.is_some() { "sparks" } else if prospect.is_none() && farm.is_some() { "place" } else { "knap" }), &fx::At::cell(&self.world, hit, m));
         self.struck_at = self.world.block_centre(hit);
+        self.struck_for = self.seeks();
         // (a till or a plant is heard as the server's edit)
         if prospect.is_none() && farm.is_none() {
             let spark = kindle.is_some() && engine::items::tool(self.inv.get(self.slot).copied().flatten()).is_some_and(|t| t.sparks());
@@ -4029,6 +4057,7 @@ impl App {
         if self.aim_line.is_some() {
             self.aim = None;
         }
+        self.aim_from = (p.pos, p.fwd);
         self.aim_animal = if idle || self.creative && self.hammer { None } else { self.animal_aimed(p.pos, p.fwd) };
         self.rover_aimed(p.pos, p.fwd, idle);
         self.aim_cart = if idle { None } else { self.cart_aimed(p.pos, p.fwd) };
@@ -4306,7 +4335,7 @@ impl App {
             let cards = lift;
             let lift = lift.max(hud::chat_over(clear(hud::chat_right())));
             // (nor does it run under what the tool in hand looks for, on a narrow screen)
-            let under = self.seeking().filter(|_| !self.looking && self.scope.is_none()).is_some_and(|(_, set)| sought(lw, set).2 - 8.0 < hud::chat_right());
+            let under = self.seeking().filter(|_| !self.looking && self.scope.is_none()).is_some_and(|(_, set)| sought(lw, set, self.seeks()).2 - 8.0 < hud::chat_right());
             let lift = if under { lift.max(hud::chat_over(SOUGHT_UP + 8.0)) } else { lift };
             let lift = self.ball_lift(lw).map_or(lift, |l| lift.max(l));
             // (where the cards begin, or the chat with a few lines while it says something: the pilot's keys end over that)
@@ -4333,6 +4362,7 @@ impl App {
             // the journal's goal, always in sight (ADR 0410)
             self.goal_draw(&mut paint, season);
             self.pickups_draw(&mut paint, season);
+            self.captions_draw(&mut paint);
             // each waypoint where it is now in the camera's frame (it may be on another body, or this one in
             // space), and its up there; those its view lets show from here, unless the marks are switched off
             // (the death's stays: its card and hint send the player after it)
@@ -4573,7 +4603,7 @@ impl App {
         if let Some((_, set)) = self.seeking().filter(|_| !title && !self.looking && self.scope.is_none()) {
             // what the prospecting tool in hand looks for, in the ore's colour, and how to change it
             let [r, g, b] = set.map_or([1.0, 1.0, 1.0], |k| engine::ore::SOUGHT[k].colour);
-            let (s, how, x) = sought(lw, set);
+            let (s, how, x) = sought(lw, set, self.seeks());
             // (over the bars and the breath's ball, on a pane of its own: it is read over any ground)
             let y = lh - SOUGHT_UP;
             paint.rect(x - 8.0, y - 4.0, lw / 2.0 + 276.0 - x, 22.0, [0.03, 0.06, 0.09, 0.8], 0);
@@ -4650,11 +4680,14 @@ impl App {
             let overlaid = self.overlay_hint();
             let screened = match self.screen.as_ref().map(|s| &s.1) {
                 Some(Err(why)) => why.clone(),
+                Some(Ok(_)) if self.screen.as_ref().and_then(|s| BLOCKS.get(self.world.block(s.0))).is_some_and(|d| d.name == "elevator control desk") => "Feed any wall, by belt or by hand.".to_string(),
                 Some(Ok(r)) if r.own => "Read once a second.".to_string(),
                 _ => "This network's power, once a second.".to_string(),
             };
             // (an instrument's own panel is named by its block, [draft])
             let screen_title = match self.screen.as_ref().and_then(|s| engine::blocks::BLOCKS.get(self.world.block(s.0))).map(|d| d.name.as_str()) {
+                // (short: its panel stands beside the title)
+                Some("elevator control desk") => "Space elevator".to_string(),
                 Some(n) if !n.starts_with("screen") => {
                     let mut c = n.chars();
                     c.next().map_or(String::new(), |f| f.to_uppercase().chain(c).collect())
@@ -4681,7 +4714,6 @@ impl App {
                 Menu::Page(_) => unreachable!(),
                 Menu::Confirm => ("Display", "Can you see this? It goes back by itself if you do nothing."),
                 Menu::Lost => ("Connection lost", lost.as_str()),
-                Menu::News => ("What's new", crate::news::HINT),
                 Menu::Credits => ("Credits", "The wheel or the arrow keys scroll. Esc goes back."),
                 Menu::Signal => ("Automatic switch", switched.as_str()),
                 Menu::Overlays => ("Overlays", overlaid.as_str()),
@@ -5331,7 +5363,7 @@ mod looked_tests {
         };
         let far = says(40.0);
         assert!(far.starts_with("Can't stand here: a tether hangs over the equator: build at least ") && far.ends_with(" m further south, "), "{far}");
-        assert_eq!(says(2.0), "Needs 146 anchor footing, ");
+        assert_eq!(says(2.0), "Needs 144 anchor footing and 1 elevator desk and 1 elevator cabin, ");
     }
 
     /// A turned twin is the item it was placed from (2026-12-06): a laid log's row is "oak log side 1".

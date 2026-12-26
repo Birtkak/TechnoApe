@@ -162,6 +162,8 @@ uses = 100
 # `prospect`: how far a prospecting strike with a tool of it hears ore, metres (ADR 0138;
 # 0 or left out: it does not prospect; at most 64). The place button with a hammer or a flint pick on rock.
 prospect = 16
+# `seeks`: the only kinds of body it finds (names in data/minerals.toml); left out, every one (the developer, 2026-12-26).
+seeks = ["copper gravel", "bog iron"]
 
 [[item]]
 name = "flint pick"
@@ -328,6 +330,13 @@ name = "copper nugget"
 tip = ["A bit of copper: more lies in the ground near it", "yellow: Nine make an ingot"]
 stack = 64
 look = "copper"
+
+# (what bog iron melts into; no mass: a ninth of the ingot's, from the grid that splits one)
+[[item]]
+name = "iron nugget"
+tip = ["Bog iron gives them in a bloomery", "yellow: Nine make an ingot"]
+stack = 64
+look = "hematite"
 
 [[item]]
 name = "tin pebble"
@@ -799,17 +808,17 @@ mass = 0.5
 look = "coal"
 tip = ["Wood burnt without air", "yellow: Burns hot enough for a bloomery's iron"]
 
-# Iron (ADR 0284): the bloomery gives ingots straight from bog iron, haematite rubble or iron pebbles on charcoal
+# Iron (ADR 0284): the bloomery gives ingots straight from haematite rubble or iron pebbles, nuggets from bog iron, on charcoal
 # at 1400 C. Iron does not melt there (1538 C), so its tools are not cast: ingots and sticks under a hammer at the workbench.
 # Their models (data/models/iron *.toml) are copper's shapes in wrought grey.
 [[material]]
 name = "iron"
 speed = 6.5
 grade = 3
-uses = 800
+uses = 1600
 prospect = 40
 
-# Steel (ADR 0402): iron's grade, since grade 4 waits for core mining (ADR 0284); faster, and it lasts twice as long.
+# Steel (ADR 0402): iron's grade, since grade 4 waits for core mining (ADR 0284); faster, and it lasts as long (iron: the developer, 2026-12-26).
 [[material]]
 name = "steel"
 speed = 8.0
@@ -1223,7 +1232,7 @@ uses = 2400
 
 [[item]]
 name = "star iron pick"
-tip = ["Mines a third faster than steel and lasts longer", "Its iron fell from the sky"]
+tip = ["Mines faster than steel and lasts longer", "Its iron fell from the sky"]
 stack = 1
 look = "star iron"
 tool = "pick"
@@ -1232,7 +1241,7 @@ leaves = "stick"
 
 [[item]]
 name = "star iron axe"
-tip = ["Chops a third faster than steel and lasts longer", "Its iron fell from the sky"]
+tip = ["Chops faster than steel and lasts longer", "Its iron fell from the sky"]
 stack = 1
 look = "star iron"
 tool = "axe"
@@ -1375,7 +1384,7 @@ stack = 1
 look = "iron"
 tool = "pick"
 head = "steam"
-tip = ["Digs rock twice as fast as a steel pick", "Runs on the steam you wear on your back"]
+tip = ["Digs rock faster than any pick", "Runs on the steam you wear on your back"]
 
 [[item]]
 name = "grapple gun"
@@ -1838,7 +1847,7 @@ stack = 1
 look = "steel"
 tool = "pick"
 head = "battery drill"
-tip = ["Mines stone and ore 2.5 times as fast as a steel pick", "500 W from a battery pack carried; empty, a bare hand"]
+tip = ["Mines stone and ore faster than any pick", "500 W from a battery pack carried; empty, a bare hand"]
 
 [[item]]
 name = "chainsaw"
@@ -1846,7 +1855,7 @@ stack = 1
 look = "steel"
 tool = "axe"
 head = "battery chainsaw"
-tip = ["Fells trees and cuts wood 2.5 times as fast as a steel axe", "2 kW from a battery pack carried; empty, a bare hand"]
+tip = ["Fells trees and cuts wood faster than any axe", "2 kW from a battery pack carried; empty, a bare hand"]
 
 [[item]]
 name = "angle grinder"
@@ -2419,7 +2428,7 @@ stack = 1
 look = "steel"
 tool = "pick"
 head = "diamond drill"
-tip = ["Mines stone and ore 4 times as fast as a steel pick", "750 W from a battery pack carried; empty, a bare hand"]
+tip = ["Mines stone and ore fastest of all", "750 W from a battery pack carried; empty, a bare hand"]
 
 [[item]]
 name = "heavy battery pack"
@@ -2684,7 +2693,7 @@ stack = 1
 look = "aluminium"
 tip = ["Sails two people over seas and lakes, and needs no air", "Carries 27 stacks at its stern", "Fills its battery at a rover charger on the shore, slowly in the sun", "yellow: Look at water or methane and place it"]
 
-# Fruit from the trees and more to forage (data/clutter.toml), eaten as it is. Models: tools/item-models.py; banana and pineapple tools/paint_plants.py.
+# Fruit from the trees and more to forage (data/clutter.toml), eaten as it is. Models: tools/item-models.py; the pineapple tools/paint_plants.py.
 [[item]]
 name = "apple"
 tip = ["Fruit: restores 3 hunger"]

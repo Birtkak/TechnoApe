@@ -149,6 +149,8 @@ settings! {
     Crosshair "crosshair" "Crosshair" Kind::Choice(&["cross and dot", "cross", "dot", "circle", "off"]), 0.0;
     CrossColour "crosshair_colour" "Crosshair colour" Kind::Choice(&["white", "green", "yellow", "cyan", "pink", "red"]), 0.0;
     CrossSize "crosshair_size" "Crosshair size" Kind::Slider { lo: 50.0, hi: 200.0, step: 10.0, max: 200.0, unit: Unit::Pct }, 100.0;
+    // the sounds heard, in words (captions.rs)
+    Subtitles "subtitles" "Subtitles" Kind::Choice(OFF_ON), 0.0;
     ChatStays "chat_stays" "Chat stays for" Kind::Slider { lo: 2.0, hi: 60.0, step: 1.0, max: 60.0, unit: Unit::Secs }, 10.0;
     Volume "volume" "Master volume" VOLUME, 100.0;
     SoundDevice "sound_device" "Sound device" Kind::Steps { list: &[], lo: 0.0, hi: 16.0 }, 0.0; // 0: the system's default
@@ -415,7 +417,7 @@ pub fn page_rows(page: usize) -> Vec<Row> {
             Row::Group("Volume"), Set(S::Volume), Set(S::VolWorld), Set(S::VolSteps), Set(S::VolUi), Set(S::VolMusic),
             Row::Group("Output"), Set(S::SoundDevice), Set(S::MuteBack), Set(S::SpaceSound), Set(S::WeatherSound),
         ],
-        _ => vec![Set(S::UiScale), Set(S::ViewerCols), Set(S::Contrast), Set(S::Minimap), Set(S::Clock), Set(S::Marks), Set(S::Goal), Set(S::Pickups), Set(S::Coords), Set(S::Hints), Set(S::ChatStays), Set(S::Crosshair), Set(S::CrossColour), Set(S::CrossSize), Set(S::Outline), Set(S::ZoomMode), Set(S::SprintMode), Set(S::CrouchMode), Set(S::AutoJump), Set(S::Textures), Set(S::Brightness), Set(S::HeadBob)],
+        _ => vec![Set(S::UiScale), Set(S::ViewerCols), Set(S::Contrast), Set(S::Minimap), Set(S::Clock), Set(S::Goal), Set(S::Pickups), Set(S::Subtitles), Set(S::Coords), Set(S::Hints), Set(S::ChatStays), Set(S::Crosshair), Set(S::CrossColour), Set(S::CrossSize), Set(S::Outline), Set(S::ZoomMode), Set(S::SprintMode), Set(S::CrouchMode), Set(S::AutoJump), Set(S::Textures), Set(S::Brightness), Set(S::HeadBob)],
     }
 }
 
@@ -518,16 +520,17 @@ pub fn help(row: Row) -> &'static str {
         S::UiScale => "The size of the menus and the HUD. Auto follows the size of the window.",
         S::Contrast => "Makes the menus' backing nearly solid and their numbers full strength, easier to read over a bright world.",
         S::ViewerCols => "How many items a row the inventory's item list shows. Its grip can be dragged to the same end.",
-        S::Marks => "Shows your waypoints in the world and on the compass. Their key shows or hides them while you play.",
+        S::Marks => "Shows your waypoints in the world and on the compass. Set in the Waypoints menu, or by their key.",
         S::Minimap => "Shows the ground around you at the top left while you play. North is up.",
         S::Goal => "Shows the journal's goal as a card on the screen while you play.",
         S::SleepHours => "How many hours you sleep in a bed. Chosen on the bed's own panel; the last one is kept.",
         S::Clock => "Shows the time where you stand, and how many minutes you play until it gets dark or light.",
         S::Pickups => "Shows what goes into your pack at the bottom right: its picture, how many came in, and how many you have now.",
+        S::Subtitles => "Names the sounds you hear at the right edge of the screen, with an arrow to the side they come from.",
         S::Coords => "Shows your latitude, longitude and height under the compass in creative. F3 always has them.",
         S::Hints => "Short tips under the compass the first time something happens, such as your first night.",
         S::HintsSeen => "Which first-hour hints have been shown already. Kept by the game itself.",
-        S::SeekOre => "The ore your hammer or flint pick looks for. Changed with Shift and the wheel while you hold one.",
+        S::SeekOre => "The ore your hammer or flint pick looks for. A flint pick finds only copper gravel and bog iron. Changed with Shift and the wheel while you hold one.",
         S::Outline => "The outline round the block you aim at: a moving rainbow, a still one, or plain black.",
         S::Crosshair => "The mark in the middle of the screen: a cross with a dot, a cross, a dot, a circle, or none.",
         S::CrossColour => "The crosshair's colour. It always has a dark edge, so it shows on snow and in caves.",
@@ -1159,10 +1162,10 @@ mod tests {
             let l = ACTS[*a as usize].label;
             assert!(s.key_text(*a).starts_with(&format!("{l}  ")), "{}", s.key_text(*a));
         }
-        // every setting is on a page, but for width and height, which the resolution row holds, and the sleep panel's hours
+        // every setting is on a page, but for width and height, which the resolution row holds, the sleep panel's hours and the waypoint list's own
         let on_pages: Vec<Row> = (0..PAGES.len()).flat_map(page_rows).collect();
         for (i, d) in DEFS.iter().enumerate() {
-            assert!(i < 2 || [S::SleepHours, S::HintsSeen, S::SeekOre].iter().any(|s| *s as usize == i) || on_pages.iter().any(|r| matches!(r, Row::Set(s) if *s as usize == i)), "{} is on no page", d.key);
+            assert!(i < 2 || [S::SleepHours, S::Marks, S::HintsSeen, S::SeekOre].iter().any(|s| *s as usize == i) || on_pages.iter().any(|r| matches!(r, Row::Set(s) if *s as usize == i)), "{} is on no page", d.key);
         }
     }
 

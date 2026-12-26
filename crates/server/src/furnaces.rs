@@ -229,7 +229,10 @@ impl Server {
             // a fire burning chokes where the air holds too little oxygen, and needs a spark again (ADR 0311); near a
             // player it breathes its oxygen out of the near gas, as a spreading fire does, so a sealed room runs out.
             // A driven or powered machine burns nothing, so needs none.
-            let breathes = self.furnaces[&k].burning() && def.breathes(&RECIPES);
+            // (a generator lights itself, so it looks first: where nothing burns it would light can after can and choke on each)
+            let burning = self.furnaces[&k].burning();
+            let starts = def.generates && !burning && self.furnaces[&k].slots[engine::furnace::FUEL].is_some() && self.elec.asked(k) > 0.0 && def.breathes(&RECIPES);
+            let breathes = starts || burning && def.breathes(&RECIPES);
             let ground = self.world.ground_kept(std::mem::take(&mut kept));
             // (by turns, `BREATH` ticks' worth at once: what one draws in that quarter of a second is a hundredth of what is there,
             // but a plant's megawatts, which breathe each tick)
@@ -247,7 +250,7 @@ impl Server {
                 self.sun_drive(b, def)
             } else if def.generates {
                 // (a hot casing slows it, as any machine: `cooling`)
-                self.elec.asked(k) as f32
+                if starts && (choked || !turn) { 0.0 } else { self.elec.asked(k) as f32 }
             } else if def.driven || def.powered { self.shafts.drive(k).max(self.elec.share(k)) } else { self.shafts.blast(&self.world, def, b) };
             // a machine that works the air (Mars's reactor) stands idle where the air is not the gas it takes
             let airs = RECIPES.works_of(Some(def.block)).any(|w| !w.air.is_empty());

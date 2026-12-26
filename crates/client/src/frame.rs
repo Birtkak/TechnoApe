@@ -1264,13 +1264,15 @@ impl crate::app::App {
                 // its last drawn place, so it falls where it was seen
                 let feet = self.animal_at(*id, now).unwrap_or(feet);
                 let fwd = self.watch.get(id).map_or(DVec3::from_array(fwd.map(f64::from)), |w| w.1);
+                let blow = self.blow_on(*id, feet, scale, now);
                 self.animals.remove(id);
                 self.animal_hits.remove(id);
+                self.blows.remove(id);
                 // knocked away from the one who killed it, when that was you near it (ADR 0232)
                 let up = (feet - self.world.bodies[0].centre).normalize_or(DVec3::Z);
                 let away = (feet - self.me.pos).reject_from(up);
                 let push = if away.length() < 8.0 { away.normalize_or_zero() * 2.5 } else { DVec3::ZERO } + up * 1.5;
-                crate::models::Corpse { model, figure: false, id: *id, body: 0, feet, fwd, scale, push, t: 0.0 }
+                crate::models::Corpse { model, figure: false, id: *id, body: 0, feet, fwd, scale, push, blow, t: 0.0 }
             }
             Event::Died { by } => {
                 let name = self.globe.others.iter().find(|o| o.id == *by).map_or_else(String::new, |o| o.name.clone());
@@ -1291,12 +1293,25 @@ impl crate::app::App {
                 let body = self.world.frame_at(feet);
                 let up = self.world.bodies.get(body).map_or(DVec3::Z, |b| (feet - b.centre).normalize_or(DVec3::Z));
                 let side = up.cross(fwd).normalize_or_zero() * if *by % 2 == 0 { 1.0 } else { -1.0 };
-                crate::models::Corpse { model, figure: true, id: *by, body, feet, fwd, scale: 1.0, push: side * 1.2 - fwd.reject_from(up).normalize_or_zero() * 0.5 + up, t: 0.0 }
+                crate::models::Corpse { model, figure: true, id: *by, body, feet, fwd, scale: 1.0, push: side * 1.2 - fwd.reject_from(up).normalize_or_zero() * 0.5 + up, blow: None, t: 0.0 }
             }
             _ => return,
         };
         self.corpses.retain(|c| c.0.figure != corpse.figure || c.0.id != corpse.id);
         self.corpses.push((corpse, now));
+    }
+
+    /// The blow that hurt animal `id`, its feet at `feet`: this player's own click of just now, or the nearest other player's within reach, at its
+    /// middle; the place it came from as seen from its feet, and its way. None when nobody is near: a fall, thirst or another animal.
+    pub(crate) fn blow_on(&self, id: u32, feet: DVec3, scale: f32, now: Instant) -> Option<(DVec3, DVec3)> {
+        if let Some((from, way, _)) = self.blows.get(&id).filter(|b| now.duration_since(b.2).as_secs_f32() < BLOW_S) {
+            return Some((*from, *way));
+        }
+        let up = engine::phys::up(&self.world, feet);
+        // (the roster has this player too, a second old)
+        let eyes = self.seen.iter().filter(|(id, s)| **id != self.globe.id && s.hurt < 255).map(|(_, s)| s.at(now).0 + up * engine::phys::EYE - feet);
+        let from = eyes.filter(|e| e.length() < engine::herds::HIT_REACH + 1.5).min_by(|a, b| a.length().total_cmp(&b.length()))?;
+        Some((from, up * 0.45 * scale as f64 - from))
     }
 
     /// Animal `id`'s spot (ADR 0083): lerped over a tick and a half, so late views don't stall it (`looks::NEAR_SPAN`).
@@ -1306,6 +1321,9 @@ impl crate::app::App {
         Some(from.lerp(DVec3::from_array(a.pos), k))
     }
 }
+
+/// How long after this player's click the hurt it did may come, in seconds.
+pub(crate) const BLOW_S: f32 = 1.5;
 
 /// Whether the hand shows, lower right (ADR 0115): in play, no hammer or bucket up, no F3, not title, not dead.
 fn hand_shown(play: bool, tool: bool, f3: bool, home: Menu, menu: Option<Menu>) -> bool {

@@ -464,19 +464,8 @@ def pine(k, foot, size):
         k.card(s, (16, foot + 9, 16), (0, a, 0))
 
 
-def banana(k):
-    tip = ramp("#6a5426")
-    for n, z in enumerate((13.5, 16, 18.5)):
-        p = skin(YELLOW, k.rnd)
-        k.box((7, 3, z - 1.5), (6, 3, 3), p, (0, 0, -32))
-        k.box((11 + n * 0.4, 1 + n * 0.3, z - 1.5), (9, 3, 3), p)
-        k.box((18, 3, z - 1.5), (6, 3, 3), p, (0, 0, 32))
-        k.box((6, 6, z - 1), (2, 2, 2), skin(tip, k.rnd))
-
-
 # (the round fruit and the berries one carries are carved by tools/item-models.py)
 ITEMS = {
-    "banana": ("three in a hand", 0.6, banana),
     "pineapple": ("a pineapple", 0.6, lambda k: pine(k, 0, 1)),
 }
 GROUND = {

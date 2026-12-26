@@ -667,7 +667,8 @@ impl Book {
         (0..JOURNAL.entries.len()).filter(move |&k| JOURNAL.entries[k].age == age)
     }
 
-    /// Applies `ToClient::Journal`: ticks known entries, returns newly done ones; done tracked ones are untracked.
+    /// Applies `ToClient::Journal`: ticks known entries, returns newly done ones. A tracked place is untracked; a tracked thing only once the
+    /// player holds it (`holds`): a friend's making it ticks the page too, and who wants one still does.
     pub fn take(&mut self, v: &[(String, engine::journal::State)]) -> Vec<usize> {
         // (an entry open again: a playtest's /start of an earlier age)
         for k in v.iter().filter(|(_, s)| *s != engine::journal::State::Known).filter_map(|(n, _)| JOURNAL.index(n)) {
@@ -675,10 +676,20 @@ impl Book {
         }
         let known = v.iter().filter(|(_, s)| *s == engine::journal::State::Known).filter_map(|(n, _)| JOURNAL.index(n));
         let new: Vec<usize> = known.filter(|k| self.done.insert(*k)).collect();
-        if self.pin.is_some_and(|k| self.done.contains(&k)) {
+        if self.pin.is_some_and(|k| self.done.contains(&k) && JOURNAL.entries[k].place().is_some()) {
             self.pin = None;
         }
         new
+    }
+
+    /// The player holds `items`: a tracked entry about one of them is tracked no longer.
+    pub fn holds(&mut self, items: impl Iterator<Item = u16>) {
+        let Some(k) = self.pin else { return };
+        let mut had = JOURNAL.fresh();
+        items.for_each(|i| JOURNAL.had(&mut had, i));
+        if had[k] == engine::journal::State::Known {
+            self.pin = None;
+        }
     }
 
     /// Of entries done at once, the one the card shows: the one that leads to the goal, else the last of the main path, else the last (a
@@ -716,11 +727,11 @@ impl Book {
         }
     }
 
-    /// The goal (ADR 0410): the tracked entry while not done, else the main path's first entry to do next (a loop or
+    /// The goal (ADR 0410): the tracked entry, else the main path's first entry to do next (a loop or
     /// main entry behind an optional one: its first undone, review); none once main is done.
     pub fn goal(&self) -> Option<usize> {
         let main = |want: Option<Stage>| (0..JOURNAL.entries.len()).find(|&k| JOURNAL.entries[k].main && !self.done.contains(&k) && want.is_none_or(|s| self.stage(k) == s));
-        self.pin.filter(|k| !self.done.contains(k)).or_else(|| main(Some(Stage::Next))).or_else(|| main(None))
+        self.pin.or_else(|| main(Some(Stage::Next))).or_else(|| main(None))
     }
 
     /// The page's button: entry k tracked, or no longer when it was.
@@ -935,7 +946,8 @@ impl Book {
                 v.push(Part::Label(if made.len() > 1 { "GOAL: GET ONE OF THESE" } else { "GOAL: GET THIS" }));
                 v.extend(slots(&made));
             }
-            if !self.done.contains(&k) {
+            // (one a friend did, tracked still, can be let go)
+            if !self.done.contains(&k) || self.pin == Some(k) {
                 v.push(Part::Track(k));
             }
             if !v.is_empty() {
@@ -1245,7 +1257,7 @@ impl App {
         p.out.append(&mut q.out);
     }
 
-    /// Goal card (ADR 0410) and the pinned recipes under it: survival only, unless off; under them the player's own notes; age-over pop-up mid-screen in any mode ([draft]).
+    /// Goal card (ADR 0410) and the pinned recipes under it: survival only, unless off; under them what the ghosts near take and the player's own notes; age-over pop-up mid-screen in any mode ([draft]).
     pub(crate) fn goal_draw(&self, p: &mut hud::Paint, season: (f64, f64)) {
         let over = age_over(&self.book, p);
         let mut foot = 124.0;
@@ -1257,6 +1269,7 @@ impl App {
         let foot = self.pins_draw(p, foot, season);
         // (the pop-up reaches under them on a narrow window)
         if !over {
+            let foot = self.unbuilt_draw(p, foot, season);
             self.notes_draw(p, foot);
         }
     }
@@ -2169,7 +2182,11 @@ mod tests {
         assert_eq!((b.goal(), b.pin), (Some(second), None), "a second click stops it");
         b.track(k("chest"));
         assert_eq!(b.take(&[("chest".into(), State::Known)]), [k("chest")]);
-        assert_eq!((b.goal(), b.pin), (Some(second), None), "done, it is tracked no longer");
+        assert_eq!((b.goal(), b.pin), (Some(k("chest")), Some(k("chest"))), "a friend made one: it is tracked still");
+        b.holds([ITEMS.named("flint").unwrap()].into_iter());
+        assert_eq!(b.pin, Some(k("chest")));
+        b.holds([ITEMS.named("chest").unwrap()].into_iter());
+        assert_eq!((b.goal(), b.pin), (Some(second), None), "in hand, it is tracked no longer");
         assert!(b.take(&[("chest".into(), State::Known)]).is_empty(), "told twice, new once");
         b.done.extend((0..es.len()).filter(|&k| es[k].main));
         assert_eq!(b.goal(), None);
@@ -2334,7 +2351,7 @@ mod tests {
         assert_eq!(station(item("glass"), "Luna").as_deref(), Some("In an electric furnace"), "nor there");
         assert_eq!(station(item("glass"), "compute").as_deref(), Some("In a bloomery"));
         // (and the ore a hammer finds, not the few pebbles that lie far apart)
-        for (metal, ore) in [("tin ingot", "cassiterite rubble"), ("lead ingot", "galena rubble"), ("iron ingot", "bog iron")] {
+        for (metal, ore) in [("tin ingot", "cassiterite rubble"), ("lead ingot", "galena rubble"), ("iron ingot", "hematite rubble")] {
             assert_eq!(needs(item(metal), &|_| 0), vec![(item(ore), 1, 0)], "{metal}");
             assert_eq!(live_recipe(item(metal)).unwrap().0.last().unwrap().any[0], item(ore), "{metal}");
         }

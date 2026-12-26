@@ -198,7 +198,10 @@ impl App {
             .filter_map(|(id, (a, _, _))| {
                 let (model, _, scale) = self.kinds.get(a.kind as usize)?.as_ref()?;
                 let since = self.animal_hits.get(id).map_or(f32::MAX, |h| now.duration_since(*h).as_secs_f32());
-                Some(crate::models::Beast { id: *id, model: model.clone(), act: a.act, pos: self.animal_at(*id, now)?, fwd: DVec3::from_array(a.fwd.map(f64::from)), scale: *scale, hurt: a.hurt, since, look: 0.0 })
+                let pos = self.animal_at(*id, now)?;
+                // (asked only while it may be hurt anew)
+                let blow = if since < 0.5 { self.blow_on(*id, pos, *scale, now) } else { None };
+                Some(crate::models::Beast { blow, id: *id, model: model.clone(), act: a.act, pos, fwd: DVec3::from_array(a.fwd.map(f64::from)), scale: *scale, hurt: a.hurt, since, look: 0.0 })
             })
             .collect();
         // calm animals near watch this player (ADR 0269): each neck eased after them, not a spectator nor the dead
@@ -386,7 +389,8 @@ impl App {
         self.models.lifted = lifted(&self.world, &feet);
         self.models.hidden = self.mount.map(|m| m.at);
         self.models.wind = self.air.filter(|_| cf == 0 && self.shot.is_none()).map_or([0.0; 2], |a| a.wind);
-        self.models.lid(&self.world, self.chest.as_ref().map(|c| c.0), self.start.elapsed().as_secs_f64());
+        let open: Vec<_> = self.chest.iter().map(|c| c.0).chain(self.lids.iter().copied()).collect();
+        self.models.lids(&self.world, &open, self.start.elapsed().as_secs_f64());
         self.models.frame(&self.world, &cams, cf, (p.pos, p.fwd, up), self.view.as_ref().map_or(self.start.elapsed().as_secs_f64(), |v| v.t), hand.as_ref().map(|n| {
             crate::models::Hand {
                 item: n.as_deref(),

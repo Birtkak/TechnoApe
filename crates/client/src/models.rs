@@ -7,6 +7,7 @@
 //! state's clip, starts its lasting effects at its points and moves them with the parts, holds its looping sound
 //! by the distance to it, gives its light as a lamp, and fires its clip's events once a pass. The particles with
 //! a model look (fx.rs) are drawn here too.
+use crate::wounds::{Blow, Drawn, Whose};
 use engine::blocks::BLOCKS;
 use engine::models::{events_between, mesh, parse_life, Bx, Life, Model, Painting, Part, Quad, State, VOXEL};
 use engine::world::{Block, World};
@@ -1879,12 +1880,14 @@ pub struct Beast {
     pub since: f32,
     /// Its neck turned after this player, radians to its right (ADR 0269).
     pub look: f32,
+    /// The blow that hurt it last, if its giver is known: from its feet, in body 0's axes (`wounds`).
+    pub blow: Option<(DVec3, DVec3)>,
 }
 
 /// A player drawn as its figure (ADR 0208, ADR 0209): its look's model, frame, feet, look direction and up, clip and
 /// clip time, and its place in the shadow bodies plus one (0 none), so its own boxes don't shade it.
 pub struct Figure {
-    /// Its player (seeds where its wounds sit).
+    /// Its player.
     pub id: u32,
     pub look: String,
     pub body: usize,
@@ -1935,9 +1938,10 @@ impl Sits {
 /// A crouching figure's lean forward over its hips, its legs kept upright (radians).
 pub const CROUCH_LEAN: f32 = 0.5;
 
-/// How long a flinch plays (`creatures::act`'s "hurt", ADR 0229), and the wounds on one about to die.
+/// How long a flinch plays (`creatures::act`'s "hurt", ADR 0229).
 const FLINCH_S: f32 = 0.35;
-pub const WOUNDS: u32 = 6;
+/// How near an animal must be to a hurt player's middle to have bitten them, in metres.
+const BITES_M: f32 = 3.0;
 /// How long one hurt flashes red (ADR 0349), and the share of it that fades out at its end.
 const FLASH_S: f32 = 0.4;
 const FLASH_FADE: f32 = 0.3;
@@ -1947,41 +1951,8 @@ const FLASH_FADE: f32 = 0.3;
 pub fn flash(since: f32) -> u32 {
     (((FLASH_S - since) / (FLASH_S * FLASH_FADE)).clamp(0.0, 1.0) * 255.0).round() as u32
 }
-/// The wound model (data/models/wound.toml) and the edge of its voxels in its host part's voxels.
-const WOUND: &str = "wound";
-const WOUND_VOXELS: f32 = 0.5;
-
-/// How many wounds one `hurt` (`net::hurt_share`) shows: one at any hurt, `WOUNDS` at death.
-pub fn wounds(hurt: u8) -> u32 {
-    (hurt as u32 * WOUNDS).div_ceil(255)
-}
-
-/// Where `id`'s first `n` wounds sit (ADR 0229): each on the root part or (a third) the head, on a face of its box but
-/// the underside, in its voxels. Wound k is the same at any n, so new wounds add to those there.
-pub fn wound_spots(m: &Model, id: u32, n: u32) -> Vec<(usize, Vec3)> {
-    let root = m.parts.iter().position(|p| p.parent.is_empty());
-    let head = m.parts.iter().position(|p| p.name == HEAD);
-    (0..n)
-        .filter_map(|k| {
-            let h = mix(id, k as u64);
-            let r = |s: u32| ((h >> s) & 0xffff) as f32 / 65535.0;
-            let i = if r(0) < 0.33 { head.or(root) } else { root }?;
-            let [x, y, z] = m.parts[i].size.map(|v| v as f32);
-            let (u, v) = (0.15 + 0.7 * r(16), 0.15 + 0.7 * r(32));
-            let p = match (h >> 48) % 5 {
-                0 => Vec3::new(0.0, u * y, v * z),
-                1 => Vec3::new(x, u * y, v * z),
-                2 => Vec3::new(u * x, y, v * z),
-                3 => Vec3::new(u * x, v * y, 0.0),
-                _ => Vec3::new(u * x, v * y, z),
-            };
-            Some((i, p))
-        })
-        .collect()
-}
-
 /// A number of its own for thing `k` of one numbered `id` (its wounds, its limbs gone slack).
-fn mix(id: u32, k: u64) -> u64 {
+pub(crate) fn mix(id: u32, k: u64) -> u64 {
     let h = (id as u64).wrapping_mul(0x9e37_79b9_7f4a_7c15) ^ (k + 1).wrapping_mul(0xbf58_476d_1ce4_e5b9);
     (h ^ h >> 31).wrapping_mul(0x94d0_49bb_1331_11eb)
 }
@@ -1999,6 +1970,8 @@ pub struct Corpse {
     pub fwd: DVec3,
     pub scale: f32,
     pub push: DVec3,
+    /// The blow that killed it, as `Beast::blow`.
+    pub blow: Option<(DVec3, DVec3)>,
     /// Seconds since it died.
     pub t: f32,
 }
@@ -2006,31 +1979,9 @@ pub struct Corpse {
 /// How long a body lies.
 pub const CORPSE_S: f32 = 3.0;
 
-/// The wound model's frames for one drawn at `whole` in `pose` (its parts' frames) with `hurt`: each a gash laid
-/// on its spot (`wound_frame`).
-fn wounds_on(m: &Model, whole: Mat4, pose: &[Mat4], id: u32, hurt: u8) -> Vec<Mat4> {
-    wound_spots(m, id, wounds(hurt))
-        .into_iter()
-        .map(|(i, p)| whole * pose[i] * wound_frame(Vec3::from(m.parts[i].size.map(|v| v as f32)), p) * Mat4::from_scale(Vec3::splat(1.0 / VOXEL)))
-        .collect()
-}
-
-/// One wound's frame from the wound model's voxels to its part's (ADR 0348): the gash's middle on `p`, a spot on a face
-/// of `size` voxels (`wound_spots`), z out of the face a fifth of a voxel proud, y (drip) down a side, slid to lie on
-/// it; never turned or scaled off the voxel grid.
-fn wound_frame(size: Vec3, mut p: Vec3) -> Mat4 {
-    // the gash's middle and the model's box, in the model's voxels
-    const MID: Vec3 = Vec3::new(2.5, 4.0, 0.6);
-    const BOX: Vec3 = Vec3::new(5.0, 6.0, 1.0);
-    let n = if p.x < 1e-4 { -Vec3::X } else if p.x > size.x - 1e-4 { Vec3::X } else if p.y > size.y - 1e-4 { Vec3::Y } else if p.z < 1e-4 { -Vec3::Z } else { Vec3::Z };
-    let up = if n.y == 0.0 { Vec3::Y } else { Vec3::Z };
-    let turn = Mat4::from_cols(up.cross(n).extend(0.0), up.extend(0.0), n.extend(0.0), Vec3::ZERO.extend(1.0)) * Mat4::from_scale(Vec3::splat(WOUND_VOXELS)) * Mat4::from_translation(-MID);
-    let (a, b) = (turn.transform_point3(Vec3::ZERO), turn.transform_point3(BOX));
-    let (lo, hi) = (a.min(b), a.max(b));
-    for k in (0..3).filter(|&k| n[k] == 0.0) {
-        p[k] = if hi[k] - lo[k] <= size[k] { p[k].clamp(-lo[k], size[k] - hi[k]) } else { size[k] * 0.5 - (lo[k] + hi[k]) * 0.5 };
-    }
-    Mat4::from_translation(p) * turn
+/// The wounds `spots` (`wounds::Wounds`) of one drawn at `whole` in `pose`, to draw: each one's model and frame.
+fn wounds_on<'a>(whole: Mat4, pose: &'a [Mat4], spots: &'a [crate::wounds::Spot]) -> impl Iterator<Item = (usize, Mat4)> + 'a {
+    spots.iter().filter_map(move |s| Some((s.kind, whole * *pose.get(s.part)? * s.frame * Mat4::from_scale(Vec3::splat(1.0 / VOXEL)))))
 }
 
 /// Scaled by `s` about its cell's floor centre (a creature's scale).
@@ -2630,6 +2581,7 @@ pub struct Models {
     pub figures: Vec<Figure>,
     /// What each figure played last, by its player (`Gait`).
     gaits: std::collections::BTreeMap<u32, Gait>,
+    wounds: crate::wounds::Wounds,
     /// What each figure does for others to see and sits on, eased.
     poses: std::collections::BTreeMap<u32, Pose>,
     /// The grapple guns' ropes this frame (ADR 0402): the body, and from where to where, in its frame.
@@ -2688,8 +2640,8 @@ pub struct Models {
     spec_heat: f32,
     /// Furnaces with a crucible in them (`set_pot`, ADR 0325): the crucible's model drawn in the fire.
     pots: std::collections::HashSet<Block>,
-    /// The chest whose lid is up (none: since when it is shutting) (`lid`).
-    lid: Option<(Block, Option<f64>)>,
+    /// The chests whose lids are up (none: since when one is shutting) (`lids`).
+    lids: HashMap<Block, Option<f64>>,
     cells: Vec<Block>,
     /// The model blocks being dug and how far, 0 to 1 (`play::cracks`): cracked on the model itself.
     pub cracks: std::collections::HashMap<Block, f32>,
@@ -2793,6 +2745,7 @@ impl Models {
             bores: Default::default(),
             figures: Vec::new(),
             gaits: Default::default(),
+            wounds: Default::default(),
             poses: Default::default(),
             ropes: Vec::new(),
             tethers: Default::default(),
@@ -2832,7 +2785,7 @@ impl Models {
             needles: Default::default(),
             spec_heat: 0.0,
             pots: Default::default(),
-            lid: None,
+            lids: HashMap::new(),
             cells: Vec::new(),
             cracks: Default::default(),
             pieces: Vec::new(),
@@ -2884,33 +2837,31 @@ impl Models {
         }
     }
 
-    /// The lid of the chest whose window is open (`at`, none: no window): up while it is, then shut, at `now` seconds
-    /// (bugs/2026-12-23_14-01-32). Only a model with a state `open` has one. This player's own window alone: what others
-    /// open is not told.
-    pub fn lid(&mut self, world: &World, at: Option<Block>, now: f64) {
-        let at = at.filter(|b| {
-            let name = world.models.get(b).and_then(|id| BLOCKS.get(*id)).and_then(|d| d.model.as_deref());
-            name.is_some_and(|n| self.list.iter().any(|(l, _)| l.name == n && l.life.states.iter().any(|s| s.name == "open")))
-        });
-        match self.lid {
-            Some((b, None)) if at == Some(b) => return,
-            Some((b, None)) => {
-                self.set_state(b, Some("shut"));
-                self.lid = Some((b, Some(now)));
+    /// The lids of the chests that are open (`open`: this player's own and the others'): up while they are, then shut, at `now` seconds
+    /// (bugs/2026-12-23_14-01-32). Only a model with a state `open` has one.
+    pub fn lids(&mut self, world: &World, open: &[Block], now: f64) {
+        for &b in open {
+            let name = world.models.get(&b).and_then(|id| BLOCKS.get(*id)).and_then(|d| d.model.as_deref());
+            let has = name.is_some_and(|n| self.list.iter().any(|(l, _)| l.name == n && l.life.states.iter().any(|s| s.name == "open")));
+            if has && self.lids.get(&b) != Some(&None) {
+                self.lids.insert(b, None);
+                self.set_state(b, Some("open"));
             }
-            // (shut, and its clip over: at rest)
-            Some((b, Some(since))) if now - since > LID_S || at.is_some() => {
-                self.set_state(b, None);
-                self.lid = None;
-            }
-            _ => {}
         }
-        if let Some(b) = at {
-            // (another one opened at once: the first is at rest)
-            if let Some((old, _)) = self.lid.replace((b, None)).filter(|o| o.0 != b) {
-                self.set_state(old, None);
+        let shut: Vec<(Block, Option<f64>)> = self.lids.iter().filter(|(b, _)| !open.contains(b)).map(|(b, t)| (*b, *t)).collect();
+        for (b, since) in shut {
+            match since {
+                None => {
+                    self.lids.insert(b, Some(now));
+                    self.set_state(b, Some("shut"));
+                }
+                // (its clip over: at rest)
+                Some(t) if now - t > LID_S => {
+                    self.lids.remove(&b);
+                    self.set_state(b, None);
+                }
+                _ => {}
             }
-            self.set_state(b, Some("open"));
         }
     }
 
@@ -3536,7 +3487,7 @@ impl Models {
         // (per model and instance: shadow body to pass, head pitch, arm swing, an animal's watch)
         let mut tweaks: std::collections::BTreeMap<(usize, usize), Act> = std::collections::BTreeMap::new();
         // the wounds on the hurt (ADR 0229): their frames, bodies and shadow passes, drawn after the figures
-        let mut hurt: Vec<(Mat4, u32, u32)> = Vec::new();
+        let mut hurt: Vec<((usize, Mat4), u32, u32)> = Vec::new();
         // (by model and place in its instances: its red flash, `flash`)
         let mut flashes: std::collections::BTreeMap<(usize, usize), u32> = std::collections::BTreeMap::new();
         // the animals (ADR 0083): the clip of what each does, each a little out of step with the others; the
@@ -3568,7 +3519,10 @@ impl Models {
             if a.hurt > 0 {
                 let mut pose = model.pose(c.map(|c| model.clips[c].name.as_str()), ct as f32);
                 tweak(model, &mut pose, &Act { look: a.look, ..Act::default() });
-                hurt.extend(wounds_on(model, f * about_floor(a.scale), &pose, a.id, a.hurt).into_iter().map(|w| (w, 0, 0)));
+                let whole = f * about_floor(a.scale);
+                let blow = a.blow.map(|(from, way)| Blow { from: (turn * (a.pos + from - cam)).as_vec3(), way: (turn * way).as_vec3() });
+                let spots = self.wounds.living(Whose { dead: false, figure: false, id: a.id }, Drawn { name: &a.model, m: model, whole, pose: &pose }, a.hurt, blow);
+                hurt.extend(wounds_on(whole, &pose, spots).map(|w| (w, 0, 0)));
             }
         }
         // the players' figures (ADR 0209; the camera's own in third person, ADR 0208): each its look's model on its
@@ -3615,7 +3569,13 @@ impl Models {
             let mut pose = l.model.pose(clip.map(|c| l.model.clips[c].name.as_str()), gt as f32);
             tweak(&l.model, &mut pose, &act);
             if g.hurt > 0 {
-                hurt.extend(wounds_on(&l.model, whole, &pose, g.id, g.hurt).into_iter().map(|w| (w, g.body as u32, g.pass)));
+                // (what bit it is not told: the nearest animal, if one is near enough to have)
+                let (cam, turn) = cams[0];
+                let mid = whole.transform_point3((lo + hi) * 0.5);
+                let near = herd.iter().filter(|_| g.body == 0).map(|a| (turn * (a.pos + (a.pos - world.bodies[0].centre).normalize_or(DVec3::Z) * 0.45 * a.scale as f64 - cam)).as_vec3());
+                let blow = near.filter(|p| p.distance(mid) < BITES_M).min_by(|a, b| a.distance(mid).total_cmp(&b.distance(mid))).map(|p| Blow { from: p, way: mid - p });
+                let spots = self.wounds.living(Whose { dead: false, figure: true, id: g.id }, Drawn { name: &l.name, m: &l.model, whole, pose: &pose }, g.hurt, blow);
+                hurt.extend(wounds_on(whole, &pose, spots).map(|w| (w, g.body as u32, g.pass)));
             }
             let own = Act { pass: g.pass, ..Act::default() };
             if let Some((i, (part, at))) = pack {
@@ -3754,18 +3714,26 @@ impl Models {
             rag.run(c.t, &ground);
             let pose = rag.poses();
             self.corpse_mids.insert((c.figure, c.id), rag.middle());
-            hurt.extend(wounds_on(&l.model, f, &pose, c.id, 255).into_iter().map(|w| (w, c.body as u32, 0)));
+            let blow = c.blow.map(|(from, way)| Blow { from: (turn * (c.feet + from - cam)).as_vec3(), way: (turn * way).as_vec3() });
+            let spots = self.wounds.dead(Whose { dead: true, figure: c.figure, id: c.id }, Drawn { name: &l.name, m: &l.model, whole: f, pose: &pose }, c.t, blow);
+            hurt.extend(wounds_on(f, &pose, spots).map(|w| (w, c.body as u32, 0)));
             rag_poses.insert((m, inst[m].len()), pose);
             flashes.insert((m, inst[m].len()), flash(c.t));
             inst[m].push((None, 0.0, f, c.body as u32, 1.0));
         }
-        if let Some(w) = by_name(WOUND) {
-            for (x, body, pass) in hurt {
-                if pass != 0 {
-                    tweaks.insert((w, inst[w].len()), Act { pass, ..Act::default() });
-                }
-                inst[w].push((idle(w), t, x, body, 1.0));
+        let (figures, corpses) = (&self.figures, &self.corpses);
+        self.wounds.keep(t, |w| match (w.dead, w.figure) {
+            (true, f) => Some(corpses.iter().any(|c| c.figure == f && c.id == w.id)),
+            (_, true) => figures.iter().find(|g| g.id == w.id).map(|g| g.hurt > 0),
+            _ => herd.iter().find(|a| a.id == w.id).map(|a| a.hurt > 0),
+        });
+        let kinds = crate::wounds::KINDS.map(|k| by_name(k.0));
+        for ((kind, x), body, pass) in hurt {
+            let Some(w) = kinds[kind] else { continue };
+            if pass != 0 {
+                tweaks.insert((w, inst[w].len()), Act { pass, ..Act::default() });
             }
+            inst[w].push((idle(w), t, x, body, 1.0));
         }
         // the effects' particles with a model look: at `size` times the model, resting on its first part's foot
         for (name, p) in fx.models() {
@@ -4632,46 +4600,11 @@ pub(crate) mod tests {
     use engine::hand::HAND;
     use glam::Vec4;
 
-    /// ADR 0229: no wound unhurt, one at any hurt, `WOUNDS` at death and never fewer for more; each on the boar's
-    /// body or head, on a face of its box but the underside, the same at any count and another for another id.
+    /// ADR 0349: red at once, held, gone by 0.4 s and for the never hurt.
     #[test]
-    fn wounds_grow_with_hurt_and_sit_on_the_body() {
-        let p = engine::palette::Palette::parse(include_str!("../../../data/palette.toml")).unwrap();
-        let m = Model::parse("boar.toml", &include_str!("../../../data/models/boar.toml").replace("\r\n", "\n"), &p).unwrap();
-        assert_eq!((wounds(0), wounds(1), wounds(255)), (0, 1, WOUNDS));
-        assert!((0..255u8).all(|h| wounds(h) <= wounds(h + 1)));
-        let all = wound_spots(&m, 7, WOUNDS);
-        assert_eq!(all.len(), WOUNDS as usize);
-        assert_eq!(wound_spots(&m, 7, 3)[..], all[..3]);
-        for (i, at) in &all {
-            let part = &m.parts[*i];
-            assert!(part.parent.is_empty() || part.name == HEAD, "{}", part.name);
-            let s = Vec3::from(part.size.map(|v| v as f32));
-            let on = |a: f32, b: f32| a.abs() < 1e-4 || (a - b).abs() < 1e-4;
-            assert!(at.cmpge(Vec3::ZERO).all() && at.cmple(s).all() && at.y > 0.0, "{at} in {s}");
-            assert!(on(at.x, s.x) || on(at.y, s.y) || on(at.z, s.z), "{at} on a face of {s}");
-        }
-        assert_ne!(wound_spots(&m, 8, WOUNDS), all);
-        // ADR 0349: red at once, held, gone by 0.4 s and for the never hurt
+    fn a_hurt_flashes_red_and_fades() {
         assert_eq!((flash(0.0), flash(0.25), flash(0.4), flash(f32::MAX)), (255, 255, 0, 0));
         assert!(flash(0.34) > 0 && flash(0.34) < 255);
-        // each lies flat on its face, its depth along the face's outward normal, its drip down a side face, and
-        // all of it on the face, a little proud and never turned inside out
-        for (i, at) in &all {
-            let s = Vec3::from(m.parts[*i].size.map(|v| v as f32));
-            let w = wound_frame(s, *at);
-            let out = w.transform_vector3(Vec3::Z).normalize();
-            let n = if at.x.abs() < 1e-4 { -Vec3::X } else if (at.x - s.x).abs() < 1e-4 { Vec3::X } else if (at.y - s.y).abs() < 1e-4 { Vec3::Y } else if at.z.abs() < 1e-4 { -Vec3::Z } else { Vec3::Z };
-            assert!(out.dot(n) > 0.999, "{out} faces {n}");
-            assert!(w.determinant() > 0.0);
-            if n.y == 0.0 {
-                assert!(w.transform_vector3(-Vec3::Y).normalize().dot(-Vec3::Y) > 0.9, "drips down");
-            }
-            let (a, b) = (w.transform_point3(Vec3::ZERO), w.transform_point3(Vec3::new(5.0, 6.0, 0.0)));
-            for k in (0..3).filter(|&k| n[k] == 0.0) {
-                assert!(a[k].min(b[k]) >= -1e-3 && a[k].max(b[k]) <= s[k] + 1e-3, "{a} {b} on the face of {s}");
-            }
-        }
     }
 
     fn furnace(effects: bool) -> Loaded {
@@ -4732,20 +4665,27 @@ pub(crate) mod tests {
         let mut m = Models::new(&crate::Args([("models".to_string(), "no/such/folder".to_string())].into_iter().collect()));
         m.list = ["chest", "fridge"].map(|n| (shipped(n), Vec::new())).into();
         let of = |m: &Models, b: Block| m.states.get(&b).cloned();
-        m.lid(&w, Some(cell), 0.0);
-        m.lid(&w, Some(cell), 5.0);
+        m.lids(&w, &[cell], 0.0);
+        m.lids(&w, &[cell], 5.0);
         assert_eq!(of(&m, cell).as_deref(), Some("open"));
-        m.lid(&w, None, 6.0);
+        m.lids(&w, &[], 6.0);
         assert_eq!(of(&m, cell).as_deref(), Some("shut"));
-        m.lid(&w, None, 6.0 + LID_S * 2.0);
+        m.lids(&w, &[], 6.0 + LID_S * 2.0);
         assert_eq!(of(&m, cell), None, "at rest");
         // opened again while it shuts, then another block's window
-        m.lid(&w, Some(cell), 8.0);
-        m.lid(&w, None, 8.1);
-        m.lid(&w, Some(cell), 8.2);
+        m.lids(&w, &[cell], 8.0);
+        m.lids(&w, &[], 8.1);
+        m.lids(&w, &[cell], 8.2);
         assert_eq!(of(&m, cell).as_deref(), Some("open"));
-        m.lid(&w, Some(other), 9.0);
+        m.lids(&w, &[other], 9.0);
         assert_eq!((of(&m, cell).as_deref(), of(&m, other)), (Some("shut"), None), "a fridge has no lid");
+        // a friend opens a second one: each for itself
+        w.set_block(other, BLOCKS.id("chest"));
+        m.lids(&w, &[other, cell], 10.0);
+        m.lids(&w, &[other], 11.0);
+        assert_eq!((of(&m, cell).as_deref(), of(&m, other).as_deref()), (Some("shut"), Some("open")));
+        m.lids(&w, &[other], 12.0);
+        assert_eq!((of(&m, cell), of(&m, other).as_deref()), (None, Some("open")));
         for n in ["chest", "copper chest", "iron chest", "steel chest", "storage chest", "supply chest", "request chest"] {
             let l = shipped(n);
             let tip = |clip: &str, t: f32| l.model.pose(Some(clip), t)[1].transform_point3(Vec3::new(4.0, 5.0, 1.0));
