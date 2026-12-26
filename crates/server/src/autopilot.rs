@@ -2,7 +2,7 @@
 //! (the side away from the goal, where the burn is cheapest), a burn along the way it goes, the crossing (`engine::transfer`), a burn against its way that lets
 //! the goal catch it, some way round, and down. Its burns are the real engines' and the real propellant's; the orbits before the crossing come out of
 //! the trip's minutes. From and to a world too small to go round it goes straight up and straight down, as before.
-use crate::ships::{turning, Ship};
+use crate::ships::{left, turning, Ship};
 use crate::Server;
 use engine::notice::Tone;
 use engine::orbit::mu;
@@ -213,7 +213,8 @@ impl Server {
     /// What it takes ship `c` weighing `mass` to be caught by body `t` and land there, m/s.
     fn arrives(&self, c: &Craft, mass: f64, t: usize) -> f64 {
         let (g, r) = (self.world.surface_g(t), self.world.bodies[t].radius);
-        ship::away(g, r) + if self.world.bodies[t].gas || c.orbit { 0.0 } else { ship::sink(c, mass, (g, r), 0.0, ship::CLEAR) }
+        let away = ship::away(g, r);
+        away + if self.world.bodies[t].gas || c.orbit { 0.0 } else { ship::sink(c, left(c, mass, away), (g, r), 0.0, ship::CLEAR) }
     }
 
     /// How ship `s` at `p` gets from its orbit to body `t`, flown by hand or waiting to burn; None where it goes round nothing.

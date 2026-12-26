@@ -91,9 +91,14 @@ const LEFT_S: f64 = 60.0;
 const COMPANY: f64 = 1000.0;
 /// With less of its tanks than this it no longer holds its place with nobody at the helm: the rest is for the landing.
 const HOLDS: f64 = 0.3;
-/// The least of what a landing is reckoned to take (`ship::sink`) that it was ever done with (flown from 150 to 3000 m up, by engines that hardly lift it
-/// too: `engine::ship`'s test).
-const LEAST: f64 = 0.8;
+/// With less than this share of what a landing is reckoned to take (`ship::sink`) its pilot is told that is too little. Flown, one took 0.86 to all of
+/// that (`engine::ship`'s test): so one that may just do is told too, for the other way round a ship breaks unwarned.
+const LEAST: f64 = 0.95;
+/// What ship `c` weighing `mass` weighs once it has changed its speed by `dv` m/s, no less than empty, kg.
+pub(super) fn left(c: &Craft, mass: f64, dv: f64) -> f64 {
+    (mass * (-dv * c.flow / c.thrust.max(1.0)).exp()).max(c.dry)
+}
+
 /// How far `p` is over the ground or the sea there, m, trees and what is built on it left out.
 fn over_ground(world: &World, p: DVec3) -> f64 {
     let b = &world.bodies[world.nearest(p)];
@@ -1342,9 +1347,9 @@ impl Server {
         let here = self.world.near(p);
         let ((g, r), (gt, rt)) = (self.ball(here), self.ball(t));
         let at = self.from_middle(here, p).length().max(r + ship::CLEAR);
-        let down = if self.world.bodies[t].gas || c.orbit { 0.0 } else { ship::sink(c, mass, (gt, rt), 0.0, ship::CLEAR) };
-        let way = if here == t { self.fall_cost(here, at) } else { ship::escape(g, r, at) + ship::away(gt, rt) };
-        (self.climb_cost(c, mass, p) + way + down) * SPARE
+        let way = self.climb_cost(c, mass, p) + if here == t { self.fall_cost(here, at) } else { ship::escape(g, r, at) + ship::away(gt, rt) };
+        let down = if self.world.bodies[t].gas || c.orbit { 0.0 } else { ship::sink(c, left(c, mass, way), (gt, rt), 0.0, ship::CLEAR) };
+        (way + down) * SPARE
     }
 
     /// What braking a fall round body `b` from `at` m from its middle down to `ship::CLEAR` takes, m/s: nothing where there is air to brake it.
@@ -2523,7 +2528,7 @@ impl Server {
             // (the sea bears it, not its bed: braked for the bed it would strike the water)
             engine::edit::aim(world, p + up * keel, -up, 500.0).map_or(500.0, |h| {
                 let bed = world.block_centre(h.0);
-                let sea = world.fluid_surface(bed + up).map(|f| (p + up * keel - world.bodies[near].centre).length() - f.0).filter(|d| *d > 0.0);
+                let sea = world.fluid_surface(bed + up).map(|f| ((p + up * keel - world.bodies[near].centre).length() - f.0).max(0.0));
                 sea.unwrap_or((p + up * keel - bed).dot(up) - 0.5)
             })
         } else {

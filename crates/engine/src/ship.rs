@@ -324,19 +324,21 @@ pub fn well(c: &Craft, mass: f64, g: f64, rho: f64) -> f64 {
 }
 
 /// What landing by itself from `up` m over the ground of a body `r` m in radius that pulls `g` there, in air of density `rho` at the ground, takes a ship
-/// of `c` weighing `mass`, m/s: flown here as `Flight::step` lands it, in steps of a quarter of a second (some 10 us from `CLEAR`). It weighs as much all
-/// the way, as if what it burns weighed nothing: so a little too much, never too little.
+/// of `c` weighing `mass`, m/s: flown here as `Flight::step` lands it, in steps of a quarter of a second (some 10 us from `CLEAR`), its propellant
+/// burnt as it goes; what it takes over what it has is reckoned at its weight empty.
 pub fn sink(c: &Craft, mass: f64, (g, r): (f64, f64), rho: f64, up: f64) -> f64 {
     const DT: f64 = 0.25;
-    let c = Craft { dry: mass - 1.0, flow: 0.0, orbit: false, ..*c };
-    let (mut f, mut h, mut dv) = (Flight { fuel: 1.0, ..Default::default() }, up, 0.0);
+    let (mut f, mut h, mut dv) = (Flight { fuel: mass - c.dry, ..Default::default() }, up, 0.0);
     for _ in 0..2400 {
         if h <= 0.0 {
             break;
         }
         let k = r / (r + h);
         let a = Around { g: DVec3::Z * (-g * k * k), up: DVec3::Z, high: 0.0, ground: h, rho: rho * crate::world::air_left(h), wind: DVec3::ZERO, round: false, rot: DQuat::IDENTITY };
-        f.step(&c, &a, None, DT);
+        // (never quite dry, so its engines go on)
+        f.fuel = f.fuel.max(1.0);
+        let mass = c.dry + f.fuel;
+        f.step(c, &a, None, DT);
         h += f.v.z * DT;
         dv += f.burn * c.thrust / mass * DT;
     }
@@ -1046,7 +1048,7 @@ mod tests {
     fn it_lands_softly_on_what_a_landing_is_reckoned_to_take() {
         let (mut least, mut most) = (f64::MAX, 0.0f64);
         for (g, r, rho) in [(19.6_f64, 8470.0_f64, 1.2_f64), (7.4, 4500.0, 0.02), (3.6, 2290.0, 0.0), (17.7, 8000.0, 65.0), (0.5, 500.0, 0.0)] {
-            for lifts in [1.15, 1.5, 2.5, 6.0, 12.0] {
+            for lifts in [0.9, 1.01, 1.05, 1.15, 1.5, 2.5, 6.0, 12.0] {
                 for up in [150.0, 600.0, 3000.0] {
                     let mass = 48e3;
                     let c = Craft { dry: 24e3, tank: 24e3, thrust: lifts * g * mass, flow: lifts * g * mass / 2770.0, ..craft() };
@@ -1058,13 +1060,17 @@ mod tests {
                         t += 0.05;
                     }
                     let of = 2770.0 * (mass / (c.dry + f.fuel)).ln() / sink(&c, mass, (g, r), rho, up);
+                    // (one that weighs more than its engines lift comes down softly only from so high that it burns itself light enough)
+                    if lifts < 1.0 && f.v.z < -TOUCHES {
+                        continue;
+                    }
                     assert!(h <= 0.0 && f.v.z > -TOUCHES, "pull {g}, lifts {lifts}, from {up} m: {:.1} m/s at {h:.0} m after {t:.0} s", f.v.z);
                     (least, most) = (least.min(of), most.max(of));
                 }
             }
         }
         println!("a landing takes {least:.2} to {most:.2} of what is reckoned");
-        assert!(least > 0.8 && most < 1.02, "{least:.2} to {most:.2}");
+        assert!(least > 0.85 && most < 1.05, "{least:.2} to {most:.2}");
     }
 
     /// The sideways speed the helm asks for is what keeps it up, and a little less is not, level, climbing or sinking.
