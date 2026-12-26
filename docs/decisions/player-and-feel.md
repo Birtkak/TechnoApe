@@ -562,6 +562,13 @@ All in `phys::step`, shared by server and prediction; no new field, message or s
 - Open: cloth that hangs or moves. (Done since: a picture per item in its slot, a painted model per piece by `tools/paint_clothes.py`, seen front-on.)
   made in the Studio instead of boxes from the look's.
 
+## A world's own rules (ADR 0743, 2026-12-26)
+
+- A world keeps rules of its own that make it easier (`engine::rules`, a bit each; save part `rules`): who dies keeps everything it carried, hunger
+  stays full, a hard landing hurts nobody. All are off in a new world, so the game is as it was unless someone turns one on. Esc, "World rules";
+  anyone on singleplayer's server, an operator's where there are roles; everyone is told who changed what
+  [the page and the three rules are Claude's, for the developer to judge].
+
 ## Death and what it costs
 
 - At 0 health the server keeps the cause ("ape hit the ground at 24 m/s", "a wall", "a ceiling"), tells everyone in
@@ -728,9 +735,12 @@ nothing (`hrr` 0) is no flame to the rays.
 The developer: the panel under the compass was cluttered (a berry bush told its drops, how it is cut and its item's tip).
 Decision: the panel shows the name and only live readings, each one word and its value (`Shaft +3000 W`, `Wire -180 W`,
 `Flow 2100/1800 W`, `Steam 12 bar`, `Water 60%`, `Heat 422 °C`, `Needs 26 boiler casing`, `Blocked 1`, `Stage 2/4`,
-`Best spring/autumn`), each kind its own colour (`hud::note_colour`). A block's heat only from 50 °C or at
+`Grows best in spring or autumn`), each kind its own colour (`hud::note_colour`). A block's heat only from 50 °C or at
 freezing; no hardness, tool, metal, light or item tip (the item's tooltip carries them); a plant or a pick-up is its name
 alone. The boiler's window keeps its long wording.
+Amended 2026-12-26 (the developer: "still a lot of text and clutter"): a fluid's heat by the same rule as a block's, a crop's best seasons
+only out of them, no depth of snow and no voltage of a pole line; a steel boiler says what to do (`Needs a safety valve: bursts at 20 bar`,
+`Needs a boiler intake`, `Needs more water`, `Heating up`) in place of `Limit fire` and its like, and nothing at full power.
 
 ## The journal
 

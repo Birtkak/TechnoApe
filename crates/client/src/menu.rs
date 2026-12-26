@@ -160,7 +160,7 @@ pub(crate) fn seed_of(text: &str) -> Option<i32> {
 
 /// A world's name as a file's: letters, digits, spaces, - and _ only.
 pub(crate) fn safe_name(text: &str) -> String {
-    text.trim().chars().filter(|c| c.is_alphanumeric() || " -_".contains(*c)).take(32).collect()
+    text.trim().chars().filter(|c| c.is_alphanumeric() || " -_".contains(*c)).take(32).collect::<String>().trim().to_string()
 }
 
 /// Args starting new world `w`: save under the first free name (`taken`), its seed (`clock` if untyped), sizes.
@@ -306,22 +306,9 @@ pub(crate) fn remove_world(save: &str) -> std::io::Result<std::path::PathBuf> {
     std::fs::create_dir_all(&dir)?;
     let stem = from.file_stem().and_then(|s| s.to_str()).unwrap_or("world");
     let to = (1..).map(|n| dir.join(if n == 1 { format!("{stem}.sav") } else { format!("{stem}-{n}.sav") })).find(|p| !p.exists()).unwrap();
-    // everything kept beside it goes with it (its animals, regions, charts, cut pieces, operators, waypoints ...), so the next
-    // world of that name starts with none and this one keeps its own: before the save, and back again when a later one
-    // cannot move, so a world is never parted
-    let sides = ["herds", "regions", "survey", "space", "charts", "cuts", "atmos", "ops"].map(|x| (from.with_extension(x), to.with_extension(x)));
-    let named = ["waypoints", "seen", "notes"].map(|x| (format!("{save}.{x}").into(), format!("{}.{x}", to.display()).into()));
-    let sides = sides.into_iter().chain(named);
-    let mut moved: Vec<(std::path::PathBuf, std::path::PathBuf)> = Vec::new();
-    for (a, b) in sides.filter(|s| s.0.exists()).chain([(from.into(), to.clone())]) {
-        if let Err(e) = std::fs::rename(&a, &b) {
-            for (a, b) in &moved {
-                let _ = std::fs::rename(b, a);
-            }
-            return Err(e);
-        }
-        moved.push((a, b));
-    }
+    // everything kept beside it goes with it (its animals, regions, charts, waypoints ...), so the next world of that name
+    // starts with none and this one keeps its own
+    crate::worlds::move_world(from.parent().unwrap_or(std::path::Path::new(".")), from, &to)?;
     Ok(to)
 }
 
@@ -406,13 +393,14 @@ fn a_world_s_age_is_told_in_the_largest_unit_that_fits() {
 
 /// What the title says of each world on the disk, newest first (`App::worlds`, `App::world_notes`).
 pub(crate) fn read_worlds() -> (Vec<String>, Vec<String>) {
+    crate::worlds::finish_move(std::path::Path::new("saves"));
     let worlds = list_worlds();
     let notes = worlds.iter().map(|p| world_note(p)).collect();
     (worlds, notes)
 }
 
 /// A save's path as its world's name.
-fn world_name(save: &str) -> &str {
+pub(crate) fn world_name(save: &str) -> &str {
     save.trim_start_matches("saves/").trim_end_matches(".sav")
 }
 
@@ -474,7 +462,7 @@ fn the_removing_row_is_not_under_the_click_that_asked() {
 const NEW_ROW: &str = "New universe:   choose its seed, its size and its rules";
 
 /// The rows of the "remove a world?" page asked for from row `v` of the list.
-fn remove_rows(name: &str, v: usize) -> Vec<String> {
+pub(crate) fn remove_rows(name: &str, v: usize) -> Vec<String> {
     let mut rows = vec!["Keep it:   back to the list".to_string(), format!("Remove {name}:   it moves to saves/removed/")];
     if remove_row(v) == 0 {
         rows.swap(0, 1);
@@ -518,6 +506,8 @@ pub(crate) enum Menu {
     Worlds,
     /// A new world's name, seed, planet and mode, before it is made.
     NewWorld,
+    /// World `.0` of the list's own page: its name, a copy of it, its removal (`worlds`).
+    World(usize),
     /// The question before world `.0` of the list is removed, asked from the list's visible row `.1`.
     Remove(usize, usize),
     Pause,
@@ -527,6 +517,8 @@ pub(crate) enum Menu {
     News,
     /// The player's own to-do list of this world (`notes`).
     Notes,
+    /// The world's own rules (`rules`).
+    Rules,
     /// Waypoint k's own page: its name, colour, icon and where it shows (bugs/2026-11-11_13-15-26).
     Waypoint(usize),
     /// The choices for row `.1` (`nav::COLOUR_ROW` and the two after it) of waypoint `.0`'s page, all drawn; a click takes
@@ -678,7 +670,7 @@ pub(crate) fn menu_fit(h: f32) -> usize {
 }
 
 /// The main menu's rows.
-const PAUSE: [&str; 8] = ["Back to game", "Settings", "Waypoints", "Overlays", "Your ape", "To-do list", "Main menu", "Quit game"];
+const PAUSE: [&str; 9] = ["Back to game", "Settings", "Waypoints", "Overlays", "Your ape", "To-do list", "World rules", "Main menu", "Quit game"];
 
 /// How many of the main menu's `n` rows show on a UI `h` pixels high: all where they stand on the screen (no hotbar shows under it), so
 /// "Quit game" needs no scrolling at 1280 x 720; else as on any page.
@@ -819,6 +811,9 @@ impl App {
         if self.menu == Some(Menu::Overlays) {
             return self.overlay_rows().into_iter().map(|r| r.1).collect();
         }
+        if self.menu == Some(Menu::Rules) {
+            return crate::rules::rows(self.rules).into_iter().map(|r| r.1).collect();
+        }
         if self.menu == Some(Menu::News) {
             return self.news_rows().into_iter().map(|r| r.1).collect();
         }
@@ -854,6 +849,7 @@ impl App {
                 });
                 rows.collect()
             }
+            Some(Menu::Rules) => crate::rules::rows(self.rules).into_iter().map(|r| r.0).collect(),
             Some(Menu::News) => self.news_rows().into_iter().map(|r| r.0).collect(),
             Some(Menu::Credits) => credits(crate::upscale::DLSS_BUILT).into_iter().map(|r| r.0.to_string()).chain(["Back".into()]).collect(),
             Some(Menu::Worlds) => {
@@ -888,6 +884,10 @@ impl App {
                     "Create universe".into(),
                     "Back".into(),
                 ]
+            }
+            Some(Menu::World(k)) => {
+                let name = self.worlds.get(k).map_or("", |p| world_name(p));
+                crate::worlds::rows(&self.edit.as_ref().map_or(name.to_string(), |e| self.field.label(&e.1)))
             }
             Some(Menu::Remove(k, v)) => remove_rows(self.worlds.get(k).map_or("", |p| world_name(p)), v),
             Some(Menu::Dead) => vec!["Respawn".into(), "Main menu".into()],
@@ -1200,6 +1200,7 @@ impl App {
                 return;
             }
             (Some(Menu::Waypoints), Some(k)) if k > 0 => return self.hide_waypoint(k - 1),
+            (Some(Menu::Worlds), Some(k)) => return self.world_page(k),
             (Some(Menu::Ape), Some(k)) if k <= crate::ape::FUR => return self.ape_press(k, back),
             _ => {}
         }
@@ -1220,7 +1221,7 @@ impl App {
     /// The new world's page, a free name filled in.
     fn new_world_page(&mut self) {
         if self.new_world.name.is_empty() {
-            let n = (1..).find(|n| !std::path::Path::new(&format!("saves/world-{n}.sav")).exists()).unwrap();
+            let n = (1..).find(|n| crate::worlds::free(std::path::Path::new(&format!("saves/world-{n}.sav")))).unwrap();
             self.new_world.name = format!("world-{n}");
         }
         self.set_menu(Some(Menu::NewWorld));
@@ -1240,6 +1241,7 @@ impl App {
             return;
         }
         self.audio.play("ui.click", None, 1.0, 1.0, false);
+        self.world_told.clear();
         match (self.menu, k) {
             (Some(Menu::Globe), k) => self.globe_button(k),
             (Some(Menu::Title), k) => match title_rows(&self.world_notes, self.reading.is_some()).get(k) {
@@ -1265,7 +1267,7 @@ impl App {
                 2 => self.set_menu(Some(Menu::Credits)),
                 _ => {}
             },
-            (Some(Menu::Pause), 7) => self.finish(),
+            (Some(Menu::Pause), 8) => self.finish(),
             (Some(Menu::Pause), 2) => {
                 self.waypoints_back = Menu::Pause;
                 self.set_menu(Some(Menu::Waypoints));
@@ -1341,17 +1343,22 @@ impl App {
                     self.link.send(ToServer::Survey(*at));
                 }
             }
-            // the right button on a world asks whether to remove it
-            (Some(Menu::Worlds), k) if back => self.ask_remove(k),
+            // the right button on a world opens its own page
+            (Some(Menu::Worlds), k) if back => self.world_page(k),
+            (Some(Menu::World(_)), _) if back => {}
+            (Some(Menu::World(w)), k) => self.world_press(w, k),
             (Some(Menu::Remove(k, v)), row) if row == remove_row(v) && !back => {
+                if self.copy_waits() {
+                    return;
+                }
                 if let Some(save) = self.worlds.get(k).cloned() {
                     match remove_world(&save) {
                         Ok(to) => {
                             self.worlds.remove(k);
                             self.world_notes.remove(k);
-                            self.note(format!("{save} moved to {}", to.display().to_string().replace('\\', "/")));
+                            self.world_tell(format!("{save} moved to {}", to.display().to_string().replace('\\', "/")));
                         }
-                        Err(e) => self.note(format!("{save} could not be removed: {e}")),
+                        Err(e) => self.world_tell(format!("{save} could not be removed: {e}")),
                     }
                 }
                 self.set_menu(Some(Menu::Worlds));
@@ -1361,7 +1368,7 @@ impl App {
                 Some(WayRow::New) => self.new_world_page(),
                 Some(WayRow::One(w)) if self.world_notes.get(w).is_some_and(|n| n.starts_with(OLD_WORLD)) => {
                     if let Err(e) = server::save::Save::read(std::path::Path::new(&self.worlds[w])) {
-                        self.note(e);
+                        self.world_tell(e);
                     }
                 }
                 Some(WayRow::One(w)) => self.start_again(vec![format!("save={}", self.worlds[w])]),
@@ -1383,7 +1390,7 @@ impl App {
                     NW_CREATE => {
                         // the server makes the file; a seed from the clock when none was typed
                         let clock = self.prebake.as_ref().map_or_else(clock_seed, |p| p.key.0);
-                        let args = new_world_args(&self.new_world, clock, |p| std::path::Path::new(p).exists());
+                        let args = new_world_args(&self.new_world, clock, |p| !crate::worlds::free(std::path::Path::new(p)));
                         self.bake_then(args);
                     }
                     _ => self.set_menu(Some(Menu::Worlds)),
@@ -1408,7 +1415,9 @@ impl App {
             (Some(Menu::Ape), k) => self.ape_press(k, back),
             (Some(Menu::Pause), 5) => self.set_menu(Some(Menu::Notes)),
             (Some(Menu::Notes), k) => self.notes_press(k, back),
-            (Some(Menu::Pause), 6) => self.start_again(TITLE_ARGS[2..].iter().map(|s| s.to_string()).collect()),
+            (Some(Menu::Pause), 6) => self.set_menu(Some(Menu::Rules)),
+            (Some(Menu::Rules), k) => self.rules_press(k),
+            (Some(Menu::Pause), 7) => self.start_again(TITLE_ARGS[2..].iter().map(|s| s.to_string()).collect()),
             (Some(Menu::Confirm), 0) => {
                 self.revert = None;
                 self.save_settings();
@@ -1678,6 +1687,9 @@ impl App {
     /// Closes this world (the local server saves as it stops) and starts the game again with `more` after
     /// play on screen: a fresh process per world, so nothing of the old one carries over.
     pub(crate) fn start_again(&mut self, more: Vec<String>) {
+        if self.copy_waits() {
+            return;
+        }
         self.next = Some(self.again_args(more));
         self.finish();
     }
@@ -1695,6 +1707,9 @@ impl App {
     /// A new world: its bodies baked here on a worker thread first when it is not kept yet (ADR 0043), the
     /// title screen drawing the bar, then the game starts again with `then`.
     pub(crate) fn bake_then(&mut self, then: Vec<String>) {
+        if self.copy_waits() {
+            return;
+        }
         // the pre-bake of this very world goes on as its bake; of another, it stops (dropped)
         let pre = self.prebake.take();
         match world_bakes(&then) {
@@ -1715,6 +1730,7 @@ impl App {
     /// Each frame: a finished bake or download restarts the game; a failed one says why. On the title's pages (or
     /// `prebake=1`; `prebake=0` never) with nothing loading, the New World seed is baked meanwhile (`Prebake`).
     pub(crate) fn poll_loading(&mut self) {
+        self.poll_copying();
         // the worlds read since the start (`read_worlds`): the title's Continue
         if self.reading.as_ref().is_some_and(|r| r.is_finished()) {
             if let Some(Ok(w)) = self.reading.take().map(|r| r.join()) {

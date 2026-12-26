@@ -209,6 +209,10 @@ pub(crate) struct App {
     /// Both being read since the start, for the title (`menu::read_worlds`): every save is opened, too long for a frame. Once a title: only
     /// removing a world changes them there.
     pub(crate) reading: Option<std::thread::JoinHandle<(Vec<String>, Vec<String>)>>,
+    /// A world being copied (`worlds`).
+    pub(crate) copying: Option<crate::worlds::Copying>,
+    /// What the last press on a world came to, under the pages' title.
+    pub(crate) world_told: String,
     /// The title's Multiplayer row: what the Tower last said.
     pub(crate) tower: menu::TowerProbe,
     pub(crate) new_world: menu::NewWorld,
@@ -609,6 +613,8 @@ pub(crate) struct App {
     pub(crate) stores: crate::stores::State,
     /// What the player did in this world, as last told, and when it was asked for (`tally`).
     pub(crate) tally: Option<engine::tally::Tally>,
+    /// The world's own rules (`rules`).
+    pub(crate) rules: engine::rules::Rules,
     pub(crate) tally_asked: Option<std::time::Instant>,
     /// The alarms from the factories ([draft], alarms.rs).
     pub(crate) alarms: crate::alarms::State,

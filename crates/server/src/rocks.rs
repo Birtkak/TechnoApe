@@ -97,8 +97,8 @@ impl Server {
             self.breaks(k, &Strain { at: 0.0, roll: 0.0, seed }, Some(Broken::Coolant));
         }
         let broke = self.ships[k].hurts.faults.len() > was;
-        let riders = &self.ships[k].riders;
-        for c in self.clients.iter_mut().filter(|c| riders.contains_key(&c.player.name) && !c.creative && c.avatar.is_none() && !c.spectator && c.vitals.dead.is_none()) {
+        let (riders, soft) = (&self.ships[k].riders, self.rules.has(engine::rules::Rule::Soft));
+        for c in self.clients.iter_mut().filter(|c| !soft && riders.contains_key(&c.player.name) && !c.creative && c.avatar.is_none() && !c.spectator && c.vitals.dead.is_none()) {
             let most = c.vitals.health.saturating_sub(1).min(vitals::impact_damage(knock));
             c.vitals.hurt(most, String::new);
         }

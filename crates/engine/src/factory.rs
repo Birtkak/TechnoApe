@@ -64,6 +64,12 @@ pub enum Why {
     /// (Only the one looked at too.) A water wheel no river flows through; a pump with no water under its intake.
     NoStream,
     NoIntake,
+    /// What it holds is worked in a crucible.
+    NoCrucible,
+    /// What it holds needs a hotter furnace: `Stuck::item`, that furnace.
+    Hotter,
+    /// Its fuel lies among what it is to work.
+    Misplaced,
     /// A windmill's bearing: its rotor not set turning; too little wind along its axle; a world with no wind; furled in a storm.
     NoRotor,
     Calm,
@@ -133,6 +139,9 @@ impl Why {
             (Why::Eaten, _) => "Stopped by acid: right click it with a steel plate in hand".into(),
             (Why::NoSteam, _) => "Needs steam: see what the boiler on its shaft needs".into(),
             (Why::Heavy, _) => "Needs fewer machines on its shaft or a second boiler".into(),
+            (Why::NoCrucible, _) => "Needs a crucible: a campfire has a slot for one".into(),
+            (Why::Hotter, i) => format!("Needs a hotter fire: put this in a {}", i.unwrap_or("hotter furnace")),
+            (Why::Misplaced, i) => format!("Needs {} moved to its fuel slot", i.unwrap_or("its fuel")),
             (Why::Held, _) => "Waits: a switch tells it to stand still".into(),
         }
     }
