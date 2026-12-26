@@ -696,6 +696,7 @@ pub(crate) struct App {
     pub(crate) sprint_latch: bool,
     /// Walking on by itself, and crouched by one press.
     pub(crate) strides: crate::strides::Strides,
+    pub(crate) keys_shown: crate::modes::Keys,
     pub(crate) focused: bool,
     /// Sound (docs/design/sound.md), and the metres walked since the last footstep.
     pub(crate) audio: audio::Audio,

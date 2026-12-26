@@ -1594,6 +1594,7 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, mut window: O
         dev: Default::default(),
         sprint_latch: false,
         strides: Default::default(),
+        keys_shown: Default::default(),
         focused: true,
         audio: audio::Audio::new(),
         walked: 0.0,

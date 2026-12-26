@@ -5,6 +5,9 @@ use crate::app::App;
 use crate::guide::keyed;
 use crate::hud::{self, Paint, LINE};
 use engine::edit::Kind;
+use std::cell::{Cell, RefCell};
+use std::mem::Discriminant;
+use std::time::Instant;
 
 const LEFT: f32 = 12.0;
 /// Its top: under the minimap, there or not, so it does not jump.
@@ -13,7 +16,7 @@ const AMBER: [f32; 4] = [1.0, 0.78, 0.35, 1.0];
 
 /// What one is at the controls of.
 #[derive(Clone, Copy, Debug, PartialEq)]
-enum Craft {
+pub(crate) enum Craft {
     /// A ship off the ground and on no trip, flown by its computer after the walk keys (`beside`: kept still beside something; `high`: over
     /// `ship::LOW`, where it holds no speed and back brakes).
     Ship { beside: bool, high: bool },
@@ -35,6 +38,75 @@ enum Craft {
     Telescope,
     /// No craft at all: a spectator, whom F10's sky events make of a player (`creative`: one who played so before).
     Spectator { creative: bool },
+}
+
+/// Seconds a kind of craft's keys stand in full, the first time in a run of the game that one is at its controls: read once, they were a pane
+/// of text for the whole flight (the developer, 2026-12-26: "still a lot of text and clutter"). Then how one leaves stands alone, with the key
+/// that shows the rest.
+const FULL_S: f32 = 20.0;
+/// Seconds under which the guide's key was tapped, not held.
+const TAP_S: f32 = 0.3;
+
+/// Whether a craft's keys stand in full.
+#[derive(Default)]
+pub(crate) struct Keys {
+    /// How long each kind's have stood in full, s: not behind a menu, F3 or the chat, nor where there was no room.
+    seen: RefCell<Vec<(Discriminant<Craft>, f32)>>,
+    /// The key showed them: they stay, in the next craft too.
+    kept: Cell<bool>,
+    /// The craft whose keys can be folded now, and whether they are to stand in full.
+    now: Cell<Option<(Discriminant<Craft>, bool)>>,
+    /// The last frame that showed any, and when the guide's key went down.
+    last: Cell<Option<Instant>>,
+    down: Cell<Option<Instant>>,
+}
+
+impl Keys {
+    /// Whether `craft`'s keys are to stand in full.
+    fn full(&self, craft: Craft) -> bool {
+        let kind = std::mem::discriminant(&craft);
+        let full = self.kept.get() || self.seen.borrow().iter().all(|s| s.0 != kind || s.1 < FULL_S);
+        self.now.set(Some((kind, full)));
+        full
+    }
+
+    /// They stood so in a frame at `now`.
+    fn stood(&self, now: Instant) {
+        // (the time since the last frame that showed them: after a menu next to none of it, and on a slow machine a frame's)
+        let dt = self.last.replace(Some(now)).map_or(0.0, |t| now.duration_since(t).as_secs_f32().min(0.5));
+        if let Some((kind, _)) = self.now.get() {
+            self.read(kind, dt);
+        }
+    }
+
+    fn read(&self, kind: Discriminant<Craft>, s: f32) {
+        let mut seen = self.seen.borrow_mut();
+        match seen.iter_mut().find(|x| x.0 == kind) {
+            Some(x) => x.1 += s,
+            None => seen.push((kind, s)),
+        }
+    }
+
+    /// The guide's key went down or up at `now` in the world: a tap shows the keys, to stay, or folds them.
+    pub(crate) fn key(&self, down: bool, now: Instant) {
+        let was = self.down.replace(down.then_some(now));
+        if !down && was.is_some_and(|t| now.duration_since(t).as_secs_f32() < TAP_S) {
+            self.tap();
+        }
+    }
+
+    pub(crate) fn tap(&self) {
+        let Some((kind, full)) = self.now.get() else { return };
+        self.kept.set(!full);
+        if full {
+            self.read(kind, FULL_S);
+        }
+    }
+}
+
+/// Whether there is enough of `craft`'s keys to fold: a spectator's last line is a command, and long.
+fn folds(craft: Craft, row: &Row) -> bool {
+    row.keys.len() > 2 && !matches!(craft, Craft::Spectator { .. })
 }
 
 /// Who flies the ship at whose helm `h` is; None where its keys are not these: on the pad, docked, on its way or landing by itself.
@@ -194,6 +266,11 @@ fn short(rows: &mut [Row]) {
     keys.drain(..keys.len() - 1);
 }
 
+/// The keys' line that shows or folds the rest, by the guide's `key`.
+fn more(rows: &mut [Row], key: &str, full: bool) {
+    rows[0].keys.push(format!("{key}: {}", if full { "fewer keys" } else { "all keys" }));
+}
+
 /// The rows with the keys named as they are bound.
 fn named(on: &On, s: &crate::settings::Settings) -> Vec<Row> {
     told(on).into_iter().map(|r| Row { keys: r.keys.iter().map(|k| keyed(k, s)).collect(), ..r }).collect()
@@ -204,6 +281,7 @@ impl App {
     /// hours pass by themselves (who is awake while the others sleep sees it for those seconds: the server does not say why time runs).
     /// `under` and `ails`: what a craft's keys keep off (`Off`). Where the list ends, px from the top; 0: nothing is on.
     pub(crate) fn modes_draw(&self, p: &mut Paint, under: f32, ails: Option<Edges>) -> f32 {
+        self.keys_shown.now.set(None);
         if self.menu.is_some() || self.f3 || self.typing.is_some() {
             return 0.0;
         }
@@ -236,10 +314,29 @@ impl App {
             rest.extend(self.steers().then(|| crate::ball::edges(p.w, p.h)));
             rest.extend((craft == Some(Craft::Diver)).then(|| crate::rovers::gauge(p.w, p.h)));
             let off = Off { under, ails, rest };
-            stands = room(size(&rows), at(&rows), &off).or_else(|| {
-                short(&mut rows);
-                room(size(&rows), at(&rows), &off)
-            });
+            // in full while they are read or kept so, else folded, else, with no room for that, how one leaves alone (`short`)
+            let key = self.guide_key_only().filter(|_| craft.is_some_and(|c| folds(c, &rows[0])));
+            let full = craft.filter(|_| key.is_some()).is_none_or(|c| self.keys_shown.full(c));
+            let all = rows[0].keys.clone();
+            if full {
+                if let Some(k) = key.as_ref().filter(|_| self.keys_shown.kept.get()) {
+                    more(&mut rows, k, true);
+                }
+                stands = room(size(&rows), at(&rows), &off);
+                if stands.is_some() && key.is_some() {
+                    self.keys_shown.stood(Instant::now());
+                }
+            }
+            for key in [key.as_ref(), None] {
+                if stands.is_none() {
+                    rows[0].keys = all.clone();
+                    short(&mut rows);
+                    if let Some(k) = key {
+                        more(&mut rows, k, false);
+                    }
+                    stands = room(size(&rows), at(&rows), &off);
+                }
+            }
             if stands.is_none() {
                 rows.remove(0);
             }
@@ -302,6 +399,45 @@ mod tests {
         }
     }
 
+    /// At a craft's controls every key stands for a while, the time it can be read; then how one leaves and the key for the rest. That key
+    /// shows them to stay, and folds them.
+    #[test]
+    fn a_crafts_keys_fold_and_come_back() {
+        let (k, t) = (Keys::default(), Instant::now());
+        let at = |s: f32| t + std::time::Duration::from_secs_f32(s);
+        // ten frames a second from `a` to `b`, as `modes_draw` does it
+        let fly = |c: Craft, a: f32, b: f32| (0..((b - a) * 10.0) as i32).map(|i| at(a + i as f32 / 10.0)).fold(false, |_, now| {
+            let full = k.full(c);
+            if full {
+                k.stood(now);
+            }
+            full
+        });
+        let ship = Craft::Ship { beside: false, high: false };
+        assert!(fly(ship, 0.0, 10.0));
+        // on the map for a minute: not read there
+        assert!(fly(Craft::Ship { beside: true, high: true }, 70.0, 79.0) && !fly(ship, 79.0, 84.0));
+        // other keys are read anew, once
+        assert!(fly(Craft::ShipByHand, 84.0, 90.0) && !fly(ship, 90.0, 91.0));
+        // the key: held, it is the guide's; tapped, it folds them, shows them again, in the next craft too, and folds them
+        let tap = |s: f32, held: f32| (k.key(true, at(s)), k.key(false, at(s + held)));
+        k.full(Craft::ShipByHand);
+        tap(91.0, 1.0);
+        assert!(k.full(Craft::ShipByHand));
+        tap(93.0, 0.1);
+        assert!(!k.full(Craft::ShipByHand));
+        tap(94.0, 0.1);
+        assert!(fly(Craft::ShipByHand, 95.0, 200.0) && fly(Craft::Rover, 200.0, 300.0));
+        tap(300.0, 0.1);
+        assert!(!k.full(Craft::Rover) && !k.full(Craft::ShipByHand) && k.full(Craft::Diver));
+        k.now.set(None);
+        tap(301.0, 0.1);
+        assert!(!k.full(Craft::Rover), "on foot the tap does nothing");
+        for (c, some) in [(ship, true), (Craft::Rover, true), (Craft::Camera, true), (Craft::Telescope, false), (Craft::Spectator { creative: true }, false)] {
+            assert_eq!(folds(c, &named(&On { craft: Some(c), hammer: None, warp: 1, ahead: false, low: false }, &Settings::default())[0]), some, "{c:?}");
+        }
+    }
+
     /// The keys stand clear of the pilot's strip over them and of the ball beside them, with faster time under them too.
     #[test]
     fn a_pilots_keys_run_over_nothing() {
@@ -318,6 +454,17 @@ mod tests {
                 }
                 let mut off = Off { under: h - hud::CHAT_FOOT, ails: None, rest };
                 assert_eq!(room((wide, tall), (x, y), &off), Some((x, y)), "{w} x {h}: {ship:?}");
+                // (kept in full, and folded, with the key that does so: a key that shows them must not take them away)
+                for full in [true, false] {
+                    let mut with = named(&On { craft: Some(ship), hammer: None, warp: 100, ahead: false, low: false }, &Settings::default());
+                    if folds(ship, &with[0]) {
+                        if !full {
+                            short(&mut with);
+                        }
+                        more(&mut with, "G", full);
+                        assert_eq!(room(size(&with), (x, y), &off), Some((x, y)), "{w} x {h}: {ship:?}, {full}");
+                    }
+                }
                 // a leak told in the middle: under it, or in short
                 let mut few = named(&On { craft: Some(ship), hammer: None, warp: 1, ahead: false, low: false }, &Settings::default());
                 short(&mut few);

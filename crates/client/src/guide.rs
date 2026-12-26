@@ -797,6 +797,10 @@ impl App {
         if down && self.menu == Some(Menu::Guide) {
             return self.guide_close();
         }
+        // (a tap at the controls of a craft shows or folds its keys)
+        if self.menu.is_none() {
+            self.keys_shown.key(down, Instant::now());
+        }
         self.guide.hold = down.then(|| (Instant::now(), self.guide_target()));
     }
 
@@ -1215,6 +1219,11 @@ impl App {
         }
         self.guide.guides.of(engine::items::ITEMS.name(item))?;
         Some(format!("Hold {} to ponder", self.guide_key_name()?))
+    }
+
+    /// The guide's key by name, no mouse button: a tap of one does nothing (`guide_key`).
+    pub(crate) fn guide_key_only(&self) -> Option<String> {
+        self.settings.binds[settings::Act::Guide as usize].iter().flatten().find(|b| matches!(b, settings::Bind::Key(_))).map(|b| b.label())
     }
 
     /// The guide key's name, if it has one.
