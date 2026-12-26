@@ -44,10 +44,11 @@ impl Server {
                 None if self.exists(at) => self.doing(at),
                 None => String::new(),
             };
+            let said = (line, self.label(i, at));
             let c = &mut self.clients[i];
-            if new || c.sent_doing != line {
-                c.link.send(ToClient::Doing { at, line: line.clone() });
-                c.sent_doing = line;
+            if new || c.sent_doing != said {
+                c.link.send(ToClient::Doing { at, line: said.0.clone(), name: said.1.clone() });
+                c.sent_doing = said;
             }
         }
     }

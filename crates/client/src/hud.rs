@@ -851,13 +851,13 @@ pub fn looking_in(p: &mut Paint, name: &str, colour: [f32; 3], side: [f32; 3], p
 #[test]
 fn a_chests_goods_stand_in_their_panel() {
     let id = |n: &str| engine::items::ITEMS.named(n).unwrap();
-    let full = engine::stores::Inside { items: vec![(id("flint"), 1728); engine::stores::KINDS], more: 17, free: 3 };
-    let few = engine::stores::Inside { items: vec![(id("flint"), 7)], more: 0, free: 26 };
+    let full = engine::stores::Inside { items: vec![(id("flint"), 1728); engine::stores::KINDS], more: 17, free: 3, name: String::new() };
+    let few = engine::stores::Inside { items: vec![(id("flint"), 7)], more: 0, free: 26, name: String::new() };
     for (.., w, h) in crate::ui_fit::ui_sizes() {
         for inside in [&full, &few] {
             let mut drawn = Vec::new();
             let mut p = Paint::new(w, h);
-            looking_in(&mut p, "chest", [0.5; 3], [0.4; 3], 0, [None; 2], None, &inside.room(), 100.0, inside, &mut |_, _, x, y, s| drawn.push([x, y, x + s, y + s]));
+            looking_in(&mut p, &crate::labels::called(&"W".repeat(engine::stores::NAME), "request chest"), [0.5; 3], [0.4; 3], 0, [None; 2], None, &inside.room(), 100.0, inside, &mut |_, _, x, y, s| drawn.push([x, y, x + s, y + s]));
             assert_eq!(drawn.len(), inside.items.len());
             assert!(drawn.iter().all(|b| b[0] >= 0.0 && b[2] + text_width("1728") <= w), "{w} x {h}");
             for (k, a) in drawn.iter().enumerate() {

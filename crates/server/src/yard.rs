@@ -488,6 +488,7 @@ impl Server {
             l.charge.retain(|x| !mine(&x.0));
         }
         kept.retain(|l| l.fuel > 0.0 || !l.chests.is_empty() || !l.furnaces.is_empty() || !l.charge.is_empty());
+        self.labels_taken_out(id, k, place, mine);
         self.ships.push(s);
         self.sit_helm(i, self.ships.len() - 1);
         let more = if craft.orbit { "Too big to land: it stays in orbit." } else { "It can land." };
@@ -545,6 +546,7 @@ impl Server {
             charge: s.charge.iter().map(|x| (on(x.0), x.1)).collect(),
         };
         self.lifters.yards.get_mut(&key(m.at)).expect("found above").laid.push(laid);
+        self.labels_set_down(s.body, key(m.at), m.place);
         let seat = b.to_world(s.helm.as_dvec3() + 0.5);
         // (who left the server aboard comes back to it here)
         for (name, l) in &s.riders {

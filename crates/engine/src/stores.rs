@@ -13,6 +13,24 @@ pub const STASH_M: f64 = 16.0;
 /// How many kinds the panel of a chest looked at shows, each its picture and how many.
 pub const KINDS: usize = 10;
 
+/// The longest name a chest is given (`ToServer::Name`), letters.
+pub const NAME: usize = 20;
+
+/// A chest's name from what a player typed: plain letters, no space round it, cut at `NAME`; empty: none.
+pub fn name(text: &str) -> String {
+    let plain: String = text.trim().chars().filter(|c| (' '..='~').contains(c)).take(NAME).collect();
+    plain.trim().to_string()
+}
+
+#[test]
+fn a_chests_name_is_cleaned_and_cut() {
+    assert_eq!(name("  Iron & tin \n"), "Iron & tin");
+    assert_eq!(name("a name that is far too long to read"), "a name that is far t");
+    assert_eq!((name("caf\u{e9}\t!"), name(" \u{1f600} ")), ("caf!".to_string(), String::new()));
+    let odd = name("a very long name is it");
+    assert!(odd == name(&odd), "clean once, clean ever after");
+}
+
 /// Whether block `m` is a chest one keeps things in, a request chest too; not a machine that only opens a chest's window.
 pub fn is_chest(m: u16) -> bool {
     BLOCKS.get(m).is_some_and(|d| d.name == "chest" || d.name.ends_with(" chest"))
@@ -24,6 +42,8 @@ pub struct Inside {
     pub items: Vec<(u16, u32)>,
     pub more: u16,
     pub free: u16,
+    /// What a player named it; empty: nothing.
+    pub name: String,
 }
 
 impl Inside {
@@ -42,11 +62,11 @@ impl Inside {
         let more = items.len().saturating_sub(KINDS) as u16;
         items.truncate(KINDS);
         let free = if slots.is_empty() { crate::items::CHEST_SLOTS - asks } else { slots.iter().filter(|s| s.is_none()).count() };
-        Inside { items, more, free: free as u16 }
+        Inside { items, more, free: free as u16, name: String::new() }
     }
 
     pub fn fits(&self) -> bool {
-        self.items.len() <= KINDS && self.items.iter().all(|i| ITEMS.known(i.0))
+        self.name.len() <= NAME && self.items.len() <= KINDS && self.items.iter().all(|i| ITEMS.known(i.0))
     }
 
     /// The look-at panel's line under the pictures: the room left.

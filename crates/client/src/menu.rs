@@ -1793,6 +1793,8 @@ impl App {
         }
         // Inventory closing puts the crafting grid away on the server and closes a workbench (draft ADR crafting-grid).
         if self.menu == Some(Menu::Inventory) && m != Some(Menu::Inventory) {
+            // (a name being typed is given before the chest is shut)
+            self.chest_named();
             self.link.send(ToServer::Close);
             // (what a fire tool then finds in it: `play::strikes`)
             self.fire_seen = self.furnace.take().or(self.fire_seen.take());

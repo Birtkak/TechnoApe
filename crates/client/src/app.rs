@@ -380,7 +380,7 @@ pub(crate) struct App {
     /// The chest used (lane C), while its window is open: its slots as the server last sent them.
     pub(crate) chest: Option<(Block, Vec<engine::items::Slot>)>,
     /// How that holder does, as the server last said (`ToClient::Doing`).
-    pub(crate) doing: Option<(Block, String)>,
+    pub(crate) doing: Option<(Block, String, String)>,
     /// `chest` is a yard's store, opened by the block standing here (`ToClient::Opened`): none stands in its own cell.
     pub(crate) store: Option<glam::DVec3>,
     /// What is open is a chest or a workbench of a ship in flight (ADR 0639): the ship's body and the block, `store` in the body's cells.
@@ -420,6 +420,8 @@ pub(crate) struct App {
     pub(crate) pickups: crate::pickups::Pickups,
     /// When the light goes or comes next (`clock`).
     pub(crate) dusk: crate::clock::Kept,
+    /// The name of the open chest as it is typed, and as it was then (`labels`).
+    pub(crate) naming: Option<(String, String)>,
     /// What of "What's new" was seen (`news`).
     pub(crate) news: crate::news::News,
     /// The player's own to-do list (`notes`).

@@ -2005,7 +2005,17 @@ impl App {
                 }
             }
             // the item list's search lets the keys go (Enter, Esc)
-            "unfocus" => self.search_on = false,
+            // (or the name of the chest)
+            "unfocus" => {
+                self.chest_named();
+                self.search_on = false;
+            }
+            // the open chest's Name button (`labels`)
+            "name" => {
+                if !self.chest_named() {
+                    self.name_chest();
+                }
+            }
             // the inventory (ADR 0075): its key, a pick in the world, the screen's clicks
             "inventory" => self.toggle_inventory(),
             // the journal's book (draft ADR journal-book): its key; entry:<name> chooses an entry in it (acts=)
@@ -2279,6 +2289,7 @@ impl App {
         let sign = self.menu == Some(Menu::Sign);
         let any: fn(char) -> bool = |_| true;
         let number: fn(char) -> bool = |c| c.is_ascii_digit() || c == '.';
+        let plain: fn(char) -> bool = |c| (' '..='~').contains(&c);
         // the chat's line and the form are held to what a person writes (a pasted megabyte would be sent, wrapped
         // every frame and kept for undo)
         let (of, t, max, ok) = if let Some(t) = self.bug.as_mut() {
@@ -2289,6 +2300,8 @@ impl App {
             (4 + *k, t, if sign { engine::signs::WIDTH } else if notes { crate::notes::WIDTH } else if words { 32 } else { 6 }, if sign { crate::signs::takes } else if words { any } else { number })
         } else if let Some(c) = self.cutter.as_mut().filter(|c| c.naming && self.search_on && self.menu == Some(Menu::Inventory)) {
             (9, &mut c.name, engine::cut::NAME, any)
+        } else if let Some(t) = self.naming.as_mut().filter(|_| self.search_on && self.menu == Some(Menu::Inventory)) {
+            (13, &mut t.0, engine::stores::NAME, plain)
         } else if self.search_on && self.menu == Some(Menu::Inventory) {
             (3, &mut self.inv_query, 24, any)
         } else if self.search_on && self.menu == Some(Menu::Book) {
@@ -4483,7 +4496,7 @@ impl App {
                         let none = Default::default();
                         let inside = self.world.told_inside.as_ref().filter(|n| n.0 == hit && engine::stores::is_chest(self.world.block(hit))).map_or(&none, |n| &n.1);
                         let mut look = |p: &mut hud::Paint, item, x, y, size| self.look_of(p, engine::items::Stack::new(item, 1), x, y, size, season);
-                        hud::looking_in(&mut paint, &l.name, colour, side, pattern, [pt[0].as_ref(), pt[1].as_ref()], picture, &note, label_y, inside, &mut look);
+                        hud::looking_in(&mut paint, &crate::labels::called(&inside.name, &l.name), colour, side, pattern, [pt[0].as_ref(), pt[1].as_ref()], picture, &note, label_y, inside, &mut look);
                     } else if let Some(s) = picture {
                         // a thing whose item shows as no block after all: its own picture in the panel
                         hud::looking_at(&mut paint, &l.name, [0.5; 3], [0.35; 3], 0, [None; 2], Some(s), &note, label_y);
