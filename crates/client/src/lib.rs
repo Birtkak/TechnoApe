@@ -1247,6 +1247,7 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, mut window: O
         store_aboard: None,
         voyage: None,
         crossed: ([0; 2], 0.0),
+        risen: 0.0,
         berth: None,
         dozed: 0.0,
         helm: None,
@@ -1379,6 +1380,7 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, mut window: O
         search_on: false,
         inv_lit: None,
         heart_from: None,
+        fetching: None,
         lack: Vec::new(),
         bucket_water: 0,
         // `wind=<m/s>`: an east wind to film by on a world with no air (flat=1); a world with air sends its own
@@ -1479,6 +1481,7 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, mut window: O
         waypoints_back: Menu::Pause,
         waypoint_from_list: false,
         key_query: String::new(),
+        found_rows: Vec::new(),
         menu_since: Instant::now(),
         lit: (None, Instant::now()),
         ticks: VecDeque::new(),

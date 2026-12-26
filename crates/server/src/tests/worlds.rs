@@ -9,7 +9,7 @@ use engine::vitals;
 fn sky(n: i32, seed: i32) -> (Server, Link<ToServer, ToClient>) {
     let (tx, rx) = channel();
     let w = World::baked_lazy(n, engine::bodies::moon_columns(n), seed, 1.0, engine::world::GENERATION, true);
-    let mut s = Server::with_world(w, 1, rx);
+    let mut s = Server::with_world(w, seed, rx);
     let (c, sv) = local();
     tx.send(sv).unwrap();
     c.send(ToServer::Input(Input::default()));
@@ -312,6 +312,67 @@ fn a_base_stands_on_every_world() {
         println!("{name}: {} of {} blocks lost {lost:?}; told {said:?}", lost.len(), on.len());
         if !lost.is_empty() {
             bad.push(name);
+        }
+    }
+    assert!(bad.is_empty(), "{bad:?}");
+}
+
+/// A mine left behind on every world at once (an ore, a drill beside it, a chest, a charged flywheel) goes on filling its chest with nobody there, and after a save and a restart
+/// with nobody ever there again; nothing of it is lost. WORLDS_N, WORLDS_SEED and WORLDS_ONLY as above.
+#[test]
+fn a_mine_left_behind_works_on() {
+    let ask = |k: &str, or: i32| std::env::var(k).ok().and_then(|v| v.parse().ok()).unwrap_or(or);
+    let only = std::env::var("WORLDS_ONLY").unwrap_or_default();
+    let (mut s, c) = sky(ask("WORLDS_N", 1536), ask("WORLDS_SEED", 1));
+    let home = s.clients[0].phys.pos;
+    let mut mines: Vec<(String, Vec<Block>)> = Vec::new();
+    for i in 1..s.world.bodies.len() {
+        let name = s.world.bodies[i].name.clone();
+        if s.world.rows[i].deep.is_some() || s.world.bodies[i].gas || !only.is_empty() && !only.split(',').any(|o| o == name) {
+            continue;
+        }
+        bring(&mut s, i);
+        // (the ground's own rock where a world has no ore: a drill takes that too)
+        let b = s.world.bodies[i].clone();
+        let ore = (0..b.ores.len()).find_map(|o| {
+            let cells = ore::cells(&b, o);
+            let mid = cells.get(cells.len() / 2).copied()?;
+            let edge = cells.iter().filter(|c| (c.y, c.z) == (mid.y, mid.z)).max_by_key(|c| c.x).copied()?;
+            (edge.x + 3 < b.n).then_some(Block { body: i as u16, face: b.ores[o].face, pos: edge })
+        });
+        let at = ore.unwrap_or_else(|| {
+            let g = place(&s, i, false);
+            Block { pos: g.pos - glam::IVec3::Z * 6, ..g }
+        });
+        s.put(0, s.world.block_centre(at), DVec3::X);
+        let on = set_up(&mut s, at, &[(1, 0, 0, "mining drill 2"), (2, 0, 0, "chest"), (1, 1, 0, "electric flywheel")]);
+        mines.push((name, on));
+    }
+    c.send(ToServer::Input(Input::default()));
+    s.put(0, home, DVec3::X);
+    wait(&mut s, 5.0);
+    let count = |s: &Server| -> Vec<u32> { mines.iter().map(|m| in_chest(s, m.1[1]).iter().map(|t| t.1 as u32).sum()).collect() };
+    // (short waits: a drill is done with its tunnel in a minute and a half)
+    let left = count(&s);
+    wait(&mut s, 15.0);
+    let away = count(&s);
+    let save = Save::from_bytes(&s.snapshot().to_bytes()).unwrap();
+    drop(s);
+    let mut s = Server::from_save(save, channel().1);
+    let again = count(&s);
+    let t0 = std::time::Instant::now();
+    while !mines.iter().all(|m| s.world.loaded(m.1[0].body as usize)) && t0.elapsed().as_secs() < 100 {
+        s.tick();
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    }
+    wait(&mut s, 15.0);
+    let end = count(&s);
+    let mut bad = Vec::new();
+    for (k, (name, on)) in mines.iter().enumerate() {
+        let whole = [("mining drill 2", 0), ("chest", 1), ("electric flywheel", 2)].iter().all(|(n, j)| BLOCKS.get(s.world.block(on[*j])).is_some_and(|d| d.name.starts_with(n)));
+        println!("{name}: {} left behind, {} a while later, {} in the save, {} a while after the restart; whole {whole}, loaded {}", left[k], away[k], again[k], end[k], s.world.loaded(on[0].body as usize));
+        if away[k] <= left[k] || again[k] != away[k] || end[k] <= again[k] || !whole {
+            bad.push(name.clone());
         }
     }
     assert!(bad.is_empty(), "{bad:?}");
