@@ -865,12 +865,12 @@ mod tests {
     #[test]
     fn the_sleep_panel_s_slider_is_whole_hours_and_sends_the_command() {
         let mut s = Settings::default();
-        assert_eq!((s.get(S::SleepHours), crate::menu::sleep_line(&s)), (8.0, "/sleep 8".to_string()));
+        assert_eq!((s.get(S::SleepHours), crate::menu::sleep_line(s.get(S::SleepHours) as u32)), (8.0, "/sleep 8".to_string()));
         assert_eq!(s.slider(S::SleepHours).map(|v| v.1), Some("8 h".into()));
         s.slide(S::SleepHours, 1.0);
-        assert_eq!(crate::menu::sleep_line(&s), "/sleep 24");
+        assert_eq!(crate::menu::sleep_line(s.get(S::SleepHours) as u32), "/sleep 24");
         s.slide(S::SleepHours, 0.0);
-        assert_eq!(crate::menu::sleep_line(&s), "/sleep 1");
+        assert_eq!(crate::menu::sleep_line(s.get(S::SleepHours) as u32), "/sleep 1");
         s.slide(S::SleepHours, 0.5);
         assert_eq!(s.get(S::SleepHours).fract(), 0.0, "whole hours");
         assert_eq!(Settings::parse(&s.text()).get(S::SleepHours), s.get(S::SleepHours), "kept in the file");

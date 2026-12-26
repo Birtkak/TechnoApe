@@ -4460,6 +4460,7 @@ impl App {
                 }
                 _ => "Screen".to_string(),
             };
+            let rest = if m == Menu::Sleep { self.sleep_hint() } else { String::new() };
             let (title, hint) = match m {
                 Menu::Inventory | Menu::Book | Menu::Prints | Menu::Guide | Menu::Console => unreachable!(),
                 Menu::Dead => ("You died", cause.as_str()),
@@ -4482,7 +4483,7 @@ impl App {
                 Menu::Drill => ("Prospecting drill", drilled.as_str()),
                 Menu::Screen => (screen_title.as_str(), screened.as_str()),
                 Menu::Sign => ("Sign", crate::signs::HINT),
-                Menu::Sleep => ("Sleep", "How long to sleep. Esc stays lying awake; then crouch or jump gets up."),
+                Menu::Sleep => ("Sleep", rest.as_str()),
             };
             let (items, sliders, tones, pics) = (self.menu_items(), self.menu_sliders(), self.menu_tones(), self.menu_pics());
             // as many rows as fit, from `scroll` on
