@@ -2632,14 +2632,16 @@ pub fn radiation_y(h: f32, storm: bool, panes: usize) -> f32 {
 
 /// The radiation readout, up right of the core's sign (`ToClient::Radiation`): the dose, mSv, and the rate, mSv a game
 /// hour, yellow, orange from half the sick dose, red past it; under it a solar storm coming or on, its seconds
-/// counted down from `ago` s since it was told. `panes`: how many of a suit's and a steam pack's panes lie there. Nothing while there is no dose, rate or storm to show.
-pub fn radiation(p: &mut Paint, dose: f32, rate: f32, storm: Option<(bool, u32)>, ago: f32, t: f32, panes: usize) {
+/// counted down from `ago` s since it was told. `panes`: how many of a suit's and a steam pack's panes lie there; `left`: where it begins at the
+/// earliest, past the ball of who flies by hand. Nothing while there is no dose, rate or storm to show.
+#[allow(clippy::too_many_arguments)]
+pub fn radiation(p: &mut Paint, dose: f32, rate: f32, storm: Option<(bool, u32)>, ago: f32, t: f32, panes: usize, left: f32) {
     if dose < 0.05 && rate < 0.05 && storm.is_none() {
         return;
     }
     let sick = engine::radiation::RAD.sick_msv as f32;
     let colour = if dose >= sick { [1.0, 0.3, 0.25, 1.0] } else if dose >= sick / 2.0 { [1.0, 0.6, 0.2, 1.0] } else { [0.95, 0.9, 0.35, 1.0] };
-    let (x, y) = (p.w / 2.0 + 16.0 + 10.0, radiation_y(p.h, storm.is_some(), panes));
+    let (x, y) = (left.max(p.w / 2.0 + 16.0 + 10.0), radiation_y(p.h, storm.is_some(), panes));
     let mut row = |k: usize, s: &str, c: [f32; 4]| {
         let y = y + k as f32 * LINE;
         p.rect(x, y - 3.0, text_width(s) + 12.0, LINE, PANEL, 0);
@@ -3050,7 +3052,7 @@ pub(crate) mod tests {
             // (panes, the suit worn, the steam pack worn)
             for (panes, worn, steamed) in [(0, false, false), (1, true, false), (1, false, true), (2, true, true)] {
                 for storm in [None, Some((true, 754)), Some((false, 754))] {
-                    let dose = edges(w, h, |p| radiation(p, 1234.5, 123.4, storm, 0.0, 0.3, panes));
+                    let dose = edges(w, h, |p| radiation(p, 1234.5, 123.4, storm, 0.0, 0.3, panes, 0.0));
                     let suit_top = edges(w, h, |p| {
                         if worn { suit(p, 0.5, 0.5, false) }
                         if steamed { steam(p, 0.5, worn) }
