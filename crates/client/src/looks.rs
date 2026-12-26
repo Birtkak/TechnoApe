@@ -41,6 +41,77 @@ pub fn clip_at(speed: f64, state: u8, strode: f64, t: f64) -> (&'static str, f64
     }
 }
 
+/// How far one on wings lies forward (radians from upright), looking level; how long it takes to, s; how far its neck bends up and
+/// down out of its body, radians.
+const SOAR_LEAN: f32 = 1.35;
+const SOAR_S: f32 = 0.5;
+const NECK: [f32; 2] = [-0.6, 1.0];
+/// Another's wings are told, not whether they are spread: it is taken to fly on them that goes over the ground this fast, m/s, for
+/// longer than a jump lasts, s.
+const SOAR_LEAST: f64 = 3.0;
+const SOAR_WAIT: f32 = 0.9;
+/// A beat of the wings: how long, s, and how far the body rocks with it, radians.
+pub(crate) const BEAT_S: f64 = 0.8;
+const BEAT_ROCK: f32 = 0.09;
+
+/// Who flies on wings (`phys::soar`), as their figures are drawn.
+#[derive(Default)]
+pub struct Soarers {
+    /// This player's own wings: None folded, else whether its arms work them.
+    pub own: Option<bool>,
+    /// The drawn figures by id: how long each has been in the air so, s, and how far it lies down into it, 0 to 1.
+    down: std::collections::HashMap<u32, (f32, f32)>,
+    /// Whether the own ones were open when last asked, and when the next beat may be heard, s (`beats`).
+    open: bool,
+    beat: f64,
+}
+
+impl Soarers {
+    /// How far figure `id` lies down after `dt` s more, `on` its wings or not, `sure` of it (this player's) or by its speed alone.
+    /// One that was not drawn before is as it is at once.
+    pub(crate) fn lies(&mut self, id: u32, on: bool, sure: bool, dt: f64) -> f32 {
+        let wait = if sure { 0.0 } else { SOAR_WAIT };
+        let (aloft, down) = self.down.entry(id).or_insert(if on && sure { (0.0, 1.0) } else { (0.0, 0.0) });
+        *aloft = if on { *aloft + dt as f32 } else { 0.0 };
+        let way = if !on { -2.0 } else if *aloft >= wait { 1.0 } else { 0.0 };
+        *down = (*down + way * dt as f32 / SOAR_S).clamp(0.0, 1.0);
+        *down * *down * (3.0 - 2.0 * *down)
+    }
+
+    /// Forgets the figures that are not drawn.
+    pub(crate) fn keep(&mut self, drawn: impl Fn(u32) -> bool) {
+        self.down.retain(|id, _| drawn(*id));
+    }
+
+    /// Whether this player's wings are heard to beat at clock `t` (s): as they open, then while the arms work; once a beat at most.
+    pub(crate) fn beats(&mut self, t: f64) -> bool {
+        let opens = !std::mem::replace(&mut self.open, self.own.is_some()) && self.open;
+        let beats = (opens || self.own == Some(true)) && t >= self.beat;
+        if beats {
+            self.beat = t + BEAT_S;
+        }
+        beats
+    }
+}
+
+/// The wings among what a figure is seen wearing (`items::seen_worn`).
+pub(crate) fn winged(wear: [u16; 5]) -> bool {
+    wear[4] != 0 && engine::items::ITEMS.get(wear[4]).is_some_and(|d| d.wings > 0.0)
+}
+
+/// Whether another going over the ground at `speed` m/s doing `state` may be on the wings it wears.
+pub(crate) fn soars(speed: f64, state: u8) -> bool {
+    state & (Mover::GROUND | Mover::FLYING | Mover::SWIMMING) == 0 && speed > SOAR_LEAST
+}
+
+/// The lean and the head's pitch of a figure that lies `down` (0 to 1) into its flight, looking `pitch` up: its body goes where it
+/// looks, its head up out of it as far as a neck goes, and it rocks with its wings at clock `t` s.
+pub(crate) fn soar_pose(down: f32, pitch: f32, t: f64) -> (f32, f32) {
+    let rock = BEAT_ROCK * (t / BEAT_S * std::f64::consts::TAU).sin() as f32;
+    let lean = down * (SOAR_LEAN - 0.8 * pitch + rock).clamp(0.2, 2.6);
+    (lean, pitch + ((pitch + lean).clamp(NECK[0], NECK[1]) - pitch) * down)
+}
+
 /// A figure lying on its back on a bed (the developer, 2026-11-28; `phys::lie_dir`): its lean (models.rs turns it
 /// about its middle, its face to the sky and its head behind), and its back's half depth over the mattress.
 pub const LIE_LEAN: f32 = -std::f32::consts::FRAC_PI_2;
@@ -174,6 +245,11 @@ impl Seen {
             return (self.to.0, self.to.1, if k < 2.0 { speed } else { 0.0 });
         }
         (self.from.0.lerp(self.to.0, k), self.from.1.lerp(self.to.1, k).normalize_or(self.to.1), speed)
+    }
+
+    /// How fast it goes over the ground, m/s, `up` there.
+    pub(crate) fn along(&self, up: DVec3) -> f64 {
+        (self.to.0 - self.from.0).reject_from(up).length() / self.span
     }
 
     /// Arm swing at `now` (0 rest, 1 peak), set after each dig, place, strike or pick-up, and each hit of a held dig.
@@ -342,5 +418,52 @@ mod tests {
         let (clip, t, lean) = clip_at(0.0, Mover::SWIMMING, 0.0, 10.0);
         assert!(clip == WALK && t > 0.0 && lean == SWIM_LEAN);
         assert_eq!(clip_at(V, Mover::SWIMMING | g, V * 2.0, 3.0), (WALK, 2.0, 0.0));
+    }
+
+    /// On wings a figure lies down along its look, its face ahead; another's jump is no flight, and on the ground it stands again.
+    #[test]
+    fn one_on_wings_lies_along_its_flight() {
+        let mut g = Soarers::default();
+        let mut go = |id: u32, on: bool, sure: bool, n: usize| (0..n).map(|_| g.lies(id, on, sure, 0.05)).last().unwrap();
+        assert_eq!(go(1, false, true, 1), 0.0);
+        assert!(go(1, true, true, 3) < 0.4 && go(1, true, true, 20) == 1.0);
+        assert_eq!((go(1, false, true, 10), go(3, true, true, 1)), (0.0, 1.0), "down again; first drawn in flight it lies at once");
+        // a sprint's jump lasts 0.7 s
+        assert_eq!(go(2, false, false, 1), 0.0);
+        assert_eq!(go(2, true, false, 14), 0.0, "a jump with them folded on the back");
+        assert_eq!((go(2, false, false, 1), go(2, true, false, 40)), (0.0, 1.0), "a flight");
+        g.keep(|id| id == 1);
+        assert_eq!(g.down.len(), 1);
+        let (level, _) = soar_pose(1.0, 0.0, 0.0);
+        assert!((1.2..1.5).contains(&level), "{level}");
+        // the face over the horizon: the head's own angle less the body's lean
+        for look in [-1.5f32, -1.0, -0.5, 0.0, 0.5, 1.0] {
+            let (lean, head) = soar_pose(1.0, look, 0.0);
+            assert!((head - lean - look).abs() < 0.75, "looking {look} its face is at {}", head - lean);
+        }
+        assert!(soar_pose(1.0, -1.0, 0.0).0 > level + 0.5 && soar_pose(1.0, 1.0, 0.0).0 < level - 0.5, "nose down, nose up");
+        assert_eq!(soar_pose(0.0, 0.3, 0.2), (0.0, 0.3), "one that stands is as it was");
+        assert!(soars(8.0, 0) && !soars(8.0, Mover::GROUND) && !soars(8.0, Mover::FLYING) && !soars(1.0, 0), "a fall straight down");
+        let it = |n: &str| engine::items::ITEMS.named(n).unwrap();
+        assert!(winged([0, 0, 0, 0, it("wings")]) && !winged([0, 0, 0, 0, it("basket")]) && !winged([0; 5]));
+    }
+
+    /// Wings are heard as they open and then once a beat while the arms work them, never more often.
+    #[test]
+    fn wings_beat_only_while_worked() {
+        let mut g = Soarers::default();
+        assert!(!g.beats(0.0));
+        g.own = Some(false);
+        assert!(g.beats(1.0) && !g.beats(1.1) && !g.beats(5.0), "they open, then glide");
+        g.own = Some(true);
+        assert!(g.beats(5.1) && !g.beats(5.2) && g.beats(5.1 + BEAT_S));
+        g.own = None;
+        assert!(!g.beats(6.0));
+        g.own = Some(false);
+        assert!(!g.beats(6.1), "tapped open again within a beat");
+        g.own = None;
+        assert!(!g.beats(9.0));
+        g.own = Some(false);
+        assert!(g.beats(9.1), "open again");
     }
 }

@@ -133,6 +133,9 @@ impl App {
                     inp = engine::avatar::steer(inp);
                 }
                 let jets = !self.spectator && self.seat.is_none() && phys::jetting(&self.world, &self.me, &inp).is_some();
+                // (wings spread, and whether the arms work them)
+                let soars = !self.spectator && self.seat.is_none() && phys::soaring(&self.world, &self.me, &inp).is_some();
+                self.soarers.own = soars.then_some(inp.mv[0] > 0.0);
                 let burns = (jets || phys::reeled(&self.world, &self.me, &inp)) && !self.creative;
                 if burns {
                     engine::items::jetted_since(&mut self.inv, 1);
@@ -154,6 +157,10 @@ impl App {
                 // (a step of more than 3 m is a teleport; the water is asked only in the air)
                 self.fell = if self.me.on_ground {
                     self.fell
+                } else if soars && sunk <= 3.0 {
+                    // (on wings what counts is how fast it sinks, not how far it came down: the drop that gives that speed)
+                    let sinks = (sunk / phys::DT).max(0.0);
+                    sinks * sinks / (2.0 * phys::G)
                 } else if self.flying || jets || inp.hook.is_some() || sunk > 3.0 || self.world.water_surface(self.me.pos).is_some() {
                     0.0
                 } else {

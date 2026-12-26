@@ -158,6 +158,7 @@ Besides digging, placing, striking and eating, each a recording of its own:
   grunt, a robin's song). Before, all of them gave the ape's own `hurt`.
 - **Dressing:** `wear.cloth` (clothes, packs, wings), `wear.metal` (armour, steam gear), `wear.suit` (a suit's cloth, its lock, its air), as a
   piece goes on or off, by window or by hand. A death or a whole kit at once is silent.
+- **Wings:** `wings.flap` as they open and at every stroke while the arms work them; a glide has the wind alone.
 
 ## Ships, rovers and bursts
 

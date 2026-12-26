@@ -753,9 +753,17 @@ pub fn soaring(world: &World, p: &Player, inp: &Input) -> Option<f64> {
     if p.vel.dot(up) > 0.7 * JUMP && p.vel.length() < JUMP + 1.0 || world.fluid_surface(p.pos + up * 0.05).is_some() {
         return None;
     }
-    let b = world.block_at(p.pos + up);
-    let a = crate::gas::amb(&world.ground(), World::col(b), b.pos.z)?;
-    let rho = a.rho;
+    // (nor on a ladder or a shipyard's frame, nor drawn along by the grapple gun)
+    if on_ladder(world, p.pos) || world.frames.climbs(p.pos, p.fwd, up) && !world.on_ship(p.pos) || hooked(world, p, inp).is_some() {
+        return None;
+    }
+    wing_air(world, p.pos)
+}
+
+/// The air's density at the head of one whose feet are at `feet`, where it is thick enough for wings.
+pub fn wing_air(world: &World, feet: DVec3) -> Option<f64> {
+    let b = world.block_at(feet + up(world, feet));
+    let rho = crate::gas::amb(&world.ground(), World::col(b), b.pos.z)?.rho;
     (rho > THIN).then_some(rho)
 }
 
