@@ -23,6 +23,8 @@ pub struct Run {
     pub gen: u8,
     /// What to tell of how it stands (`look`).
     pub look: Option<String>,
+    /// Whether the ticks in which one block is set down in it and taken away again are measured too (`edits`).
+    pub build: bool,
 }
 
 /// Bytes sent to the first of `links` as TCP sends them, by kind of message; the others' are taken off alone.
@@ -108,7 +110,39 @@ pub fn run(r: &Run) -> String {
         let _ = write!(o, "{}\"{}\":[{made:.1},{:.1}]", if k > 0 { "," } else { "" }, ITEMS.name(st.makes), plan.flow[&st.makes]);
     }
     let _ = write!(o, "}},{}", line.trim_start_matches('{'));
+    if r.build {
+        edits(&mut s, &links);
+    }
     o
+}
+
+/// `build=1`: on stderr, what a tick costs in which one block is set down on a part of the factory of its kind and in which it is taken away
+/// again, with the systems that took the most of the longest.
+fn edits(s: &mut Server, links: &[Link<ToServer, ToClient>]) {
+    let all = s.snapshot().edits;
+    for name in ["stone", "conveyor", "chest", "electric furnace"] {
+        let on = if name == "stone" { "electric furnace" } else { name };
+        // (from all over it)
+        let free: Vec<_> = all.iter().filter(|e| BLOCKS.get(e.1).is_some_and(|d| d.name == on || on == "conveyor" && d.name.contains("conveyor"))).map(|e| engine::world::Block { pos: e.0.pos + glam::IVec3::Z, ..e.0 }).filter(|b| s.world.block(*b) == engine::blocks::AIR).collect();
+        let mut laps = [Laps::default(), Laps::default()];
+        for b in free.iter().step_by((free.len() / 8).max(1)).take(8) {
+            for (put, laps) in [name, "air"].into_iter().zip(&mut laps) {
+                links[0].send(ToServer::Chat(format!("/place {put} {} {} {} {}", b.face, b.pos.x, b.pos.y, b.pos.z)));
+                s.laps = Some(Laps::default());
+                s.tick();
+                let l = s.laps.take().expect("set above");
+                laps.join(&l);
+                std::mem::forget(l);
+                sent(links, &mut BTreeMap::new());
+                assert_eq!(BLOCKS.get(s.world.block(*b)).map_or("", |d| d.name.as_str()), put);
+                (0..5).for_each(|_| s.tick());
+            }
+        }
+        for (laps, did) in laps.into_iter().zip(["set down", "taken away"]) {
+            eprintln!("[build] {name} {did}, {} places; {}", free.len(), laps.line());
+            std::mem::forget(laps);
+        }
+    }
 }
 
 /// `look=1`: on stderr, how the factory stands after the warm-up: the robots, the quarries, what lies loose, and each kind of machine with its

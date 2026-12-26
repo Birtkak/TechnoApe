@@ -1613,9 +1613,10 @@ usage: /timewarp <1 to {MAX_WARP}|up|down>"),
                 let nums: Vec<i32> = w.iter().skip(1).rev().take(4).map_while(|s| s.parse().ok()).collect();
                 let (words, at) = if nums.len() == 4 { (&w[1..w.len() - 4], Some(nums)) } else { (&w[1..], None) };
                 let name = words.join(" ");
-                let Some(d) = block_named(&name) else {
+                // (air: the block there is taken away)
+                let Some(d) = block_named(&name).or_else(|| BLOCKS.get(AIR).filter(|_| name == "air")) else {
                     if name.is_empty() {
-                        return "usage: /place <block> [face i j layer]".into();
+                        return "usage: /place <block> [face i j layer] (air takes one away)".into();
                     }
                     return format!("no block '{name}'{}", like_block(&name));
                 };

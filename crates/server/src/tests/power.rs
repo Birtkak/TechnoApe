@@ -1578,7 +1578,8 @@ fn a_line_on_an_unloaded_body_is_kept_by_a_load() {
 fn a_line_leaves_with_its_pole_or_its_reach() {
     let (mut s, _l, b, _) = pole_line(20, "pole transformer", true);
     s.world.set_block(b[3], AIR);
-    wait(&mut s, 1.0);
+    // (seen at the next step, and the networks built before the one after)
+    wait(&mut s, 2.0);
     assert!(s.span_list().is_empty() && coils_lying(&s) == 1, "{:?} {}", s.span_list(), coils_lying(&s));
     let (mut s, l) = server_with(1);
     let b = machines_at(&mut s, &l[0], &[(0, 0, 0, "steel power pole"), (40, 0, 0, "steel power pole")]);
@@ -1864,4 +1865,49 @@ fn an_iridium_mining_drill_digs_twice_as_fast() {
     }
     let took = at.map(|t| t.1 - t.0);
     assert!((took[0] / took[1] - 2.0).abs() < 0.25 && (took[0] / took[2] - 3.0).abs() < 0.4, "{took:?}");
+}
+
+/// Blocks set down one a tick (robots at a blueprint) build the networks again twice a second at most, and each has its power at the next step.
+#[test]
+fn many_edits_build_the_networks_seldom() {
+    let (mut s, l) = server_with(1);
+    let b = machines_at(&mut s, &l[0], &[(0, 0, 0, "electric flywheel"), (1, 0, 0, "electric heater")]);
+    wait(&mut s, 2.0);
+    let built = s.elec.builds;
+    let cable = BLOCKS.id("copper cable");
+    for k in 1..=40 {
+        let put = [(Block { pos: b[1].pos + glam::IVec3::new(k, 0, 0), ..b[1] }, if k == 40 { BLOCKS.id("electric heater") } else { cable })];
+        s.world.set_block(put[0].0, put[0].1);
+        s.note_power(&put);
+        s.tick();
+    }
+    assert!((2..=5).contains(&(s.elec.builds - built)), "{} times in 2 s", s.elec.builds - built);
+    wait(&mut s, 1.0);
+    let end = Block { pos: b[1].pos + glam::IVec3::new(40, 0, 0), ..b[1] };
+    assert!(s.elec.share(key(end)) > 0.9, "the last one has power");
+}
+
+/// Every panel is looked at once a second, also while a machine a tick is set down before it in the list and the networks stay stale.
+#[test]
+fn panels_are_looked_at_while_others_build() {
+    let (mut s, l) = server_with(1);
+    let mut put = vec![(0, 0, 0, "electric flywheel")];
+    put.extend((0..30).map(|k| (30 + k % 6, k / 6, 0, "solar panel")));
+    let b = machines_at(&mut s, &l[0], &put);
+    wait(&mut s, 2.0);
+    assert!(b[1..].iter().all(|b| s.elec.sun.contains_key(&key(*b))));
+    s.elec.sun.clear();
+    // (from a tick past the step, which looks at any that has none)
+    while s.tick % TICK_HZ as u64 != 1 {
+        s.tick();
+        s.elec.sun.clear();
+    }
+    for k in 0..18 {
+        let at = [(Block { pos: b[0].pos + glam::IVec3::new(k - 30, 0, 0), ..b[0] }, BLOCKS.id("copper cable"))];
+        s.world.set_block(at[0].0, at[0].1);
+        s.note_power(&at);
+        s.tick();
+    }
+    let seen = b[1..].iter().filter(|b| s.elec.sun.contains_key(&key(**b))).count();
+    assert!(seen >= 24, "{seen} of 30 in 18 ticks");
 }
