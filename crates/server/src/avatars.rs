@@ -22,6 +22,8 @@ pub(super) struct Worn {
     aboard: Option<(u32, DVec3)>,
     /// The ship whose helm the body left for it: it goes back there.
     pub(super) helm: Option<u32>,
+    /// The copilot's seat it left for it, the ship and the cell: it sits there again.
+    mate: Option<(u32, glam::IVec3)>,
     /// What the body had taken in, as it was: a drone neither heals it nor hurts it.
     body: (vitals::Breath, vitals::Core, vitals::AirClock, engine::radiation::Dose),
 }
@@ -30,7 +32,7 @@ impl Worn {
     /// One at `pad` for a test that only asks whether there is one.
     #[cfg(test)]
     pub(super) fn at(pad: Block) -> Worn {
-        Worn { pad, console: None, beside: true, posts: Vec::new(), aboard: None, helm: None, body: Default::default() }
+        Worn { pad, console: None, beside: true, posts: Vec::new(), aboard: None, helm: None, mate: None, body: Default::default() }
     }
 
     pub(super) fn taken_in(&self) -> super::TakenIn {
@@ -205,8 +207,8 @@ impl Server {
         if self.avatars.get(&k).copied().flatten().is_some_and(|p| p != me) {
             return Err(("The drone is in use", "Wait until its pilot leaves it"));
         }
-        // (a ship on its way flies itself: its pilot may leave the helm to it, `remote`)
-        let helm = self.ships.iter().any(|s| s.pilot == Some(me));
+        // (a ship on its way flies itself: its pilot may leave the helm to it, `remote`; and a copilot their seat)
+        let helm = self.at_controls(me).is_some();
         if (c.rides || c.aboard.is_some() || helm) && !(helm && self.ship_radio(i)) {
             return Err(("You are at a helm or in a seat", "Leave it first"));
         }
@@ -263,6 +265,7 @@ impl Server {
         let aboard = self.world.rigid.list.iter().find(|b| b.loose.is_none() && b.aboard(b.to_local(c.phys.pos))).map(|b| (b.id, b.to_local(c.phys.pos)));
         self.absent.insert(c.player.name.clone(), saved_in(c, &self.world));
         self.drones.mine.insert(me, k);
+        let mate = self.clients[i].berth.map(|l| (l.body, l.at)).filter(|_| self.at_controls(me).is_some());
         let helm = self.ships.iter_mut().find(|s| s.pilot == Some(me)).map(|s| {
             s.pilot = None;
             s.body
@@ -278,7 +281,7 @@ impl Server {
         let c = &mut self.clients[i];
         (c.slots, c.water, c.creative, c.inv_dirty) = (slots, water, false, true);
         (c.vitals, c.marks) = (Vitals::default(), Default::default());
-        c.avatar = Some(Worn { pad, console, beside, posts, aboard, helm, body });
+        c.avatar = Some(Worn { pad, console, beside, posts, aboard, helm, mate, body });
         self.tell_avatar(i);
         Ok(())
     }
@@ -323,7 +326,7 @@ impl Server {
         let c = &mut self.clients[i];
         (c.slots, c.water, c.creative, c.vitals, c.marks, c.inv_dirty) = (sv.slots, sv.water, sv.creative, sv.vitals, sv.marks, true);
         (c.breath, c.core, c.air, c.dose) = a.body;
-        if !a.helm.is_some_and(|id| self.helm_again(i, id)) {
+        if !a.helm.is_some_and(|id| self.helm_again(i, id)) && !a.mate.is_some_and(|m| self.mate_again(i, m)) {
             self.board_again(i);
         }
     }

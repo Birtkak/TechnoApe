@@ -139,7 +139,7 @@ impl Server {
         let radio = self.ship_radio(i);
         let why = if pilot.is_some_and(|p| p != me) {
             "Somebody else looks through it"
-        } else if !radio && self.ships.iter().any(|s| s.pilot == Some(me)) {
+        } else if !radio && self.at_controls(me).is_some() {
             "Leave the helm first"
         } else if self.rovers.list.iter().any(|r| r.seats[0] == Some(me)) {
             "Get out of the rover first"

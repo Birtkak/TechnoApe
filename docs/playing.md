@@ -109,7 +109,7 @@ Moved out of CLAUDE.md (principle 15) so a feature's keys do not touch the file 
   unharmed. Off-screen: `/give player drone`, `/give robot station`, `/give drone console`.
 - The rover (ADR 0627, Space Age): put it down with the place button where three by two blocks are free, right click to get in; a friend takes the other
   seat. The walk keys drive, jump brakes, left click is its lamps, crouch gets out, F5 shows it from outside. The keys of whatever you drive, fly or steer stand at the left while you do. Right click on the crate on its back
-  opens it (27 slots); left click takes the rover up when the crate is empty. It drives up one block, not two. 12 km on a full battery (over the hotbar stand how far it still goes and how fast it drives); its roof fills that in
+  opens it (27 slots); left click takes the rover up when the crate is empty. It drives up one block, not two. On the smallest moons (Phobos, Deimos, Nereid) it goes slower, for at full speed it would leave the ground for good. 12 km on a full battery (over the hotbar stand how far it still goes and how fast it drives); its roof fills that in
   the sun, a `rover charger` (2 kW by wire) within 5 m in a minute and a half, and an empty one still crawls. Park it in a ship's cabin to take it along. It is solid: nobody walks
   through it, another rover stops it, and from 4 m/s on it throws who is in its way (a friend is not hurt, an animal is). Players and animals shoulder each other aside softly, so a friend in a doorway never holds you up
   and nobody is pushed off an edge.
@@ -793,6 +793,11 @@ Moved out of CLAUDE.md (principle 15) so a feature's keys do not touch the file 
   you face. `dark ship hull` and `dark ship hull edge` are the heat shield's colour. `landing leg`s on a `landing foot`; a `ship nose` caps a hull 7 wide, a `large ship nose`
   one 9 wide (one block, set on the middle of the roof). The ready-made large and fusion ship are boarded by the `iron ladder` up their side to the hatch.
   The landing legs and any ladder that hangs under the ship or down its side fold away by themselves from 80 m up and come down again under 50 m; no key.
+- A copilot ([draft], 2026-12-26): put a `copilot seat` (melted together at the rocket works: 8 hull panels and a wiring harness) in the cabin and sit down with the place button.
+  You see what the pilot sees (speed, height, fuel, the checklist, the path in the sky, the map with all trips) and fly nothing. F5 looks from inside or outside, the place
+  button shows the ship cut open with how hard its engines burn and any hole framed red, M opens the map, Shift gets you up. On the way to another world you may leave it for a drone at a base,
+  as the pilot may, and sit in it again after. As many seats as you like, on an airship too;
+  a ship with only copilots aboard does what a ship without a pilot does. Check: `cargo test -p server copilot`.
 - A ship in flight (ADR 0634): its blocks can be mined, chests give what they hold to you, but not the cockpit or the last engine or tank, and nothing can be placed. Who
   steps off in free flight keeps the ship's speed; between two worlds you are put back beside the cockpit. Sitting down at a cockpit or an airship wheel shows the ship from
   behind (third person); getting up gives back the view you had. In space the engines are heard only inside a cabin with life support, faintly.

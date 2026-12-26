@@ -128,4 +128,14 @@ impl Server {
         self.show_helm(k);
         true
     }
+
+    /// Client i back in the copilot's seat at cell `at` of the ship whose body is `id`, left the same way; false when it is gone or taken.
+    pub(super) fn mate_again(&mut self, i: usize, (id, at): (u32, glam::IVec3)) -> bool {
+        let name = &self.clients[i].player.name;
+        let there = self.world.rigid.get(id).is_some_and(|b| engine::ship::is_mate(b.cell(at))) && !self.clients.iter().any(|c| c.berth.is_some_and(|l| (l.body, l.at) == (id, at)));
+        let Some(k) = self.ships.iter().position(|s| there && s.body == id && s.riders.contains_key(name)) else { return false };
+        self.stay_seated(i, k, at);
+        self.show_helm(k);
+        true
+    }
 }

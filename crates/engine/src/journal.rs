@@ -528,6 +528,29 @@ mod tests {
         }
     }
 
+    /// A page that tells how to make its thing names all that goes in the grid, by the name it has there: "fibre cord" is no thing one can look for.
+    #[test]
+    fn a_page_that_tells_a_recipe_names_all_that_goes_in() {
+        let told = [
+            ("workbench", "workbench"), ("flint-tools", "flint pick"), ("flint-tools", "flint knife"), ("campfire", "campfire"), ("fire-making", "bow drill"), ("fire-making", "tinder"), ("torch", "torch"),
+            ("crucible", "raw crucible"), ("bloomery", "bloomery"), ("chest", "chest"), ("furniture", "bed"), ("furniture", "chair"), ("furniture", "ladder"),
+            ("packs", "basket"), ("packs", "hide pack"), ("packs", "frame pack"), ("copper-armour", "copper helmet"), ("bellows", "bellows"), ("circuit", "circuit"),
+        ];
+        let mut short = Vec::new();
+        for (page, makes) in told {
+            let text = JOURNAL.entries[JOURNAL.index(page).unwrap()].text.to_lowercase();
+            let r = crate::recipes::RECIPES.rows.iter().find(|r| ITEMS.name(r.out.0) == makes).unwrap_or_else(|| panic!("no recipe for {makes}"));
+            for (cell, _) in r.cells.iter().zip(&r.kept).filter(|c| !c.1) {
+                let Some(any) = cell else { continue };
+                if !any.iter().any(|&i| text.contains(ITEMS.name(i))) {
+                    short.push(format!("{page}: {makes} takes {}", ITEMS.name(any[0])));
+                }
+            }
+        }
+        short.dedup();
+        assert!(short.is_empty(), "{short:#?}");
+    }
+
     /// The developer, 2026-12-09 (ADR 0419): decoration is not in the journal. No entry is about a `decor` block, by its
     /// icon or by what ticks it, and a recipe that makes one has no page; the recipe itself is still there to make.
     #[test]
