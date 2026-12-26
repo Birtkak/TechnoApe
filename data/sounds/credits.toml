@@ -2465,3 +2465,451 @@ source = "https://www.npmjs.com/package/game-sound-effects/v/0.2.6"
 licence = "CC0"
 author = "Kenney and authors on OpenGameArt and Freesound, collected by Anvol"
 title = "electric-1 (tools/machine-sounds.py)"
+
+[[credit]]
+name = "goat.bleat.wav"
+source = "https://www.npmjs.com/package/game-sound-effects/v/0.2.6"
+licence = "CC0"
+author = "Kenney and authors on OpenGameArt and Freesound, collected by Anvol"
+title = "sheep-1 and 2 (tools/machine-sounds.py)"
+
+[[credit]]
+name = "goat.bleat.1.wav"
+source = "https://www.npmjs.com/package/game-sound-effects/v/0.2.6"
+licence = "CC0"
+author = "Kenney and authors on OpenGameArt and Freesound, collected by Anvol"
+title = "sheep-1 and 2 (tools/machine-sounds.py)"
+
+[[credit]]
+name = "goat.bleat.2.wav"
+source = "https://www.npmjs.com/package/game-sound-effects/v/0.2.6"
+licence = "CC0"
+author = "Kenney and authors on OpenGameArt and Freesound, collected by Anvol"
+title = "sheep-1 and 2 (tools/machine-sounds.py)"
+
+[[credit]]
+name = "goat.bleat.3.wav"
+source = "https://www.npmjs.com/package/game-sound-effects/v/0.2.6"
+licence = "CC0"
+author = "Kenney and authors on OpenGameArt and Freesound, collected by Anvol"
+title = "sheep-1 and 2 (tools/machine-sounds.py)"
+
+[[credit]]
+name = "bison.low.wav"
+source = "https://www.npmjs.com/package/game-sound-effects/v/0.2.6"
+licence = "CC0"
+author = "Kenney and authors on OpenGameArt and Freesound, collected by Anvol"
+title = "cow-1 (tools/machine-sounds.py)"
+
+[[credit]]
+name = "bison.low.1.wav"
+source = "https://www.npmjs.com/package/game-sound-effects/v/0.2.6"
+licence = "CC0"
+author = "Kenney and authors on OpenGameArt and Freesound, collected by Anvol"
+title = "cow-1 (tools/machine-sounds.py)"
+
+[[credit]]
+name = "bison.low.2.wav"
+source = "https://www.npmjs.com/package/game-sound-effects/v/0.2.6"
+licence = "CC0"
+author = "Kenney and authors on OpenGameArt and Freesound, collected by Anvol"
+title = "cow-1 (tools/machine-sounds.py)"
+
+[[credit]]
+name = "fox.bark.wav"
+source = "https://www.npmjs.com/package/game-sound-effects/v/0.2.6"
+licence = "CC0"
+author = "Kenney and authors on OpenGameArt and Freesound, collected by Anvol"
+title = "dog-2 and 5 (tools/machine-sounds.py)"
+
+[[credit]]
+name = "fox.bark.1.wav"
+source = "https://www.npmjs.com/package/game-sound-effects/v/0.2.6"
+licence = "CC0"
+author = "Kenney and authors on OpenGameArt and Freesound, collected by Anvol"
+title = "dog-2 and 5 (tools/machine-sounds.py)"
+
+[[credit]]
+name = "fox.bark.2.wav"
+source = "https://www.npmjs.com/package/game-sound-effects/v/0.2.6"
+licence = "CC0"
+author = "Kenney and authors on OpenGameArt and Freesound, collected by Anvol"
+title = "dog-2 and 5 (tools/machine-sounds.py)"
+
+[[credit]]
+name = "zebra.bray.wav"
+source = "https://www.npmjs.com/package/game-sound-effects/v/0.2.6"
+licence = "CC0"
+author = "Kenney and authors on OpenGameArt and Freesound, collected by Anvol"
+title = "horse-1 (tools/machine-sounds.py)"
+
+[[credit]]
+name = "zebra.bray.1.wav"
+source = "https://www.npmjs.com/package/game-sound-effects/v/0.2.6"
+licence = "CC0"
+author = "Kenney and authors on OpenGameArt and Freesound, collected by Anvol"
+title = "horse-1 (tools/machine-sounds.py)"
+
+[[credit]]
+name = "zebra.bray.2.wav"
+source = "https://www.npmjs.com/package/game-sound-effects/v/0.2.6"
+licence = "CC0"
+author = "Kenney and authors on OpenGameArt and Freesound, collected by Anvol"
+title = "horse-1 (tools/machine-sounds.py)"
+
+[[credit]]
+name = "camel.groan.wav"
+source = "https://www.npmjs.com/package/game-sound-effects/v/0.2.6"
+licence = "CC0"
+author = "Kenney and authors on OpenGameArt and Freesound, collected by Anvol"
+title = "cow-1, pig-3 (tools/machine-sounds.py)"
+
+[[credit]]
+name = "camel.groan.1.wav"
+source = "https://www.npmjs.com/package/game-sound-effects/v/0.2.6"
+licence = "CC0"
+author = "Kenney and authors on OpenGameArt and Freesound, collected by Anvol"
+title = "cow-1, pig-3 (tools/machine-sounds.py)"
+
+[[credit]]
+name = "camel.groan.2.wav"
+source = "https://www.npmjs.com/package/game-sound-effects/v/0.2.6"
+licence = "CC0"
+author = "Kenney and authors on OpenGameArt and Freesound, collected by Anvol"
+title = "cow-1, pig-3 (tools/machine-sounds.py)"
+
+[[credit]]
+name = "penguin.bray.wav"
+source = "https://www.npmjs.com/package/game-sound-effects/v/0.2.6"
+licence = "CC0"
+author = "Kenney and authors on OpenGameArt and Freesound, collected by Anvol"
+title = "duck-2 (tools/machine-sounds.py)"
+
+[[credit]]
+name = "penguin.bray.1.wav"
+source = "https://www.npmjs.com/package/game-sound-effects/v/0.2.6"
+licence = "CC0"
+author = "Kenney and authors on OpenGameArt and Freesound, collected by Anvol"
+title = "duck-2 (tools/machine-sounds.py)"
+
+[[credit]]
+name = "penguin.bray.2.wav"
+source = "https://www.npmjs.com/package/game-sound-effects/v/0.2.6"
+licence = "CC0"
+author = "Kenney and authors on OpenGameArt and Freesound, collected by Anvol"
+title = "duck-2 (tools/machine-sounds.py)"
+
+[[credit]]
+name = "penguin.bray.3.wav"
+source = "https://www.npmjs.com/package/game-sound-effects/v/0.2.6"
+licence = "CC0"
+author = "Kenney and authors on OpenGameArt and Freesound, collected by Anvol"
+title = "duck-2 (tools/machine-sounds.py)"
+
+[[credit]]
+name = "frog.croak.wav"
+source = "https://www.npmjs.com/package/game-sound-effects/v/0.2.6"
+licence = "CC0"
+author = "Kenney and authors on OpenGameArt and Freesound, collected by Anvol"
+title = "frog-1 to 4 (tools/machine-sounds.py)"
+
+[[credit]]
+name = "frog.croak.1.wav"
+source = "https://www.npmjs.com/package/game-sound-effects/v/0.2.6"
+licence = "CC0"
+author = "Kenney and authors on OpenGameArt and Freesound, collected by Anvol"
+title = "frog-1 to 4 (tools/machine-sounds.py)"
+
+[[credit]]
+name = "frog.croak.2.wav"
+source = "https://www.npmjs.com/package/game-sound-effects/v/0.2.6"
+licence = "CC0"
+author = "Kenney and authors on OpenGameArt and Freesound, collected by Anvol"
+title = "frog-1 to 4 (tools/machine-sounds.py)"
+
+[[credit]]
+name = "frog.croak.3.wav"
+source = "https://www.npmjs.com/package/game-sound-effects/v/0.2.6"
+licence = "CC0"
+author = "Kenney and authors on OpenGameArt and Freesound, collected by Anvol"
+title = "frog-1 to 4 (tools/machine-sounds.py)"
+
+[[credit]]
+name = "gull.cry.wav"
+source = "https://www.npmjs.com/package/game-sound-effects/v/0.2.6"
+licence = "CC0"
+author = "Kenney and authors on OpenGameArt and Freesound, collected by Anvol"
+title = "seagull-2 to 5 (tools/machine-sounds.py)"
+
+[[credit]]
+name = "gull.cry.1.wav"
+source = "https://www.npmjs.com/package/game-sound-effects/v/0.2.6"
+licence = "CC0"
+author = "Kenney and authors on OpenGameArt and Freesound, collected by Anvol"
+title = "seagull-2 to 5 (tools/machine-sounds.py)"
+
+[[credit]]
+name = "gull.cry.2.wav"
+source = "https://www.npmjs.com/package/game-sound-effects/v/0.2.6"
+licence = "CC0"
+author = "Kenney and authors on OpenGameArt and Freesound, collected by Anvol"
+title = "seagull-2 to 5 (tools/machine-sounds.py)"
+
+[[credit]]
+name = "gull.cry.3.wav"
+source = "https://www.npmjs.com/package/game-sound-effects/v/0.2.6"
+licence = "CC0"
+author = "Kenney and authors on OpenGameArt and Freesound, collected by Anvol"
+title = "seagull-2 to 5 (tools/machine-sounds.py)"
+
+[[credit]]
+name = "duck.quack.wav"
+source = "https://www.npmjs.com/package/game-sound-effects/v/0.2.6"
+licence = "CC0"
+author = "Kenney and authors on OpenGameArt and Freesound, collected by Anvol"
+title = "duck-2 and 3 (tools/machine-sounds.py)"
+
+[[credit]]
+name = "duck.quack.1.wav"
+source = "https://www.npmjs.com/package/game-sound-effects/v/0.2.6"
+licence = "CC0"
+author = "Kenney and authors on OpenGameArt and Freesound, collected by Anvol"
+title = "duck-2 and 3 (tools/machine-sounds.py)"
+
+[[credit]]
+name = "duck.quack.2.wav"
+source = "https://www.npmjs.com/package/game-sound-effects/v/0.2.6"
+licence = "CC0"
+author = "Kenney and authors on OpenGameArt and Freesound, collected by Anvol"
+title = "duck-2 and 3 (tools/machine-sounds.py)"
+
+[[credit]]
+name = "duck.quack.3.wav"
+source = "https://www.npmjs.com/package/game-sound-effects/v/0.2.6"
+licence = "CC0"
+author = "Kenney and authors on OpenGameArt and Freesound, collected by Anvol"
+title = "duck-2 and 3 (tools/machine-sounds.py)"
+
+[[credit]]
+name = "parrot.squawk.wav"
+source = "https://www.npmjs.com/package/game-sound-effects/v/0.2.6"
+licence = "CC0"
+author = "Kenney and authors on OpenGameArt and Freesound, collected by Anvol"
+title = "crow-1 (tools/machine-sounds.py)"
+
+[[credit]]
+name = "parrot.squawk.1.wav"
+source = "https://www.npmjs.com/package/game-sound-effects/v/0.2.6"
+licence = "CC0"
+author = "Kenney and authors on OpenGameArt and Freesound, collected by Anvol"
+title = "crow-1 (tools/machine-sounds.py)"
+
+[[credit]]
+name = "parrot.squawk.2.wav"
+source = "https://www.npmjs.com/package/game-sound-effects/v/0.2.6"
+licence = "CC0"
+author = "Kenney and authors on OpenGameArt and Freesound, collected by Anvol"
+title = "crow-1 (tools/machine-sounds.py)"
+
+[[credit]]
+name = "parrot.squawk.3.wav"
+source = "https://www.npmjs.com/package/game-sound-effects/v/0.2.6"
+licence = "CC0"
+author = "Kenney and authors on OpenGameArt and Freesound, collected by Anvol"
+title = "crow-1 (tools/machine-sounds.py)"
+
+[[credit]]
+name = "heron.croak.wav"
+source = "https://www.npmjs.com/package/game-sound-effects/v/0.2.6"
+licence = "CC0"
+author = "Kenney and authors on OpenGameArt and Freesound, collected by Anvol"
+title = "crow-1 (tools/machine-sounds.py)"
+
+[[credit]]
+name = "heron.croak.1.wav"
+source = "https://www.npmjs.com/package/game-sound-effects/v/0.2.6"
+licence = "CC0"
+author = "Kenney and authors on OpenGameArt and Freesound, collected by Anvol"
+title = "crow-1 (tools/machine-sounds.py)"
+
+[[credit]]
+name = "heron.croak.2.wav"
+source = "https://www.npmjs.com/package/game-sound-effects/v/0.2.6"
+licence = "CC0"
+author = "Kenney and authors on OpenGameArt and Freesound, collected by Anvol"
+title = "crow-1 (tools/machine-sounds.py)"
+
+[[credit]]
+name = "ship.engine.wav"
+source = "https://www.npmjs.com/package/game-sound-effects/v/0.2.6"
+licence = "CC0"
+author = "Kenney and authors on OpenGameArt and Freesound, collected by Anvol"
+title = "airplane-1 and 2, thrusterFire_002 (tools/machine-sounds.py)"
+
+[[credit]]
+name = "ship.entry.wav"
+source = "https://www.npmjs.com/package/game-sound-effects/v/0.2.6"
+licence = "CC0"
+author = "Kenney and authors on OpenGameArt and Freesound, collected by Anvol"
+title = "airplane-1 and 2 (tools/machine-sounds.py)"
+
+[[credit]]
+name = "airship.burner.wav"
+source = "https://www.npmjs.com/package/game-sound-effects/v/0.2.6"
+licence = "CC0"
+author = "Kenney and authors on OpenGameArt and Freesound, collected by Anvol"
+title = "thrusterFire_002, airplane-1 and 2, campfire-1 (tools/machine-sounds.py)"
+
+[[credit]]
+name = "rover.drive.wav"
+source = "https://www.npmjs.com/package/game-sound-effects/v/0.2.6"
+licence = "CC0"
+author = "Kenney and authors on OpenGameArt and Freesound, collected by Anvol"
+title = "generator-2, engineCircular_000, airplane-1 (tools/machine-sounds.py)"
+
+[[credit]]
+name = "ship.ignite.wav"
+source = "https://www.npmjs.com/package/game-sound-effects/v/0.2.6"
+licence = "CC0"
+author = "Kenney and authors on OpenGameArt and Freesound, collected by Anvol"
+title = "lowFrequency_explosion_000, whoosh-3, thunder-1 (tools/machine-sounds.py)"
+
+[[credit]]
+name = "ship.ignite.1.wav"
+source = "https://www.npmjs.com/package/game-sound-effects/v/0.2.6"
+licence = "CC0"
+author = "Kenney and authors on OpenGameArt and Freesound, collected by Anvol"
+title = "lowFrequency_explosion_000, whoosh-3, thunder-1 (tools/machine-sounds.py)"
+
+[[credit]]
+name = "ship.crash.wav"
+source = "https://www.npmjs.com/package/game-sound-effects/v/0.2.6"
+licence = "CC0"
+author = "Kenney and authors on OpenGameArt and Freesound, collected by Anvol"
+title = "car_crash-1 and 2, ground_slam-2, explosionCrunch_002, tire_skid-1, gate-2 and 3 (tools/machine-sounds.py)"
+
+[[credit]]
+name = "ship.crash.1.wav"
+source = "https://www.npmjs.com/package/game-sound-effects/v/0.2.6"
+licence = "CC0"
+author = "Kenney and authors on OpenGameArt and Freesound, collected by Anvol"
+title = "car_crash-1 and 2, ground_slam-2, explosionCrunch_002, tire_skid-1, gate-2 and 3 (tools/machine-sounds.py)"
+
+[[credit]]
+name = "ship.crash.2.wav"
+source = "https://www.npmjs.com/package/game-sound-effects/v/0.2.6"
+licence = "CC0"
+author = "Kenney and authors on OpenGameArt and Freesound, collected by Anvol"
+title = "car_crash-1 and 2, ground_slam-2, explosionCrunch_002, tire_skid-1, gate-2 and 3 (tools/machine-sounds.py)"
+
+[[credit]]
+name = "boiler.burst.wav"
+source = "https://www.npmjs.com/package/game-sound-effects/v/0.2.6"
+licence = "CC0"
+author = "Kenney and authors on OpenGameArt and Freesound, collected by Anvol"
+title = "explosionCrunch_002, lowFrequency_explosion_000, hiss-1 and 2, car_crash-1 and 2 (tools/machine-sounds.py)"
+
+[[credit]]
+name = "boiler.burst.1.wav"
+source = "https://www.npmjs.com/package/game-sound-effects/v/0.2.6"
+licence = "CC0"
+author = "Kenney and authors on OpenGameArt and Freesound, collected by Anvol"
+title = "explosionCrunch_002, lowFrequency_explosion_000, hiss-1 and 2, car_crash-1 and 2 (tools/machine-sounds.py)"
+
+[[credit]]
+name = "driver.shot.wav"
+source = "https://www.npmjs.com/package/game-sound-effects/v/0.2.6"
+licence = "CC0"
+author = "Kenney and authors on OpenGameArt and Freesound, collected by Anvol"
+title = "lowFrequency_explosion_001, ground_slam-2, whoosh-1 (tools/machine-sounds.py)"
+
+[[credit]]
+name = "driver.shot.1.wav"
+source = "https://www.npmjs.com/package/game-sound-effects/v/0.2.6"
+licence = "CC0"
+author = "Kenney and authors on OpenGameArt and Freesound, collected by Anvol"
+title = "lowFrequency_explosion_001, ground_slam-2, whoosh-1 (tools/machine-sounds.py)"
+
+[[credit]]
+name = "rover.knock.wav"
+source = "https://www.npmjs.com/package/game-sound-effects/v/0.2.6"
+licence = "CC0"
+author = "Kenney and authors on OpenGameArt and Freesound, collected by Anvol"
+title = "ground_slam-1, 3 and 4, impactPlate_heavy_000 and 002 (tools/machine-sounds.py)"
+
+[[credit]]
+name = "rover.knock.1.wav"
+source = "https://www.npmjs.com/package/game-sound-effects/v/0.2.6"
+licence = "CC0"
+author = "Kenney and authors on OpenGameArt and Freesound, collected by Anvol"
+title = "ground_slam-1, 3 and 4, impactPlate_heavy_000 and 002 (tools/machine-sounds.py)"
+
+[[credit]]
+name = "rover.knock.2.wav"
+source = "https://www.npmjs.com/package/game-sound-effects/v/0.2.6"
+licence = "CC0"
+author = "Kenney and authors on OpenGameArt and Freesound, collected by Anvol"
+title = "ground_slam-1, 3 and 4, impactPlate_heavy_000 and 002 (tools/machine-sounds.py)"
+
+[[credit]]
+name = "grapple.wav"
+source = "https://www.npmjs.com/package/game-sound-effects/v/0.2.6"
+licence = "CC0"
+author = "Kenney and authors on OpenGameArt and Freesound, collected by Anvol"
+title = "hiss-3, whip-1, impactMetal_light_000, 002 and 003 (tools/machine-sounds.py)"
+
+[[credit]]
+name = "grapple.1.wav"
+source = "https://www.npmjs.com/package/game-sound-effects/v/0.2.6"
+licence = "CC0"
+author = "Kenney and authors on OpenGameArt and Freesound, collected by Anvol"
+title = "hiss-3, whip-1, impactMetal_light_000, 002 and 003 (tools/machine-sounds.py)"
+
+[[credit]]
+name = "grapple.2.wav"
+source = "https://www.npmjs.com/package/game-sound-effects/v/0.2.6"
+licence = "CC0"
+author = "Kenney and authors on OpenGameArt and Freesound, collected by Anvol"
+title = "hiss-3, whip-1, impactMetal_light_000, 002 and 003 (tools/machine-sounds.py)"
+
+[[credit]]
+name = "hull.groan.wav"
+source = "https://www.npmjs.com/package/game-sound-effects/v/0.2.6"
+licence = "CC0"
+author = "Kenney and authors on OpenGameArt and Freesound, collected by Anvol"
+title = "creak1 and 2, gate-2 and 3 (tools/machine-sounds.py)"
+
+[[credit]]
+name = "hull.groan.1.wav"
+source = "https://www.npmjs.com/package/game-sound-effects/v/0.2.6"
+licence = "CC0"
+author = "Kenney and authors on OpenGameArt and Freesound, collected by Anvol"
+title = "creak1 and 2, gate-2 and 3 (tools/machine-sounds.py)"
+
+[[credit]]
+name = "hull.groan.2.wav"
+source = "https://www.npmjs.com/package/game-sound-effects/v/0.2.6"
+licence = "CC0"
+author = "Kenney and authors on OpenGameArt and Freesound, collected by Anvol"
+title = "creak1 and 2, gate-2 and 3 (tools/machine-sounds.py)"
+
+[[credit]]
+name = "hull.groan.3.wav"
+source = "https://www.npmjs.com/package/game-sound-effects/v/0.2.6"
+licence = "CC0"
+author = "Kenney and authors on OpenGameArt and Freesound, collected by Anvol"
+title = "creak1 and 2, gate-2 and 3 (tools/machine-sounds.py)"
+
+[[credit]]
+name = "hull.groan.4.wav"
+source = "https://www.npmjs.com/package/game-sound-effects/v/0.2.6"
+licence = "CC0"
+author = "Kenney and authors on OpenGameArt and Freesound, collected by Anvol"
+title = "creak1 and 2, gate-2 and 3 (tools/machine-sounds.py)"
+
+[[credit]]
+name = "hull.groan.5.wav"
+source = "https://www.npmjs.com/package/game-sound-effects/v/0.2.6"
+licence = "CC0"
+author = "Kenney and authors on OpenGameArt and Freesound, collected by Anvol"
+title = "creak1 and 2, gate-2 and 3 (tools/machine-sounds.py)"

@@ -154,6 +154,20 @@ Besides digging, placing, striking and eating, each a recording of its own:
 - `wrench.turn`: a copper wrench on a pipe. `drop.toss`: a thing dropped or thrown out of the
   inventory, by the one who does it.
 
+## Ships, rovers and bursts
+
+Recordings since 2026-12-26: a ship's engines (`ship.engine`, a jet brought low), their catching fire (`ship.ignite`), coming in
+through air (`ship.entry`), a wreck (`ship.crash`), a balloon's burner (`airship.burner`), the rover (`rover.drive`, `rover.knock`), the
+grapple, a mass driver's shot, a burst boiler and a hull under pressure (`hull.groan`). The blows (`BLASTS` in
+`tools/machine-sounds.py`) are bent a little, as a blow too loud for the ear is.
+
+## Animals
+
+Every voiced animal is a recording (its row in `data/sounds.toml`, three or four calls, all of a row equally loud). Where no
+recording of the animal itself was free it is a near relation, higher or lower: the goat is a sheep, the bison a cow, the fox a small
+dog, the zebra a horse's neigh broken off, the camel a cow over a pig's gargle, the penguin low quacks in a row, the parrot and
+the heron one crow. The cuts are `CALLS` in `tools/machine-sounds.py`. The snake has only its hiss; fish, gazelle, tortoise and crab are silent.
+
 ## Weather (2026-12-06, ADR 0380)
 - **Wind** (the held row `wind`, 24 s round, two decorrelated sides at `width = 0.85`, their gust in common so
   both ears swell together): three `air` layers at

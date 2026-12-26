@@ -30,7 +30,7 @@ const SHAFT: f32 = 4.0;
 
 /// The panel as last drawn, and what of: walking a big ship's cells takes milliseconds, and it stands still on its pad.
 #[derive(Default)]
-pub(crate) struct Drawn(RefCell<Option<((u32, Shown, f32, f32, u64), Vec<hud::Rect>)>>);
+pub(crate) struct Drawn(RefCell<Option<((u32, Shown, f32, f32, f32, u64), Vec<hud::Rect>)>>);
 
 /// A cell's colour, and which shows when several lie behind each other: what flies the ship before its walls. A piece of a large engine or tank
 /// looks as its heart does.
@@ -144,16 +144,16 @@ fn arrow(p: &mut Paint, tip: (f32, f32), way: [f32; 2], long: f32) {
     }
 }
 
-/// The panel at the right of the screen: nothing where there is no room beside the ship.
-fn panel(p: &mut Paint, b: &Rigid, t: &Shown, leak: &[IVec3]) {
+/// The panel at the right of the screen, ended over `under`: nothing where there is no room beside the ship.
+fn panel(p: &mut Paint, b: &Rigid, t: &Shown, leak: &[IVec3], under: f32) {
     let w = WIDE.min(p.w / 2.0 - COUNT - 16.0).floor();
     let foot = if leak.is_empty() { 3.0 } else { 4.0 } * LINE + 12.0;
-    let h = (w * 1.9 + LINE + foot).min(p.h - 200.0).floor();
+    let h = (w * 1.9 + LINE + foot).min(p.h - 200.0).min(under - 16.0).floor();
     let each = ((h - LINE - 12.0 - foot) / 2.0).floor();
     if w < LEAST || each < 90.0 {
         return;
     }
-    let (x, y) = (p.w - w - 16.0, ((p.h - h) * 0.45).max(16.0).round());
+    let (x, y) = (p.w - w - 16.0, ((p.h - h) * 0.45).min(under - h).max(16.0).round());
     p.rect(x, y, w, h, [0.03, 0.04, 0.06, 0.72], 0);
     let even = t.even > 0.999;
     p.rect(x + w - 3.0, y, 3.0, h, if even { GREEN } else { AMBER }, 0);
@@ -182,11 +182,12 @@ impl App {
         let Some((h, t)) = self.helm.as_ref().filter(|h| h.pad != Pad::Off && !self.liftoff.leaving(h.body, std::time::Instant::now())).and_then(|h| Some((h, h.trim?))) else { return };
         let Some(b) = self.world.rigid.get(h.body) else { return };
         // (its cells are walked for a leak again only when the checklist says something else of its air)
-        let (of, mut kept) = ((h.body, t, p.w, p.h, self.liftoff.air()), self.shipcheck.0.borrow_mut());
+        let under = self.foot_right(p.w, p.h, WIDE);
+        let (of, mut kept) = ((h.body, t, p.w, p.h, under, self.liftoff.air()), self.shipcheck.0.borrow_mut());
         if kept.as_ref().is_none_or(|k| k.0 != of) {
             let mut own = Paint::new(p.w, p.h);
             let leak = engine::leak::find(b).map_or(Vec::new(), |l| l.spots);
-            panel(&mut own, b, &t, &leak);
+            panel(&mut own, b, &t, &leak, under);
             *kept = Some((of, own.out));
         }
         p.out.extend(kept.iter().flat_map(|k| &k.1));
@@ -220,7 +221,7 @@ mod tests {
         let mut drawn = 0;
         for (_, _, _, w, h) in crate::ui_fit::ui_sizes() {
             let mut p = Paint::new(w, h);
-            panel(&mut p, &b, &shown, &[]);
+            panel(&mut p, &b, &shown, &[], h);
             assert!(p.out.iter().all(|r| r.xy.iter().all(|c| (-1.0..=1.0).contains(c)) && r.xy[0] * w / 2.0 > COUNT), "{w} x {h}");
             assert!(p.out.len() < 4000, "{}", p.out.len());
             drawn += !p.out.is_empty() as usize;
@@ -234,13 +235,24 @@ mod tests {
         let leak = [IVec3::new(3, 8, 6), IVec3::new(3, 8, 7)];
         for (_, _, _, w, h) in crate::ui_fit::ui_sizes() {
             let (mut plain, mut p) = (Paint::new(w, h), Paint::new(w, h));
-            panel(&mut plain, &b, &shown, &[]);
-            panel(&mut p, &b, &shown, &leak);
+            panel(&mut plain, &b, &shown, &[], h);
+            panel(&mut p, &b, &shown, &leak, h);
             let red: Vec<_> = p.out.iter().filter(|r| r.colour == LEAK && r.glyph == 0).collect();
             assert!(p.out.iter().all(|r| r.xy.iter().all(|c| (-1.0..=1.0).contains(c))), "{w} x {h}");
             assert!(!plain.out.iter().any(|r| r.colour == LEAK) && (red.len() == 5 || p.out.is_empty()), "{w} x {h}: {}", red.len());
             if let (Some(hole), Some(mid)) = (red.first(), p.out.iter().find(|r| r.colour == YELLOW)) {
                 assert!(hole.xy[0] < mid.xy[0], "{w} x {h}: on the left from behind");
+            }
+        }
+        // over the radiation of a world without air, a storm's line under it too: on the pad on Luna the reading ran into it
+        for (_, _, _, w, h) in crate::ui_fit::ui_sizes() {
+            for storm in [false, true] {
+                let mut p = Paint::new(w, h);
+                let rad = crate::hud::radiation_y(h, storm, 0);
+                panel(&mut p, &b, &shown, &leak, rad - 10.0);
+                let (top, foot) = p.out.iter().fold((h, 0.0f32), |(a, b), r| (a.min((1.0 - r.xy[3]) / 2.0 * h), b.max((1.0 - r.xy[1]) / 2.0 * h)));
+                assert!(top >= 15.0 && foot <= rad - 3.0, "{w} x {h}: {top} to {foot}, the readout at {rad}");
+                assert!(!p.out.is_empty() || h < 700.0, "{w} x {h}: no drawing");
             }
         }
     }

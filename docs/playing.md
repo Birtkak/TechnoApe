@@ -877,6 +877,8 @@ Moved out of CLAUDE.md (principle 15) so a feature's keys do not touch the file 
   4096 blocks); used on a ship's cockpit it saves the whole ship on its pad at once, and says how many of each block it takes; the place button with the **drawn plan** lays it out on the block looked at, turned with you, and again takes it back. The
   robots take the blocks from the chests, or fill the ghosts in by hand: each block goes down turned as its ghost, and the plan says what you still need. A **clearing plan** on two corners marks what is to go, and again unmarks it.
 - Repair: what a fire, an impact or a melt takes within a station's reach is laid out to be built again by itself. So is what only a furnace makes: glass, sintered regolith, a ship engine ([draft], 2026-12-26).
+- When builder robots can't go on with what is laid out, the nearest robot station says why ([draft]): no builder robot, or how many of which
+  block its chests are short of, as soon as it is laid out. It stands in the map's Factory view too (P): click it to find the station.
 - `/robots` says how the networks stand; `/robots cancel` drops all work laid out.
 
 ## Blueprints ([draft])
