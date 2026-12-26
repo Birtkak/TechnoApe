@@ -139,6 +139,9 @@ pub struct Stuck {
     pub item: u16,
     pub n: u32,
     pub at: Block,
+    /// How many other machines stand still for want of what these give, however far down the line ([draft]); and whether these wait on others themselves.
+    pub holds: u32,
+    pub held: bool,
 }
 
 /// An item's row: how many were made and used a minute.
@@ -219,7 +222,7 @@ pub struct Overview {
     pub grid: bool,
     /// The most made or used first, then what was made once and is not now, at most `ROWS`.
     pub rates: Vec<Rate>,
-    /// The most machines first, at most `ROWS`.
+    /// What others wait for first, then those that wait; of each the most machines first, at most `ROWS`.
     pub stuck: Vec<Stuck>,
     /// Where machines stand still and why, for the map: the nearest to the player, at most `SPOTS`.
     pub spots: Vec<(Block, Why)>,
@@ -335,6 +338,15 @@ impl Count {
         let mut o = self.long.clone();
         o.turn(0, self.now.iter().map(|(k, n)| (*k, *n)).chain(self.whole()));
         o.file()
+    }
+
+    /// What each item came to on every body (`Output::kept`), up to now.
+    pub fn kept(&self) -> BTreeMap<u16, i64> {
+        let mut v = self.long.kept();
+        for (k, n) in &self.now {
+            *v.entry(k.1).or_default() += n.0 as i64 - n.1 as i64;
+        }
+        v
     }
 
     /// `rates`, and after them what `body` made or used before and does not now.

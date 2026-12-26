@@ -556,6 +556,13 @@ fn generator_run(lamps: i32, feed: Option<i64>, both: bool) -> (f64, f64, Server
     generator_line(lamps, 1, feed, both)
 }
 
+/// A boiler with a generator that feeds a lamp over one cable: its heart and the lamp.
+pub(super) fn fed_by_boiler() -> (Server, Block, Block) {
+    let (_, _, s, heart, _) = generator_run(1, None, false);
+    let lamp = beside(heart, 3);
+    (s, heart, lamp)
+}
+
 /// `generator_run` with `cable` m of cable between each generator and its lamps.
 fn generator_line(lamps: i32, cable: i32, feed: Option<i64>, both: bool) -> (f64, f64, Server, Block, Block) {
     let (mut s, _l) = server_with(0);
