@@ -1607,6 +1607,18 @@ not judged by the developer yet.
 - What one machine makes a minute stands in its recipe and in its window (at full power there), so how many are needed can be planned.
 - On the wire: `Overview::parts`, for the round that joins it.
 
+### What to mend first stands on top ([draft], 2026-12-26)
+When a big factory stopped, the Factory view told the reasons by how many machines each had: forty that wait for iron, above the one dry drill that caused
+it. Claude's choice in the swarm round, not judged by the developer yet.
+- Each row is followed from what its machines made last to the rows that wait for that, and on from there; a generator, reactor or steam boiler to the
+  machines without power on its own network; and what gave a generator its last fuel to that generator. A row others wait for is red, says "holds up 34",
+  and stands first; one whose machines all wait on another is orange, under them; then what is only full, then what a switch holds. In a ring of rows that
+  wait on each other all are causes.
+- It goes by items on the whole planet, not by belts: two factories that make the same thing count as one. Following each belt would cost more than all
+  the rest of the view. So a maker is a cause only when at least half of those that make the item stand still: one worn-out drill of fifty is not.
+- What each machine made last is saved (part `lasts`), or a factory that stood still at the save would have no causes after a load. An empty furnace names the
+  ore it last worked, too.
+
 ### Robots say what they lack (ADR 0726, 2026-12-26)
 A blueprint of hundreds of blocks stopped half way with no word: the robots lay at home, and only counting chests told that conveyors had run out. Claude's
 choice in the swarm round, not judged by the developer yet.

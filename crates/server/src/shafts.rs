@@ -67,6 +67,11 @@ impl Shafts {
         self.parts.keys().copied()
     }
 
+    /// The parts of each network; none while they are built again.
+    pub(super) fn nets(&self) -> impl Iterator<Item = &Vec<(Block, f64)>> {
+        self.nets.iter().flatten()
+    }
+
     /// Cell k is no part now: the spin it held is lost to friction.
     fn forget(&mut self, k: PileKey) {
         let inertia = self.parts.remove(&k);
