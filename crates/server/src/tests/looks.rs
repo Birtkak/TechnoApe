@@ -157,6 +157,17 @@ fn look_sets_refuses_and_lists() {
     let r = s.worn["anna"].clone();
     assert!(r != "ape gorilla black" && list().contains(&r), "{r}");
     assert!(looks_in(&drain(&bo)).is_some());
+    // its own page's way: no words back; a look unknown here leaves it as it was, and it is told so
+    anna.send(ToServer::Appear("ape mandrill ginger".into()));
+    s.tick();
+    let got = drain(&anna);
+    assert_eq!(s.worn["anna"], "ape mandrill ginger");
+    assert!(looks_in(&drain(&bo)).unwrap().contains(&(a, "ape mandrill ginger".into())), "bo is told");
+    assert!(got.into_iter().all(|m| m.told().is_none()), "nothing in the chat");
+    anna.send(ToServer::Appear("ape yeti grey".into()));
+    s.tick();
+    assert_eq!(s.worn["anna"], "ape mandrill ginger", "refused");
+    assert!(looks_in(&drain(&anna)).unwrap().contains(&(a, "ape mandrill ginger".into())), "and told what it wears");
     // dead, it still changes its look
     anna.send(ToServer::Chat("/playmode survival".into()));
     say(&mut s, &anna, "/hurt 40");

@@ -215,6 +215,8 @@ pub enum ToServer {
     Sight(Option<(u32, [i32; 3])>),
     /// What the sign in a cell is to say (`signs`): its lines with `|` between them, empty ones wipe it.
     Sign(Block, String),
+    /// The look this player takes, by its model's name (`LOOKS`), as on the page of its ape; one the server has not is refused.
+    Appear(String),
     /// Speaks to somebody (`people`, by the `Animal::id` they are sent as): answered by a card with what they say.
     Talk(u32),
     /// The overlays this player has on, a bit each (`overlay::Layer::bit`), answered by `ToClient::Overlay`.
