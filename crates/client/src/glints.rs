@@ -439,6 +439,10 @@ impl Sorter {
 }
 
 impl Glints {
+    pub fn signs(&self) -> &HashMap<Block, Sign> {
+        &self.signs
+    }
+
     /// The server's word on the machines' lights (`ToClient::Signs`).
     pub fn told(&mut self, v: Vec<(Block, Option<Sign>)>) {
         for (b, s) in v {

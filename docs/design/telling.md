@@ -20,6 +20,7 @@ Players of a small game cannot look up a guide, so each system says itself what 
 | Something far away, or an overview | A view, a row or a card on the map; never a new screen | [`navigation.md`](navigation.md) |
 | How something works | A page of the journal, and a Ponder guide where it has to be built | `data/journal.toml`, [`journal.md`](journal.md) |
 | A way of building that stays on (linking, a blueprint in hand, the mirror) | Its panel in the middle for as long as it is on: what it does, and the key that ends it. No card says the same | `signals::words`, `App::print_draw` |
+| What a cable, pipe, belt or machine does now, all of them at once | An overlay the player switches on; while it is on a pane names it and says how to turn it off | [`overlays.md`](overlays.md) |
 | A big moment, or a list that stays (a lift-off, a hull leak) | Its own panel, and then no card about the same | `client::liftoff`, `hud::danger` |
 | A big moment, or a list that stays (a lift-off, another world reached, a hull leak) | Its own panel, and then no card about the same | `client::liftoff`, `hud::danger` |
 

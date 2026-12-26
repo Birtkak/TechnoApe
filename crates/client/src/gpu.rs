@@ -1486,6 +1486,10 @@ pub(crate) struct Gpu {
     /// The 3D gas overlay's boxes (ADR 0337): the ghost's shader as filled triangles, and their buffer.
     pub(crate) gas_pipeline: wgpu::RenderPipeline,
     pub(crate) gas_buf: std::cell::RefCell<wgpu::Buffer>,
+    /// The overlays' marks ([draft], `overlays`): behind what stands before them, then in sight, the solid ones and the shells (which hide
+    /// nothing); and the buffers of both.
+    pub(crate) mark_pipelines: [wgpu::RenderPipeline; 3],
+    pub(crate) mark_bufs: [std::cell::RefCell<wgpu::Buffer>; 2],
     pub(crate) ui_pipeline: wgpu::RenderPipeline,
     pub(crate) ui_buf: std::cell::RefCell<wgpu::Buffer>,
     /// The globe map's view, pictures and seen-masks (ADR 0077, `globe::off`).
@@ -2693,8 +2697,7 @@ impl Gpu {
             label: Some("overlay"),
             source: wgpu::ShaderSource::Wgsl(overlay_wgsl().into()),
         });
-        // drawn over everything: no depth test, no depth write, blended
-        let over = |label, vs, fs, buffer: wgpu::VertexBufferLayout, topology| {
+        let over_at = |label, vs, fs, buffer: wgpu::VertexBufferLayout, topology, writes: bool, compare| {
             device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
                 label: Some(label),
                 layout: Some(&layout),
@@ -2708,8 +2711,8 @@ impl Gpu {
                 primitive: wgpu::PrimitiveState { topology, ..Default::default() },
                 depth_stencil: Some(wgpu::DepthStencilState {
                     format: wgpu::TextureFormat::Depth32Float,
-                    depth_write_enabled: Some(false),
-                    depth_compare: Some(wgpu::CompareFunction::Always),
+                    depth_write_enabled: Some(writes),
+                    depth_compare: Some(compare),
                     stencil: Default::default(),
                     bias: Default::default(),
                 }),
@@ -2718,6 +2721,8 @@ impl Gpu {
                 cache: pc,
             })
         };
+        // drawn over everything: no depth test, no depth write, blended
+        let over = |label, vs, fs, buffer, topology| over_at(label, vs, fs, buffer, topology, false, wgpu::CompareFunction::Always);
         let ghost_attrs = wgpu::vertex_attr_array![0 => Float32x3, 1 => Uint32, 2 => Unorm8x4];
         let ghost_pipeline = over(
             "ghost",
@@ -2733,6 +2738,11 @@ impl Gpu {
             wgpu::VertexBufferLayout { array_stride: 20, step_mode: wgpu::VertexStepMode::Vertex, attributes: &ghost_attrs },
             wgpu::PrimitiveTopology::TriangleList,
         );
+        // (depth is reversed: less is farther)
+        let mark_pipelines = [("mark_far_fs", false, wgpu::CompareFunction::Less), ("mark_fs", true, Greater), ("mark_fs", false, Greater)].map(|(fs, writes, compare)| {
+            let layout = wgpu::VertexBufferLayout { array_stride: 20, step_mode: wgpu::VertexStepMode::Vertex, attributes: &ghost_attrs };
+            over_at("marks", "ghost_vs", fs, layout, wgpu::PrimitiveTopology::TriangleList, writes, compare)
+        });
         let ui_attrs = wgpu::vertex_attr_array![0 => Float32x4, 1 => Float32x4, 2 => Uint32];
         let ui_pipeline = over(
             "ui",
@@ -2743,6 +2753,7 @@ impl Gpu {
         );
         let ghost_buf = buf("ghost", (hud::GHOST_MAX * 20) as u64, U::VERTEX | U::COPY_DST);
         let gas_buf = std::cell::RefCell::new(buf("gas", 1 << 16, U::VERTEX | U::COPY_DST));
+        let mark_bufs = ["marks", "mark shells"].map(|n| std::cell::RefCell::new(buf(n, 1 << 16, U::VERTEX | U::COPY_DST)));
         let ui_buf = std::cell::RefCell::new(buf("ui", 1 << 20, U::VERTEX | U::COPY_DST));
         let depth = depth_view(&device);
         // a timestamp between passes needs both features; without them no GPU times
@@ -2877,6 +2888,8 @@ impl Gpu {
             ghost_buf,
             gas_pipeline,
             gas_buf,
+            mark_pipelines,
+            mark_bufs,
             ui_pipeline,
             ui_buf,
             globe_buf,

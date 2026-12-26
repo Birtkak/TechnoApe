@@ -305,8 +305,8 @@ impl Server {
                 Some(Does::Waits(why, i)) => (why, if why == Why::NoInput { i } else { 0 }),
             };
             down.insert(item);
-            // (the power's own line says it)
-            if matches!(why, Why::NoPower | Why::Slow) {
+            // (the power's own line says it; and a dust storm was told, and passes)
+            if matches!(why, Why::NoPower | Why::Slow | Why::Jammed) {
                 self.excuse(body, item);
                 continue;
             }

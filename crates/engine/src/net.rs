@@ -13,7 +13,7 @@ pub const DEFAULT_PORT: u16 = 7777;
 /// told `other_version`'s reason and let go. Raise it with every change to a message's layout,
 /// or to what the ground is made of from it (a melt's stages).
 /// (High, so no player id an older server put first in its Welcome, from 1 up, reads as this one.)
-pub const PROTOCOL: u32 = 0x7A_004C;
+pub const PROTOCOL: u32 = 0x7A_004D;
 
 impl ToServer {
     /// This build's first message.
@@ -217,6 +217,8 @@ pub enum ToServer {
     Sign(Block, String),
     /// Speaks to somebody (`people`, by the `Animal::id` they are sent as): answered by a card with what they say.
     Talk(u32),
+    /// The overlays this player has on, a bit each (`overlay::Layer::bit`), answered by `ToClient::Overlay`.
+    Overlays(u8),
     /// Asks what the chests of the world it is on hold together, or where this item lies ([draft], `stores`): answered by `ToClient::Stores`.
     Stores(Option<u16>),
     /// Puts what the pack's rows hold away into the chests within `stores::STASH_M` that hold the same ([draft]): answered by a card.
@@ -533,6 +535,8 @@ pub enum ToClient {
     /// The pods and rockets that set out for a pad, to be drawn on their way ([draft], `pods`): each once as it leaves, to everyone, and all under
     /// way on join.
     Aways(Vec<crate::pods::Away>),
+    /// What the overlays this player chose show near them ([draft], `overlay`), as it changes.
+    Overlay(crate::overlay::Told),
     /// What the chests hold, as asked ([draft], `stores`).
     Stores(crate::stores::Told),
     /// Player `id`, called `name`, shows everyone the block at `at` ([draft]), its own ping told back to it too. Last variant.
@@ -788,6 +792,7 @@ pub fn fits(world: &crate::world::World, m: &ToClient) -> bool {
         ToClient::Cable { at, flow, limit, loss, heat, leak } => ok(at) && [flow, limit, loss, leak].iter().all(|x| x.is_finite() && **x >= 0.0) && *heat <= 100,
         ToClient::Unedit(v) | ToClient::Rooms(v) => v.iter().all(ok),
         ToClient::Needs { at, .. } => ok(at),
+        ToClient::Overlay(t) => t.fits() && t.marks.iter().all(|m| ok(&m.1)),
         ToClient::Gauge { at, gauge } => ok(at) && gauge.fits(),
         ToClient::Dials { ships, walls } => ships.iter().all(|s| s.1.is_none_or(|r| r.fits())) && walls.iter().all(|(b, v)| ok(b) && v.is_none_or(|v| v.0.is_finite())),
         ToClient::Spans(v) => v.iter().all(|(a, b)| ok(a) && ok(b) && a.body == b.body),

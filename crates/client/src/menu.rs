@@ -525,6 +525,8 @@ pub(crate) enum Menu {
     Signal,
     /// What a sign says, line by line (`signs`).
     Sign,
+    /// What to see over the world: an overlay a row ([draft], `overlays`).
+    Overlays,
     /// A screen's panel ([draft]): its network's power, drawn by `hud::screen`; Back.
     Screen,
     /// A remote server's connection lost (reconnect.rs): tried again on its own; the one button goes to the title.
@@ -768,6 +770,9 @@ impl App {
         if self.menu == Some(Menu::Signal) {
             return self.signal_rows().into_iter().map(|r| r.1).collect();
         }
+        if self.menu == Some(Menu::Overlays) {
+            return self.overlay_rows().into_iter().map(|r| r.1).collect();
+        }
         if self.menu == Some(Menu::Credits) {
             return credits(crate::upscale::DLSS_BUILT).into_iter().map(|r| r.1).collect();
         }
@@ -840,10 +845,11 @@ impl App {
             Some(Menu::Lost) => vec!["Main menu".into()],
             Some(Menu::Drill) => self.drill_rows().into_iter().map(|r| r.0).collect(),
             Some(Menu::Signal) => self.signal_rows().into_iter().map(|r| r.0).collect(),
+            Some(Menu::Overlays) => self.overlay_rows().into_iter().map(|r| r.0).collect(),
             Some(Menu::Screen) => vec!["Back".into()],
             Some(Menu::Sign) => self.signs.page.as_ref().map_or(vec!["Back".into()], |(_, l)| crate::signs::rows(l, self.edit.as_ref().map(|e| (e.0, self.field.label(&e.1))))),
             Some(Menu::Globe) => self.globe_items(),
-            Some(Menu::Pause) => vec!["Back to game".into(), "Settings".into(), "Waypoints".into(), "Credits".into(), "Main menu".into(), "Quit game".into()],
+            Some(Menu::Pause) => vec!["Back to game".into(), "Settings".into(), "Waypoints".into(), "Overlays".into(), "Main menu".into(), "Quit game".into()],
             Some(Menu::Waypoints) => {
                 let rows: Vec<_> = self.waypoints.iter().map(|p| (p.name.clone(), self.waypoint_far(p).map_or("?".into(), nav::far_text), self.world.bodies.get(p.body).map_or("?".into(), |b| b.name.clone()))).collect();
                 ["New waypoint here".to_string()].into_iter().chain(nav::list_rows(&rows, way_cols(self.ui_size().0))).chain(["Back".into()]).collect()
@@ -884,6 +890,7 @@ impl App {
     pub(crate) fn menu_pics(&self) -> Vec<hud::Pic> {
         let c = |p: &nav::Waypoint, a: f32| { let c = nav::colour(p.colour); [c[0], c[1], c[2], a] };
         match self.menu {
+            Some(Menu::Overlays) => self.overlay_rows().into_iter().map(|r| r.2).collect(),
             // (a hidden one's faint)
             Some(Menu::Waypoints) => [None].into_iter().chain(self.waypoints.iter().map(|p| Some((0, p.icon, c(p, if p.hidden { 0.3 } else { 1.0 }))))).collect(),
             Some(Menu::Waypoint(j)) => self.waypoints.get(j).map_or(Vec::new(), |p| vec![None, Some(("Colour: ".len(), hud::SWATCH, c(p, 1.0))), Some(("Icon: ".len(), p.icon, c(p, 1.0)))]),
@@ -1186,7 +1193,6 @@ impl App {
             },
             // the settings open straight on their first page (2026-12-18)
             (Some(Menu::Pause), 1) => self.set_menu(Some(Menu::Page(0))),
-            (Some(Menu::Pause), 3) => self.set_menu(Some(Menu::Credits)),
             (Some(Menu::Credits), k) if k == credits(crate::upscale::DLSS_BUILT).len() => self.set_menu(Some(self.home())),
             (Some(Menu::Credits), _) => {}
             (Some(Menu::Pause), 5) => self.finish(),
@@ -1255,6 +1261,7 @@ impl App {
             (Some(Menu::Playtest), _) => self.set_menu(None),
             (Some(Menu::Drill), k) if k + 1 == self.drill_rows().len() => self.set_menu(None),
             (Some(Menu::Signal), k) => self.signal_press(k, back),
+            (Some(Menu::Overlays), k) => self.overlay_press(k),
             (Some(Menu::Screen), _) => self.set_menu(None),
             (Some(Menu::Sign), k) => self.sign_press(k),
             (Some(Menu::Drill), 0) => {
@@ -1325,6 +1332,7 @@ impl App {
             }
             (Some(Menu::Lost), _) => self.start_again(TITLE_ARGS[2..].iter().map(|s| s.to_string()).collect()),
             (Some(Menu::Dead), 1) => self.start_again(TITLE_ARGS[2..].iter().map(|s| s.to_string()).collect()),
+            (Some(Menu::Pause), 3) => self.set_menu(Some(Menu::Overlays)),
             (Some(Menu::Pause), 4) => self.start_again(TITLE_ARGS[2..].iter().map(|s| s.to_string()).collect()),
             (Some(Menu::Confirm), 0) => {
                 self.revert = None;
@@ -2112,7 +2120,7 @@ fn arrows_turn(r: Row) -> bool {
 /// A key that acts once each time it is pressed, however long it is held: it opens and closes pages, and its repeats
 /// would shut the page it opened, open it again and so on.
 pub(crate) fn once(code: KeyCode) -> bool {
-    matches!(code, KeyCode::Escape | KeyCode::Enter | KeyCode::NumpadEnter | KeyCode::F3 | KeyCode::F9 | KeyCode::F10)
+    matches!(code, KeyCode::Escape | KeyCode::Enter | KeyCode::NumpadEnter | KeyCode::F3 | KeyCode::F7 | KeyCode::F9 | KeyCode::F10)
 }
 
 #[test]
