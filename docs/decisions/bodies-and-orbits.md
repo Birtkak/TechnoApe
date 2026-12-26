@@ -1134,7 +1134,7 @@ sank to the bed. Even ground lay within 48 m of nearly every one of those places
 - The first probe looks for a place with the most kinds of the body's ores within 600 m of it among 256 dry and level ones (4 m) on the side facing its planet, then for the levellest,
   and tells of the nearest body of each ore before a second of any. On Luna it was the levellest place alone, with whatever lay there.
 
-### The craft's picture is its own blocks, cut open ([draft], 2026-12-26)
+### The craft's picture is its own blocks, cut open (ADR 0728, 2026-12-26)
 The developer: the screen with the sides of your balloon or spacecraft "is super ugly and unclear". So the coloured squares of 0614's ship check are gone (`shipcheck.rs`):
 - **A picture made from its blocks and models**, on the CPU off the frame thread, by the drawing of the guides' dioramas (`guide::shot`), once a craft. It is cut open through the middle of its
   blocks; what stands before the cut with nothing behind it stays (legs, a ladder); what flies it shows through everything, framed and named with a line to it.
