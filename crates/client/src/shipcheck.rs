@@ -96,7 +96,7 @@ fn does(m: u16, floats: bool) -> Option<Kind> {
 
 /// Whether helm `h`'s craft stands on the ground, to be looked over before it leaves: a ship before its lift-off, an airship at rest.
 pub(crate) fn stands(h: &Helm) -> bool {
-    h.pad != Pad::Off || h.bag.is_some_and(|b| b.ground <= 1.0 && h.speed < 0.5)
+    h.pad != Pad::Off || h.bag.is_some_and(|b| b.ground <= 1.0 && h.speed < 0.1)
 }
 
 /// One picture of the craft: which way is right on it, its stage (UI px), the craft's lowest corner on it, px a metre and where that corner is.
@@ -442,11 +442,13 @@ type Of = (u32, Option<Shown>, [f64; 3], [f32; 4], u64, u64, u64);
 
 struct Kept {
     of: Of,
-    /// How many panels were made before it: the picture's key.
-    n: u32,
+    /// How many crafts or looks of them were drawn before it, and how many panels: the picture's key. While the first stays the old picture does
+    /// until the new one is drawn.
+    n: [u32; 2],
+    craft: Arc<Rigid>,
     rects: Vec<hud::Rect>,
-    /// Where the picture goes among them, the pictures' sides, and the craft.
-    drawn: Option<(usize, Arc<[Side]>, Arc<Rigid>)>,
+    /// Where the picture goes among them, and the pictures' sides.
+    drawn: Option<(usize, Arc<[Side]>)>,
 }
 
 /// The panel as last made and its picture.
@@ -474,26 +476,32 @@ impl App {
         let paint = crate::gpu::PAINT_GEN.load(std::sync::atomic::Ordering::Relaxed);
         let nose = t.map_or(DVec3::from_array(h.nose), |t| DVec3::new(t.nose[0] as f64, t.nose[1] as f64, 0.0));
         let of: Of = (h.body, t, nose.to_array(), [p.w, p.h, under, ui], self.liftoff.air(), paint, self.models.gen);
-        if kept.as_ref().is_none_or(|k| k.of != of) {
+        // (a door swung, cloth burnt)
+        let same = kept.as_ref().filter(|k| k.of.0 == of.0 && (k.of.5, k.of.6) == (of.5, of.6) && k.craft.dims == b.dims && k.craft.cells == b.cells).map(|k| k.craft.clone());
+        if same.is_none() || kept.as_ref().is_none_or(|k| k.of != of) {
             let mut own = Paint::new(p.w, p.h);
             let leak = if t.is_some() { engine::leak::find(b).map_or(Vec::new(), |l| l.spots) } else { Vec::new() };
-            let used: std::collections::HashSet<&str> = b.cells.iter().filter_map(|m| BLOCKS.get(*m)?.model.as_deref()).collect();
-            pic.models = Arc::new(self.models.list.iter().map(|m| &m.0).filter(|m| used.contains(m.name.as_str()) && self.models.has(&m.name)).cloned().collect());
+            if same.is_none() {
+                let used: std::collections::HashSet<&str> = b.cells.iter().filter_map(|m| BLOCKS.get(*m)?.model.as_deref()).collect();
+                pic.models = Arc::new(self.models.list.iter().map(|m| &m.0).filter(|m| used.contains(m.name.as_str()) && self.models.has(&m.name)).cloned().collect());
+            }
             let tops: std::collections::HashMap<u16, f32> = {
                 let looks = Looks { models: pic.models.iter().collect(), season };
                 b.cells.iter().copied().collect::<BTreeSet<u16>>().into_iter().map(|m| (m, looks.top(m))).collect()
             };
-            let drawn = panel(&mut own, b, nose, t.as_ref(), &|m| tops.get(&m).copied().unwrap_or(1.0), &leak, under).map(|(at, sides)| (at, sides.into(), Arc::new(b.clone())));
-            *kept = Some(Kept { of, n: kept.as_ref().map_or(0, |k| k.n.wrapping_add(1)), rects: own.out, drawn });
+            let drawn = panel(&mut own, b, nose, t.as_ref(), &|m| tops.get(&m).copied().unwrap_or(1.0), &leak, under).map(|(at, sides)| (at, sides.into()));
+            let had = kept.as_ref().map_or([0; 2], |k| k.n);
+            let n = [had[0].wrapping_add(same.is_none() as u32), had[1].wrapping_add(1)];
+            *kept = Some(Kept { of, n, craft: same.unwrap_or_else(|| Arc::new(b.clone())), rects: own.out, drawn });
         }
         let Some(k) = kept.as_ref() else { return };
-        if let Some((at, sides, b)) = &k.drawn {
+        if let Some((at, sides)) = &k.drawn {
             let (x, y) = corner(sides);
             let far = sides.iter().fold((0.0f32, 0.0f32), |f, s| (f.0.max(s.stage[0] + s.stage[2]), f.1.max(s.stage[1] + s.stage[3])));
             let (w, high) = (far.0 - x, far.1 - y);
             let size = ((w * ui) as usize, (high * ui) as usize);
-            let (b, sides, floats) = (b.clone(), sides.clone(), t.is_none());
-            pic.ask([k.n, 0, 0, 0, 0, 0, 0, size.0 as u32, size.1 as u32, 0], move |models| picture(&b, &sides, ui, &Looks { models: models.iter().collect(), season }, floats, size));
+            let (b, sides, floats) = (k.craft.clone(), sides.clone(), t.is_none());
+            pic.ask([k.n[0], k.n[1], 0, 0, 0, 0, 0, size.0 as u32, size.1 as u32, 0], move |models| picture(&b, &sides, ui, &Looks { models: models.iter().collect(), season }, floats, size));
             pic.place = Some((p.out.len() + at, [x / p.w, y / p.h, w / p.w, high / p.h]));
         }
         p.out.extend(&k.rects);
@@ -620,13 +628,26 @@ mod tests {
         assert!(["YOURAIRSHIP", "Wheel", "Burner", "Propellers", "9mhigh,9long,5wide"].iter().all(|w| said.contains(w)) && !said.contains("Weight") && !said.contains("Balanced"), "{said}");
     }
 
+    /// The front is at the right of the picture from the side, the right at the right of the one from behind.
+    #[test]
+    fn the_words_under_the_pictures_are_true() {
+        let b = ship(|_| false);
+        for nose in [DVec3::X, DVec3::NEG_X, DVec3::Y] {
+            let s = lay_out(&b, nose, &|_| 1.0, [0.0, 0.0, 400.0, 300.0], 3, false).unwrap();
+            let x = |k: usize, v: DVec3| s[k].on(s[k].along(v)).0;
+            assert!(x(0, nose) > x(0, -nose) && x(1, nose.cross(DVec3::Z)) > x(1, -nose.cross(DVec3::Z)), "{nose}");
+            // (seen from its right, and from behind)
+            assert!(s[0].cam(1.0).e.dot(grid(nose.cross(DVec3::Z))) > 0.99 && s[1].cam(1.0).e.dot(grid(-nose)) > 0.99, "{nose}");
+        }
+    }
+
     /// The picture is cut open: the wall before the cut is gone, so the far one shows, darker than the rim the cut goes through; what flies it shows
     /// through whatever stands before it; round it nothing.
     #[test]
     fn the_picture_is_cut_open() {
-        // a hollow box of hull, 7 a side, a tank in its middle
+        // a hollow box of hull, 7 a side, a tank in it ahead, to the left and high: a picture the wrong way round has it elsewhere
         let b = craft(IVec3::splat(7), |c| match c {
-            _ if c == IVec3::new(3, 3, 3) => "fuel tank",
+            _ if c == IVec3::new(5, 5, 5) => "fuel tank",
             _ if c.min_element() == 0 || c.max_element() == 6 => "ship hull",
             _ => "",
         });
@@ -639,10 +660,11 @@ mod tests {
                 c.px[y as usize * size.0 + x as usize]
             };
             let light = |p: [u8; 4]| p[..3].iter().map(|v| *v as u32).sum::<u32>();
-            let (rim, far, tank) = (at(0.5, 0.5, 3.4), at(1.8, 1.8, 3.4), at(3.4, 3.4, 3.4));
+            let (rim, far, tank) = (at(0.5, 0.5, 3.4), at(1.8, 1.8, 3.4), at(5.4, 5.4, 5.4));
             assert!(rim[3] == 255 && far[3] == 255 && tank[3] == 255);
             assert!(light(far) * 5 < light(rim) * 4, "{rim:?} {far:?}: the far wall is darker");
-            assert_ne!(tank, far);
+            let bare = at(1.6, 1.6, 5.4);
+            assert!(light(tank).abs_diff(light(bare)) > 60 && light(at(5.4, 5.4, 1.6)).abs_diff(light(far)) < 60, "{tank:?} {bare:?}: the tank is where it stands");
             let (x, y) = s.on(Vec2::new(s.lo.x - 0.3, 3.0));
             assert_eq!(c.px[y as usize * size.0 + x as usize][3], 0, "nothing beside it");
         }
