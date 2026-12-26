@@ -594,7 +594,10 @@ impl Server {
                     Recv::Msg(ToServer::Respawn) if self.clients[i].vitals.dead.is_some() => {
                         // it wakes at its sleeping place while it is one and the ape fits on it, else at the spawn
                         // (cooled at once while a melt keeps it hot: `wake_point`), and forgets it
-                        let home = self.clients[i].marks.home.filter(|b| vitals::sleeping_place(&self.world, *b));
+                        let claimed = self.clients[i].marks.home;
+                        // (on a world whose ground is not in yet it cannot be looked at: kept for the next time)
+                        let away = claimed.filter(|b| !self.world.loaded(b.body as usize) && !self.loads.failed.contains(&(b.body as usize)));
+                        let home = claimed.filter(|b| away.is_none() && vitals::sleeping_place(&self.world, *b));
                         {
                             let p = match home { Some(b) => vitals::wake_at(&self.world, b), None => self.wake_point(&mut changed) };
                             // what it carried stays where it died, marked until the pile is empty (ADR 0047, 0074,
@@ -621,7 +624,15 @@ impl Server {
                                 self.clients[i].marks.death = laid;
                             }
                             self.clients[i].inv_dirty = true;
-                            self.clients[i].marks.home = home;
+                            let why = match (away, home) {
+                                (Some(b), _) => Some(("You woke at the start", format!("Your bed on {} was still loading. It stays your home.", self.world.bodies[b.body as usize].name))),
+                                (_, None) if claimed.is_some() => Some(("You could not wake at your bed", "It is gone, blocked or unlit. Use a bed to set a new home.".into())),
+                                _ => None,
+                            };
+                            if let Some((title, todo)) = why {
+                                self.clients[i].tell(Notice::new(Tone::Info, "home", title, todo));
+                            }
+                            self.clients[i].marks.home = home.or(away);
                             self.put(i, p, DVec3::X);
                             self.clients[i].vitals = Vitals::default();
                             self.clients[i].breath = vitals::Breath::default();
