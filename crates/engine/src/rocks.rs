@@ -16,6 +16,8 @@ pub const CELLS: i32 = 44;
 /// Under its computer a ship keeps so many of a rock's radii from its middle, and swings out from so many rooms ahead of it to there.
 const KEEPS: f64 = 3.0;
 const SWINGS: (f64, f64) = (0.8, 5.0);
+/// It does so in full this many seconds after its trip began, and until as many before it ends.
+const EASES: f64 = 12.0;
 
 pub fn hash(p: IVec3, seed: u32) -> f32 {
     let mut h = (p.x as u32).wrapping_mul(0x8da6_b343) ^ (p.y as u32).wrapping_mul(0xd816_3841) ^ (p.z as u32).wrapping_mul(0xcb1a_b31f) ^ seed.wrapping_mul(0x9e37_79b9);
@@ -151,9 +153,6 @@ pub fn along(world: &World, x: DVec3, v: DVec3, reach: impl Fn(f64, f64) -> [f64
         let Some([f, a, b]) = Frame::of(world, k, t).and_then(|f| Some([f, Frame::of(world, k, t - h)?, Frame::of(world, k, t + h)?])) else { continue };
         let me = f.from_inertial(x);
         let flat = me.truncate().length();
-        if flat < row.inner * home * 0.99 || flat > row.outer * home * 1.01 {
-            continue;
-        }
         let of = |p: DVec3| (b.to_inertial(p) - a.to_inertial(p)) / (2.0 * h);
         let u = v - of(me);
         let speed = u.length();
@@ -165,6 +164,11 @@ pub fn along(world: &World, x: DVec3, v: DVec3, reach: impl Fn(f64, f64) -> [f64
             }
             let side = belts::room_of(class);
             let [behind, ahead, wide] = reach(side, speed);
+            // (all of it inside the belt's inner edge, or past its outer one)
+            let most = behind.max(ahead) + wide + side;
+            if flat + most < row.inner * home || flat - most > row.outer * home {
+                continue;
+            }
             // (a rock stands at most a tenth of its room's side out of it, and its middle at most 0.87 from the room's)
             let wide = wide + side * 0.1;
             let mut rooms: Vec<I64Vec3> = Vec::new();
@@ -195,8 +199,14 @@ pub fn along(world: &World, x: DVec3, v: DVec3, reach: impl Fn(f64, f64) -> [f64
 }
 
 /// How far to the side of its place a ship `hull` m in radius at `x` that goes at `v`, against the stars, is to be so that it goes round every rock on its way:
-/// nothing far from one, all of it beside it, and even in between. A function of its place alone, so nothing is kept of it.
-pub fn round(world: &World, x: DVec3, v: DVec3, hull: f64) -> DVec3 {
+/// nothing far from one, all of it beside it, and even in between. A function of its place alone, so nothing is kept of it. `ends`: the seconds since its trip
+/// began, or until it ends: one may do so right among them.
+pub fn round(world: &World, x: DVec3, v: DVec3, hull: f64, ends: f64) -> DVec3 {
+    // (as it leaves the room of a world, where there are none, it comes to them little by little)
+    let out = belts::clear(world, x).iter().map(|(c, r)| smooth(*r, r * 1.5, c.length())).fold(smooth(0.0, EASES, ends), f64::min);
+    if out <= 0.0 {
+        return DVec3::ZERO;
+    }
     let mut l = Vec::new();
     let hull = hull * 1.2 + 10.0;
     along(world, x, v, |side, _| [side * SWINGS.1, side * SWINGS.1, side * 0.6 + hull], &mut l);
@@ -211,13 +221,13 @@ pub fn round(world: &World, x: DVec3, v: DVec3, hull: f64) -> DVec3 {
         let to = r.off - off;
         let on = to.dot(way);
         let aside = to - way * on;
-        let least = r.radius * KEEPS + hull * smooth(0.02, 0.06, r.shown);
+        let least = r.radius * KEEPS + hull.min(r.side * 0.2) * smooth(0.02, 0.06, r.shown);
         let near = 1.0 - smooth(SWINGS.0, SWINGS.1, on.abs() / r.side);
         if aside.length() < least {
             off -= aside.normalize_or(way.any_orthonormal_vector()) * (least - aside.length()) * near * smooth(1.0, 20.0, speed);
         }
     }
-    off
+    off * out
 }
 
 /// A ship's meeting with a rock.
@@ -431,7 +441,7 @@ mod tests {
             for i in 0..3000 {
                 // (the rocks stand still in this test: it is the way against them that counts)
                 let x = start + (v - still(&w, start)) * dt * i as f64;
-                let off = round(&w, x, v, hull);
+                let off = round(&w, x, v, hull, 100.0);
                 let mut l = Vec::new();
                 along(&w, x + off, v, |side, _| [side; 3], &mut l);
                 for r in &l {
@@ -463,6 +473,50 @@ mod tests {
         assert!(jolt < 0.06, "{jolt}");
     }
 
+    /// The way round them never leaps to the side: out of a world's own room, in through a belt's edge, and on a trip that begins right among the rocks it
+    /// swings by less in a tick than the ship goes on.
+    #[test]
+    fn the_way_round_never_leaps() {
+        let w = world();
+        let (dt, home) = (0.05, w.sky.sun_dist);
+        let ways = |n: usize| (0..n).map(|i| (DQuat::from_rotation_z(i as f64 * 2.4) * DQuat::from_rotation_x(i as f64 * 0.37) * DVec3::X, i));
+        let mut swung = 0;
+        // `at`: where it is against rocks that stand still at `v0`, `t` seconds on
+        let mut fly = |name: &str, v0: DVec3, ends: bool, secs: f64, at: &dyn Fn(f64) -> DVec3| {
+            let mut was: Option<DVec3> = None;
+            for i in 0..(secs / dt) as usize {
+                let t = i as f64 * dt;
+                let (x, y) = (at(t), at(t + dt));
+                let off = round(&w, x, v0 + (y - x) / dt, 8.0, if ends { t } else { 100.0 });
+                if let Some(o) = was {
+                    let (on, side) = (x.distance(at(t - dt)), off.distance(o));
+                    assert!(side < on * if ends { 0.8 } else { 0.5 } + if ends { 20.0 } else { 1.0 }, "{name}: {side:.0} m aside in a tick of {on:.0} m at {t:.2} s");
+                }
+                swung += (off.length() > 10.0) as u32;
+                was = Some(off);
+            }
+        };
+        let ceres = w.rows.iter().position(|r| r.name == "Ceres").unwrap();
+        let (c, r) = (w.pose(ceres, w.time).centre, w.bodies[ceres].radius);
+        for (d, _) in ways(60) {
+            fly("out of Ceres", still(&w, c), false, 25.0, &|t| c + d * (r + 3000.0 + 800.0 * t));
+        }
+        for (_, i) in ways(60) {
+            // (from the sun outwards into the asteroid belt, on ways of their own)
+            let edge = place(&w, 0, BELTS[0].inner, 40.0 + i as f64);
+            let out = (edge - w.sky.sun(w.time)).normalize();
+            fly("into the belt", still(&w, edge), false, 60.0, &|t| edge + out * (1.2e6 * t - 0.012 * home));
+        }
+        for (d, i) in ways(60) {
+            let from = place(&w, 0, 2.7, 40.0 + i as f64);
+            fly("from rest", still(&w, from), true, 20.0, &|t| {
+                let k: f64 = t / 60.0;
+                from + d * 1e8 * (k * k * k * (k * (k * 6.0 - 15.0) + 10.0))
+            });
+        }
+        assert!(swung > 300, "{swung}");
+    }
+
     /// `cargo test -p engine --profile play --lib the_cost_of_solid_rocks -- --ignored --nocapture` (docs/perf-debt.md)
     #[test]
     #[ignore = "measures"]
@@ -481,7 +535,7 @@ mod tests {
                     time(&format!("{name}, to strike at {speed} m/s"), &mut || drop(strike(&w, x, v, &cells, 5.0, 0.05)));
                     time(&format!("{name}, looking ahead at {speed} m/s"), &mut || drop(ahead(&w, x, v, 5.0, 6.0, 8.0)));
                 }
-                time(&format!("{name}, going round at {speed} m/s"), &mut || drop(round(&w, x, v, 20.0)));
+                time(&format!("{name}, going round at {speed} m/s"), &mut || { round(&w, x, v, 20.0, 100.0); });
             }
         }
     }

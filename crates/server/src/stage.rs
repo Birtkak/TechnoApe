@@ -159,15 +159,15 @@ impl Server {
             return format!("on the way to {}: the down key gets you up", self.world.rows[to].name);
         }
         if what == "rock" {
-            if self.before_rock(k, ROCK, speed).is_none() {
-                return "this world has no asteroid belt".into();
-            }
-            // (its nose at the rock, the sun beside it)
-            let f = self.world.frame_at(self.world.rigid.get(body).map_or(feet, |b| b.pos));
-            let way = self.world.pose(f, self.world.time).rot.inverse() * DVec3::X;
+            let Some((_, way)) = self.before_rock(k, ROCK, speed) else { return "this world has no asteroid belt".into() };
+            // (its nose at the rock, upright)
+            let up = phys::up(&self.world, self.world.rigid.get(body).map_or(feet, |b| b.pos));
             if let Some(b) = self.world.rigid.get_mut(body) {
+                b.rot = DQuat::from_rotation_arc(b.rot * DVec3::Z, up) * b.rot;
                 let nose = b.rot * self.ships[k].nose;
                 b.rot = (DQuat::from_rotation_arc(nose, way) * b.rot).normalize();
+                let at = b.pos;
+                self.put(i, at, way);
             }
             self.sit_helm(i, k);
             return format!("an asteroid {ROCK:.0} m ahead, at {speed:.0} m/s");

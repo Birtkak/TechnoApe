@@ -17,7 +17,7 @@ fn about(s: &Server, m: f64) -> (Vec<Near>, DVec3, DVec3) {
 /// `crossing`'s ship with ann at the helm, taken out of its trip and put 150 m before a rock of the asteroid belt, going at it at `speed`.
 fn at_a_rock(names: &[&str], speed: f64) -> (Server, Vec<L>, std::sync::mpsc::Sender<Link<ToClient, ToServer>>) {
     let (mut s, l, tx) = crossing(names, 1200.0);
-    let by = s.before_rock(0, 150.0, speed).expect("a rock");
+    let (by, _) = s.before_rock(0, 150.0, speed).expect("a rock");
     s.clients.iter_mut().for_each(|c| c.phys.pos += by);
     l.iter().for_each(|l| drop(drain(l)));
     (s, l, tx)

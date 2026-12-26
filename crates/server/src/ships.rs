@@ -2637,7 +2637,7 @@ impl Server {
         // (round the rocks on its way: at the speed it really goes, with the world it is by)
         let by = if now * 2.0 < c.all { c.from } else { c.to } as usize;
         let past = v * s.trip.pace + world.frame_vel(by, world.nominal(by));
-        let aside = engine::rocks::round(world, at(now), past, body.reach());
+        let aside = engine::rocks::round(world, at(now), past, body.reach(), now.min(c.all - now));
         let (f, x) = (world.frame_at(body.pos), world.locate(at(now) + aside));
         let ((g, r), (gt, rt)) = (self.ball(c.from as usize), self.ball(c.to as usize));
         // (from higher up less: the station's gain)

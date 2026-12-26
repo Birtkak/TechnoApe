@@ -1236,6 +1236,7 @@ steers around them. Not landing on them, nor mining. Ends "scenery: nothing meet
   larger rocks that stand in for the small ones at a crossing's speed are as solid as the real ones.
 - **The autopilot goes round them** (`rocks::round`): on a crossing the ship swings out and keeps three radii off each. That offset is worked out from its
   place alone, so nothing is saved or sent, and it lies on top of the way `transfer` has.
+  It comes on over a trip's first 12 seconds and goes over its last, so a ship that sets out right among rocks may pass through one then.
 - **By hand** a ship strikes them: it bounces off, and by how fast it closed the hull gets holes, one from 6 m/s and one more each 20, the engines leak coolant
   from 25, those aboard are hurt as by a fall. A meteor shield where it strikes takes it. The pilot is told up to 8 s ahead.
 - It never breaks a ship up or kills anyone, unlike a crash on a world: out there no one could gather the pieces or walk home. Nothing is damaged while someone aboard is

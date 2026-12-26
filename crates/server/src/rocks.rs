@@ -19,8 +19,6 @@ const ROUND_IT: (f64, f64) = (3.0, 0.05);
 /// The pilot is told of a rock this many seconds ahead, again after so many ticks, when it would strike faster than `HOLES`.
 const AHEAD_S: f64 = 8.0;
 const AGAIN: u64 = 3 * TICK_HZ as u64;
-/// Cells of the hull asked at the most.
-const FEELS: usize = 1500;
 
 impl Server {
     /// Where ship body `b` going at `v` is and how it goes, against the stars.
@@ -32,8 +30,8 @@ impl Server {
     }
 
     /// Ship k put `m` before a rock of the asteroid belt with nothing else about it, going at it at `speed` m/s (`/stage rock`, and the tests); those aboard are
-    /// moved along by what is given back, in the frame the ship is then in. None: this world has no such belt.
-    pub(super) fn before_rock(&mut self, k: usize, m: f64, speed: f64) -> Option<DVec3> {
+    /// moved along by the first of what is given back, in the frame the ship is then in; the second is the way to the rock there, level and with the sun behind. None: this world has no such belt.
+    pub(super) fn before_rock(&mut self, k: usize, m: f64, speed: f64) -> Option<(DVec3, DVec3)> {
         let w = &self.world;
         let row = &engine::belts::BELTS[0];
         let f = engine::belts::Frame::of(w, 0, w.time)?;
@@ -49,14 +47,18 @@ impl Server {
         let near = about(after.to_inertial(f.from_inertial(place)) - place);
         let clear = |r: &engine::rocks::Near| near.iter().all(|o| o.id == r.id || o.off.distance(r.off) > 250.0);
         let rock = near.iter().filter(|r| (12.0..30.0).contains(&r.radius) && clear(r)).min_by(|a, b| a.off.length().total_cmp(&b.off.length()))?;
-        let (p, f) = w.locate(place + rock.off - DVec3::X * m);
-        let going = w.pose(f, w.time).rot.inverse() * (rock.vel + DVec3::X * speed - w.frame_vel(f, p));
+        let (at, f) = w.locate(place + rock.off);
+        let rot = w.pose(f, w.time).rot;
+        let level = phys::tangent(rot.inverse() * (place - w.sky.sun(w.time)), phys::up(w, at), DVec3::X);
+        let way = rot * level;
+        let (p, f) = w.locate(place + rock.off - way * m);
+        let going = w.pose(f, w.time).rot.inverse() * (rock.vel + way * speed - w.frame_vel(f, p));
         let b = self.world.rigid.get_mut(self.ships[k].body)?;
         let by = p - std::mem::replace(&mut b.pos, p);
         let s = &mut self.ships[k];
         (s.cross, s.ends, s.auto, s.to, s.mark, s.landing) = (None, None, None, None, None, false);
         s.flight.v = going;
-        Some(by)
+        Some((by, level))
     }
 
     /// Ship `s`, its `body` moved this tick: stopped at a rock it met on the way.
@@ -67,13 +69,12 @@ impl Server {
         if !engine::rocks::any(&self.world, x, v, hull, self.dt) {
             return;
         }
-        let every = s.shell.len().div_ceil(FEELS).max(1);
-        let cells: Vec<DVec3> = s.shell.iter().step_by(every).map(|c| rot * (body.to_world(*c) - body.pos)).collect();
+        let cells: Vec<DVec3> = s.shell.iter().map(|c| rot * (body.to_world(*c) - body.pos)).collect();
         let Some(hit) = engine::rocks::strike(&self.world, x, v, &cells, hull, self.dt) else { return };
         let back = rot.inverse();
         body.pos += back * hit.by;
         s.flight.v += back * hit.dv;
-        s.hurts.rock = Some((hit.knock, s.shell[hit.cell * every].floor().as_ivec3()));
+        s.hurts.rock = Some((hit.knock, s.shell[hit.cell].floor().as_ivec3()));
     }
 
     /// What the rock that ship k struck this tick did to it and those aboard.
