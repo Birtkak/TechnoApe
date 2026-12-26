@@ -242,4 +242,4 @@ at = [0.6, 0.3, -0.1]
 [[state]]
 name = "working"
 light = { point = "lamps", colour = "lamp", strength = 0.4 }
-sound = "dynamo.hum"
+sound = "motor.run"

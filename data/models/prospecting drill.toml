@@ -1159,4 +1159,4 @@ key = [
 [[state]]
 name = "working"
 clip = "turn"
-sound = "digger"
+sound = "drill.bore"

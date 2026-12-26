@@ -916,7 +916,7 @@ key = [
 name = "working"
 clip = "turn"
 effects = [{ effect = "steam wisp", point = "work 1" }]
-sound = "dynamo.hum"
+sound = "turbine.spin"
 
 [[point]]
 name = "work 1"

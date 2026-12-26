@@ -168,6 +168,7 @@ key = [
 name = "working"
 clip = "turn"
 effects = [{ effect = "grit", point = "work 1" }, { effect = "exhaust", point = "work 2" }]
+sound = "quarry.dig"
 
 [[point]]
 name = "work 1"

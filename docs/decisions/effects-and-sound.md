@@ -167,6 +167,18 @@ Claude's, measured, and not yet judged by ear.
   first layer comes on (client `deep::depths`).
 - shortcut: the duck looks at a voice every 480 frames, so it closes a hundredth of a second late.
 
+### A machine is heard for what it does, and from where it stands [draft, 2026-12-26]
+Twenty-nine kinds of machine worked in silence, reactors, turbines and the quarry among them, and some forty more shared one
+hum in the middle of the head. Now each kind of work has its own voice (`docs/design/sound.md`, Machines): 17 rows, loops
+laid from CC0 recordings by `tools/machine-sounds.py`; code-made ones stand in where a file is missing.
+A held row has a side (`Msg::Hold`'s `side`, `Audio::hold_from`): the mean way to the machines of its kind weighed by
+loudness squared, so it goes to the middle inside a hall. Its loudness is the root of the sum of squares, at most twice the
+nearest one's (6 dB): "to feel an impact of huge factories" without a wall of noise. At most `LOOPS` 8 kinds at once, since a
+held row never gives its voice up and the mixer has 32.
+Alternatives rejected: a loop for each machine (hundreds of voices); more hums made in code (the developer prefers recordings).
+Open: heard only by numbers (`tools/soundcheck`: -32 to -39 LUFS near one, as the table wants); the voices are for the
+developer's ears. A loop's pace does not follow the machine's.
+
 ## Sound bases and chains (`crates/client/src/audio/chain.rs`)
 - A row has `layer` or `from` (bases by row name, else `data/sounds/base/<name>.wav`), and either may carry
   `chain` and `spread`. Steps are tables named by their key (`{ lowpass = 1200, q = 0.7 }`), checked against

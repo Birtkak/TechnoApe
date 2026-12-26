@@ -267,4 +267,4 @@ key = [
 [[state]]
 name = "working"
 clip = "turn"
-sound = "dynamo.hum"
+sound = "robot.work"

@@ -481,3 +481,48 @@ play = [
   { row = "deep.crack", t = 11.33, at = [-14, 17, 0] },
   { row = "deep.crack", t = 11.52, at = [21, 22, 0] },
 ]
+
+[[scene]]
+name = "workshop"
+say = "Between the electric machines: a lathe at the left, a press at the right, an assembler ahead"
+seconds = 16
+room = [0.3, 10]
+hold = [
+  { row = "lathe.cut", at = [[0, 0.6]], side = -0.8 },
+  { row = "press.stamp", at = [[0, 0.6]], side = 0.8 },
+  { row = "robot.work", at = [[0, 0.6]] },
+  { row = "motor.run", at = [[0, 0.5]] },
+  { row = "gear.whir", at = [[0, 0.4]] },
+  { row = "compute.work", at = [[0, 0.4]], side = -0.4 },
+  { row = "cold.compressor", at = [[0, 0.4]], side = 0.4 },
+]
+play = [{ row = "step.metal", t = 1, every = 0.42, n = 34, at = [0, -1.6, 0] }]
+
+[[scene]]
+name = "works"
+say = "Between the big machines"
+seconds = 16
+hold = [
+  { row = "engine.diesel", at = [[0, 0.5]], side = -0.8 },
+  { row = "drill.bore", at = [[0, 0.6]], side = 0.7 },
+  { row = "mill.tumble", at = [[0, 0.5]] },
+  { row = "vat.bubble", at = [[0, 0.5]], side = 0.3 },
+  { row = "arc.crackle", at = [[0, 0.4]], side = -0.3 },
+  { row = "spin.whine", at = [[0, 0.4]] },
+  { row = "fan.blow", at = [[0, 0.4]] },
+  { row = "quarry.dig", at = [[0, 0.3]], side = 0.9 },
+]
+play = [{ row = "step.metal", t = 1, every = 0.42, n = 34, at = [0, -1.6, 0] }]
+
+[[scene]]
+name = "reactors"
+say = "A power hall: turbines and a reactor, then the fusion reactor"
+seconds = 16
+room = [0.3, 14]
+hold = [
+  { row = "turbine.spin", at = [[0, 0.5]], side = -0.6 },
+  { row = "reactor.hum", at = [[0, 0.7], [8, 0.7], [8.1, 0]] },
+  { row = "fusion.hum", at = [[0, 0], [8, 0], [8.1, 0.7]] },
+  { row = "dynamo.hum", at = [[0, 0.4]] },
+]
+play = [{ row = "step.metal", t = 1, every = 0.42, n = 34, at = [0, -1.6, 0] }]

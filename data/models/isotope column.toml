@@ -234,6 +234,7 @@ uv = [162, 52]
 [[state]]
 name = "working"
 light = { point = "work 1", colour = "blue lamp lit", strength = 0.6 }
+sound = "spin.whine"
 
 [[point]]
 name = "work 1"
