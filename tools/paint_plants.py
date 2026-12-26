@@ -417,14 +417,6 @@ def ball(k, x, y, z, r, tones, squash=1.0, spot=None, share=0.0, turn=None):
     k.box((x - r + c + 0.2, y, z - r + c + 0.2), (2 * r - 2 * c, h, 2 * r - 2 * c), p, turn)
 
 
-def sprig(k, x, y, z, stem="#5b4630"):
-    """A fruit's stalk and leaf."""
-    k.box((x - 0.5, y, z - 0.5), (1, 3, 1), skin(ramp(stem), k.rnd))
-    s = Sheet(5, 3)
-    s.blob(2, 1, 2.4, 1.2, GREEN, k.rnd)
-    k.card(s, (x + 2.5, y + 2, z), (0, 25, 20), flat=True)
-
-
 CREAM, BROWN = ramp("#dccfae"), ramp("#7a4f2c")
 
 
@@ -481,19 +473,6 @@ def strawberry_plant(k):
     bush_cards(k, 26, 12, GREEN, berries(STRAW, 1.3))
 
 
-def heap(tones, r, n, spot=None, share=0.0, cap=None):
-    """A handful: n round ones in a heap."""
-    def make(k):
-        for i in range(n):
-            top = i == n - 1 and n > 2
-            t = i * math.tau / max(1, n - (n > 2))
-            x, y, z = (16, 1.5 * r, 16) if top else (16 + 1.35 * r * math.cos(t), 0, 16 + 1.35 * r * math.sin(t))
-            ball(k, x, y, z, r, tones, 1.0, spot, share, (0, 17 * i, 0))
-            if cap:
-                k.box((x - 1, y + 2 * r, z - 1), (2, 1, 2), skin(cap, k.rnd))
-    return make
-
-
 def prickly_pear_cactus(k):
     pad, red = ramp("#5f9148"), ramp("#c2305a")
 
@@ -529,24 +508,6 @@ def pine(k, foot, size):
         k.card(s, (16, foot + 9, 16), (0, a, 0))
 
 
-def fruit(tones, r, squash=1.0, blush=None):
-    def make(k):
-        ball(k, 16, 0, 16, r, tones, squash, blush, 0.05 if blush else 0.0)
-        sprig(k, 16, round(2 * r * squash), 16)
-    return make
-
-
-def cherries(k):
-    red = ramp("#b3162a")
-    ball(k, 12, 0, 16, 3, red)
-    ball(k, 20, 0, 17, 3, red)
-    s = Sheet(12, 8)
-    s.line(2, 7, 7, 0, GREEN[1])
-    s.line(10, 7, 7, 0, GREEN[1])
-    s.blob(9, 1, 2.5, 1.2, GREEN, k.rnd)
-    k.card(s, (16, 6, 16.5), (0, -8, 0))
-
-
 def banana(k):
     tip = ramp("#6a5426")
     for n, z in enumerate((13.5, 16, 18.5)):
@@ -557,18 +518,9 @@ def banana(k):
         k.box((6, 6, z - 1), (2, 2, 2), skin(tip, k.rnd))
 
 
+# (the round fruit and the berries one carries are carved by tools/item-models.py)
 ITEMS = {
-    "apple": ("a red apple", 0.6, fruit(ramp("#c8302a"), 6, 0.95, ramp("#dfae3c")[2])),
-    "cherries": ("two on a stalk", 0.6, cherries),
-    "orange": ("an orange", 0.6, fruit(ramp("#ec8a1e"), 6, 1.0, ramp("#ec8a1e")[1])),
-    "mango": ("a mango, red on one side", 0.6, fruit(ramp("#e8a838"), 5, 1.4, ramp("#cf4a34")[2])),
     "banana": ("three in a hand", 0.6, banana),
-    "dates": ("a handful of brown dates", 0.6, heap(ramp("#7c4322"), 3, 5)),
-    "raspberries": ("a handful of raspberries", 0.6, heap(RASP, 3, 5, RASP[4], 0.1)),
-    "blueberries": ("a handful of blueberries", 0.6, heap(BLUE, 3, 5, None, 0.0, ramp("#3a3f78"))),
-    "cranberries": ("a handful of cranberries", 0.6, heap(CRAN, 3, 5)),
-    "strawberries": ("strawberries with their green caps", 0.6, heap(STRAW, 3, 4, YELLOW[4], 0.12, GREEN)),
-    "prickly pears": ("two red fruits of a cactus", 0.6, heap(ramp("#c2305a"), 4, 2, CREAM[4], 0.07)),
     "pineapple": ("a pineapple", 0.6, lambda k: pine(k, 0, 1)),
 }
 GROUND = {
