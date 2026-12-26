@@ -3369,7 +3369,7 @@ The developer's calls, from a list of what felt slow or double in the game ("Do 
 - The ore washer is off the main path. `alumina` is made in the chemical reactor as well (2 crushed bauxite to 3 at 160 C, 15 s); the washer's own row stays for
   worlds that leach in one. The battery's page points on to aluminium.
 
-### Decoration by age [draft, 2026-12-26]
+### Decoration by age (ADR 0714, 2026-12-26)
 The developer's call: "more deocration depending on tech level". Five sets of 12 to 16 blocks (ids 1800 to 2299 set aside, 100 an age): camp, steam, electric, compute and space. Each
 set has walls or floors, a seat, a light and things that stand or move, listed in `docs/playing.md`.
 - **The age is in the recipe, not in a lock**: each takes something its age makes (red bricks and the checkered floor alone go by their look), so a base shows how far its players are. Nothing is hidden before.

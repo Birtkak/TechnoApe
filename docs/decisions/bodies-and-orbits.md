@@ -1280,7 +1280,7 @@ The developer: "make rings and dust rings look better". Looks alone, in every wo
 - Rejected: a picture painted once and laid over them (it blurs from near); rocks out to where the sheet ends (hundreds of thousands).
 - Open: a moon behind the rings is drawn over them, for they are part of the sky; how strong the spokes and the glow of the dust are is a taste call.
 
-### Meteorites fall on the worlds without air, and more of the ground moves [draft, 2026-12-26]
+### Meteorites fall on the worlds without air, and more of the ground moves (ADR 0713, 2026-12-26)
 The developer asked whether the alien worlds are harsh enough. By numbers (`harsh_tests::how_harsh_is_each_world`) cold, heat, pressure and radiation were,
 but on nineteen worlds nothing ever happened. The rest is Claude's pick, every number a taste default:
 - `data/strikes.toml`: a shower of 1 to 5 meteorites, once in 10 to 25 minutes for each walker out under the open sky on a world without air (not Io,
