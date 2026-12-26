@@ -13,7 +13,7 @@ pub const DEFAULT_PORT: u16 = 7777;
 /// told `other_version`'s reason and let go. Raise it with every change to a message's layout,
 /// or to what the ground is made of from it (a melt's stages).
 /// (High, so no player id an older server put first in its Welcome, from 1 up, reads as this one.)
-pub const PROTOCOL: u32 = 0x7A_005D;
+pub const PROTOCOL: u32 = 0x7A_005E;
 
 impl ToServer {
     /// This build's first message.
@@ -24,7 +24,8 @@ impl ToServer {
 
 /// The reason a client and a server of other wire versions part, None when they match.
 pub fn other_version(server: u32, client: u32) -> Option<String> {
-    (server != client).then(|| format!("server is version {server}, client {client}: update"))
+    let words = if server > client { "The server runs a newer version of the game: update yours" } else { "The server runs an older version than your game: try again once it is updated" };
+    (server != client).then(|| words.into())
 }
 
 /// A recording's Hello from before the version (ADR [number at merge, 2026-12-03]) ends at its name: read as 0.
@@ -1362,7 +1363,7 @@ mod tests {
         peer.write_all(&(frame.len() as u32).to_le_bytes()).unwrap();
         peer.write_all(&frame).unwrap();
         match client.rx.recv_timeout(std::time::Duration::from_secs(5)) {
-            Ok(ToClient::Welcome { version, .. }) => assert_eq!(other_version(version, PROTOCOL).as_deref(), Some(format!("server is version 9, client {PROTOCOL}: update").as_str())),
+            Ok(ToClient::Welcome { version, .. }) => assert_eq!(other_version(version, PROTOCOL).as_deref(), Some("The server runs an older version than your game: try again once it is updated")),
             other => panic!("{other:?}"),
         }
         assert_eq!(other_version(PROTOCOL, PROTOCOL), None);

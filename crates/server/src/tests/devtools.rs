@@ -664,9 +664,10 @@ fn every_smelted_ore_has_its_metal() {
         assert_eq!(crate::devtools::ore_metal(ore), Some((k, kg)), "{} ({})", BLOCKS.get(ore).unwrap().name, w.name);
         seen += 1;
     }
-    for (ore, kg) in [("malachite", 1.0), ("chalcopyrite", 1.0), ("cassiterite", 1.0), ("bog iron", 1.0), ("hematite", 1.0), ("tin gravel", 0.5)] {
+    for (ore, kg) in [("malachite", 1.0), ("chalcopyrite", 1.0), ("cassiterite", 1.0), ("hematite", 1.0), ("tin gravel", 0.5)] {
         assert_eq!(crate::devtools::ore_metal(BLOCKS.id(ore)).map(|m| m.1), Some(kg), "{ore}");
     }
+    assert!(crate::devtools::ore_metal(BLOCKS.id("bog iron")).is_some_and(|m| (m.1 - 1.0 / 3.0).abs() < 1e-12));
     assert!(crate::devtools::ore_metal(BLOCKS.id("copper gravel")).is_some_and(|m| (m.1 - 1.0 / 9.0).abs() < 1e-12));
     assert_eq!(crate::devtools::ore_metal(BLOCKS.id("granite")), None, "plain rock holds none");
     assert!(seen >= 7, "{seen} melts");

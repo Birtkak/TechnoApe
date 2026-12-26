@@ -2176,7 +2176,6 @@ TINTS = {
     "composite helmet": ("steel helmet", "steel's shape in dark composite, trimmed yellow", {"steel rich": "chip rich", "bronze rich": "acid rich", "red petal rich": "acid rich"}),
     "composite chestplate": ("steel chestplate", "steel's shape in dark composite, trimmed yellow", {"steel rich": "chip rich", "bronze rich": "acid rich"}),
     "composite leggings": ("steel leggings", "steel's shape in dark composite, trimmed yellow", {"steel rich": "chip rich", "bronze rich": "acid rich"}),
-    "composite boots": ("steel boots", "steel's shape in dark composite, trimmed yellow", {"steel rich": "chip rich", "bronze rich": "acid rich"}),
     "diamond drill": ("electric drill", "the electric drill in yellow, its bit set with diamond", {"wrought iron rich": "acid rich", "bronze rich": "wrought iron rich", "glint rich": "indigo rich"}),
     "heavy battery pack": ("battery pack", "the battery pack in green steel", {"bakelite rich": "glaze green rich"}),
 }

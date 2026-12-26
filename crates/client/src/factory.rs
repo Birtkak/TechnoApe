@@ -952,7 +952,7 @@ pub(crate) mod tests {
     /// An item's plan: its rows and keys in the panel and apart at the smallest page, words cut to it, the wheel's last row; materials only.
     #[test]
     fn a_plan_says_what_materials_it_takes() {
-        let (iron, ore) = (ITEMS.named("iron ingot").unwrap(), ITEMS.named("bog iron").unwrap());
+        let (iron, ore) = (ITEMS.named("iron ingot").unwrap(), ITEMS.named("hematite rubble").unwrap());
         let (furnace, drill) = (BLOCKS.id("electric furnace"), BLOCKS.id("mining drill"));
         let of = |i: &str, m: &str| engine::needs::needs(ITEMS.named(i).unwrap(), &Default::default(), &[BLOCKS.id(m)].into())[0];
         let row = Need { busy: 1.0 / 12.0, have: 3, ..of("iron ingot", "electric furnace") };

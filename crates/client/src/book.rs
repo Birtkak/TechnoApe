@@ -301,6 +301,25 @@ pub(crate) fn alike(w: &'static engine::recipes::Work) -> impl Iterator<Item = &
     RECIPES.works.iter().filter(move |v| one(w) && one(v) && v.out.0 == w.out.0 && (v.machine, v.crucible) == (w.machine, w.crucible))
 }
 
+/// The two works in the same fire that end in what `w` makes by way of bits, which it splits back into: gravel or bog iron into nuggets, and
+/// nuggets into the ingot.
+pub(crate) fn by_bits(w: &'static engine::recipes::Work) -> impl Iterator<Item = (&'static engine::recipes::Work, &'static engine::recipes::Work)> {
+    let one = |u: &engine::recipes::Work| u.with.is_none() && u.more.is_empty() && u.mould.is_none();
+    let bit = |v: &engine::recipes::Work| RECIPES.making(v.input.0).is_some_and(|r| r.cells.iter().flatten().all(|c| c.contains(&v.out.0)));
+    alike(w).filter(move |v| bit(v)).flat_map(move |v| {
+        RECIPES.works.iter().filter(move |u| one(u) && u.out.0 == v.input.0 && u.input.0 != v.out.0 && (u.machine, u.crucible) == (v.machine, v.crucible)).map(move |u| (u, v))
+    })
+}
+
+/// Whether the ore `raw` is what to look for with what is `held`: a flint pick finds it, and there is no tool that finds every ore.
+pub(crate) fn finds_only(raw: u16, held: &dyn Fn(u16) -> u32) -> bool {
+    static SEEK: std::sync::LazyLock<Vec<(u16, &'static engine::items::Tool)>> =
+        std::sync::LazyLock::new(|| ITEMS.all().filter_map(|i| ITEMS.get(i)?.tool.as_ref().filter(|t| t.prospects().is_some()).map(|t| (i, t))).collect());
+    let kinds = |t: &engine::items::Tool| t.seeks.iter().any(|n| engine::ore::MINERALS.kinds.iter().any(|k| k.name == *n && k.block == raw));
+    let mut have = SEEK.iter().filter(|t| held(t.0) > 0).peekable();
+    have.peek().is_some() && have.all(|t| kinds(t.1))
+}
+
 /// What may stand beside `w`'s input, any one of them: the partners of all works that make the same of the same input (glass's lime is
 /// limestone, marble or shells), one that lies on the ground first, as the easiest to come by; none when it has no partner.
 fn partners(w: &engine::recipes::Work) -> Option<(Vec<u16>, u16)> {
@@ -319,6 +338,14 @@ pub(crate) fn needs(item: u16, held: &dyn Fn(u16) -> u32) -> Vec<(u16, u32, u32)
     if let Card::Work(k) = card {
         if let Some(w) = alike(&RECIPES.works[k]).find(|w| held(w.input.0) >= w.input.1 as u32) {
             return vec![(w.input.0, w.input.1 as u32, held(w.input.0))];
+        }
+        // (else by way of bits, of the ore that is begun on or that the pick in the pack finds: so much of it as the bits held leave short)
+        if held(RECIPES.works[k].input.0) == 0 {
+            let all = || by_bits(&RECIPES.works[k]);
+            if let Some((u, v)) = all().find(|(u, _)| held(u.input.0) > 0).or_else(|| all().find(|(u, _)| finds_only(u.input.0, held))) {
+                let short = (v.input.1 as u32).saturating_sub(held(v.input.0));
+                return vec![(u.input.0, short.div_ceil(u.out.1 as u32) * u.input.1 as u32, held(u.input.0))];
+            }
         }
     }
     needs_of(card, 1, held)
@@ -768,7 +795,16 @@ impl Book {
         // (a large machine by its name, not its interface block's)
         let names: Vec<&str> = get.iter().map(|i| ITEMS.name(*i).trim_end_matches(" interface")).collect();
         let verb = if get.first().is_some_and(|i| made(*i)) { "Make" } else { "Find" };
-        Some((g, track, es[g].title.clone(), format!("{verb}: {}", names.join(" or "))))
+        // (of things to make the first alone, whose parts the card counts; of things to find, whichever turns up,
+        // as many as the line holds)
+        let mut line = format!("{verb}: {}", names.first().unwrap_or(&""));
+        for n in names.iter().skip(1).filter(|_| verb == "Find") {
+            if line.chars().count() + 4 + n.chars().count() > card_cols() {
+                break;
+            }
+            line = format!("{line} or {n}");
+        }
+        Some((g, track, es[g].title.clone(), line))
     }
 
     /// Strip under the map (ADR 0407; 2026-12-09): the shown tab's entries to do next, in journal order: not done, with
@@ -1650,6 +1686,11 @@ fn said_twice(line: &str, title: &str) -> bool {
     ["Find: ", "Make: ", "Ready: "].iter().find_map(|v| line.strip_prefix(v)).is_some_and(|l| l.eq_ignore_ascii_case(title))
 }
 
+/// The letters a line beside the goal card's picture holds.
+fn card_cols() -> usize {
+    ((CARD.0 - 10.0 - (14.0 + NODE + 12.0)) / (hud::ADV * TEXT)).floor() as usize
+}
+
 /// Goal card (ADR 0410) on the HUD at right edge below the top rows (below fps, compass, ground name, hint, looked-at
 /// panel ending 116 down): node, heading (journal key beside), title, what to make or find; what making it takes, each
 /// with `held` of how many, green once held ("Ready"); main path's progress along its foot; green when just done.
@@ -1673,7 +1714,7 @@ pub(crate) fn card(b: &Book, p: &mut hud::Paint, key: &str, held: &dyn Fn(u16) -
         line = line.replacen("Make", "Ready", 1);
     }
     let (w, tx) = (CARD.0, 14.0 + NODE + 12.0);
-    let cols = ((w - 10.0 - tx) / (hud::ADV * TEXT)).floor() as usize;
+    let cols = card_cols();
     // (what is named already in the title: where it lies or is made stands in that line's place)
     let there = at.as_ref().filter(|_| said_twice(&line, &title)).map(|at| if ready { format!("Ready: {}{}", at[..1].to_lowercase(), &at[1..]) } else { at.clone() });
     let at = match there.filter(|t| t.chars().count() <= cols) {
@@ -2329,6 +2370,12 @@ mod tests {
             (r[3], pictures)
         };
         assert_eq!(b.card().unwrap().3, "Make: workbench");
+        // one thing to make, the one whose parts are counted; of things to find as many as fit
+        for (e, says) in [("rubber", "Make: rubber"), ("methalox", "Make: methalox propellant"), ("refinery-column", "Make: refinery column"), ("iron-ore", "Find: bog iron")] {
+            b.track(k(e));
+            assert_eq!(b.card().unwrap().3, says);
+        }
+        b.track(k("workbench"));
         // a landing's title says the goal itself: the line under it leads to what to pack
         for e in ["luna-landing", "mars-landing"] {
             b.track(k(e));
@@ -2351,10 +2398,26 @@ mod tests {
         assert_eq!(station(item("glass"), "Luna").as_deref(), Some("In an electric furnace"), "nor there");
         assert_eq!(station(item("glass"), "compute").as_deref(), Some("In a bloomery"));
         // (and the ore a hammer finds, not the few pebbles that lie far apart)
-        for (metal, ore) in [("tin ingot", "cassiterite rubble"), ("lead ingot", "galena rubble"), ("iron ingot", "bog iron")] {
+        for (metal, ore) in [("tin ingot", "cassiterite rubble"), ("lead ingot", "galena rubble"), ("iron ingot", "hematite rubble")] {
             assert_eq!(needs(item(metal), &|_| 0), vec![(item(ore), 1, 0)], "{metal}");
             assert_eq!(live_recipe(item(metal)).unwrap().0.last().unwrap().any[0], item(ore), "{metal}");
         }
+        // (with a flint pick and no hammer the ore that it finds; and what was begun on is gone on with)
+        let with = |metal: &str, all: &[(&str, u32)]| {
+            let all: Vec<_> = all.iter().map(|(n, k)| (item(n), *k)).collect();
+            needs(item(metal), &|i| all.iter().find(|x| x.0 == i).map_or(0, |x| x.1))
+        };
+        let pick = ("flint pick", 1);
+        assert_eq!(with("copper ingot", &[pick]), [(item("copper gravel"), 9, 0)]);
+        assert_eq!(with("iron ingot", &[pick]), [(item("bog iron"), 3, 0)]);
+        assert_eq!(with("tin ingot", &[pick]), [(item("cassiterite rubble"), 1, 0)], "it finds none");
+        assert_eq!(with("iron ingot", &[pick, ("copper hammer", 1)]), [(item("hematite rubble"), 1, 0)]);
+        assert_eq!(with("iron ingot", &[("copper hammer", 1), ("bog iron", 2)]), [(item("bog iron"), 3, 2)]);
+        assert_eq!(with("iron ingot", &[("bog iron", 2), ("iron nugget", 4)]), [(item("bog iron"), 2, 2)], "what the nuggets leave short");
+        assert_eq!(with("copper ingot", &[pick, ("copper nugget", 1)]), [(item("copper gravel"), 8, 0)]);
+        assert_eq!(with("copper ingot", &[("copper hammer", 1), ("copper nugget", 1)]), [(item("malachite rubble"), 1, 0)]);
+        assert_eq!(with("steel ingot", &[("hematite rubble", 1)]), with("steel ingot", &[]), "an ingot is no bit of steel");
+        assert_eq!(with("copper ingot", &[pick, ("malachite rubble", 1)]), [(item("malachite rubble"), 1, 1)]);
         // (but what is held already will do)
         for (n, of) in [(4, "tin pebble"), (2, "tin gravel")] {
             assert_eq!(needs(item("tin ingot"), &|i| if i == item(of) { n } else { 0 }), vec![(item(of), n, n)]);

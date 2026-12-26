@@ -530,7 +530,7 @@ pub fn help(row: Row) -> &'static str {
         S::Coords => "Shows your latitude, longitude and height under the compass in creative. F3 always has them.",
         S::Hints => "Short tips under the compass the first time something happens, such as your first night.",
         S::HintsSeen => "Which first-hour hints have been shown already. Kept by the game itself.",
-        S::SeekOre => "The ore your hammer or flint pick looks for. Changed with Shift and the wheel while you hold one.",
+        S::SeekOre => "The ore your hammer or flint pick looks for. A flint pick finds only copper gravel and bog iron. Changed with Shift and the wheel while you hold one.",
         S::Outline => "The outline round the block you aim at: a moving rainbow, a still one, or plain black.",
         S::Crosshair => "The mark in the middle of the screen: a cross with a dot, a cross, a dot, a circle, or none.",
         S::CrossColour => "The crosshair's colour. It always has a dark edge, so it shows on snow and in caves.",

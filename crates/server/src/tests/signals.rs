@@ -92,7 +92,7 @@ fn a_machine_told_to_wait_draws_nothing_and_is_no_trouble() {
         ask(&mut s, &l[0], b[k], b[4], Ask::Link(b[k]));
     }
     let load = |s: &mut Server| {
-        s.furnaces.entry(key(b[0])).or_default().slots[engine::furnace::INS[0]] = Some(Stack::new(id("bog iron"), 30));
+        s.furnaces.entry(key(b[0])).or_default().slots[engine::furnace::INS[0]] = Some(Stack::new(id("hematite rubble"), 30));
         s.furnaces.entry(key(b[7])).or_default().slots[engine::furnace::INS[0]] = Some(Stack::new(id("chalcopyrite rubble"), 30));
     };
     load(&mut s);

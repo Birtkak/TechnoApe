@@ -84,7 +84,8 @@ fn ways() -> &'static HashMap<u16, Vec<Way>> {
         let made: HashMap<u16, Vec<&Work>> = of.iter().map(|(i, v)| (*i, v.iter().filter(|w| w.work.out.0 == *i).map(|w| w.work).collect())).collect();
         for (item, v) in &mut of {
             for w in v {
-                w.packs = w.work.inputs().any(|i| made.get(&i.0).is_some_and(|m| !m.is_empty() && m.iter().all(|x| x.inputs().any(|y| y.0 == *item))));
+                // (put together again out of what it alone is taken apart into, though that be made of an ore too: an iron nugget)
+                w.packs = w.work.inputs().any(|i| made.get(&i.0).is_some_and(|m| !m.is_empty() && (m.iter().all(|x| x.inputs().any(|y| y.0 == *item)) || m.iter().any(|x| x.inputs().all(|y| y.0 == *item)))));
             }
         }
         of
@@ -207,7 +208,7 @@ mod tests {
         assert!((ore.items - mill.items * 12.0 / 16.0).abs() < 1e-5 && (mill.busy - mill.items / 96.0).abs() < 1e-6, "{mill:?} {ore:?}");
         assert_eq!((mill.count(96.0 / mill.items), mill.count(97.0 / mill.items), mill.count(0.01)), (1, 2, 1));
         assert_eq!((ore.machine, ore.count(1e6), v.last()), (0, 0, Some(&ore)), "what is dug comes last");
-        let v = plan("iron ingot", &["induction furnace"], &[("iron ingot", "electric furnace", &["bog iron"], 3), ("bog iron", "mining drill", &[], 2)]);
+        let v = plan("iron ingot", &["induction furnace"], &[("iron ingot", "electric furnace", &["hematite rubble"], 3), ("hematite rubble", "mining drill", &[], 2)]);
         assert_eq!((v[0].machine, v[0].have, v.len()), (BLOCKS.id("electric furnace"), 3, 2), "as it is made there now: {v:?}");
         assert_eq!((v[1].machine, v[1].have, v[1].busy, v[1].comes_along()), (BLOCKS.id("mining drill"), 2, 0.0, false));
         // (an industrial assembler does in one second what takes an assembler four)
@@ -232,7 +233,7 @@ mod tests {
     #[test]
     fn a_plan_takes_the_plain_way() {
         for stand in [&["electric furnace", "crusher", "assembler"][..], &["electric furnace", "chemical reactor"], &[]] {
-            for (n, not) in [("copper ingot", ["copper nugget", "vent sulfide rubble"]), ("iron ingot", ["shocked iron rubble", "iron plate"])] {
+            for (n, not) in [("copper ingot", ["copper nugget", "vent sulfide rubble", "copper plate"]), ("iron ingot", ["shocked iron rubble", "iron nugget", "iron plate"])] {
                 let v = plan(n, stand, &[]);
                 assert!(v.len() > 1 && v[1..].iter().all(|r| !not.contains(&ITEMS.name(r.item)) && r.item != v[0].item), "{n} with {stand:?}: {:?}", v.iter().map(|r| ITEMS.name(r.item)).collect::<Vec<_>>());
             }
