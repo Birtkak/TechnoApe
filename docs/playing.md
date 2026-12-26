@@ -68,7 +68,9 @@ Moved out of CLAUDE.md (principle 15) so a feature's keys do not touch the file 
 - The map's Factory view (ADR 0592): P opens the map on it (P, M or Esc closes; its key along the top and Tab reach it too). At the right: how many machines
   of the planet work, which stand still and why, and what is made and used a minute; on the globe a red square on each that stands still.
   Click a row to see its nearest machine on the map and have it marked in the world until you are there. Another planet's factory:
-  its row in the list. Off-screen: `acts="1:say:/start compute,6:factory"`, `globe:mode:factory`; `factory:0` clicks the first row.
+  its row in the list. The wheel goes through a list; click an item for its graph over 10 minutes, 1 hour or 10 hours, how much was ever made of it, and
+  which machines wait for it. Off-screen: `acts="1:say:/start compute,6:factory"`, `globe:mode:factory`; `factory:0` clicks the first row,
+  `factory:item:iron ingot` opens an item, `factory:span:1` shows its hour, `factory:rows:8` turns the list.
 - Signal lights ([draft]): every machine has a small light on top. Green: it works. Amber, slowly breathing: it waits (nothing to do, or full). Red, blinking twice: it is stuck
   (no power, a missing part, no water). By night they, your lamps, fires and lit windows are seen from the air and from orbit. `glints=0` on the command line leaves all
   of them out, to compare; F3 counts them.

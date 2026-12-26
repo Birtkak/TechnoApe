@@ -47,6 +47,7 @@ pub mod dials;
 pub mod crack;
 pub mod orbit;
 pub mod ore;
+pub mod output;
 pub mod survey;
 pub mod creatures;
 pub mod dangers;

@@ -1535,14 +1535,25 @@ The production overview is a view of the map, not a screen of its own (the devel
 uses): the view `Factory`, or P, which opens the map on it close to the player. Beside the globe: how many of the body's machines work; those
 that stand still in rows by reason (no power, too little, no shaft, no fuel, unlit, too cold a fire, no water, no input, full, no recipe, too hot, no vacuum, wrong air,
 no sun, nothing left to dig), the most machines first, five at most; and what is made and used a minute, the most first, as many as fit
-(no list scrolls: numbers by the hundred are what the developer calls clunky). A click on a row shows its nearest machine on the globe and marks it in the world until one is there.
+(numbers by the hundred are what the developer calls clunky; the wheel goes through the rest since 2026-12-26, below). A click on a row shows its nearest machine on the globe and marks it in the world until one is there.
 - Counted: what furnaces, machines, drills, quarries, borers and harvesters make and use. Not hand crafting, building, launches, or fluids in pipes.
 - A minute is the last one, but for an item of which under 50 moved in five minutes, which shows the five minutes' average.
 - A machine out of input, fuel or room counts as at work for 10 s after it last made something. A fire furnace out of ore shows for 5 minutes, then it is a hand's.
 - The server counts always (a hash an item made) and looks the machines over only for a player with the view open, once a second.
-- PROTOCOL 0x7A_0031 (`ToServer::Factory`, `ToClient::Factory`). Nothing is saved: the count fills again after a load.
+- PROTOCOL 0x7A_0031 (`ToServer::Factory`, `ToClient::Factory`). The minute's count is not saved: it fills again after a load.
 - Belts are not listed: one without power shows at the machines it feeds.
 Open: ships' own machines in flight; a body nobody went to since the server started says only that it stands still.
+
+### An item over time, behind a click in the Factory view ([draft], 2026-12-26)
+A huge factory has some sixty items and the panel showed six, of this minute alone: whether steel grew or fell since an hour ago, or how much was ever
+made, could not be seen. The first look stays as it was (0592); what is new waits behind the wheel and a click. Claude's choice in the swarm round
+the developer asked for, not judged by them yet.
+- The wheel over either list goes through it; a bar at its right says where one is. What machines made once and do not now stands last, with no rate.
+- A click on an item opens its page in the same panel: made and used a minute, made in all, a graph (made as columns, used as a line) over 10 minutes,
+  1 hour or 10 hours in 60 points each, and the machines that wait for it or are full of it. The last point is not over: it stands at its pace so far.
+- The server keeps three rings of 60 points and two totals an item and body (`engine::output`), filled every 5 s from the minute's count, and saves
+  them as the named part `output`. Its seconds are its own: setting the world's clock moves nothing. A graph is sent only of the item asked for.
+- PROTOCOL 0x7A_004A (`ToServer::Factory::item`, `Overview::graph`).
 
 ### Alarms from far factories (ADR 0663, 2026-12-24)
 The developer's call, 2026-12-24: "Mars has no power" or "Luna's titanium stopped" reaches the player wherever they are, with one press to go there.

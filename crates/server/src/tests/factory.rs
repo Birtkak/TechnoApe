@@ -154,7 +154,7 @@ fn a_machine_tells_why_it_stands_still() {
         assert!(!all.contains_key(&b[k]), "{} is no machine of the list", on[k].3);
     }
     drain(&l[0]);
-    l[0].send(ToServer::Factory { open: true, body: None });
+    l[0].send(ToServer::Factory { open: true, body: None, item: None });
     s.tick();
     let o = told(&l[0]).expect("told at once");
     assert!(engine::net::fits(&s.world, &ToClient::Factory(o.clone())), "{o:?}");
@@ -187,7 +187,7 @@ fn the_overview_counts_a_minute_and_stops_when_closed() {
     drain(&l[0]);
     wait(&mut s, 2.0);
     assert!(told(&l[0]).is_none(), "nobody asked");
-    l[0].send(ToServer::Factory { open: true, body: None });
+    l[0].send(ToServer::Factory { open: true, body: None, item: None });
     wait(&mut s, 3.0);
     let got = drain(&l[0]).into_iter().filter_map(|m| if let ToClient::Factory(o) = m { Some(o) } else { None }).collect::<Vec<_>>();
     assert!((3..=5).contains(&got.len()), "once a second: {}", got.len());
@@ -196,11 +196,38 @@ fn the_overview_counts_a_minute_and_stops_when_closed() {
     let (iron, ore) = (of("iron ingot"), of("bog iron"));
     assert!(iron.made > 0.0 && iron.used == 0.0 && ore.used > 0.0 && ore.made == 0.0, "{r:?}");
     assert!((iron.made / ore.used - 1.0).abs() < 1e-3, "one for one: {r:?}");
-    l[0].send(ToServer::Factory { open: false, body: None });
+    l[0].send(ToServer::Factory { open: false, body: None, item: None });
     s.tick();
     drain(&l[0]);
     wait(&mut s, 3.0);
     assert!(told(&l[0]).is_none(), "closed");
+}
+
+/// An item's graph is told while it is asked for, and what was ever made goes on after a save, in the list though nothing makes it now.
+#[test]
+fn what_was_made_is_kept_with_the_world() {
+    let (mut s, l) = server_with(1);
+    let iron = item("iron ingot");
+    let at = key(machines_at(&mut s, &l[0], &[(0, 0, 0, "electric furnace")])[0]);
+    for _ in 0..4 {
+        s.factory.note(s.tick, at, &[(iron, 500)]);
+        wait(&mut s, 5.0);
+    }
+    s.factory.note(s.tick, at, &[(iron, 7)]);
+    let save = crate::save::Save::from_bytes(&s.snapshot().to_bytes()).unwrap();
+    drop((s, l));
+    let (tx, rx) = channel();
+    let mut s = Server::from_save(save, rx);
+    let (l, sv) = local();
+    tx.send(sv).unwrap();
+    l.send(ToServer::hello("ape".into()));
+    s.tick();
+    l.send(ToServer::Factory { open: true, body: Some(at.0), item: Some(iron) });
+    wait(&mut s, 1.5);
+    let o = told(&l).expect("told");
+    assert!(o.rates.iter().any(|r| r.item == iron), "{:?}", o.rates);
+    let g = o.graph.expect("its graph");
+    assert_eq!((g.item, g.ever), (iron, (2007, 0)), "what was made just before the save too");
 }
 
 /// What the overview costs with 10,000 machines: a second's look at them all, against one tick of the machines' own work, and the count.
@@ -228,7 +255,7 @@ fn ten_thousand_machines_cost() {
     };
     let work = us(20, Box::new(|| s.furnaces()));
     let look = us(20, Box::new(|| assert_eq!(s.look_over(b[0].body).len(), 10_000)));
-    l[0].send(ToServer::Factory { open: true, body: None });
+    l[0].send(ToServer::Factory { open: true, body: None, item: None });
     s.tick();
     s.tick = s.tick.next_multiple_of(20) + 20;
     let all = us(20, Box::new(|| s.factory()));

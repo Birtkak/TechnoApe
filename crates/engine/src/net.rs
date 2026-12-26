@@ -182,7 +182,7 @@ pub enum ToServer {
     Ways,
     /// The factory overview opened (ADR 0592, `factory`) on a body, or the nearest (None); closed: `open` false. Answered by `Factory` at
     /// once and once a second while open.
-    Factory { open: bool, body: Option<u16> },
+    Factory { open: bool, body: Option<u16>, item: Option<u16> },
     /// `Strike` with a prospecting tool set to one element (`ore::SOUGHT`): the answer is about that ore alone.
     Seek(Block, String),
     /// The pilot asks its computer to stop the ship beside what it looks at (ADR 0614, `ship::Beside`), or to let go of it.

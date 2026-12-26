@@ -418,8 +418,8 @@ struct Client {
     told_needs: Option<(engine::factory::Why, u16)>,
     /// The screen whose panel it has open ([draft], `ToClient::Screen`).
     screen: Option<Block>,
-    /// The factory overview it has open (ADR 0592, `ToServer::Factory`): on which body, None the nearest; and the tick it was last told.
-    factory: Option<Option<u16>>,
+    /// The factory overview it has open (ADR 0592, `ToServer::Factory`): on which body, None the nearest, and the item its graph is of; and the tick it was last told.
+    factory: Option<(Option<u16>, Option<u16>)>,
     factory_told: u64,
     /// The same of the launches (`launches`), and the gantry looked at.
     launches: Option<Option<Block>>,

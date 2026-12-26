@@ -1682,7 +1682,7 @@ impl App {
             // P: the map on its Factory view (ADR 0592)
             "factory" => self.toggle_factory(),
             a if a.starts_with("alarm:") => self.alarm_shown(&a[6..]),
-            a if a.starts_with("factory:") => self.factory_row(a[8..].parse().unwrap_or(0)),
+            a if a.starts_with("factory:") => self.factory_page(&a[8..]),
             // F7: the 3D gas overlay (ADR 0337)
             "gas" => {
                 (self.gas_view, self.gas_dirty) = (!self.gas_view, true);
