@@ -190,6 +190,7 @@ impl App {
             self.audio.open();
         }
         self.audio.ear = [p.pos, p.fwd.cross(p.up).normalize_or_zero(), p.up, p.fwd];
+        self.dressed();
         // (a gas planet's air carries sound as Terra's does)
         let air = self.world.deep_at(p.pos).map_or(air, |a| air.max(a.share as f32));
         // (and so does water, under Europa's ice too)

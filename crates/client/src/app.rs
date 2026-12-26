@@ -187,6 +187,8 @@ pub(crate) struct App {
     pub(crate) bucket_asked: Vec<(u32, Block, (&'static str, f32))>,
     /// The server has told the slots once: a gain from then on is a pick-up's (`inventory::gained`).
     pub(crate) inv_told: bool,
+    /// What was worn a frame ago (`cries`).
+    pub(crate) dressed: Option<crate::cries::Worn>,
     /// A move was sent from an open window since the slots last came: what they then lack was put away, not used up.
     pub(crate) window_moved: bool,
     /// The place button held with food: it eats on (`eat_repeat`).
