@@ -805,6 +805,39 @@ impl Model {
         let pose = self.pose(None, 0.0);
         self.box_faces().into_iter().map(|f| ([pose[f.part].transform_point3(f.o), pose[f.part].transform_vector3(f.eu), pose[f.part].transform_vector3(f.ev)], f.rect)).collect()
     }
+
+    /// `rest_faces` without those nobody can see on a thing that stands on the ground: a face wholly within another box of it
+    /// that has no hole in its painting `p`, and one that looks down into the ground it stands on.
+    pub fn seen_faces(&self, p: &Painting) -> Vec<([Vec3; 3], [u32; 4])> {
+        let faces = self.rest_faces();
+        let whole = |r: [u32; 4]| (r[1]..r[1] + r[3]).all(|y| (r[0]..r[0] + r[2]).all(|x| p.px[(y * p.w + x) as usize][3] == 255));
+        let mid = |f: &([Vec3; 3], [u32; 4])| f.0[0] + (f.0[1] + f.0[2]) * 0.5;
+        // each face's box, and the boxes that hide: their middle and three half edges
+        let (mut of, mut hides) = (Vec::new(), Vec::new());
+        for b in self.parts.iter().flat_map(|q| &q.boxes) {
+            let (from, n) = (of.len(), b.faces().len());
+            if n == 6 && faces[from..from + 6].iter().all(|f| whole(f.1)) {
+                let m: [Vec3; 6] = std::array::from_fn(|k| mid(&faces[from + k]));
+                hides.push((from, m.iter().sum::<Vec3>() / 6.0, [0, 2, 4].map(|k| (m[k + 1] - m[k]) * 0.5)));
+            }
+            of.extend(std::iter::repeat_n(from, n));
+        }
+        // (a face on another's: what counts is what lies a millimetre before it)
+        const BEFORE: f32 = 1e-3;
+        let hidden = |k: usize| {
+            let [o, u, v] = faces[k].0;
+            let out = {
+                let n = u.cross(v).normalize_or_zero();
+                let own = hides.iter().find(|h| h.0 == of[k]).map_or(n, |h| mid(&faces[k]) - h.1);
+                if n.dot(own) < 0.0 { -n } else { n }
+            };
+            let at = [o, o + u, o + v, o + u + v];
+            out.y < -0.5 && at.iter().all(|q| q.y <= 1.5 * PIXEL)
+                || hides.iter().any(|(b, c, e)| *b != of[k] && at.iter().all(|q| e.iter().all(|e| (*q + out * BEFORE - *c).dot(*e).abs() <= e.length_squared() + 1e-6)))
+        };
+        let drop: Vec<bool> = (0..faces.len()).map(hidden).collect();
+        faces.into_iter().zip(drop).filter(|f| !f.1).map(|f| f.0).collect()
+    }
 }
 
 /// A model's painting read and held to the rules (ADR 0081): 8-bit RGBA, any size (ADR 0323), every pixel
@@ -1181,6 +1214,22 @@ key = [
         assert_eq!(Model::parse("t", &m.write(), &palette()).unwrap(), m);
         let m2 = Model::parse("t", &with("0.2"), &palette()).unwrap();
         assert_eq!(Model::parse("t", &m2.write(), &palette()).unwrap(), m2, "written back as read");
+    }
+
+    /// What `seen_faces` leaves out: the foot on the ground, and where two boxes meet the face the other covers whole; a box
+    /// with a hole in its painting covers nothing.
+    #[test]
+    fn faces_nobody_sees_are_left_out() {
+        let bx = |at: [f32; 3], size: [u32; 3]| Bx { at, size, turn: [0.0; 3], uv: [0, 0] };
+        let two = boxed(vec![bx([4.0, 0.0, 4.0], [8, 4, 8]), bx([6.0, 4.0, 6.0], [4, 4, 4])]);
+        let mut p = Painting { w: 64, h: 64, px: vec![[1, 1, 1, 255]; 64 * 64] };
+        let seen = two.seen_faces(&p);
+        assert_eq!((two.rest_faces().len(), seen.len()), (12, 10), "the foot of the lower, the foot of the upper");
+        assert!(seen.iter().all(|f| f.0[0].y + (f.0[1].y + f.0[2].y) * 0.5 > 0.0), "none lies on the ground");
+        let up = boxed(vec![bx([4.0, 8.0, 4.0], [8, 4, 8])]);
+        assert_eq!(up.seen_faces(&p).len(), 6, "over the ground its foot is seen");
+        p.px.fill([0; 4]);
+        assert_eq!(two.seen_faces(&p).len(), 11, "through a hole the upper's foot is seen");
     }
 
     /// ADR 0081: a painting holds palette colours, empty or whole pixels, of any size (ADR 0323); a box's faces lie

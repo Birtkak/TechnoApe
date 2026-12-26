@@ -913,12 +913,12 @@ impl Still {
                     Ok((m, p))
                 };
                 let flags = if r.kind == Kind::Plant { PLANT } else { 0 } | if r.glow { GLOW } else { 0 };
-                let faces = |m: &Model| match &r.cave {
-                    Some(c) => c.turned(m.rest_faces()),
+                let faces = |m: &Model, p: &crate::models::Painting| match &r.cave {
+                    Some(c) => c.turned(m.seen_faces(p)),
                     None if r.kind == Kind::Plant => one_sided(m.rest_faces()),
-                    None => m.rest_faces(),
+                    None => m.seen_faces(p),
                 };
-                match read().and_then(|(m, p)| s.push(&base, &p, faces(&m), flags)) {
+                match read().and_then(|(m, p)| s.push(&base, &p, faces(&m, &p), flags)) {
                     Ok(f) => alts.push(f),
                     Err(e) => bad.push(format!("data/models/{base}: {e}")),
                 }
