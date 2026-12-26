@@ -8,6 +8,9 @@ use std::sync::LazyLock;
 /// What mends a machine the rain stopped.
 pub const PLATE: &str = "steel plate";
 
+/// How far over a body's grid it rains, m: no higher does it hurt, sound or show.
+pub const FALLS: f64 = 60.0;
+
 #[derive(Deserialize, Clone, Debug, PartialEq)]
 #[serde(deny_unknown_fields)]
 pub struct Row {

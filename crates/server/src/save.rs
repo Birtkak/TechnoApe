@@ -270,9 +270,9 @@ pub struct Save<P = [u8; 4], H = DevHeat> {
     /// What is broken aboard the ships in flight (`server::dangers`), by name.
     #[serde(skip)]
     pub faults: crate::dangers::FaultsFile,
-    /// The machines acid rain stopped (`server::acidrain`), by name.
+    /// The machines acid rain can stop, whose each is and whether it did (`server::acidrain`), by name.
     #[serde(skip)]
-    pub acid: Vec<Block>,
+    pub acid: Vec<(Block, String, bool)>,
     /// How the crossings of ships under way begin and end (`server::autopilot`), by name.
     #[serde(skip)]
     pub ends: Vec<(u32, engine::transfer::Ends)>,
@@ -743,7 +743,7 @@ impl Save {
         // (the alarms' machines are a memory only: one that is not there is forgotten)
         s.alarms.0.retain(|m| on(&m.0));
         s.alarms.1.retain(on);
-        s.acid.retain(on);
+        s.acid.retain(|m| on(&m.0));
         let mut named = s.edits.iter().map(|e| &e.0).chain(s.held.piles.iter().map(|p| &p.0)).chain(s.held.furnaces.iter().map(|f| &f.0)).chain(s.held.taken.iter().map(|t| &t.0)).chain(s.belts.iter().map(|b| &b.0)).chain(s.old_ends.iter().map(|b| &b.0)).chain(s.weight.1.iter().map(|b| &b.0)).chain(s.players.iter().flat_map(|p| p.marks.death.iter().chain(p.marks.home.iter())));
         if let Some(b) = named.find(|b| !on(b)) {
             return Err(format!("the save names cell {} {} {} of face {} of body {}, which is not there", b.pos.x, b.pos.y, b.pos.z, b.face, b.body));

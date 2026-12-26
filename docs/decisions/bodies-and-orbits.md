@@ -1304,10 +1304,11 @@ alarm is raised for it. The card before the storm says so, the machine's panel s
 ### Acid rain on Venus burns and stops machines without a roof [draft, 2026-12-26]
 The second of the three bigger dangers, picked for the developer by the coordinator, so theirs to change. Once a day it rains acid all over Venus
 (`data/acidrain.toml`), told 90 s ahead by a card. It takes a point of health in 6 s from who stands out in it, and one after another stops up to three machines
-that make things, only those with no whole block or glass in the 32 blocks over them and within 150 m of a player who is there in person. A stopped machine
+that make things, only those with no whole block or glass in the 32 blocks over them and within 150 m of the player who placed them (or first used them), there in person: a friend walking by an
+absent owner's base does it no harm. Solar furnaces and reactors stand it. At a time warp or asleep it does nothing. A stopped machine
 keeps all that is in it and runs again once a steel plate is used on it. Nothing is ever lost, and nothing happens to a base whose owner is away.
 Rejected for now: eating blocks and ships, since it is the one danger that can destroy what somebody built. Start gentle, and see how it plays.
-Save: the stopped machines, by name (`acid`). Wire: a last row of `factory::Why`.
+Save: whose the machines are and which stand stopped, a part by name (`acid`). Wire: a last row of `factory::Why`.
 
 ## No longer holds
 

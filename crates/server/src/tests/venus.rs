@@ -305,6 +305,12 @@ fn acid_rain_burns_and_stops_what_has_no_roof() {
     for k in 0..7 {
         s.furnaces.entry(key(b[k])).or_default().slots[engine::furnace::IN] = Some(Stack::new(ITEMS.named("bog iron").unwrap(), 30));
     }
+    // (whose: all but the last this player's, by using them; a solar furnace and a reactor are nobody's, for the rain spares them)
+    for k in 0..7 {
+        s.note_owner(0, b[k]);
+    }
+    assert_eq!(s.acid.own.len(), 7);
+    assert!(engine::recipes::RECIPES.furnaces.iter().filter(|d| d.suns > 0.0 || crate::luna::is_reactor(d.block)).all(|d| !crate::acidrain::eats(d.block)));
     s.clients[0].creative = false;
     l[0].send(ToServer::Chat("/time set storm".into()));
     s.tick();
@@ -322,12 +328,13 @@ fn acid_rain_burns_and_stops_what_has_no_roof() {
         s.clients[0].phys.vel = DVec3::ZERO;
     };
     s.clients[0].creative = true;
+    to(&mut s, calm);
+    wait(&mut s, 1.5);
     to(&mut s, begins + 10.0);
     wait(&mut s, row.eats_s as f32 + 5.0);
     assert!(s.acid.eaten.is_empty() && s.clients[0].vitals.health == engine::vitals::MAX);
     s.clients[0].creative = false;
     to(&mut s, begins + 10.0);
-    s.acid = Default::default();
     keep(&mut s, at);
     wait(&mut s, 20.0);
     let hurt = engine::vitals::MAX - s.clients[0].vitals.health;
@@ -336,25 +343,43 @@ fn acid_rain_burns_and_stops_what_has_no_roof() {
     let up = s.world.block_at(at);
     s.world.set_block(Block { pos: up.pos + glam::IVec3::Z * 6, ..up }, BLOCKS.id("steel"));
     s.clients[0].vitals.health = engine::vitals::MAX;
-    to(&mut s, begins + 2.0);
-    s.acid = Default::default();
-    for _ in 0..14 {
-        wait(&mut s, 10.0);
-        keep(&mut s, at);
-    }
+    let rain = |s: &mut Server, from: f64| {
+        to(s, from);
+        for _ in 0..14 {
+            wait(s, 10.0);
+            keep(s, at);
+        }
+    };
+    // one the clock was set into stops nothing: nobody was told
+    assert!(s.acid.eaten.is_empty());
+    // another's machines are spared
+    let mine = std::mem::replace(&mut s.clients[0].player.name, "somebody else".into());
+    rain(&mut s, begins - 3.0);
+    assert!(s.acid.eaten.is_empty(), "their owner is away");
+    s.clients[0].player.name = mine;
+    to(&mut s, calm);
+    wait(&mut s, 1.5);
+    rain(&mut s, begins - 3.0);
     assert_eq!((s.clients[0].vitals.health, s.acid.eaten.len()), (engine::vitals::MAX, row.most));
     assert!(!s.acid.eaten.contains(&key(b[6])), "glass over it");
     let k = *s.acid.eaten.first().unwrap();
     assert_eq!(s.does(unkey(k)), Some(Waits(Why::Eaten, 0)));
     let save = Save::from_bytes(&s.snapshot().to_bytes()).unwrap();
-    assert_eq!(save.acid.len(), row.most);
+    assert_eq!((save.acid.len(), save.acid.iter().filter(|m| m.2).count()), (7, row.most));
     // mended by a plate, which goes; with none in hand its window opens as ever
     let by = s.world.block_centre(unkey(k)) + DVec3::splat(0.5);
     keep(&mut s, by);
-    assert!(!s.mend_eaten(0, unkey(k)));
+    s.mend_eaten(0, unkey(k));
+    assert!(s.acid.eaten.contains(&k));
+    drain(&l[0]);
     let hand = s.clients[0].hand as usize;
     s.clients[0].slots[hand] = Some(Stack::new(ITEMS.named("steel plate").unwrap(), 2));
     l[0].send(ToServer::Use(unkey(k)));
     s.tick();
     assert!(!s.told_to_wait(k) && s.clients[0].slots[hand].unwrap().n == 1);
+    wait(&mut s, 0.5);
+    assert!(s.clients[0].furnace == Some(unkey(k)) && drain(&l[0]).iter().any(|m| matches!(m, ToClient::Furnace { .. })), "its window opens, with its goods");
+    // one taken away is forgotten
+    s.note_acid(&[(b[0], engine::blocks::AIR)]);
+    assert!(!s.acid.own.contains_key(&key(b[0])) && !s.acid.eaten.contains(&key(b[0])));
 }

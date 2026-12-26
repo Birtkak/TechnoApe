@@ -512,6 +512,8 @@ struct Client {
     crust: Option<(Block, u32)>,
     /// The vent whose area it is in, by body and vent (`run_vents`): told as it comes in.
     vent: Option<(usize, usize)>,
+    /// What it was told of the acid rain where it is (`acid_rain`): 0 nothing or over, 1 it rains, 2 it comes.
+    acid: u32,
     /// The valley that floods on whose ground it is, by body and valley (`run_floods`): told as it comes in.
     valley: Option<(usize, usize)>,
     sent_rad: Option<(u32, u32, Option<(bool, u32)>)>,
