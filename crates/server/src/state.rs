@@ -274,6 +274,7 @@ impl Server {
             looks_due: false,
             street: Default::default(),
             reached: Default::default(),
+            away: Default::default(),
             tallies: Default::default(),
         }
     }

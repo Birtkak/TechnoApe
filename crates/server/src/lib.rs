@@ -64,6 +64,7 @@ mod diggers;
 mod doing;
 mod drills;
 mod avatars;
+mod away;
 mod drones;
 mod instruments;
 mod oil;
@@ -1024,6 +1025,8 @@ pub struct Server {
     street: street::Street,
     /// The worlds a ship's crew has reached, by name, and whether on its ground (`arrival`).
     reached: BTreeSet<(String, bool)>,
+    /// What was made while a player is away (`away`).
+    away: away::Away,
     /// What each player did here, by name (`tally`).
     tallies: BTreeMap<String, engine::tally::Tally>,
 }

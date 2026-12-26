@@ -462,6 +462,7 @@ impl Server {
                             (c.breath, c.core, c.dose) = self.taken_in.remove(&c.player.name).unwrap_or_default();
                             self.board_again(i);
                             self.ride_again(i);
+                            self.came_back(i);
                         } else if self.world.bodies[0].lava_top().is_some() {
                             // (a new one on a molten planet begins where the dead wake)
                             let p = self.wake_point(&mut changed);
@@ -1351,6 +1352,7 @@ impl Server {
         self.plan_losses();
         self.tell_robots();
         self.count_tallies();
+        self.tell_away();
         let events = std::mem::take(&mut self.events);
         self.send_events(&events);
         lap.mark("send_events");
@@ -1883,6 +1885,7 @@ impl Server {
             let feet = c.phys.pos;
             self.lay(self.world.block_at(feet + phys::up(&self.world, feet) * 0.5), c.slots.into_iter().flatten().collect(), (0, 0));
         } else {
+            self.went_away(&c.player.name);
             self.absent.insert(c.player.name.clone(), saved_in(&c, &self.world));
             self.taken_in.insert(c.player.name.clone(), taken_in(&c));
             self.say(format!("{} left", c.player.name));
