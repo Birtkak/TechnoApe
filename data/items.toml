@@ -1228,7 +1228,7 @@ leaves = "stick"
 name = "star iron"
 speed = 11.0
 grade = 3
-uses = 2400
+uses = 4800
 
 [[item]]
 name = "star iron pick"

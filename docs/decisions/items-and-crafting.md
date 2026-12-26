@@ -584,8 +584,8 @@ Replaces: 0141's crucible as a furnace block (eight clay at a workbench, its own
 The developer, 2026-12-26: "i think iron bog should give nuggets. are ingots not too OP", "give iron tools 1600 uses".
 - 1 bog iron melts into 3 `iron nugget` at 1400 C in 2 s; 9 nuggets make an ingot at the workbench or in the bloomery (5 s), an ingot splits
   into 9 by hand, as copper's. So 3 bog iron an ingot: hematite (1) and iron pebbles (4 bits off the ground) stay the better finds.
-- Material `iron`: 1600 uses (800 before). Material `steel`: 3200 (1600 before), so that it still lasts twice as long (taste default, not the
-  developer's word).
+- Material `iron`: 1600 uses (800 before). Material `steel`: 3200 (1600 before), so that it still lasts twice as long, and `star iron`:
+  4800 (2400 before), so that the rarer one still outlasts steel (taste defaults, not the developer's word).
 Replaces: 0284's 1 bog iron an ingot and its 800 uses, 0402's 1600 uses of steel.
 
 ### Items weigh their matter [0256, 2026-11-27]
