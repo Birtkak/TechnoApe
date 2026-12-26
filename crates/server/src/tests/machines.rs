@@ -3201,8 +3201,8 @@ fn a_gravimeter_tells_its_reading() {
 }
 
 /// The hydrogen balloon ([draft]): the place button on the packed balloon without a hydrogen tank says what it needs; with one in hand
-/// it is filled (the tank given back empty), the ape stands in its basket and it climbs, the box telling its height, pressure and
-/// temperature; emptied of gas it comes down, and the ape out, it packs into its block where it stands.
+/// it is filled (the tank given back empty), the ape stands in its basket and it climbs, told once how it flies and as its
+/// ballast goes; emptied of gas it comes down, and the ape out, it packs into its block where it stands.
 #[test]
 fn a_balloon_climbs_with_its_rider_and_packs_when_down() {
     let (mut s, l) = server_with(1);
@@ -3232,7 +3232,14 @@ fn a_balloon_climbs_with_its_rider_and_packs_when_down() {
     let lines = said(&l[0]);
     println!("{rose:.1} m in 10 s; {lines:?}");
     assert!(rose > 40.0 && s.clients[0].seat.is_some(), "it climbs with its rider: {rose}");
-    assert!(lines.iter().any(|t| t.starts_with("Balloon ") && t.contains("climbing") && t.contains("hydrogen")), "{lines:?}");
+    assert_eq!(lines.iter().filter(|t| t.contains("ballast")).count(), 1, "how it flies, once: {lines:?}");
+    // half its ballast gone and all of it: a card each
+    for (left, told) in [(4.0, "Half the ballast"), (0.0, "The ballast is gone")] {
+        s.balloons[0].flight.ballast = left;
+        (0..20).for_each(|_| s.tick());
+        let lines = said(&l[0]);
+        assert!(lines.iter().filter(|t| t.contains("allast")).count() == 1 && lines.iter().any(|t| t.starts_with(told)), "{lines:?}");
+    }
     // emptied, it comes down under its cloth
     s.balloons[0].flight.gas = 0.0;
     let mut t = 0;

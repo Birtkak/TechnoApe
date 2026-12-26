@@ -31,9 +31,11 @@ Players of a small game cannot look up a guide, so each system says itself what 
 
 - **Title:** what is the matter, 32 letters at most. **Below it:** what to do, one line of 60 letters at most.
   Leave the second line out when there is nothing to do.
+- No card for what one sees happen, asked for a moment ago, or reads in the pilot's strip (docked, the ship on the ground), and none that comes back every few seconds as a gauge: only what is new and asks for something.
 - Plain words, and no number the player cannot act on (no thrust, no tonnes).
 - `about` is a word for its subject. A new card about the same replaces the old one, so a held key or a retry never piles cards up.
 - `Tone`: `Info`, `Good`, `Care` (refused, or something needs you), `Bad` (danger). Danger stays longest.
+- What a card said no longer holds and one sees so (the trip called off): `Notice::over` takes it off, no second card says it.
 - At most three show at once. All of them can be read back in the opened chat (T).
 - A card shows four lines of 33 letters below its title, and cuts the rest: name two things of a long list, and how many more.
 - Cards and chat stand over what is told in the middle (linking a switch, a blueprint in hand, the mirror) where the screen is too narrow for both.
