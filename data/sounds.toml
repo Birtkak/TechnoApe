@@ -571,6 +571,18 @@ layer = [
 ]
 chain = [{ lowpass = 6000 }]
 
+# a player's ping ([draft]): one clear drop of water, heard on a world without air too
+[[sound]]
+name = "ui.ping"
+bus = "ui"
+gain = 0.22
+mix = -2
+layer = [
+  { wave = "sine", freq = [880, 1320], attack = 0.003, decay = 0.12 },
+  { wave = "sine", freq = [1320, 1320], attack = 0.004, decay = 0.5, delay = 0.09 },
+]
+chain = [{ lowpass = 7000 }]
+
 # --- the air: goes round, its loudness follows height and speed (ambience.rs swings it slower in a blow) ---
 # (bugs/2026-11-29_15-25-00, "improve wind and fire sounds": it was one steady hiss; 2026-12-06: a fan again.)
 # A texture (`wave = "air"`): noise made heavy below and shaped by resonances that wander, swelling with its own

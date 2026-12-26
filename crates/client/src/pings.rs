@@ -27,11 +27,13 @@ pub(crate) fn standing(list: &[Ping], now: Instant) -> impl Iterator<Item = &nav
     list.iter().filter(move |p| now.saturating_duration_since(p.at).as_secs_f32() < LASTS_S).map(|p| &p.mark)
 }
 
-/// The block the look from `eye` along `fwd` meets within `PING_M`: the ground's, something built, or the place a ship stands in.
+/// The block the look from `eye` along `fwd` meets within `PING_M`: the ground's, something built, or the place a ship stands in; none over the
+/// body's highest layer, where there are no blocks to name (a ship high up).
 fn looked_at(world: &World, eye: DVec3, fwd: DVec3) -> Option<engine::world::Block> {
     let ship = world.rigid.aim(eye, fwd, PING_M).map(|a| a.1);
     let ground = edit::aim(world, eye, fwd, ship.unwrap_or(PING_M)).map(|a| a.0);
-    ground.or_else(|| ship.map(|t| world.block_at(eye + fwd * t)))
+    let b = ground.or_else(|| ship.map(|t| world.block_at(eye + fwd * t)))?;
+    (0..world.bodies[b.body as usize].layers).contains(&b.pos.z).then_some(b)
 }
 
 impl App {
@@ -45,22 +47,26 @@ impl App {
                 self.link.send(ToServer::Ping(b));
                 self.gestures.point();
             }
-            None => self.notice(Notice::new(Tone::Care, "ping", "Too far away to ping", format!("Look at a place within {PING_M:.0} m"))),
+            None => self.notice(Notice::new(Tone::Care, "ping", "Nothing there to ping", format!("Look at the ground within {PING_M:.0} m"))),
         }
     }
 
-    /// A ping came in: it stands, and is heard; another's first one tells how to answer it.
+    /// A ping came in: it stands, and is heard; another's first one tells how to answer it. One of another world's is not seen from here.
     pub(crate) fn pinged(&mut self, id: u32, name: String, at: engine::world::Block) {
         let body = at.body as usize;
+        if self.world.frame_at(self.me.pos) != body {
+            return;
+        }
         let rel = self.world.block_centre(at) - self.world.bodies[body].centre;
         let mine = id == self.globe.id;
         let mark = nav::Waypoint { name: if mine { "Your ping".into() } else { name.clone() }, icon: RING, ..nav::Waypoint::new(String::new(), body, rel, id as usize) };
         put(&mut self.pings, Ping { at: Instant::now(), id, mark });
-        self.audio.play("chime.ring", None, if mine { 0.5 } else { 1.0 }, 1.0, false);
+        self.audio.play("ui.ping", None, if mine { 0.5 } else { 1.0 }, 1.0, false);
         // (not while its game still loads: the card would be gone before it is seen)
         if !mine && self.spawned && self.menu.is_none() && !std::mem::replace(&mut self.ping_told, true) {
-            let key = self.settings.key_text(settings::Act::Ping);
-            self.notice(Notice::new(Tone::Info, "ping", format!("{name} shows you a place"), format!("Press {key} to show one yourself")));
+            let key = self.settings.binds[settings::Act::Ping as usize].iter().flatten().next().map(|b| b.label());
+            let how = key.map_or("A key for it is in Settings, Controls".into(), |k| format!("Press {k} to show one yourself"));
+            self.notice(Notice::new(Tone::Info, "ping", format!("{name} shows you a place"), how));
         }
     }
 }
@@ -94,5 +100,10 @@ mod tests {
         assert!((w.block_centre(b).distance(eye) - 40.0).abs() < 2.0);
         assert!(looked_at(&w, eye, up).is_none(), "nothing in the sky");
         assert!(looked_at(&w, eye + up * PING_M, -up).is_none(), "too far");
+        // a ship over the highest layer
+        let mut w = w;
+        let top = w.bodies[0].centre + up * (w.bodies[0].layer_r(w.bodies[0].layers as f64) + 60.0);
+        w.rigid.spawn(glam::IVec3::splat(3), vec![1; 27], top, glam::DQuat::IDENTITY, false);
+        assert!(w.rigid.aim(top + up * 20.0, -up, PING_M).is_some() && looked_at(&w, top + up * 20.0, -up).is_none(), "no block is there to name");
     }
 }

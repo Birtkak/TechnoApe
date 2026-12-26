@@ -4074,7 +4074,9 @@ impl App {
             self.signs(&mut paint, &vp, eye);
             // 4. the nearest sixteen are drawn: more would crowd the view and the HUD's room for rectangles
             let mut here = here;
-            here.sort_by(|a, b| a.1.distance_squared(eye).total_cmp(&b.1.distance_squared(eye)));
+            // (the players' pings before all: they stand for seconds)
+            let ping = |w: &nav::Waypoint| self.pings.iter().any(|p| std::ptr::eq(&p.mark, w));
+            here.sort_by(|a, b| ping(b.0).cmp(&ping(a.0)).then(a.1.distance_squared(eye).total_cmp(&b.1.distance_squared(eye))));
             here.truncate(16);
             for (w, at, up) in here {
                 // a beam from where it stands to a height that grows with how far it is, so the tag stays
