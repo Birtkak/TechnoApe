@@ -743,3 +743,4 @@ States: `in force`; `amended by NNNN` (the topic document states the current for
 | 0732 | An item's page works out how many of which machines make so many of it a minute, down to the ore | [player-and-feel.md](player-and-feel.md) - An item's plan: how many machines for so many a minute | in force |
 | 0733 | Small upgrades for the ape's own body: nine kinds in 37 steps, made once in the journal's Upgrades tab, kept for good | [player-and-feel.md](player-and-feel.md) - Small upgrades for the ape's own body | in force |
 | 0734 | A shredder destroys what belts bring it; at an empty sorter's left it gets only what has no room further on | [items-and-crafting.md](items-and-crafting.md) - A shredder for what nobody wants | in force |
+| [draft] | From `world::CLAY_BEDS` on clay lies under the sand and soil of every bed | [rock-minerals-and-ore.md](rock-minerals-and-ore.md) - Clay lies under the sand of every bed | in force |

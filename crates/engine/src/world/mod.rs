@@ -252,6 +252,9 @@ pub const SWARM_12: u8 = 55;
 /// The generation of more vents on Venus and more moving faults and cracks on the other worlds (`vents::on`, `quakes::Row::more`; the developer, 2026-12-26:
 /// "is environment on alien worlds harsh enough"). They are marked from the start, so an older world keeps what it has.
 pub const HARSH: u8 = SWARM_1;
+/// The generation of clay under the sand and soil of every bed (`Body::bed`): before it, clay lay only in slow rivers, deep lakes and swamps, 107 and
+/// 268 m from the start in two of nine worlds whose nearest water was the sea, and without clay there is no crucible.
+pub const CLAY_BEDS: u8 = SWARM_11;
 /// The block grid's warp of a world of generation `gen` (`Body::warp`): the save and the welcome carry the
 /// generation, so the grid follows from it.
 pub fn grid_warp(gen: u8) -> f64 {
