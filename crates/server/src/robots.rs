@@ -913,6 +913,10 @@ impl Server {
                 lost.push((*at, robots::planned(*was)));
             }
         }
+        // (none known since a station or a chest was put there or lost: the same impact may have taken one)
+        if !lost.is_empty() {
+            self.robot_nets();
+        }
         for (b, block) in lost {
             if self.bots.plans.len() < LAID && self.world.block(b) != block && !self.bots.plans.contains_key(&key(b)) && self.net_of(b).is_some() {
                 self.bots.plan(key(b), Want { block, choice: None });

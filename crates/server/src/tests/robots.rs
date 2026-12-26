@@ -197,7 +197,11 @@ fn builder_robots_close_a_roof_a_meteorite_holed() {
         put(&mut s, b[2], 0, "glass", 64);
         put(&mut s, b[2], 1, "glass", 64);
         let glass = BLOCKS.id("glass");
-        let roof: Vec<Block> = (0..49).map(|k| Block { pos: b[2].pos + glam::IVec3::new(12 + k % 7, k / 7 - 3, 5), ..b[2] }).collect();
+        // (low over the ground: a crater takes what stands on it, not what hangs high over it)
+        let mid = Block { pos: b[2].pos + glam::IVec3::new(15, 0, 0), ..b[2] };
+        let body = &s.world.bodies[0];
+        let low = s.world.air_over_ground(0, (s.world.block_centre(mid) - body.centre).normalize()).pos.z + 3;
+        let roof: Vec<Block> = (0..49).map(|k| Block { pos: glam::IVec3::new(mid.pos.x + k % 7 - 3, mid.pos.y + k / 7 - 3, low), ..mid }).collect();
         roof.iter().for_each(|c| s.world.set_block(*c, glass));
         let whole = |s: &Server| roof.iter().filter(|c| s.world.block(**c) == glass).count();
         assert_eq!(whole(&s), 49);
