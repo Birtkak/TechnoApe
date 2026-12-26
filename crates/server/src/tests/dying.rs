@@ -136,7 +136,7 @@ fn a_respawn_wakes_at_the_claimed_sleeping_place_while_it_stands_else_at_the_spa
     l.send(ToServer::Use(bed));
     s.tick();
     let got = drain(l);
-    assert!(said(&got, "You cannot sleep here") && marks_of(&got).is_none() && s.clients[0].marks.home.is_none(), "not through a wall");
+    assert!(said(&got, "To make this home") && marks_of(&got).is_none() && s.clients[0].marks.home.is_none(), "not through a wall");
     for &c in &wall {
         s.world.set_block(c, AIR);
     }

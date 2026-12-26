@@ -396,6 +396,7 @@ impl Server {
                 // (in the wrong place first: no engine helps there)
                 _ if crate::boilers::is_water_pump(m) && self.pump_water(b).is_none() => Some((Why::NoIntake, 0)),
                 (_, Some(engine::shaft::Kind::Wheel { .. })) => self.shafts.dry(k).then_some((Why::NoStream, 0)),
+                _ if crate::wind::is_bearing(m) => self.mill_lacks(b).map(|w| (w, 0)),
                 _ if crate::geysers::is_turbine(m) => (self.geyser_share(b) <= 0.0).then_some((Why::NoGeyser, 0)),
                 (_, Some(engine::shaft::Kind::Load { .. })) => match self.shafts.led(&self.world, b) {
                     false => Some((Why::NoTurn, 0)),

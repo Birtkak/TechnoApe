@@ -859,6 +859,30 @@ def loader(k):
     lamp(k, 5, 15, 8.4, "glaze green rich", 4)
 
 
+def cargo(ink, up):
+    """A chest on a hazard plinth with an arrow on each side and its lid: up into the ship, or down out of it."""
+    def arrow(f):
+        mid, foot = f.w // 2, f.h - 2
+        for row in range(6):
+            y = 1 + row if up else foot - row
+            f.rect(mid - 1 - row, y, 2 * row + 2, 1, ink, 5)
+        f.rect(mid - 2, 7 if up else 1, 4, f.h - 8, ink, 5)
+
+    def paint(k):
+        k.box((1, 0, 1), (30, 4, 30), DARK, 2, side=lambda f: f.stripes(0, 0, f.w, f.h))
+        k.box((3, 4, 3), (26, 18, 26), STEEL, 2, 0.03, every=frame(STEEL, 3))
+        for at, size, face in (((7, 6, 2.4), (18, 14, 1), "front"), ((7, 6, 28.6), (18, 14, 1), "back")):
+            k.box(at, size, DARK, 1, **{face: arrow})
+        for x in (2.4, 28.6):
+            k.box((x, 6, 7), (1, 14, 18), DARK, 1, side=arrow)
+        # the lid with its arrow, and a lamp at two corners
+        k.box((5, 22, 5), (22, 3, 22), ink, 3, 0.05, top=lambda f: (f.rect(2, 2, f.w - 4, f.h - 4, DARK, 1), arrow(f)))
+        for x, z in ((4, 4), (25, 25)):
+            k.box((x, 22, z), (3, 6, 3), "bronze rich", 3)
+            k.box((x + 0.5, 28, z + 0.5), (2, 2, 2), ink, 6)
+    return paint
+
+
 def shredder(k):
     k.box((1, 0, 1), (30, 4, 30), DARK, 2, side=lambda f: f.stripes(0, 0, f.w, f.h))
     k.box((3, 4, 3), (26, 12, 26), STEEL, 2, 0.05, every=frame(STEEL, 3), side=lambda f: f.louvres(7, 4, 12, 5, DARK, 2))
@@ -2122,6 +2146,8 @@ MODELS = {
     "folded landing leg": ("a leg drawn up, its dish close under the hull", folded_leg),
     "side thruster": ("a small bell lying on its side on a steel plate, four copper feed pipes", thruster),
     "fuel tank": ("a white drum in steel rims with a level glass and a valve; tanks side by side draw as one, rounded at its corners", tank),
+    "cargo loader": ("a steel chest on a hazard plinth, yellow arrows up", cargo("yellow petal rich", True)),
+    "cargo unloader": ("a steel chest on a hazard plinth, green arrows down", cargo("glaze green rich", False)),
     "fuel loader": ("a steel cabinet on a hazard plinth, a hose on its reel, two canisters in their cradle", loader),
     "shredder": ("a yellow hopper on a steel body, two toothed drums in its mouth that turn into each other", shredder),
     "enriched uranium": ("a dark button, green on top", button),

@@ -192,7 +192,8 @@ pub(crate) fn looked(w: &World, look: edit::Look, live: Option<f64>) -> Looked {
             let dry = engine::boiler::formed(m) && boiler_water(w, b).is_none();
             let told_needs = told_needs.filter(|n| !(dry && n.1 == engine::factory::Why::NoWater));
             // (a shaft's engine or machine: its power, and that a shaft carries it, not a wire, ADR 0398)
-            let power = match engine::shaft::SHAFTS.of(m).map(|p| p.kind) {
+            // (a windmill gives what its wind does: its row's figures are only the limit its hub holds)
+            let power = match engine::shaft::SHAFTS.of(m).filter(|p| p.block != BLOCKS.id("windmill bearing")).map(|p| p.kind) {
                 // (its torque falls evenly to nothing at `speed`, so it gives most at half of it)
                 Some(engine::shaft::Kind::Engine { torque, speed }) => format!("Shaft +{:.0} W, ", torque * speed / 4.0),
                 Some(engine::shaft::Kind::Load { torque, speed, .. }) => format!("Shaft -{:.0} W, ", torque * speed),
@@ -376,12 +377,15 @@ fn still_wants(w: &World, b: Block) -> String {
     if wants.is_empty() { String::new() } else { format!("Needs {list}, {way}") }
 }
 
-/// The water the steel boiler at `b` holds (ADR 0430): percent of its inlets' room, as the server told their fill (`ToClient::Pipes`);
+/// The water the steel boiler at `b` holds (ADR 0430): percent of its inlets' room (another liquid counts as none), as the server told their fill (`ToClient::Pipes`);
 /// none with no intake.
 pub fn boiler_water(w: &World, b: Block) -> Option<u32> {
     let inlets = engine::boiler::inlets(w, b);
-    (!inlets.is_empty()).then(|| inlets.iter().map(|c| w.told_pipes.get(c).map_or(0, |p| p.0 as u32)).sum::<u32>() / inlets.len() as u32)
+    (!inlets.is_empty()).then(|| inlets.iter().map(|c| w.told_pipes.get(c).filter(|p| p.5 == engine::fluids::WATER).map_or(0, |p| p.0 as u32)).sum::<u32>() / inlets.len() as u32)
 }
+
+/// The fill of its inlets, percent, from which a steel boiler does not want for water: a second's boiling is 2 or 3 of it.
+const BOILER_WET: u32 = 5;
 
 /// What holds the steel boiler at `b` back (ADR 0430, `boiler::holds`): fire (out or under 100 C), water, or demand,
 /// the least of them; "At full power" when none does; `short` for the panel, which says nothing of that, nor of a fire that is out (the server tells what it needs).
@@ -394,8 +398,9 @@ pub fn boiler_holds(w: &World, b: Block, short: bool) -> String {
         (None, false) => "at full power".to_string(),
         (Some((0, _)), true) => if lit { "Heating up" } else { "" }.into(),
         (Some((0, _)), false) => (if lit { "the fire is still heating up" } else { "the fire is out" }).into(),
-        // (`water` is its share of steam left for the shaft: with its intakes full, turbines and pipes took the rest)
-        (Some((1, _)), true) => if boiler_water(w, b).is_none_or(|n| n < 50) { "Needs more water" } else { "" }.into(),
+        // (`water` is its share of steam left for the shaft: with water in its intakes, turbines and pipes took the rest)
+        (Some((1, _)), true) => if boiler_water(w, b).is_none_or(|n| n < BOILER_WET) { "Needs more water" } else { "" }.into(),
+        (Some((1, _)), false) if boiler_water(w, b).is_some_and(|n| n >= BOILER_WET) => format!("shaft gets {water} % of the steam"),
         (Some((1, _)), false) => format!("too little water: {water} % power"),
         (Some(_), true) => format!("{used}% of its power used"),
         (Some(_), false) => format!("only {used} % of its power is used"),
@@ -624,8 +629,7 @@ impl App {
         self.world.meter = self.inv.get(self.slot).copied().flatten().is_some_and(|s| engine::items::ITEMS.named("multimeter") == Some(s.item));
         let meter = self.world.meter;
         // (and a machine's own reading, [draft]: its casing's heat, its vacuum, a chip fab's air; a fab's body reads as the fab)
-        let read = |m: u16| matches!(engine::power::MACHINES.of(m).map(|m| m.kind), Some(engine::power::Kind::Use { .. } | engine::power::Kind::Dynamo { .. } | engine::power::Kind::Panel { .. })) || matches!(engine::shaft::SHAFTS.of(m).map(|p| p.kind), Some(engine::shaft::Kind::Load { .. })) || BLOCKS.get(m).is_some_and(|d| d.name == "chip fab body") || engine::recipes::RECIPES.furnace(m).is_some() || engine::boiler::formed(m) || engine::multiblocks::formed(m).is_some() || engine::stores::is_chest(m);
-        let cable = self.aim.map(|(b, _)| b).filter(|b| read(self.world.block(*b)) || engine::power::MACHINES.of(self.world.block(*b)).is_some_and(|m| meter || matches!(m.kind, engine::power::Kind::Wire { .. })));
+        let cable = self.aim.map(|(b, _)| b).filter(|b| engine::factory::asks(self.world.block(*b)) || engine::power::MACHINES.of(self.world.block(*b)).is_some_and(|m| meter || matches!(m.kind, engine::power::Kind::Wire { .. })));
         // (a pole line, [draft]: read as its own span, the reading told at its first pole)
         let cable = self.aim_line.map(|l| l.0).or(cable);
         if (cable, self.aim_line) != (s.cable, s.span) {
@@ -5213,7 +5217,7 @@ mod looked_tests {
         let b = w.bodies[0].clone();
         let top = w.block_at(b.centre + DVec3::Z * (b.height(DVec3::Z) - 0.5));
         let at = Block { pos: top.pos + IVec3::Z * 3, ..top };
-        for (m, says) in [("portable boiler", "Shaft +375 W, "), ("portable boiler 1", "Shaft +375 W, "), ("steel boiler", "Shaft +3000 W, Needs a safety valve: bursts at 20 bar, Needs a boiler intake, "), ("crusher", "Shaft -150 W, Wire -180 W, "), ("sawmill", "Shaft -150 W, Wire -180 W, "), ("trip hammer", "Shaft -150 W, Wire -180 W, "), ("wire drawer", "Shaft -150 W, Wire -180 W, "), ("bellows", "Shaft -150 W, "), ("dynamo", "Shaft -240 W, Wire +200 W, "), ("boiler generator", "Shaft -2970 W, Wire +2500 W, "), ("vacuum pump", "Wire -100 W, "), ("electric lamp dim", "Wire -60 W, "), ("electric lamp lit", "Wire -60 W, "), ("copper cable", "Cable 3600 W, "), ("boiler turbine", "Wire +15000 W, "), ("electric motor", "Shaft +900 W, Wire -1000 W, "), ("wooden shaft", ""), ("gearbox", "")] {
+        for (m, says) in [("windmill bearing", ""), ("windmill bearing 1", ""), ("portable boiler", "Shaft +375 W, "), ("portable boiler 1", "Shaft +375 W, "), ("steel boiler", "Shaft +3000 W, Needs a safety valve: bursts at 20 bar, Needs a boiler intake, "), ("crusher", "Shaft -150 W, Wire -180 W, "), ("sawmill", "Shaft -150 W, Wire -180 W, "), ("trip hammer", "Shaft -150 W, Wire -180 W, "), ("wire drawer", "Shaft -150 W, Wire -180 W, "), ("bellows", "Shaft -150 W, "), ("dynamo", "Shaft -240 W, Wire +200 W, "), ("boiler generator", "Shaft -2970 W, Wire +2500 W, "), ("vacuum pump", "Wire -100 W, "), ("electric lamp dim", "Wire -60 W, "), ("electric lamp lit", "Wire -60 W, "), ("copper cable", "Cable 3600 W, "), ("boiler turbine", "Wire +15000 W, "), ("electric motor", "Shaft +900 W, Wire -1000 W, "), ("wooden shaft", ""), ("gearbox", "")] {
             w.set_block(at, BLOCKS.id(m));
             let note = looked(&w, edit::Look::Block(at), Some(21.5)).note;
             assert_eq!(note, says.trim_end_matches(", "), "{m}");
@@ -5294,7 +5298,13 @@ mod looked_tests {
         (w.told_pipes.insert(inlets[0], (80, 0, 0, 20, [0; 3], 0)), w.told_pipes.insert(inlets[1], (40, 0, 0, 20, [0; 3], 0)));
         assert_eq!(boiler_water(&w, b), Some(60));
         w.told_boilers.insert(b, (40, 70));
-        assert_eq!(says(&w).1, "", "water enough: a turbine takes the steam");
+        assert_eq!(says(&w), ("Shaft gets 40 % of the steam".to_string(), String::new()));
+        // (a tenth full is plenty for a second's boiling; full of oil is none)
+        (w.told_pipes.insert(inlets[0], (10, 0, 0, 20, [0; 3], 0)), w.told_pipes.insert(inlets[1], (10, 0, 0, 20, [0; 3], 0)));
+        assert_eq!(says(&w).1, "");
+        (w.told_pipes.insert(inlets[0], (80, 0, 0, 20, [0; 3], 1)), w.told_pipes.insert(inlets[1], (80, 0, 0, 20, [0; 3], 1)));
+        assert_eq!(says(&w), ("Too little water: 40 % power".to_string(), "Needs more water".to_string()));
+        (w.told_pipes.insert(inlets[0], (80, 0, 0, 20, [0; 3], 0)), w.told_pipes.insert(inlets[1], (40, 0, 0, 20, [0; 3], 0)));
         w.told_boilers.remove(&b);
         let note = looked(&w, edit::Look::Block(inlets[0]), Some(21.5)).note;
         assert!(note.ends_with("Water 60%"), "{note}");

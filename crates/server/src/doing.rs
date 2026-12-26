@@ -70,6 +70,9 @@ impl Server {
         if engine::tether::is_elevator(m) {
             return self.hold_line(b);
         }
+        if engine::ship::cargo_loader(m).is_some() {
+            return self.cargo_line(b);
+        }
         if let Some(kind) = robots::chest(m) {
             return self.chest_reached(b, kind);
         }

@@ -87,7 +87,7 @@ impl Server {
     }
 
     /// The cells of launch pad the loader at `b` touches: beside it, or beside the ground it stands on.
-    fn pads_by(&self, b: Block) -> Vec<Block> {
+    pub(super) fn pads_by(&self, b: Block) -> Vec<Block> {
         let near = SIDES.iter().filter(|s| s.z == 0).flat_map(|s| [*s, *s - IVec3::Z]);
         near.filter_map(|s| step(&self.world, b, s)).filter(|p| self.world.block(*p) == *ship::PAD_ID).collect()
     }

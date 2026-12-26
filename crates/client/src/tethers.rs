@@ -46,6 +46,18 @@ const OVER: (f64, f64) = (75.0, 1.8);
 /// A cabin is drawn on past its last word this long at the most, s (it is told each second).
 const PAST_S: f64 = 1.5;
 
+/// The sound of what climbs the tower, and how far off it is gone, m.
+pub(crate) const CLIMB: &str = "climber.run";
+const CLIMB_M: f32 = 200.0;
+/// A climber gathers its speed over this long, s, and has then come as far as one at full speed all the way (`Away::lets_go` counts on it).
+const GATHER_S: f64 = 20.0;
+
+/// How high a climber is `gone` seconds after it left, m, one that lets go after `ends`.
+fn climbed(gone: f64, ends: f64) -> f64 {
+    let over = GATHER_S.min(ends).max(1e-3);
+    if gone >= over { gone * CLIMBS } else { CLIMBS * gone * gone * (2.0 * over - gone) / (over * over) }
+}
+
 /// A model to draw: which, on which body, where the middle of its floor is, and its three sides, in the body's frame.
 pub type Shown = (&'static str, usize, DVec3, DVec3, DVec3, DVec3);
 
@@ -59,9 +71,20 @@ pub struct Tethers {
     pub aways: Vec<(Away, Instant)>,
     /// This player and where its feet are, while it sits: the cabin it rides is drawn there, not where the last word had it.
     pub me: Option<(u32, DVec3)>,
+    /// What climbs now, as it was last drawn: on which body, where, and the share of the full speed it goes at.
+    cars: Vec<(usize, DVec3, f32)>,
+    /// The share of the full speed the cabin this player rides goes at.
+    pub(crate) ride: f32,
 }
 
 impl Tethers {
+    /// The climbers and cabins on their way up or down the tower, as `ear` on `body` hears them.
+    pub(crate) fn heard(&self, body: usize, ear: DVec3, hall: &mut crate::models::Hall) {
+        for (_, at, pace) in self.cars.iter().filter(|c| c.0 == body && c.2 > 0.0) {
+            hall.add_at(CLIMB, *at - ear, CLIMB_M, *pace);
+        }
+    }
+
     /// The server's word on the pods and rockets that set out.
     pub fn away(&mut self, v: Vec<Away>, now: Instant) {
         self.aways.extend(v.into_iter().map(|a| (a, now)));
@@ -92,6 +115,8 @@ impl Tethers {
     pub fn shown(&mut self, w: &World, cams: &[(DVec3, DMat3)], now: Instant) -> Vec<Shown> {
         let mut out = Vec::new();
         let age = |t: Instant| now.duration_since(t).as_secs_f64();
+        self.cars.clear();
+        self.ride = 0.0;
         let hung = &self.hung;
         self.aways.retain(|a| age(a.1) < a.0.left + engine::pods::STANDS_S);
         for (a, f, _) in self.falling(w, now) {
@@ -158,11 +183,13 @@ impl Tethers {
             // (a pod for this body is let go low down, one for the yard goes up to it, and one for another world to the far end, to be slung off)
             for (a, told) in self.aways.iter().filter(|a| a.0.from == Some(h.at)) {
                 let gone = a.secs - a.left + age(*told);
-                let (up_m, ends) = (gone * CLIMBS, a.lets_go(top, long));
+                let ends = a.lets_go(top, long);
+                let up_m = climbed(gone, ends / CLIMBS);
                 let at = foot + x * CLIMBER_OUT + up * up_m.min(ends);
                 let flung = gone - ends / CLIMBS;
                 let slung = a.what == What::Pod && a.pad.body != h.at.body && (0.0..SLUNG_S).contains(&flung);
                 if up_m < ends && at.distance(cam) < CARS_M {
+                    self.cars.push((body, at, 1.0));
                     out.push((CLIMBER, body, at, x * CLIMBER_BIG, up * CLIMBER_BIG, y_side * -CLIMBER_BIG));
                 } else if slung {
                     // (on along the way the tether swings, and out)
@@ -179,6 +206,12 @@ impl Tethers {
                     _ => DVec3::from_array(c.from) + up * (c.up + c.speed * past).max(0.0),
                 };
                 if feet.distance(cam) < CARS_M {
+                    // (it stands where its rider got in and at the top: no sound then)
+                    let pace = ((c.speed.abs() / CLIMBS).min(1.0) as f32).sqrt();
+                    self.cars.push((body, feet, pace));
+                    if self.me.is_some_and(|m| m.0 == c.rider) {
+                        self.ride = pace;
+                    }
                     // (its open side to the tower)
                     let z = (foot - feet).reject_from(up).normalize_or(y_side);
                     out.push((CABIN, body, feet, up.cross(z) * CABIN_BIG, up * CABIN_BIG, z * CABIN_BIG));
@@ -221,8 +254,25 @@ mod tests {
         assert_eq!((count(&v, CLIMBER), count(&v, CABIN)), (1, 1));
         let cabin = v.iter().find(|s| s.0 == CABIN).unwrap().2;
         assert!((cabin.distance(DVec3::from_array(from)) - 60.0).abs() < 0.1);
+        // both are heard, the cabin by one beside it alone, and neither on another body
+        let heard = |t: &Tethers, body: usize, ear: DVec3| { let mut h = crate::models::Hall::default(); t.heard(body, ear, &mut h); h.heard(&[]).iter().map(|h| h.1).sum::<f32>() };
+        let (by, far, away) = (heard(&t, 0, cabin), heard(&t, 0, cabin + up * 1000.0), heard(&t, 1, cabin));
+        assert!(by > 0.1 && far == 0.0 && away == 0.0, "{by} {far} {away}");
         t.me = Some((3, DVec3::from_array(from)));
         assert_eq!(t.shown(&w, &cams, later).iter().find(|s| s.0 == CABIN).unwrap().2, DVec3::from_array(from));
+        // (what one rides oneself is felt; a cabin that stands is silent, and so is the tower once the climber let go)
+        assert!(t.ride > 0.1, "{}", t.ride);
+        let ears = |t: &Tethers| t.cars.iter().map(|c| heard(t, 0, c.1)).sum::<f32>();
+        assert!(ears(&t) > 0.1);
+        let mut stands = Tethers::default();
+        stands.away(vec![Away { what: What::Pod, from: Some(at), pad: at, secs: 60.0, left: 60.0 }], now);
+        stands.told(hung(Some(tether::Cabin { rider: 3, from, up: 50.0, speed: 0.0 })), now);
+        stands.me = t.me;
+        stands.shown(&w, &cams, now + std::time::Duration::from_secs(40));
+        assert_eq!((ears(&stands), stands.ride), (0.0, 0.0));
+        // a climber starts from rest, never goes back, and is where it lets go in time
+        assert!(climbed(1.0, 25.0) < 20.0 && (climbed(24.0, 25.0) - 24.0 * CLIMBS).abs() < 1e-9 && (climbed(3.0, 3.0) - 3.0 * CLIMBS).abs() < 1e-9);
+        assert!((0..250).all(|k| climbed(k as f64 * 0.1, 25.0) < climbed(k as f64 * 0.1 + 0.1, 25.0)));
         let mut then = |s: f64| { let v = t.shown(&w, &cams, now + std::time::Duration::from_secs_f64(s)); (count(&v, CLIMBER), v.iter().find(|s| s.0 == "cargo pod").map(|s| s.2)) };
         // (as high as this small world's tether carries it, if that is lower)
         let ends = Away { what: What::Pod, from: Some(at), pad: at, secs: 60.0, left: 60.0 }.lets_go(Tether::of(&w, 0).unwrap().balance - w.bodies[0].radius, f64::MAX);

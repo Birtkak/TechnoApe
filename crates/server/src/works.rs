@@ -67,7 +67,7 @@ impl Works {
                 catchers.push(c);
             } else if wired {
                 self.machines.push((c, m));
-            } else if BLOCKS.get(m).is_some_and(|d| d.window.as_deref() == Some("chest")) && !ship::is_air(m) && !ship::is_loader(m) {
+            } else if BLOCKS.get(m).is_some_and(|d| d.window.as_deref() == Some("chest")) && !ship::is_air(m) && !ship::is_loader(m) && ship::cargo_loader(m).is_none() {
                 self.chests.push(c);
             }
         }
@@ -141,8 +141,8 @@ fn sun(w: &World, b: &Rigid) -> (f64, f64) {
     if along < 0.0 && (from - s * along).length() < w.bodies[n].radius {
         return (0.0, 0.0);
     }
-    // (over the dust that dims the ground)
-    (flux / engine::duststorm::light(w, n, w.time).max(0.01), (b.rot * DVec3::Z).dot(s))
+    // (over the clouds and the dust that dim the ground)
+    (flux / engine::power::through(w, n, w.time).max(1e-3), (b.rot * DVec3::Z).dot(s))
 }
 
 impl Server {
