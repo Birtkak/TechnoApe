@@ -30,6 +30,10 @@ impl Check {
     }
 }
 
+/// The name of the checklist's line that says what the match speed key does on the pad: a ship that knows two launch pads can fly between
+/// them by itself (the server's `cargo`).
+pub const CARGO: &str = "Cargo run";
+
 /// What a lift-off tells (`net::ToClient::LiftOff`).
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub enum Told {

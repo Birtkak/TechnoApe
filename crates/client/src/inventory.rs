@@ -382,6 +382,8 @@ fn holds(m: u16) -> &'static str {
         "robot station" => "Robots go in here",
         "charging bench" => "Tools and suits to charge",
         "fuel loader" => "Fuel for the ship",
+        "cargo loader" => "Cargo for the ship",
+        "cargo unloader" => "Cargo off the ship",
         "pod pad" => "One of each thing you want",
         "balloon burner" => "Wood, charcoal or coal",
         "hydrogen valve" => "Full hydrogen tanks",
@@ -400,7 +402,7 @@ fn holds(m: u16) -> &'static str {
 
 #[test]
 fn a_window_says_what_goes_in() {
-    for n in ["launch gantry", "landing pad", "robot station", "charging bench", "fuel loader", "pod pad", "balloon burner", "hydrogen valve", "supply chest", "request chest", "storage chest", "cargo catcher", "mass driver", "airship engine", "ship life support", "habitat air unit", "space elevator"] {
+    for n in ["launch gantry", "landing pad", "robot station", "charging bench", "fuel loader", "cargo loader", "cargo unloader", "pod pad", "balloon burner", "hydrogen valve", "supply chest", "request chest", "storage chest", "cargo catcher", "mass driver", "airship engine", "ship life support", "habitat air unit", "space elevator"] {
         let m = BLOCKS.id(n);
         assert_ne!(holds(m), "", "{n}");
         // (turned too, and left of the buttons)

@@ -824,6 +824,18 @@ windows or delta-v; nobody waits for real hours. Which satellites, and every num
   probe and the gantries' destinations, after the rest; 1 and 2 still read). (Its button is the map's now: player-and-feel.md, "Mission control is a view of the map".)
 - Not done: satellites are not recorded in replays.
 
+### Ships go back and forth by themselves [draft, 2026-12-26]
+The developer (2026-12-23): late in the game "ships landing and leaving every couple of minutes", and cheap; on 2026-12-26: "SWARM IMPROVE THE GAME". The rest is
+Claude's pick, for the developer to judge (`server::cargo`).
+- **Taught by flying it once.** There is no timetable and no screen: a ship knows the last two launch pads it left from, and one key at the helm (match speed's, which does
+  nothing on a pad) sets it going between them. Not chosen: a list of stops on the map (a new screen, and most routes have two ends).
+- **It stands where it stood.** Each end is the cockpit's cell and the way it looks, not a place on the map, so belts, loaders and what is built round a pad fit for ever.
+- **Loaders beside the pad, as the fuel loader,** not funnels on the hull: any ship of any shape fits any pad. First it is emptied, then filled, then fuelled.
+- **It leaves full,** or a minute after the last stack, never empty from a pad with a loader; with fuel for both ways, or for one where a fuel loader stands at the other end.
+- **It never takes anyone along by surprise,** and it is no news: no count for all, no arrival. What stops it is told once, after a minute.
+- The storms, stones and leaks of a trip only trouble a ship with a crew, as before.
+- Saved as the named part `runs`. A ship that breaks up or loses its cockpit forgets its run.
+
 ### Orbits of any shape, picked at mission control (ADR 0611, 2026-12-23)
 
 The developer: what is in orbit needs the sideways speed for it, and orbits come in different shapes and paths, "if you want to scan a planet"; a

@@ -71,6 +71,10 @@ impl Launch {
             _ => engine::ship::Pad::Off,
         }
     }
+    /// What its checklist last said that keeps it on the ground.
+    pub(super) fn no(&self) -> Option<String> {
+        self.list.iter().find(|c| c.go == Go::No).map(|c| format!("{}: {}", c.name, c.say))
+    }
     pub(super) fn rising(&self) -> bool {
         matches!(self.phase, Phase::Rising { .. })
     }
@@ -271,6 +275,7 @@ impl Server {
             0 => Check::new("Crew", Go::Go, format!("{} on the ship", said(&aboard))),
             n => Check::new("Crew", Go::Care, format!("{} {} still standing next to the ship", said(&beside), if n == 1 { "is" } else { "are" })),
         });
+        list.extend(self.run_check(s));
         // (Luna is mapped by the probe that landed there)
         let moon = self.moon(here);
         if here == 0 && moon != 0 {
@@ -308,7 +313,7 @@ impl Server {
                 c.link.send(ToClient::LiftOff(Told::List(s.launch.list.clone())));
             }
         }
-        let no = s.launch.list.iter().find(|c| c.go == Go::No).map(|c| format!("{}: {}", c.name, c.say));
+        let no = s.launch.no();
         if held {
             match no {
                 Some(no) if begin => {
@@ -335,7 +340,7 @@ impl Server {
             Some("the pilot stopped it".to_string())
         } else if picked && s.to.is_none() {
             Some("the trip was called off".into())
-        } else if pilot.is_none() {
+        } else if pilot.is_none() && s.goes.is_none() {
             Some("nobody is at the helm".into())
         } else {
             no
@@ -377,7 +382,7 @@ impl Server {
 
     /// Whether ship `s`'s lift-off is everyone's business: its first, or a trip to another body.
     fn news(&self, s: &Ship, body: &Rigid) -> bool {
-        s.launch.first || self.leaves(s, self.world.near(body.pos))
+        !self.plies(s) && (s.launch.first || self.leaves(s, self.world.near(body.pos)))
     }
 
     /// Whether ship `s`'s autopilot is to take it away from body `here`: to another, or up to the space station.

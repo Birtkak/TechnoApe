@@ -2,7 +2,7 @@
 //! "LIFT-OFF" with who left for where, the ticks of the count, and how hard the engines nearby roar and shake the view.
 use crate::app::App;
 use crate::hud::{self, Paint, LINE};
-use engine::liftoff::{Check, Go, Told, Unfit, LIT_S};
+use engine::liftoff::{Check, Go, Told, Unfit, CARGO, LIT_S};
 use std::time::Instant;
 
 /// How long the list of a ship that cannot fly stays, s (its pilot does not sit in it); one in a cockpit is told anew each second.
@@ -261,6 +261,8 @@ const COUNT_WIDE: f32 = 140.0;
 struct Says<'a> {
     start: &'a str,
     stop: &'a str,
+    /// The key of the cargo run, before what it does (`CARGO`'s line); empty: it is not this one's to press.
+    run: &'a str,
     drawn: bool,
 }
 
@@ -281,7 +283,9 @@ fn list(p: &mut Paint, v: &[Check], counting: bool, seated: bool, says: Says) ->
     let name = wrong.iter().map(|c| hud::text_width(&c.name)).fold(0.0, f32::max) + 16.0;
     let room = ((p.w / 2.0 - COUNT_WIDE - 16.0 - 24.0 - name) / hud::text_width("n")).max(8.0) as usize;
     let rows: Vec<(&Check, Vec<String>)> = wrong.iter().map(|c| (*c, hud::wrap(&c.say, COLS.min(room)))).collect();
-    let heads: Vec<(&str, [f32; 4])> = [(head, ink), (key, WHITE)].into_iter().filter(|l| !l.0.is_empty()).collect();
+    // (a ship that knows two pads can go on by itself: on the ground alone)
+    let run = v.iter().find(|c| c.name == CARGO && !counting && !says.run.is_empty()).map_or(Vec::new(), |c| hud::wrap(&format!("{}{}", says.run, c.say), room));
+    let heads: Vec<(&str, [f32; 4])> = [(head, ink), (key, WHITE)].into_iter().chain(run.iter().map(|l| (l.as_str(), WHITE))).filter(|l| !l.0.is_empty()).collect();
     let say = rows.iter().flat_map(|r| &r.1).map(|l| name + hud::text_width(l)).fold(0.0, f32::max);
     let w = heads.iter().map(|l| hud::text_width(l.0)).fold(say, f32::max) + 24.0;
     let lines = heads.len() + rows.iter().map(|r| r.1.len()).sum::<usize>();
@@ -355,8 +359,8 @@ impl App {
         let key = |k: &str| crate::guide::keyed(k, &self.settings);
         // (in survival the reading of the radiation is the highest there)
         let bars = self.radiation_top(p.h).map_or(BAR, |y| p.h - y + 8.0);
-        let (start, stop) = if self.is_mate() { (String::new(), String::new()) } else { (key("{jump}: lift off"), key("{sprint}: stop")) };
-        let says = Says { start: &start, stop: &stop, drawn: self.shipcheck.up() };
+        let (start, stop, run) = if self.is_mate() { Default::default() } else { (key("{jump}: lift off"), key("{sprint}: stop"), key("{match_speed}: ")) };
+        let says = Says { start: &start, stop: &stop, run: &run, drawn: self.shipcheck.up() };
         self.liftoff.draw(p, Instant::now(), self.helm.as_ref().map(|h| h.body), says, bars);
     }
 }
@@ -366,7 +370,7 @@ mod tests {
     use super::*;
     use std::time::Duration;
 
-    const SAYS: Says = Says { start: "Space: lift off", stop: "Ctrl: stop", drawn: true };
+    const SAYS: Says = Says { start: "Space: lift off", stop: "Ctrl: stop", run: "X: ", drawn: true };
 
     /// The engines come up over the last seconds of their own ship's count only, and a stop puts them out.
     #[test]
@@ -455,6 +459,9 @@ mod tests {
         let fine = [line("Destination", Go::Go), line("Fuel", Go::Go)];
         assert_eq!(said(&fine, false, SAYS), "READYSpace:liftoff");
         assert_eq!(said(&fine, true, SAYS), "Ctrl:stop");
+        let run = [line("Fuel", Go::Go), Check::new(CARGO, Go::Go, "cargo run to Luna")];
+        assert_eq!(said(&run, false, SAYS), "READYSpace:liftoffX:cargoruntoLuna");
+        assert_eq!((said(&run, true, SAYS), said(&run, false, Says { run: "", ..SAYS })), ("Ctrl:stop".into(), "READYSpace:liftoff".into()), "not in the count, nor to a copilot");
         let bad = [line("Fuel", Go::Go), line("Balance", Go::Care), line("Reach", Go::Care), line("Way up", Go::No)];
         assert_eq!(said(&bad, false, SAYS), "NOTREADYWayupitReachit");
         assert_eq!(said(&bad[..3], false, Says { drawn: false, ..SAYS }), "READYSpace:liftoffBalanceitReachit");

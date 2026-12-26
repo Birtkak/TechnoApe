@@ -8,6 +8,7 @@ news = [
   { day = "2026-12-26", text = "On a trip: right click opens your factories" },
   { day = "2026-12-26", text = "{map} at the helm: prepare your landing in flight" },
   { day = "2026-12-26", text = "Wings to wear in Titan's thick air" },
+  { day = "2026-12-26", text = "Cargo ships fly by themselves between two pads" },
   { day = "2026-12-26", text = "A shredder for by-products nobody wants" },
   { day = "2026-12-26", text = "Clay at every shore (in a new world)" },
   { day = "2026-12-26", text = "Bump into friends, animals and rovers" },

@@ -90,6 +90,7 @@ mod places;
 mod airships;
 mod liftoff;
 mod loader;
+mod cargo;
 mod chutes;
 mod robots;
 mod blueprint;
@@ -963,6 +964,8 @@ pub struct Server {
     left: sites::Left,
     tanks: BTreeMap<PileKey, f64>,
     flown: BTreeSet<PileKey>,
+    /// The ships that stand and know a cargo run, by their cockpits ([draft], `cargo`).
+    runs: cargo::Stands,
     /// The ships and the station as every client was last told them (`places`).
     places_sent: Vec<engine::ship::Place>,
     /// The bags of the airships among them (ADR 0612, `airships`), by body, and of those that stand as blocks, by their wheel.

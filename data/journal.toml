@@ -2284,6 +2284,17 @@ title = "A pad that fuels the ship"
 question = "Filling a ship takes stack after stack by hand. Could the factory do it?"
 text = "Stand a fuel loader against the edge of the launch pad. Belts and chutes bring it propellant canisters, or fusion cells for a fusion engine, and it fills every tank over the pad by itself. A belt that starts at it carries the empty canisters back to be filled again. Open it to see how full the ship is."
 known_by = ["have:fuel loader"]
+points_at = ["cargo-run"]
+group = "space"
+
+# Ships that fly by themselves ([draft], `server::cargo`).
+[[entry]]
+name = "cargo-run"
+age = "space"
+title = "A ship that flies by itself"
+question = "You fly the same way every day with the same cargo. Must you be aboard?"
+text = "Fly your ship from one launch pad to another once. At the helm on the second pad press {match_speed}: it now goes back and forth by itself. Put a cargo loader beside the pad where it fills up, a cargo unloader where it empties, and a fuel loader. Get out, and it leaves when it is full. Open the loader to see what it waits for."
+known_by = ["have:cargo loader", "have:cargo unloader"]
 group = "space"
 
 [[entry]]

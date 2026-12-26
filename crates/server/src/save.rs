@@ -306,6 +306,9 @@ pub struct Save<P = [u8; 4], H = DevHeat> {
     /// Each player's upgrades (`engine::boosts`), by their names.
     #[serde(skip)]
     pub boosts: std::collections::BTreeMap<String, Vec<(String, u8)>>,
+    /// The ships' cargo runs (`cargo`).
+    #[serde(skip)]
+    pub runs: crate::cargo::RunsFile,
 }
 
 /// The heat each cube of rock has lost to wells, J, by its corner's key, and each air liquefier's tanks (nitrogen, oxygen, argon), units.
@@ -388,8 +391,8 @@ pub fn registry() -> Vec<(u16, String)> {
 impl<P, H> Save<P, H> {
     /// This save with `pieces` and `dev_heat` in place of its own (another version's layout).
     fn with<Q, D>(self, pieces: Q, dev_heat: D) -> Save<Q, D> {
-        let Save { version, seed, bodies, pieces: _, blocks, edits, players, water, made, removed, sea_extra, tick, air, reaches, rain, held, gen, dev_heat: _, heat, booked, kinds, chambers, crust, snow, ground, gens, looks, rigid, land, scars, carts, melts, pipes, steam, charge, cable_heat, pipe_heat, works, balloons, spans, cooling, pipe_kinds, belts, ships, robots, elevators, holes, airships, old_ends, yards, quiet, cranes, rovers, carried, aims, weight, alarms, marks, crafts, faults, acid, ends, left, out, taken, street, output, lasts, reached, tallies, finds, boosts } = self;
-        Save { version, seed, bodies, pieces, blocks, edits, players, water, made, removed, sea_extra, tick, air, reaches, rain, held, gen, dev_heat, heat, booked, kinds, chambers, crust, snow, ground, gens, looks, rigid, land, scars, carts, melts, pipes, steam, charge, cable_heat, pipe_heat, works, balloons, spans, cooling, pipe_kinds, belts, ships, robots, elevators, holes, airships, old_ends, yards, quiet, cranes, rovers, carried, aims, weight, alarms, marks, crafts, faults, acid, ends, left, out, taken, street, output, lasts, reached, tallies, finds, boosts }
+        let Save { version, seed, bodies, pieces: _, blocks, edits, players, water, made, removed, sea_extra, tick, air, reaches, rain, held, gen, dev_heat: _, heat, booked, kinds, chambers, crust, snow, ground, gens, looks, rigid, land, scars, carts, melts, pipes, steam, charge, cable_heat, pipe_heat, works, balloons, spans, cooling, pipe_kinds, belts, ships, robots, elevators, holes, airships, old_ends, yards, quiet, cranes, rovers, carried, aims, weight, alarms, marks, crafts, faults, acid, ends, left, out, taken, street, output, lasts, reached, tallies, finds, boosts, runs } = self;
+        Save { version, seed, bodies, pieces, blocks, edits, players, water, made, removed, sea_extra, tick, air, reaches, rain, held, gen, dev_heat, heat, booked, kinds, chambers, crust, snow, ground, gens, looks, rigid, land, scars, carts, melts, pipes, steam, charge, cable_heat, pipe_heat, works, balloons, spans, cooling, pipe_kinds, belts, ships, robots, elevators, holes, airships, old_ends, yards, quiet, cranes, rovers, carried, aims, weight, alarms, marks, crafts, faults, acid, ends, left, out, taken, street, output, lasts, reached, tallies, finds, boosts, runs }
     }
 }
 
@@ -788,7 +791,7 @@ impl Save {
                 None => Some(Err(format!("item {id} was '{name}' in the save; data/items.toml no longer has it"))),
             })
             .collect::<Result<_, _>>()?;
-        let Save { players, held, removed, rigid, belts, ships, robots, elevators, airships, yards, rovers, alarms, marks, output, lasts, .. } = &mut s;
+        let Save { players, held, removed, rigid, belts, ships, robots, elevators, airships, yards, rovers, alarms, marks, output, lasts, runs, .. } = &mut s;
         // a 15's furnaces had four slots (the second input), a later one's five (until the crucible's slot, ADR 0324): appended, empty
         for f in held.furnaces.iter_mut().filter(|f| (4..engine::furnace::SLOTS).contains(&f.1.slots.len())) {
             f.1.slots.resize(engine::furnace::SLOTS, None);
@@ -855,6 +858,7 @@ impl Save {
         marks.check(|b| b.pos.z >= 0 && on(b));
         robots.check(|b| b.pos.z >= 0 && b.face < 6 && bodies.get(b.body as usize).is_some_and(|&(n, _)| (0..n).contains(&b.pos.x) && (0..n).contains(&b.pos.y)));
         ships.check(on, bodies.len());
+        runs.check(on);
         airships.check(on);
         // and what the elevators' pods bring
         for pod in elevators.1.iter_mut() {
@@ -994,6 +998,7 @@ impl<P, H> Save<P, H> {
             part("tallies", &self.tallies),
             part("finds", &self.finds),
             part("boosts", &self.boosts),
+            part("runs", &self.runs),
         ]
         .into_iter()
         .flatten()
@@ -1027,6 +1032,7 @@ impl Save {
                 "tallies" => read(b, &mut self.tallies),
                 "finds" => read(b, &mut self.finds),
                 "boosts" => read(b, &mut self.boosts),
+                "runs" => read(b, &mut self.runs),
                 _ => Err("no part this build knows".into()),
             };
             if let Err(e) = got {
