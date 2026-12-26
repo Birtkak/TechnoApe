@@ -441,8 +441,10 @@ impl Server {
                             self.tell_dig(j, None);
                             self.uncraft(j);
                             self.drop_avatar(j, None);
+                            let kept = saved_in(&self.clients[j], &self.world);
+                            self.free_seat(j);
                             let g = &mut self.clients[j];
-                            self.absent.insert(g.player.name.clone(), saved_in(g, &self.world));
+                            self.absent.insert(g.player.name.clone(), kept);
                             self.taken_in.insert(g.player.name.clone(), taken_in(g));
                             let line = format!("{} left", std::mem::take(&mut g.player.name));
                             g.slots.iter_mut().for_each(|s| *s = None);

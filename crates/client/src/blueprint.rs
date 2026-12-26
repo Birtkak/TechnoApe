@@ -3,6 +3,7 @@
 //! and has every block as a ghost. This client keeps them, in `blueprints.txt` beside the settings; the server copies and lays out (`server::blueprint`).
 use super::*;
 use crate::hud::{Paint, CYAN};
+use crate::modes::Of;
 use engine::blueprint::{self, from_text, to_text, Blueprint, Book, Cell, Item, Library, Order, PAGES, SHELF};
 use engine::items::{self, Stack, ITEMS};
 use engine::multiblocks::Holds;
@@ -103,6 +104,8 @@ struct Seen {
     ghosts: Vec<(Block, u16, Holds)>,
     wrong: Vec<Block>,
     blocked: usize,
+    /// How many of those can be built over: not the rock of the ground, nor a piece of the BlockCutter (`server::blueprint`).
+    over: usize,
     ends: (Block, Block),
 }
 
@@ -456,6 +459,26 @@ fn all_blocks(find: &str) -> Vec<u16> {
     ALL.iter().copied().filter(|m| ITEMS.name(*m).to_lowercase().contains(&f)).collect()
 }
 
+/// The keys of what is in hand (`of`: a blueprint, a book's page or a ghost of one block), a line each: all of them while they are `full`, else how one
+/// puts it away. `key`: the one that shows and folds them, None of who has bound none; `kept`: it showed them. `over`: some of what is in the way can
+/// be built over, which is said as long as it is so; None: Shift does not do that here.
+fn hand_keys(of: Of, flips: bool, over: Option<bool>, (full, kept): (bool, bool), key: Option<&str>) -> Vec<String> {
+    let line = |l: &[Option<&str>]| l.iter().flatten().copied().collect::<Vec<_>>().join("   ");
+    let more = key.map(|k| crate::modes::rest(k, full));
+    let build = Some("Shift+click: build over it").filter(|_| over == Some(true));
+    if !full {
+        return vec![line(&[build, Some("Esc: stop"), more.as_deref()])];
+    }
+    let wheel = match of {
+        Of::Page => "Wheel: height   Shift+wheel: next page",
+        Of::Ghost => "Drag: a row   Wheel: height",
+        _ => "Wheel: height",
+    };
+    // (of a blueprint it is among its keys, needed now or not)
+    let build = build.or(Some("Shift+click: over what is there").filter(|_| of == Of::Print && over.is_some()));
+    vec![line(&[Some("Click: lay out   R: turn"), Some("F: flip").filter(|_| flips), Some("Esc: stop")]), line(&[build, Some(wheel), more.as_deref().filter(|_| kept)])]
+}
+
 /// What the mirror's key does next, by where its middle is now.
 fn mirror_words(between: bool) -> &'static str {
     if between { "{mirror}: turn it off" } else { "{mirror}: middle between two blocks   {mirror} twice: turn it off" }
@@ -691,6 +714,10 @@ impl App {
     fn print_wheel(&mut self, d: i32) {
         let shift = self.shift;
         if let Some(s) = self.blue.select.as_mut() {
+            // (before the first corner there is no box to make higher)
+            if s.from.is_none() {
+                return;
+            }
             if shift { s.more.1 = (s.more.1 + d).clamp(-64, 64) } else { s.more.0 = (s.more.0 + d).clamp(-64, 64) }
             return;
         }
@@ -961,8 +988,8 @@ impl App {
         let body = &w.bodies[to.body as usize];
         let (n, layers) = (body.n, body.layers);
         let ends = (lo, Block { pos: lo.pos + p.size() - 1, ..lo });
-        let mut l = h.look.take().unwrap_or(Seen { of, at: now, upto: 0, ghosts: Vec::new(), wrong: Vec::new(), blocked: 0, ends });
-        let Seen { upto, ghosts, wrong, blocked, .. } = &mut l;
+        let mut l = h.look.take().unwrap_or(Seen { of, at: now, upto: 0, ghosts: Vec::new(), wrong: Vec::new(), blocked: 0, over: 0, ends });
+        let Seen { upto, ghosts, wrong, blocked, over, .. } = &mut l;
         let from = *upto;
         *upto = p.cells.len().min(from + LOOKS);
         for c in &p.cells[from..*upto] {
@@ -972,6 +999,8 @@ impl App {
             if !on || was != AIR && robots::planned(was) != c.block && (BLOCKS.solid(was) || w.edit(b).is_some()) {
                 *blocked += 1;
                 if on {
+                    let rock = w.edit(b).is_none() && BLOCKS.get(was).is_none_or(|r| r.tool.as_deref() == Some("pick"));
+                    *over += (!rock && !engine::cut::is(was)) as usize;
                     wrong.push(b);
                 }
             } else if was == AIR || robots::planned(was) != c.block {
@@ -1018,38 +1047,51 @@ impl App {
         self.blue.aimed.map_or(Vec::new(), |(b, _)| hud::ghost(w, &Shape::one(b), [110, 190, 255, 255]))
     }
 
+    /// Whether the keys of the panel `of` stand in full in this frame, counted as read; always for who has no key (`has`) that shows them again.
+    fn keys_told(&self, of: Of, has: bool) -> bool {
+        let full = self.keys_shown.full(of) || !has;
+        if full && self.typing.is_none() {
+            self.keys_shown.stood(of, Instant::now());
+        }
+        full
+    }
+
     /// The panel over the hotbar while a blueprint or corners are in hand: what it is, what it takes, the keys.
     pub(crate) fn print_draw(&self, p: &mut Paint, season: (f64, f64)) -> Option<(f32, f32)> {
         if self.menu.is_some() {
             return None;
         }
-        let mirrored;
-        let (title, note, takes, keys): (String, (String, [f32; 4]), &[(u16, u32)], [&str; 2]) = if let Some(s) = self.blue.select.as_ref() {
+        let (title, note, takes, keys): (String, (String, [f32; 4]), &[(u16, u32)], Vec<String>) = if let Some(s) = self.blue.select.as_ref() {
             let size = s.from.and(s.grown.as_ref()).and_then(|g| g.2).map(|(a, b)| b.pos - a.pos + 1 + IVec3::Z * (s.more.0 + s.more.1));
             let note = match (s.from, size) {
                 (None, _) => "Click the first corner".to_string(),
                 (_, None) => "Too big, or another side of the world".to_string(),
                 (_, Some(d)) => format!("{} x {} x {}: click the other corner", d.x, d.y, d.z.max(1)),
             };
-            (s.tool.words().0.to_string(), (note, DIM), &[], ["Wheel: higher   Shift+wheel: deeper", "Esc: stop"])
+            (s.tool.words().0.to_string(), (note, DIM), &[], vec![if s.from.is_some() { "Wheel: higher   Shift+wheel: deeper   Esc: stop" } else { "Esc: stop" }.to_string()])
         } else if let Some(h) = self.blue.hand.as_ref() {
             let d = h.print.size();
             let blocked = h.seen.as_ref().map_or(0, |s| s.blocked);
             let lift = if h.lift == 0 { String::new() } else { format!("   Height {:+}", h.lift) };
             let note = if blocked > 0 { (format!("{blocked} in the way{lift}"), RED) } else if h.print.single().is_some() { (format!("Ghost{lift}"), DIM) } else { (format!("{} x {} x {}{lift}", d.x, d.y, d.z), DIM) };
-            let page = if h.page.is_some() { "Wheel: height   Shift+wheel: next page" } else if h.print.single().is_some() { "Drag: a row   Wheel: height" } else { "Shift+click: over what is there   Wheel: height" };
-            (h.print.name.clone(), note, &h.takes, [if lefts(&h.print) { "Click: lay out   R: turn   Esc: stop" } else { "Click: lay out   R: turn   F: flip   Esc: stop" }, page])
+            let of = if h.print.single().is_some() { Of::Ghost } else if h.page.is_some() { Of::Page } else { Of::Print };
+            let key = self.guide_key_only();
+            let full = self.keys_told(of, key.is_some());
+            // (through a camera drone that key sinks it: `print_lay`)
+            let over = self.drone.is_none().then(|| h.seen.as_ref().is_some_and(|s| s.over > 0));
+            let keys = hand_keys(of, of != Of::Ghost && !lefts(&h.print), over, (full, self.keys_shown.kept()), key.as_deref());
+            // (in creative they stand at once and take nothing)
+            (h.print.name.clone(), note, if self.creative { &[] } else { &h.takes }, keys)
         } else if let Some((_, m)) = self.blue.aimed {
             let have = items::count(&self.inv, robots::made_of(m));
             let note = if self.creative || have > 0 { ("Place: build it   Dig: let it go".to_string(), DIM) } else { ("You have none   Dig: let it go".to_string(), AMBER) };
-            (format!("Ghost: {}", ITEMS.name(robots::made_of(m))), note, &[], ["", ""])
+            (format!("Ghost: {}", ITEMS.name(robots::made_of(m))), note, &[], Vec::new())
         } else if let Some(m) = self.mirror_shown() {
-            mirrored = crate::guide::keyed(mirror_words(m.between), &self.settings);
-            ("Mirror building".to_string(), ("On".to_string(), DIM), &[], ["What you place also goes on the grid's other side", mirrored.as_str()])
+            let keys = crate::guide::keyed(mirror_words(m.between), &self.settings);
+            ("Mirror building".to_string(), (String::new(), DIM), &[], vec!["Blocks you place go on both sides".to_string(), keys])
         } else {
             return None;
         };
-        let keys: Vec<&str> = keys.into_iter().filter(|k| !k.is_empty()).collect();
         let adv = hud::ADV * PX;
         let long = |s: &str| s.chars().count() as f32 * adv;
         let icons = takes.len().min(8);
@@ -1063,7 +1105,7 @@ impl App {
         for (k, (item, n)) in takes.iter().take(8).enumerate() {
             let ix = x + 12.0 + k as f32 * 62.0;
             self.look_of(p, Stack::new(*item, 1), ix, at, 30.0, season);
-            let have = self.creative || items::count(&self.inv, *item) >= *n;
+            let have = items::count(&self.inv, *item) >= *n;
             p.text_px(ix + 2.0, at + 26.0, &if *n > 9999 { format!("{}k", n / 1000) } else { n.to_string() }, if have { WHITE } else { AMBER }, PX);
         }
         at += if icons > 0 { 44.0 } else { 0.0 };
@@ -1442,6 +1484,21 @@ mod tests {
     }
     fn some(n: &str) -> Blueprint {
         Blueprint { name: n.into(), ..Blueprint::one(id("chest")) }
+    }
+
+    /// All keys while they are read; then how one puts it away, with what to do about what is in the way.
+    #[test]
+    fn the_keys_of_one_in_hand_fold() {
+        let (g, fresh, kept, folded) = (Some("G"), (true, false), (true, true), (false, false));
+        assert_eq!(hand_keys(Of::Print, true, Some(false), fresh, g), ["Click: lay out   R: turn   F: flip   Esc: stop", "Shift+click: over what is there   Wheel: height"]);
+        assert_eq!(hand_keys(Of::Print, true, None, kept, g)[1], "Wheel: height   G: fewer keys", "through a drone Shift sinks it");
+        assert_eq!(hand_keys(Of::Print, true, Some(false), folded, g), ["Esc: stop   G: all keys"]);
+        for of in [Of::Print, Of::Page, Of::Ghost] {
+            assert_eq!(hand_keys(of, true, Some(true), folded, g), ["Shift+click: build over it   Esc: stop   G: all keys"]);
+            assert!(hand_keys(of, true, Some(true), fresh, g)[1].starts_with("Shift+click: build over it   "));
+        }
+        assert_eq!(hand_keys(Of::Page, true, Some(false), fresh, g)[1], "Wheel: height   Shift+wheel: next page");
+        assert_eq!(hand_keys(Of::Ghost, false, Some(false), fresh, None), ["Click: lay out   R: turn   Esc: stop", "Drag: a row   Wheel: height"]);
     }
 
     /// While the mirror is on its panel names the way out, by the key it is bound to.
