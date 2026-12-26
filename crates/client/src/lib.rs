@@ -28,6 +28,7 @@ mod console;
 mod devtools;
 mod dials;
 mod docking;
+mod hullshade;
 mod entry;
 mod boot;
 mod deep;
@@ -1331,6 +1332,7 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, mut window: O
         crossed: ([0; 2], 0.0),
         risen: 0.0,
         docking: Default::default(),
+        hull_told: Default::default(),
         berth: None,
         dozed: 0.0,
         helm: None,

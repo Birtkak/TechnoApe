@@ -779,6 +779,7 @@ impl App {
             gpu.queue.write_buffer(&gpu.lamps, 0, bytemuck::cast_slice(&lamps));
             gpu.queue.write_buffer(&gpu.lamp_cells, 0, bytemuck::cast_slice(&lamp_grid(&lamps)));
         }
+        self.tell_hull(eye.pos, &cams);
         // the wind seas (ADR 0255), every body's
         self.sea.upload(&gpu.queue, &gpu.waves_tex);
         // the clouds (ADR 0076): their map blended to this moment, and where the planet and its sea are
