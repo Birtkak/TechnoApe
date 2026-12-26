@@ -694,3 +694,34 @@ fn a_crew_in_a_narrow_cabin_lands_alive() {
         assert!(c.vitals.dead.is_none() && c.vitals.health == engine::vitals::MAX, "{}: {}", c.player.name, c.vitals.health);
     }
 }
+
+/// Getting up on the ground: beside a seat that stands a block high, not on it; out of a pod among pods, over them, and never through a wall.
+#[test]
+fn getting_up_on_the_ground_stays_in_the_room() {
+    let (mut s, _l, _tx) = crossing(&["ann"], 1200.0);
+    let top = s.world.block_at(s.world.bodies[0].spawn_point());
+    let at = |x: i32, y: i32, z: i32| Block { pos: top.pos + IVec3::new(x, y, z + 20), ..top };
+    let (hull, pod, chair) = (BLOCKS.id("ship hull"), (1..u16::MAX).find(|m| engine::voyage::is_pod(*m) && BLOCKS.solid(*m)), BLOCKS.id("chair"));
+    // a room of 5 x 5 x 4
+    for (x, y, z) in (-3..=3).flat_map(|x| (-3..=3).flat_map(move |y| (-1..=4).map(move |z| (x, y, z)))) {
+        let wall = i32::abs(x) == 3 || i32::abs(y) == 3 || z == -1 || z == 4;
+        s.world.set_block(at(x, y, z), if wall { hull } else { AIR });
+    }
+    let stood = |s: &mut Server, b: Block| {
+        s.stand_by(0, s.world.block_centre(b));
+        let p = s.clients[0].phys.pos;
+        assert!(!phys::blocked(&s.world, p));
+        s.world.block_at(p + phys::up(&s.world, p) * 0.2).pos - at(0, 0, 0).pos
+    };
+    s.world.set_block(at(0, 0, 0), hull);
+    s.world.set_block(at(0, 0, 1), chair);
+    let p = stood(&mut s, at(0, 0, 1));
+    assert!(p.z == 0 && p.x.abs().max(p.y.abs()) <= 2, "beside it on the floor: {p}");
+    let Some(pod) = pod else { return };
+    s.world.set_block(at(0, 0, 1), AIR);
+    for (x, y) in (-2..=2).flat_map(|x| (-2..=2).map(move |y| (x, y))) {
+        s.world.set_block(at(x, y, 0), pod);
+    }
+    let p = stood(&mut s, at(-2, -2, 0));
+    assert!((0..=1).contains(&p.z) && p.x.abs().max(p.y.abs()) <= 2, "over the pods, in the room: {p}");
+}

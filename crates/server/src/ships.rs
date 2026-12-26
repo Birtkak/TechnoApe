@@ -989,22 +989,28 @@ impl Server {
         let beside = || open.iter().find(|p| leaves && floor(p) && near(p)).or_else(|| open.iter().find(|p| leaves && near(p))).copied();
         // (landed, or a chair in a house: the nearest place to stand on the way there, not one through a wall)
         let walk = || {
-            if self.world.rigid.deck(mid).is_some() {
+            let from = self.world.block_at(mid);
+            // (one in space, a yard's or the station's, is no block of the ground)
+            if self.world.rigid.deck(mid).is_some() || self.world.block(from) == AIR {
                 return None;
             }
-            let from = self.world.block_at(mid);
+            // (on the seat itself only where there is nothing beside it)
+            let mut atop = None;
             let (mut seen, mut todo) = (HashSet::from([from]), VecDeque::from([from]));
             while let Some(c) = todo.pop_front() {
                 // (its floor by its own up, and a little higher where the ground curves)
                 let (mid, up) = (self.world.block_centre(c), phys::up(&self.world, self.world.block_centre(c)));
                 let stand = (0..4).map(|h| mid + up * (0.05 * h as f64 - 0.49)).find(|p| !phys::blocked(&self.world, *p));
                 if let Some(p) = stand.filter(|p| c != from && phys::blocked(&self.world, *p - up * 0.6)) {
-                    return Some(p);
+                    if (c.pos.x, c.pos.y) != (from.pos.x, from.pos.y) {
+                        return Some(p);
+                    }
+                    atop = atop.or(Some(p));
                 }
-                let near = |n: &Block| (n.pos - from.pos).abs().max_element() <= WALKS && !BLOCKS.solid(self.world.block(*n));
+                let near = |n: &Block| (n.pos - from.pos).abs().max_element() <= WALKS && Some(self.world.block(*n)).is_some_and(|m| !BLOCKS.solid(m) || engine::voyage::is_pod(m));
                 todo.extend(engine::pipes::FACES.iter().filter_map(|d| step(&self.world, c, *d)).filter(|n| near(n) && seen.insert(*n)));
             }
-            None
+            atop
         };
         let inside = walk().or_else(|| inside.copied()).or_else(out).or_else(over).or_else(beside);
         if inside.is_none() && rides && self.clients[i].vitals.dead.is_none() && sails.is_some() {
