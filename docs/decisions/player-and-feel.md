@@ -1000,12 +1000,13 @@ Cost: about 0.5 ms of the frame thread while a guide is open at 2560 x 1440 (doc
   [0041].
 - The start is one picture from the double click to the title, the title goes on with the last world, and the game has an icon
   [draft, 2026-12-26; the developer asked for a better start and menu and an icon, the looks are Claude's]: every loading screen is
-  `hud::loading` over `hud::night` (stars, a planet's edge), at the interface's scale: what is done, a bar an ape rides, a line on the
+  `hud::loading` over `hud::night` (stars, a planet's edge), at the interface's scale: what is done, a bar the logo's planet rides, a line on the
   game every 7 s, and at the foot what the game is built with. DLSS's name so stands from the first picture on, and the splash is only
   what is left of its 2.5 s (`boot::shown`). The title's rows and the world list's are cards (`hud::card_boxes`, a label's part
   after `:` the line under it): Continue (the newest save that can still be played; not there without one), Singleplayer, Multiplayer
   with the server's state, Settings, Credits, Quit game; the list has New universe first. The planet stands right of the menu
-  (`menu::title_pose`, field of view 40 whatever the setting). The icon is painted by `tools/icon.py` into `data/icon/`: in the exe
+  (`menu::title_pose`, field of view 40 whatever the setting). The icon is the logo's planet with its
+  orbit (the developer's call, over an ape), painted by `tools/icon.py` into `data/icon/`: in the exe
   by `build.rs`, on the window and the taskbar by `icon.rs`.
 - Removing a world: right click or Delete on a world of the Singleplayer list asks first; the row that removes is never
   the one under the pointer that asked. The save moves to `saves/removed/` under the first free name
@@ -1605,6 +1606,18 @@ not judged by the developer yet.
 - A kind's numbers are counted by kind in the same buckets as the item's (`Count::kinds`), so they add up to the number above them.
 - What one machine makes a minute stands in its recipe and in its window (at full power there), so how many are needed can be planned.
 - On the wire: `Overview::parts`, for the round that joins it.
+
+### What to mend first stands on top (ADR 0727, 2026-12-26)
+When a big factory stopped, the Factory view told the reasons by how many machines each had: forty that wait for iron, above the one dry drill that caused
+it. Claude's choice in the swarm round, not judged by the developer yet.
+- Each row is followed from what its machines made last to the rows that wait for that, and on from there; a generator, reactor or steam boiler to the
+  machines without power on its own network; and what gave a generator its last fuel to that generator. A row others wait for is red, says "holds up 34",
+  and stands first; one whose machines all wait on another is orange, under them; then what is only full, then what a switch holds. In a ring of rows that
+  wait on each other all are causes.
+- It goes by items on the whole planet, not by belts: two factories that make the same thing count as one. Following each belt would cost more than all
+  the rest of the view. So a maker is a cause only when at least half of those that make the item stand still: one worn-out drill of fifty is not.
+- What each machine made last is saved (part `lasts`), or a factory that stood still at the save would have no causes after a load. An empty furnace names the
+  ore it last worked, too.
 
 ### Robots say what they lack (ADR 0726, 2026-12-26)
 A blueprint of hundreds of blocks stopped half way with no word: the robots lay at home, and only counting chests told that conveyors had run out. Claude's
