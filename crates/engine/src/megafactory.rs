@@ -7,7 +7,7 @@
 //!   feeding each machine, one belt behind them taking away what they make.
 //! - Everything else is brought by cargo robots from supply chests to request chests.
 //! shortcut: what no belt or robot can bring yet comes out of full silos (`OUTSIDE`): buckets of oil and water, what an arc furnace makes (it
-//! needs a water loop), chips (a chip fab has no side for a belt to take them from).
+//! needs a water loop), chips (a chip fab needs a pump and a clean room).
 use crate::blocks::{AIR, BLOCKS};
 use crate::items::{Slot, Stack, CHEST_SLOTS, ITEMS};
 use crate::power::{Kind, MACHINES};
@@ -198,12 +198,12 @@ fn ids() -> Ids {
     Ids { cable: id("superconducting cable"), belt: [id("conveyor"), id("conveyor 1"), id("conveyor 2"), id("conveyor 3")], sorter: id("sorter"), supply: id("supply chest"), request: id("request chest"), silo: id("silo") }
 }
 
-const EAST: usize = 0;
-const NORTH: usize = 1;
-const SOUTH: usize = 3;
+pub(crate) const EAST: usize = 0;
+pub(crate) const NORTH: usize = 1;
+pub(crate) const SOUTH: usize = 3;
 
 /// The machine `m` (a multiblock by its interface) from its lowest corner, and where its heart is.
-fn machine(m: u16) -> (Vec<(IVec3, u16)>, IVec3, IVec3) {
+pub(crate) fn machine(m: u16) -> (Vec<(IVec3, u16)>, IVec3, IVec3) {
     let Some((p, ..)) = crate::multiblocks::heart(m) else { return (vec![(IVec3::ZERO, m)], IVec3::ZERO, IVec3::ONE) };
     let lo = p.cells(0).fold(IVec3::MAX, |lo, c| lo.min(c.0));
     let cells: Vec<_> = p.cells(0).map(|(d, ps)| (d - lo, ps[0].placed(0))).collect();
@@ -465,7 +465,7 @@ fn reactor_row(m: u16, n: i32) -> Piece {
 }
 
 /// The funnels (ADR 0613) `cells` need: over each belt's start behind a chest or silo one that takes out, over its end before one that puts in.
-fn funnels(cells: &[(IVec3, u16)]) -> Vec<(IVec3, u16)> {
+pub(crate) fn funnels(cells: &[(IVec3, u16)]) -> Vec<(IVec3, u16)> {
     let at: HashMap<IVec3, u16> = cells.iter().copied().collect();
     let stores = |d: IVec3| at.get(&d).is_some_and(|m| crate::belt::stores(*m));
     let ends = cells.iter().filter_map(|&(b, m)| Some((b, crate::belt::runs(m)?))).flat_map(|(b, d)| [(b, -d, false), (b, d, true)]);

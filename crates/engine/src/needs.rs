@@ -19,6 +19,8 @@ pub struct Need {
     pub busy: f32,
     /// The machines that make it there now.
     pub have: u32,
+    /// By which of the ways to make it (`work`), where `busy` is not 0.
+    pub way: u16,
 }
 
 /// Rows of a plan at most.
@@ -27,7 +29,7 @@ pub const NEEDS: usize = 200;
 impl Need {
     pub fn fits(&self) -> bool {
         let n = |x: f32| x.is_finite() && x >= 0.0;
-        crate::items::ITEMS.known(self.item) && (self.machine == 0 || BLOCKS.get(self.machine).is_some()) && n(self.items) && n(self.busy)
+        crate::items::ITEMS.known(self.item) && (self.machine == 0 || BLOCKS.get(self.machine).is_some()) && n(self.items) && n(self.busy) && (self.busy <= 0.0 || work(self).is_some())
     }
 
     /// Another row's machines give enough of it beside what they are there for.
@@ -57,6 +59,8 @@ struct Way {
     by: &'static FurnaceDef,
     /// It is packed out of what is only made of it (an ingot out of nuggets).
     packs: bool,
+    /// Its place among the item's ways.
+    k: u16,
 }
 
 /// Every way to make each item, in the order of the machines in the data (the first of the game first). A crucible's and a cast's work needs a hand each
@@ -72,7 +76,8 @@ fn ways() -> &'static HashMap<u16, Vec<Way>> {
             let works: Vec<&Work> = if by.assembles { names.iter().flat_map(|n| &r.assembly[*n]).collect() } else { r.works_of(own).collect() };
             for work in works.into_iter().filter(|w| w.heat <= by.top && !w.crucible && w.mould.is_none() && !crate::furnace::empties(w)) {
                 for o in work.outputs() {
-                    of.entry(o.0).or_default().push(Way { work, by, packs: false });
+                    let v = of.entry(o.0).or_default();
+                    v.push(Way { work, by, packs: false, k: v.len() as u16 });
                 }
             }
         }
@@ -110,6 +115,12 @@ fn way(item: u16, by: Option<&Maker>, stands: &HashSet<u16>, on: &[u16]) -> Opti
     all.iter().filter(|w| w.by.suns <= 0.0).filter(free).map(|w| (place(w), w)).min_by_key(rank).map(|w| *w.1)
 }
 
+/// The work row `n` is reckoned by, and its machine; None of what is dug, brought or comes along.
+pub fn work(n: &Need) -> Option<(&'static Work, &'static FurnaceDef)> {
+    let w = ways().get(&n.item)?.get(n.way as usize)?;
+    (n.busy > 0.0 && w.by.block == n.machine).then_some((w.work, w.by))
+}
+
 /// What one `item` a minute takes, itself first and what is dug or brought last, each before what it is made of. `makers`: who makes what there now;
 /// `stands`: the kinds of machines there.
 pub fn needs(item: u16, makers: &HashMap<u16, Maker>, stands: &HashSet<u16>) -> Vec<Need> {
@@ -142,8 +153,9 @@ pub fn needs(item: u16, makers: &HashMap<u16, Maker>, stands: &HashSet<u16>) -> 
     for (item, way) in walk.out.into_iter().rev() {
         let items = flow.get(&item).copied().unwrap_or(0.0);
         let by = makers.get(&item);
-        let mut row = Need { item, machine: by.map_or(0, |m| m.machine), items: items as f32, busy: 0.0, have: by.map_or(0, |m| m.n) };
-        if let Some(Way { work: w, by: f, .. }) = way {
+        let mut row = Need { item, machine: by.map_or(0, |m| m.machine), items: items as f32, busy: 0.0, have: by.map_or(0, |m| m.n), way: 0 };
+        if let Some(Way { work: w, by: f, k, .. }) = way {
+            row.way = k;
             let all = items / w.outputs().filter(|o| o.0 == item).map(|o| o.1 as f64).sum::<f64>().max(1.0);
             let had = done.entry((w.name.as_str(), f.block)).or_default();
             let times = (all - *had).max(0.0);
@@ -201,6 +213,19 @@ mod tests {
         // (an industrial assembler does in one second what takes an assembler four)
         let of = |m: &str| plan("copper cable", &[], &[("copper cable", m, &[], 1)])[0].busy;
         assert!((of("assembler") / of("industrial assembler") - RECIPES.furnace(BLOCKS.id("industrial assembler")).unwrap().speed / RECIPES.furnace(BLOCKS.id("assembler")).unwrap().speed).abs() < 1e-3);
+    }
+
+    /// Each row says by which work it is reckoned: of five ores that smelt equally fast, the one that is planned under it.
+    #[test]
+    fn a_row_names_its_work() {
+        let v = plan("iron ingot", &["crusher"], &[("iron ingot", "electric furnace", &["crushed hematite"], 1)]);
+        assert_eq!(work(&v[0]).unwrap().0.input.0, item("crushed hematite"));
+        for n in ["carrier rocket", "fusion ship engine interface", "ladder"] {
+            let v = plan(n, &[], &[]);
+            for r in v.iter().filter(|r| r.busy > 0.0) {
+                assert!(work(r).unwrap().0.inputs().all(|i| v.iter().any(|x| x.item == i.0)), "{}", ITEMS.name(r.item));
+            }
+        }
     }
 
     /// A thing is planned by the work that is meant for it: not out of its own nuggets, not as what is left over of a rare ore.

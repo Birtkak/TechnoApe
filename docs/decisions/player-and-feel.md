@@ -1643,6 +1643,21 @@ not judged by the developer yet.
 - What one machine makes a minute stands in its recipe and in its window (at full power there), so how many are needed can be planned.
 - On the wire: `Overview::parts`, for the round that joins it.
 
+### A step of a plan laid out as a blueprint ([draft], 2026-12-26)
+The plan said "9 x induction furnace, have 3", and then the player set each furnace, belt, sorter and funnel down by hand, the same row every time. Claude's
+choice in the swarm round, not judged by the developer yet.
+- "Lay out" at a row of the plan gives the machines still missing as a blueprint in the hand (`engine::lineup`): turned, set down, kept, shared and undone like a
+  copied one. It only makes ghosts: every block is paid for, by the player's own hand or by robots.
+- One step at a time, in one shape: up to two ingredients come along one belt, a lane each, past a sorter at every machine, and what is made leaves on a belt
+  behind them; with three or more each machine has a chest of its own before and behind it. The chests stand at the ends, so a belt of the player's own can take
+  their place. An assembler has its recipe set. A whole chain in one go would choose the player's factory for them.
+- All of it touches, so one cable powers it, and nothing lies under the ground, where ghosts would meet rock.
+- At most as many machines as one belt feeds and empties, or as fit in a blueprint, and sixteen where each has its own
+  chests to fill; the rest is a second line.
+- Only what runs wherever it stands: nothing for fires, sun furnaces, machines tied to a place or to one kind of air, or those that want a
+  water loop, a vacuum pump or a clean room.
+- No blueprint with a sorter can be flipped any more: a sorter gives to its left alone, so a mirrored one turned its back on its machine and fed nothing.
+
 ### An item's plan: how many machines for so many a minute (ADR 0732, 2026-12-26)
 To build a line, or a bigger one, a player had to work out from sixty recipes how many of each machine it takes. Claude's choice in the swarm round, not
 judged by the developer yet.
