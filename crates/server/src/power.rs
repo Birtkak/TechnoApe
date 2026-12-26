@@ -1233,7 +1233,8 @@ impl Server {
         // (a chest: what is in it)
         let m = self.world.block(at);
         if engine::stores::is_chest(m) {
-            let inside = engine::stores::Inside::of(m, self.chests.get(&key(at)).map_or(&[], |s| s));
+            let name = self.labels.cells.get(&key(at)).cloned().unwrap_or_default();
+            let inside = engine::stores::Inside { name, ..engine::stores::Inside::of(m, self.chests.get(&key(at)).map_or(&[], |s| s)) };
             let c = &mut self.clients[i];
             if c.told_inside.as_ref() != Some(&inside) {
                 c.told_inside = Some(inside.clone());
