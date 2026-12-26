@@ -464,7 +464,7 @@ impl App {
                 }
                 // the ship a yard's cranes build (ADR 0626)
                 Recv::Msg(ToClient::Slipway { body, lo, dims, cells }) => self.slips.told(body, lo, dims, cells),
-                Recv::Msg(ToClient::Voyage { to, eta, pace, pods }) => self.voyage = Some((to, eta, Instant::now(), pace, pods)),
+                Recv::Msg(ToClient::Voyage { to, eta, pace, pods, way, gone }) => (self.voyage, self.crossed) = (Some((to, eta, Instant::now(), pace, pods)), (way, gone)),
                 Recv::Msg(ToClient::Berth(b)) => self.berthed(b),
                 // a yard's store (ADR 0616): its chest's window, which stands in no cell here
                 Recv::Msg(ToClient::Opened { at, by, aboard }) => {

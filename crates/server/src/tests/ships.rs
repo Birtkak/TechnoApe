@@ -130,6 +130,29 @@ fn a_ship_lifts_off_with_all_aboard_and_lands_as_blocks() {
     assert!(!phys::blocked(&s.world, s.clients[1].phys.pos), "nobody stands in a wall");
 }
 
+/// A wing that reaches past the launch pad stays behind, and the checklist says so before the lift-off; what else touches the ship is no part of it.
+#[test]
+fn a_part_off_the_launch_pad_is_told_of() {
+    let line = |wing: std::ops::RangeInclusive<i32>, off: &str| {
+        let (mut s, l) = server_with(1);
+        let helm = built(&mut s);
+        // (the hull's wall is three blocks from the helm on that side, the pad's edge five)
+        for y in wing {
+            s.world.set_block(Block { pos: helm.pos + IVec3::new(0, y, 0), ..helm }, BLOCKS.id(if y > 4 { off } else { "ship hull" }));
+        }
+        l[0].send(ToServer::Use(helm));
+        run(&mut s, 0.2);
+        assert_eq!(s.ships.len(), 1, "{:?}", chat(&l[0]));
+        let list = drain(&l[0]).into_iter().filter_map(|m| if let ToClient::LiftOff(engine::liftoff::Told::List(v)) = m { Some(v) } else { None }).next_back().unwrap();
+        list.into_iter().find(|c| c.name == "Whole ship").map(|c| (c.go, c.say))
+    };
+    let (go, say) = line(3..=7, "ship hull").expect("told");
+    assert!(go == engine::liftoff::Go::Care && say.starts_with("3 blocks next to it stand off the launch pad"), "{say}");
+    assert_eq!(line(3..=4, "ship hull"), None, "all of it on the pad");
+    assert_eq!(line(5..=7, "ship hull"), None, "not joined to it");
+    assert_eq!(line(3..=7, "planks"), None, "the way up to it");
+}
+
 /// The autopilot takes it to Luna by itself in the trip's minutes, the ones aboard with it, and lands it; it is saved on the way.
 #[test]
 fn the_autopilot_flies_to_luna_and_lands() {
@@ -198,7 +221,7 @@ fn the_autopilot_flies_to_luna_and_lands() {
             run(&mut s, 1.5);
             let told = drain(&l[0]);
             assert_eq!(slots(&told).unwrap()[5].unwrap().n, 7);
-            assert!(told.iter().any(|m| matches!(m, ToClient::Voyage { to, eta, .. } if *to == luna as u16 && *eta > 10.0)), "how long yet");
+            assert!(told.iter().any(|m| matches!(m, ToClient::Voyage { to, eta, way, gone, .. } if *to == luna as u16 && *way == [0, luna as u16] && *eta > 10.0 && *gone > 0.0 && *gone < 1.0)), "how long yet");
             assert!(feet.distance(s.clients[0].phys.pos) > 1000.0, "all the while it flies");
         }
         if t == 60.0 {

@@ -491,8 +491,9 @@ pub enum ToClient {
     /// anew only as the server puts it back.
     Rovers { seen: Vec<crate::rover::Seen>, gone: Vec<u32> },
     /// Where the ship this player is in goes (a `Goal`'s code) and the seconds left (ADR 0639), once a second; how many times faster than the
-    /// clock it goes while its crew sleeps, and of those aboard how many lie in a pod (`voyage`).
-    Voyage { to: u16, eta: f32, pace: f32, pods: [u8; 2] },
+    /// clock it goes while its crew sleeps, and of those aboard how many lie in a pod (`voyage`); the bodies this crossing is from and to (one and
+    /// the same on the way to a station over it) and how much of the distance is behind it, 0 to 1.
+    Voyage { to: u16, eta: f32, pace: f32, pods: [u8; 2], way: [u16; 2], gone: f32 },
     /// Of the landing place the pilot picked (ADR 0641, `site`): where the ship comes down, or what the way to a place asked about takes.
     Site(crate::site::Told),
     /// The launch gantries and what flies from them (`ToServer::Launches`).
@@ -786,7 +787,7 @@ pub fn fits(world: &crate::world::World, m: &ToClient) -> bool {
         ToClient::Opened { at, by, .. } => chest(at) && by.iter().all(|x| x.is_finite()),
         ToClient::Tide { body, steps } => (*body as usize) < world.bodies.len() && (crate::world::tide::LOWEST..=crate::world::tide::HIGHEST).contains(&(steps / crate::world::tide::STEPS_A_LAYER)),
         ToClient::Mass { body, .. } => (*body as usize) < world.bodies.len(),
-        ToClient::Voyage { eta, pace, .. } => eta.is_finite() && pace.is_finite(),
+        ToClient::Voyage { eta, pace, gone, .. } => eta.is_finite() && pace.is_finite() && (0.0..=1.0).contains(gone),
         ToClient::Signs(v) => v.iter().all(|(b, _)| ok(b)),
         ToClient::Alarms(v) => v.len() <= crate::alarms::MOST && v.iter().all(|a| a.fits() && a.body == a.at.body && (a.body as usize) < world.bodies.len() && ok(&a.at)),
         ToClient::Berth(b) => b.is_none_or(|b| b.fits()),

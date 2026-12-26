@@ -244,6 +244,13 @@ pub(super) struct Came {
     pub(super) first_down: bool,
 }
 
+/// Whether block `m` is made for ships: what flies one, its hull and windows, its nose and its legs.
+fn ship_made(m: u16) -> bool {
+    SHIPS.of(m).is_some() || BLOCKS.get(m).is_some_and(|d| ["ship hull", "ship window", "ship nose", "landing leg", "landing foot"].iter().any(|n| d.name.contains(n)))
+}
+
+/// So many blocks left off the pad are counted, and no more.
+pub(super) const LEFT_MOST: usize = 500;
 /// Climbing faster than this from a world too small to go round, engines on, a ship flown by hand leaves it, m/s.
 const LEAVES: f64 = 5.0;
 /// How much more than a landing takes is little, as a share of that.
@@ -504,11 +511,35 @@ impl Server {
         over
     }
 
+    /// The launch pad's block right under a cockpit at `at`.
+    fn pad_under(&self, at: Block) -> Option<Block> {
+        (1..=ship::LONGEST).filter_map(|z| step(&self.world, at, -IVec3::Z * z)).find(|b| self.world.block(*b) == *ship::PAD_ID)
+    }
+
+    /// How many blocks joined to the ship `steps` round the cockpit at `at` stay behind as they stand off its pad: only what is made for ships (`ship_made`), or the
+    /// stairs, wires and belts that touch it would count. At most `LEFT_MOST` are looked at.
+    fn left_behind(&self, at: Block, steps: &[IVec3]) -> usize {
+        let Some(pad) = self.pad_under(at) else { return 0 };
+        let over = self.pad_from(pad);
+        let ours: HashSet<IVec3> = steps.iter().copied().collect();
+        let (mut left, mut todo) = (HashSet::new(), steps.to_vec());
+        while let Some(o) = todo.pop() {
+            for n in SIDES.iter().map(|s| o + *s).filter(|n| !ours.contains(n)) {
+                let Some(b) = step(&self.world, at, n) else { continue };
+                let off = b.pos.z > pad.pos.z && !over.contains(&(b.pos.x, b.pos.y));
+                if off && left.len() < LEFT_MOST && self.world.edit(b).is_some_and(ship_made) && left.insert(n) {
+                    todo.push(n);
+                }
+            }
+        }
+        left.len()
+    }
+
     /// What a ship's chests, furnaces and tanks hold, with the cells it is made of (steps from its cockpit), or why it cannot be one.
     pub(super) fn hull(&self, at: Block) -> Result<Vec<IVec3>, String> {
         // the pad under it: all of it that joins, by column (an airship asks for none)
         let float = airship::is_wheel(self.world.block(at));
-        let pad = (1..=ship::LONGEST).filter(|_| !float).filter_map(|z| step(&self.world, at, -IVec3::Z * z)).find(|b| self.world.block(*b) == *ship::PAD_ID);
+        let pad = if float { None } else { self.pad_under(at) };
         let mut over = BTreeSet::new();
         if let Some(p) = pad {
             over = self.pad_from(p);
@@ -621,7 +652,10 @@ impl Server {
             let need = ((craft.dry + fuel) * g * 1.3 / (craft.thrust / craft.engines as f64)).ceil();
             return Err(format!("too heavy to lift off: it needs {need:.0} engines like these instead of {}, or fewer blocks", craft.engines));
         }
-        Ok((self.cast_off(i, at, &steps, &blocks, craft, fuel, changed), None))
+        let left = self.left_behind(at, &steps);
+        let k = self.cast_off(i, at, &steps, &blocks, craft, fuel, changed);
+        self.ships[k].launch.left = left;
+        Ok((k, None))
     }
 
     /// The blocks `blocks`, `steps` from the helm at `at`, out of the grid and into a body, with what they hold: client i's ship, `craft` its numbers
@@ -2861,7 +2895,10 @@ impl Server {
     fn tell_helm(&self, k: usize) {
         let s = &self.ships[k];
         if let (Some(c), Some(to), true) = (s.cross, s.cross.map(|c| s.to.unwrap_or(c.to)), self.tick.is_multiple_of(TICK_HZ as u64)) {
-            let word = ToClient::Voyage { to, eta: ((c.all - c.gone) / s.hurts.slow()) as f32, pace: s.trip.pace as f32, pods: s.trip.pods };
+            let at = self.world.rigid.get(s.body).map_or(DVec3::ZERO, |b| self.world.to_inertial(b.pos));
+            let far = |b: u16| self.world.pose(b as usize, self.world.time).centre.distance(at);
+            let gone = (far(c.from) / (far(c.from) + far(c.to)).max(1.0)) as f32;
+            let word = ToClient::Voyage { to, eta: ((c.all - c.gone) / s.hurts.slow()) as f32, pace: s.trip.pace as f32, pods: s.trip.pods, way: [c.from, c.to], gone };
             // (those in a small ship that stands on it are on the same way)
             self.hands(k).into_iter().for_each(|i| self.clients[i].link.send(word.clone()));
         }

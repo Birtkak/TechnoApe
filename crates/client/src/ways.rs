@@ -224,6 +224,49 @@ pub(crate) fn voyage(p: &mut Paint, to: u16, eta: f32, name: impl Fn(u16) -> Str
 /// How high a line of a trip stands, with the gap under it.
 pub(crate) const TRIP_LINE: f32 = LINE + 16.0;
 
+/// How high the way between two worlds stands (`across`), with the gap under it.
+pub(crate) const ACROSS: f32 = 2.0 * LINE + 22.0;
+
+/// The way from one world to another at `y`: both names, the line between them with the ship where it is (`gone`, 0 to 1), and `look` under it: where that world is.
+pub(crate) fn across(p: &mut Paint, y: f32, from: &str, to: &str, gone: f32, look: &str) {
+    let (a, b) = (hud::text_width(from), hud::text_width(to));
+    let w = (a + b + WAY_W).max(hud::text_width(look) + 28.0).min(p.w - 8.0);
+    let x = ((p.w - w) / 2.0).round();
+    hud::glass(p, x, y, w, ACROSS - 6.0);
+    p.text(x + 14.0, y + 6.0, from, GREY);
+    p.text(x + w - 14.0 - b, y + 6.0, to, WHITE);
+    let (l, r, mid) = (x + 14.0 + a + 12.0, x + w - 14.0 - b - 12.0, y + 14.0);
+    let at = l + (r - l) * gone.clamp(0.0, 1.0);
+    p.rect(l, mid - 1.0, r - l, 2.0, [0.3, 0.34, 0.4, 0.95], 0);
+    p.rect(l, mid - 2.0, at - l, 4.0, CYAN, 0);
+    // (a dart that points where it goes)
+    for k in 0..5 {
+        let half = 6.0 - k as f32 * 1.4;
+        p.rect(at + k as f32 * 2.0 - 5.0, mid - half, 2.0, 2.0 * half, WHITE, 0);
+    }
+    p.text(((p.w - hud::text_width(look)) / 2.0).round(), y + 8.0 + LINE, look, GREY);
+}
+/// What the line and its gaps take beside the two names, px.
+const WAY_W: f32 = 240.0;
+
+/// Where the world flown to lies for who stands in the ship: `high` how far along their up the way there goes, `ahead` along their look and `right` to its right.
+pub(crate) fn lies(to: &str, high: f64, ahead: f64, right: f64) -> String {
+    let place = if high > ASIDE {
+        "over you: look up"
+    } else if high < -ASIDE {
+        "under you: look down"
+    } else if ahead.abs() >= right.abs() {
+        if ahead > 0.0 { "ahead of you" } else { "behind you" }
+    } else if right > 0.0 {
+        "to your right"
+    } else {
+        "to your left"
+    };
+    format!("{to} is {place}")
+}
+/// Higher than this, the way goes up more than across: 45 degrees.
+const ASIDE: f64 = 0.71;
+
 /// One more `line` of a trip, at `y`.
 pub(crate) fn under(p: &mut Paint, line: &str, y: f32) {
     let w = (hud::text_width(line) + 28.0).min(p.w - 8.0);
@@ -329,6 +372,14 @@ impl App {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The world flown to is looked for the right way.
+    #[test]
+    fn where_the_world_ahead_lies_is_said() {
+        for (way, end) in [([0.9, 0.3, 0.3], "look up"), ([-0.9, 0.3, 0.3], "look down"), ([0.1, 0.9, 0.2], "ahead of you"), ([0.1, -0.9, 0.2], "behind you"), ([0.1, 0.2, 0.9], "right"), ([0.1, 0.2, -0.9], "left")] {
+            assert!(lies("Mars", way[0], way[1], way[2]).ends_with(end), "{way:?}");
+        }
+    }
     use engine::ship::{Mark, STATION};
 
     fn mark(left: f32, more: f32) -> Mark {
@@ -435,6 +486,7 @@ mod tests {
             };
             let on_the_way = Helm { to: Some(Goal::Via(2).code()), eta: 200.0, ..helm() };
             assert!(foot(&|p| strip(p, &on_the_way, "Terra", name, ["M", "Space", "X", "Left Shift", "V"])) <= UNDER_STRIP, "two lines stay over what stands under the strip");
+            assert!(foot(&|p| across(p, 0.0, "Enceladus", "Miranda", 1.0, &lies("Miranda", -1.0, 0.0, 0.0))) <= ACROSS, "the way stays over what stands under it");
             assert!(foot(&|p| voyage(p, Goal::Via(2).code(), 700.0, name)) <= 160.0, "one line stays over the lift-off's count");
         }
     }
