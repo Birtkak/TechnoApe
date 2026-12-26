@@ -27,6 +27,7 @@ mod clip;
 mod console;
 mod devtools;
 mod dials;
+mod docking;
 mod entry;
 mod boot;
 mod deep;
@@ -1287,6 +1288,7 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, mut window: O
         voyage: None,
         crossed: ([0; 2], 0.0),
         risen: 0.0,
+        docking: Default::default(),
         berth: None,
         dozed: 0.0,
         helm: None,
@@ -1422,6 +1424,7 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, mut window: O
         inv_lit: None,
         heart_from: None,
         lack: Vec::new(),
+        refused: None,
         bucket_water: 0,
         // `wind=<m/s>`: an east wind to film by on a world with no air (flat=1); a world with air sends its own
         air: Some(wind_arg).filter(|w| *w > 0.0).map(|w| engine::weather::Here { temp: 15.0, wind: [w, 0.0], ..Default::default() }),

@@ -1204,21 +1204,32 @@ impl App {
     }
 }
 
+/// Where the two nozzles are of a jetpack worn by one whose feet are at `feet` and whose body faces `fwd`, as `models::dress` hangs it on the back:
+/// between those of the lowest slung (a gorilla) and the highest (a mandrill), a hand off either at most.
+pub(crate) fn nozzles(feet: DVec3, fwd: DVec3, up: DVec3) -> [DVec3; 2] {
+    let ahead = fwd.reject_from(up).normalize_or_zero();
+    [-0.19, 0.19].map(|side| feet + up * 0.4 - ahead * 0.42 + ahead.cross(up) * side)
+}
+
 impl crate::app::App {
-    /// Player `by`'s jetpack pushes (ADR 0402): a puff down out of its nozzles and its hiss.
+    /// Player `by`'s jetpack pushes (ADR 0402): a stream down out of each of its nozzles, the steam it breaks up into, and its hiss.
     fn jet_steam(&mut self, by: u32) {
         let mine = by == self.globe.id;
-        let (feet, fwd) = if mine { (self.me.pos, self.me.fwd) } else {
+        let (feet, fwd, vel) = if mine { (self.me.pos, self.me.fwd, self.me.vel) } else {
             let Some(s) = self.seen.get(&by) else { return };
             let (feet, fwd, _) = s.at(Instant::now());
-            (feet, fwd)
+            (feet, fwd, s.vel())
         };
         let body = self.world.frame_at(feet);
         let Some(c) = self.world.bodies.get(body).map(|b| b.centre) else { return };
         let up = (feet - c).normalize_or(DVec3::Z);
-        let back = feet + up * 0.62 - fwd.reject_from(up).normalize_or_zero() * 0.42;
-        let vel = if mine { self.me.vel } else { DVec3::ZERO };
-        self.fx.play_named("jet", &fx::At::point(body as u16, back - c, vel - up * 5.0, 0.0));
+        // (the way its body is drawn, which comes round after the look)
+        let fwd = crate::watch::facing(&self.turned, by, body, fwd);
+        // (a stream as long as goes by between two pushes, so it has no gaps)
+        for at in nozzles(feet, fwd, up) {
+            self.fx.play_named("jet", &fx::At::point(body as u16, at - up * 0.3 - c, vel - up * 6.0, 0.0));
+            self.fx.play_named("jet steam", &fx::At::point(body as u16, at - up * 0.2 - c, vel - up * 3.0, 0.0));
+        }
         self.audio.play("jet", (!mine).then_some(feet), 1.0, 1.0, false);
     }
 
