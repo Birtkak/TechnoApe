@@ -127,13 +127,39 @@ fn draw(p: &mut Paint, (x, top): (f32, f32), rows: &[Row]) {
     }
 }
 
-/// Half as wide as the panel of what ails a ship gets (`hud::danger`).
-const DANGER: f32 = 340.0;
+/// Left, top, right and foot on the screen, px.
+pub(crate) type Edges = [f32; 4];
 
-/// Whether the keys of a craft, a list of `all`, have room on a view `sw` wide: over the cards and the chat, which begin at `under`, and beside what
-/// ails the ship where that is told (`ails`). They matter more, and are gone sooner.
-fn has_room(all: (f32, f32), sw: f32, under: f32, ails: bool) -> bool {
-    TOP + all.1 <= under && !(ails && LEFT + all.0 > sw / 2.0 - DANGER)
+/// The edges of all that is drawn on `p`; None of nothing.
+pub(crate) fn bounds(p: &Paint) -> Option<Edges> {
+    p.out.iter().map(|r| [(r.xy[0] + 1.0) / 2.0 * p.w, (1.0 - r.xy[3]) / 2.0 * p.h, (r.xy[2] + 1.0) / 2.0 * p.w, (1.0 - r.xy[1]) / 2.0 * p.h]).reduce(|a, b| [a[0].min(b[0]), a[1].min(b[1]), a[2].max(b[2]), a[3].max(b[3])])
+}
+
+fn on(a: Edges, b: Edges) -> bool {
+    a[0] < b[2] && b[0] < a[2] && a[1] < b[3] && b[1] < a[3]
+}
+
+/// What the keys of a craft keep off.
+struct Off {
+    /// Where the cards or the chat begin, px from the top.
+    under: f32,
+    /// The panel of what ails the ship: they go under it.
+    ails: Option<Edges>,
+    /// The crosshair, the ball of who flies by hand, a diver's gauge.
+    rest: Vec<Edges>,
+}
+
+/// Where a craft's keys, a list of `all`, stand that would begin `at`: there, or under what ails the ship. None: there is no room for them.
+fn room(all: (f32, f32), at: (f32, f32), off: &Off) -> Option<(f32, f32)> {
+    let edges = |y: f32| [at.0, y, at.0 + all.0, y + all.1];
+    let y = off.ails.filter(|a| on(edges(at.1), *a)).map_or(at.1, |a| a[3] + 8.0);
+    (y + all.1 <= off.under && !off.rest.iter().any(|b| on(edges(y), *b))).then_some((at.0, y))
+}
+
+/// A craft's list where there is no room for all of it: how one leaves it, the last of its keys.
+fn short(rows: &mut [Row]) {
+    let keys = &mut rows[0].keys;
+    keys.drain(..keys.len() - 1);
 }
 
 /// The rows with the keys named as they are bound.
@@ -144,8 +170,8 @@ fn named(on: &On, s: &crate::settings::Settings) -> Vec<Row> {
 impl App {
     /// Not in a menu, beside F3's numbers or an open chat; the hammer only where its keys are its own, and time not while asleep, when the
     /// hours pass by themselves (who is awake while the others sleep sees it for those seconds: the server does not say why time runs).
-    /// `under`: where the cards or the chat begin, for the pilot's keys. Where the list ends, px from the top; 0: nothing is on.
-    pub(crate) fn modes_draw(&self, p: &mut Paint, under: f32) -> f32 {
+    /// `under` and `ails`: what a craft's keys keep off (`Off`). Where the list ends, px from the top; 0: nothing is on.
+    pub(crate) fn modes_draw(&self, p: &mut Paint, under: f32, ails: Option<Edges>) -> f32 {
         if self.menu.is_some() || self.f3 || self.typing.is_some() {
             return 0.0;
         }
@@ -162,16 +188,28 @@ impl App {
             self.helm.as_ref().and_then(flown)
         };
         let mut rows = named(&On { craft, hammer, warp }, &self.settings);
-        if craft.is_some() && !has_room(size(&rows), p.w, under, self.danger.is_some()) {
-            rows = named(&On { craft: None, hammer, warp }, &self.settings);
+        let screen = (p.w, p.h);
+        let at = |rows: &[Row]| place(size(rows), screen, self.liftoff.foot.get(), self.minimap().is_some(), self.gas_view.then(|| hud::gas_legend_top(screen.1)));
+        let mut stands = None;
+        if craft.is_some() {
+            let mut rest = vec![[p.w / 2.0 - 24.0, p.h / 2.0 - 24.0, p.w / 2.0 + 24.0, p.h / 2.0 + 24.0]];
+            rest.extend(self.steers().then(|| crate::ball::edges(p.w, p.h)));
+            rest.extend((craft == Some(Craft::Diver)).then(|| crate::rovers::gauge(p.w, p.h)));
+            let off = Off { under, ails, rest };
+            stands = room(size(&rows), at(&rows), &off).or_else(|| {
+                short(&mut rows);
+                room(size(&rows), at(&rows), &off)
+            });
+            if stands.is_none() {
+                rows.remove(0);
+            }
         }
         if rows.is_empty() {
             return 0.0;
         }
-        let all = size(&rows);
-        let at = place(all, (p.w, p.h), self.liftoff.foot.get(), self.minimap().is_some(), self.gas_view.then(|| hud::gas_legend_top(p.h)));
+        let at = stands.unwrap_or_else(|| at(&rows));
         draw(p, at, &rows);
-        at.1 + all.1
+        at.1 + size(&rows).1
     }
 }
 
@@ -222,10 +260,28 @@ mod tests {
                 let (wide, tall) = size(&rows);
                 let (x, y) = place((wide, tall), (w, h), 0.0, false, None);
                 assert!(y >= crate::ways::UNDER_STRIP, "{w} x {h}: on the strip");
-                // (nothing told: there is room at every size; three cards or a leak on a small one take it)
-                assert!(has_room((wide, tall), w, h - hud::CHAT_FOOT, false), "{w} x {h}: no room at all");
-                assert!(!has_room((wide, tall), w, TOP + tall - 1.0, false) && (w > 1300.0 || !has_room((wide, tall), w, h, true)), "{w} x {h}");
-                assert!(ship != Craft::ShipByHand || crate::ball::clear(w, h, x + wide, y + tall), "{w} x {h}: on the ball: {}, {}", x + wide, y + tall);
+                // (nothing told there is room for all of it, beside the crosshair and what the craft has there itself)
+                let mut rest = vec![[w / 2.0 - 24.0, h / 2.0 - 24.0, w / 2.0 + 24.0, h / 2.0 + 24.0]];
+                if ship == Craft::ShipByHand {
+                    rest.push(crate::ball::edges(w, h));
+                }
+                let mut off = Off { under: h - hud::CHAT_FOOT, ails: None, rest };
+                assert_eq!(room((wide, tall), (x, y), &off), Some((x, y)), "{w} x {h}: {ship:?}");
+                // a leak told in the middle: under it, or in short
+                let mut few = named(&On { craft: Some(ship), hammer: None, warp: 1 }, &Settings::default());
+                short(&mut few);
+                assert_eq!(few[0].keys.len(), 1);
+                let ails = [w / 2.0 - 336.0, crate::ways::UNDER_STRIP, w / 2.0 + 336.0, crate::ways::UNDER_STRIP + 60.0];
+                off.ails = Some(ails);
+                let said = [(wide, tall), size(&few)].into_iter().find_map(|all| Some((all, room(all, (x, y), &off)?)));
+                let (all, at) = said.unwrap_or_else(|| panic!("{w} x {h}: {ship:?} says nothing beside a leak"));
+                assert!(!on([at.0, at.1, at.0 + all.0, at.1 + all.1], ails), "{w} x {h}: {ship:?} on the leak");
+                // a diver's gauge
+                off.ails = None;
+                off.rest.push(crate::rovers::gauge(w, h));
+                assert!(ship != Craft::Diver || [(wide, tall), size(&few)].into_iter().any(|all| room(all, (x, y), &off).is_some()), "{w} x {h}: {ship:?} beside the gauge");
+                // cards up to the list leave no room
+                assert_eq!(room((wide, tall), (x, y), &Off { under: y + tall - 1.0, ails: None, rest: Vec::new() }), None);
             }
         }
     }

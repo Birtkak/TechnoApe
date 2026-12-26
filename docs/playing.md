@@ -93,7 +93,7 @@ Moved out of CLAUDE.md (principle 15) so a feature's keys do not touch the file 
   roof. X leaves it: it hangs there and keeps what it carries. Your body waits,
   unharmed. Off-screen: `/give player drone`, `/give robot station`, `/give drone console`.
 - The rover (ADR 0627, Space Age): put it down with the place button where three by two blocks are free, right click to get in; a friend takes the other
-  seat. The walk keys drive, jump brakes, left click is its lamps, crouch gets out, F5 shows it from outside. Right click on the crate on its back
+  seat. The walk keys drive, jump brakes, left click is its lamps, crouch gets out, F5 shows it from outside. The keys of whatever you drive, fly or steer stand at the left while you do. Right click on the crate on its back
   opens it (27 slots); left click takes the rover up when the crate is empty. It drives up one block, not two. 12 km on a full battery; its roof fills that in
   the sun, a `rover charger` (2 kW by wire) within 5 m in a minute and a half, and an empty one still crawls. Park it in a ship's cabin to take it along.
   Off-screen: `/give rover`, then `acts=` with `R` on the ground, `R` on the rover, `walk`, `jump` to brake and `steer:0.5` (left).

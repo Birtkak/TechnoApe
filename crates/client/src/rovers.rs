@@ -483,17 +483,24 @@ pub(crate) fn draw(app: &App, paint: &mut hud::Paint) {
     }
 }
 
+/// The gauge's height and its pane on a screen of `w` x `h`: left, top, right and foot.
+const GAUGE_H: f32 = 190.0;
+pub(crate) fn gauge(w: f32, h: f32) -> [f32; 4] {
+    let (x, y) = (w / 2.0 - 268.0, h / 2.0 - GAUGE_H / 2.0 - 26.0);
+    [x, y, x + 86.0, y + GAUGE_H + 38.0]
+}
+
 /// How deep a diving craft is on a scale of what its hull holds, left of the middle: green, amber where it creaks, red and blinking past it.
 fn depth_gauge(app: &App, paint: &mut hud::Paint, hold: f64, strain: f32) {
     let p = depths::press(&app.world, app.me.pos + engine::phys::up(&app.world, app.me.pos) * 0.5, hold);
     let p = p.unwrap_or(depths::Press { depth: 0.0, hold, creaks: hold * depths::CREAKS, gives: hold, gas: None });
     let (depth, hold, creaks) = (p.depth.max(0.0), p.hold, p.creaks);
-    let (x, h) = (paint.w / 2.0 - 260.0, 190.0);
-    let y = paint.h / 2.0 - h / 2.0;
+    let pane = gauge(paint.w, paint.h);
+    let (x, y, h) = (pane[0] + 8.0, pane[1] + 26.0, GAUGE_H);
     // (the strongest hulls go deeper than any place there is: their scale ends at the floor of the deepest trench, or at the planet's bed)
     let most = (hold * 1.25).min(p.gas.map_or(depths::DEEPEST, |g| g.0));
     let at = |d: f64| y + h * (d / most).clamp(0.0, 1.0) as f32;
-    hud::glass(paint, x - 8.0, y - 26.0, 86.0, h + 38.0);
+    hud::glass(paint, pane[0], pane[1], pane[2] - pane[0], pane[3] - pane[1]);
     paint.rect(x, y, 6.0, h, [0.10, 0.14, 0.19, 0.95], 0);
     paint.rect(x, y, 6.0, at(creaks) - y, [0.20, 0.52, 0.46, 0.9], 0);
     if hold < most {
