@@ -1595,7 +1595,7 @@ Claude's choice in the same round, not judged by the developer yet.
 - Kept as the line of item 0 (`output::POWER`) in kJ, so the save's part `output` needs no change; the server adds each body's step once a second.
 - PROTOCOL 0x7A_004C (`Overview::power` and `grid`; `ToServer::Factory::item` may be 0).
 
-### Who makes and who uses an item ([draft], 2026-12-26)
+### Who makes and who uses an item (ADR 0724, 2026-12-26)
 An item's page said that iron ran short, not where it is made, nor what eats it, nor whether more smelters would help. Claude's choice in the same round,
 not judged by the developer yet.
 - Under the graph, side by side: the two kinds of machine that make the most of it and the two that use the most, how many of each worked in the last 5 minutes
@@ -1606,7 +1606,7 @@ not judged by the developer yet.
 - What one machine makes a minute stands in its recipe and in its window (at full power there), so how many are needed can be planned.
 - On the wire: `Overview::parts`, for the round that joins it.
 
-### A card when the machines have made a thousand things ([draft], 2026-12-26)
+### A card when the machines have made a thousand things (ADR 0725, 2026-12-26)
 The developer wants to feel the impact of huge factories (2026-12-23), and nothing marked how far one had come. Claude's choice, not judged yet.
 - Everyone gets one card when all machines on all worlds together have made 1 000, 10 000, 100 000 things (what drills dig is in it) and so on to a
   billion: some six cards in a long game, no reward. With nobody there it waits for the first who comes. Not one an item: sixty items would make hundreds.
