@@ -579,7 +579,7 @@ pub(crate) struct App {
     pub(crate) crouch_eye: f64,
     /// A remote server's connection lost (`connect=`): its tries again, and when it was lost (reconnect.rs).
     pub(crate) reconnect: Option<(crate::reconnect::Reconnect, Instant)>,
-    /// The tries a rejoined run had used before it (`rejoin=`), added to its own for the next.
+    /// The tries the joins before this run counted for (`rejoin=`, `reconnect::REJOIN` each).
     pub(crate) rejoin_used: usize,
     /// The first-hour hint showing (tips.rs): its trigger and since when.
     pub(crate) tip: Option<(usize, Instant)>,
