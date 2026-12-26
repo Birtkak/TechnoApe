@@ -334,68 +334,36 @@ def flint(k):
 
 # --- Metals.
 
-def ingot(ramp, i, mould, mark=None):
-    """A cast bar. `mould`: "bar" (a sloped bar with a shallow well on top), "pig" (two humps: lead), "tee" (a lug at each end: aluminium),
-    "billet" (square and sharp, sawn ends: steel), "bloom" (a hammered lump of a bar: iron), "twin" (two thin bars joined: nickel), "cut" (a bar with two notches to break it at: copper), "hip" (a grey stepped block: titanium). `mark`: what is stamped on it, (ramp, shade)."""
+def ingot(ramp, i, flat=False):
+    """A cast bar, narrower on top: the shape from before 26 December, which the developer likes best, "a bit more defined and metal looking". So
+    twice the pixels, a lit edge round every step, a shadow under the upper one and a slanting shine. `flat`: titanium's, wider and lower."""
+
+    def shine(f):
+        for y in range(f.h):
+            for x in range(f.w):
+                edge, slant = min(x, y, f.w - 1 - x, f.h - 1 - y), x - y
+                k = i + 2 if edge == 0 else i + 3 if slant in (4, 5, 6, 8) else i + (slant < 13) - (f.rnd.random() < 0.06)
+                f.set(x, y, ramp, k)
+
+    def ledge(f):
+        # what shows of it is the two pixels round the upper step: a lit edge, then its shadow
+        for y in range(f.h):
+            for x in range(f.w):
+                f.set(x, y, ramp, i + 2 - 3 * (min(x, y, f.w - 1 - x, f.h - 1 - y) > 0))
+
+    def side(f):
+        for y in range(f.h):
+            for x in range(f.w):
+                k = i + 1 if y == 0 else i - (y * 3) // f.h - (y == f.h - 1)
+                k += (x in (0, f.w - 1) and 0 < y < f.h - 1) - (0 < y < f.h - 1 and f.rnd.random() < 0.08)
+                f.set(x, y, ramp, k)
 
     def draw(k):
-        c = Carve(k)
-        X, Z, L, W, H = 16, 16, 22, 11, 7
-        m = (ramp, i)
-        if mould in ("bar", "cut", "pig", "tee"):
-            for y in range(H):
-                s = (y > 2) + (y > 5)
-                c.block((X - L / 2 + s, y, Z - W / 2 + s), (L - 2 * s, 1, W - 2 * s), m)
-            if mould == "bar":
-                c.block((X - L / 2 + 6, H - 1, Z - 1.5), (L - 12, 1, 3), "cut")
-            if mould == "cut":
-                c.block((X - 5, 4, Z - 6), (2, 3, 12), "cut").block((X + 3, 4, Z - 6), (2, 3, 12), "cut")
-            if mould == "pig":
-                c.block((X - 2, 4, Z - 6), (4, 3, 12), "cut").block((X - L / 2 - 2, 1, Z - 2), (3, 3, 4), m).block((X + L / 2 - 1, 1, Z - 2), (3, 3, 4), m)
-            if mould == "tee":
-                c.block((X - L / 2 + 1, 0, Z - 7), (L - 2, 2, 14), "cut").block((X - L / 2 - 1, 3, Z - 4), (4, 4, 8), m).block((X + L / 2 - 3, 3, Z - 4), (4, 4, 8), m)
-        elif mould == "billet":
-            c.block((X - 12, 0, Z - 4), (24, 7, 8), m)
-            for x in (X - 12, X + 11):
-                c.block((x, 0, Z - 4), (1, 7, 8), lambda a, b, d: (ramp, i - 1 - (abs(b - 3.5) < 2 and abs(d - Z) < 2.5)))
-        elif mould == "bloom":
-            c.fill((X - 12, 0, Z - 7), (X + 12, 9, Z + 7), lambda x, y, z: m if abs(x - X) < 10.5 + 1.2 * c.n(1, y / 3, z / 3) and abs(z - Z) < 5.2 + 1.1 * c.n(x / 3, y / 3, 5) and y < 6.6 + 1.6 * c.n(x / 3.5, 3, z / 3.5) else None)
-        elif mould == "twin":
-            for z in (Z - 5, Z + 1):
-                c.block((X - 11, 0, z), (22, 4, 4), m).block((X - 10, 4, z), (20, 1, 4), m)
-            c.block((X - 8, 0, Z - 2), (3, 3, 4), m).block((X + 5, 0, Z - 2), (3, 3, 4), m)
-        elif mould == "hip":
-            c.block((X - 11, 0, Z - 6), (22, 3, 12), m).block((X - 9, 3, Z - 4), (18, 3, 8), m)
-        c.grain(1.1 if mould == "bloom" else 0.8, 3)
-        if mould == "bloom":
-            for p in c.cell:
-                if c.n(p[0] / 1.7, p[1] / 1.7 + 30, p[2] / 1.7) > 0.5:
-                    c.cell[p] = ("iron pebble rich", 2)
-        if mark:
-            top = {(x, z): max(y for a, y, b in c.cell if (a, b) == (x, z)) for (x, _, z) in c.cell}
-            for x, z in {"bar": [(12 + a, 16) for a in (0, 2, 5, 7)], "billet": [(8 + a, b) for a in range(0, 4) for b in (13, 14, 17, 18)], "tee": [(14 + a, 14 + b) for a, b in ((0, 2), (1, 1), (1, 2), (2, 0), (2, 2), (3, 1), (3, 2), (4, 2))],
-                         "twin": [(x, z) for x in (10, 21) for z in (12, 13, 18, 19)], "hip": [(x, 12 + d) for d in range(8) for x in (12, 19)]}[mould]:
-                if (x, z) in top:
-                    c.cell[x, top[x, z], z] = mark
-        c.put()
+        l, w, h, up = (28, 14, 6, 3) if flat else (24, 12, 8, 2)
+        k.box((16 - l / 2, 0, 16 - w / 2), (l, h, w), ramp, i, top=ledge, side=side)
+        k.box((18 - l / 2, h, 18 - w / 2), (l - 4, up, w - 4), ramp, i, top=shine, side=side)
 
     return draw
-
-
-def bismuth(k):
-    """Hopper crystals: square stairs that shimmer from gold through rose to blue."""
-    glow = [("honey calcite", 3), ("spinel", 3), ("amethyst", 3), ("cold light", 3), ("foxfire", 3), ("honey calcite", 4)]
-    for x, z, s, y0, turn in ((14.5, 16.5, 12, 0, 8), (21.5, 14, 7, 0, 30), (12, 11.5, 5, 0, -12)):
-        c = Carve(k)
-        for y in range(s // 2 + 2):
-            a = min(y, s // 2 - 1)
-            c.block((x - s / 2 + a / 2, y0 + y, z - s / 2 + a / 2), (s - a, 1, s - a), glow[(y + int(x)) % 6])
-        top = s // 2 + 1
-        for j in range(1, s // 4 + 1):
-            w = s - (s // 2 - 1) - 2 * j
-            if w > 0:
-                c.block((x - w / 2, y0 + top - j + 1, z - w / 2), (w, 1, w), "cut")
-        c.put((0, turn, 0), (x, 0, z))
 
 
 def plate(ramp, i, kind, mark=None):
@@ -2158,16 +2126,16 @@ MODELS = {
     "coke": ("dull grey lumps full of holes", coke, 0.4),
     "flint": ("a white-rinded nodule broken open, black inside, a flake beside it", flint, 0.7),
     "shells": ("a ribbed scallop and half a blue mussel", shells, 0.6),
-    "copper ingot": ("a sloped copper bar, two notches to break it at", ingot("copper", 2, "cut"), "0.18"),
-    "bronze ingot": ("a sloped golden bar, a well along its top", ingot("bronze rich", 5, "bar", ("bronze rich", 3)), "0.18"),
-    "tin ingot": ("a bright sloped bar, a well along its top", ingot("tin rich", 6, "bar", ("tin rich", 4)), "0.18"),
-    "iron ingot": ("a hammered dark bar with rust in its hollows", ingot("wrought iron rich", 5, "bloom"), "0.18"),
-    "steel ingot": ("a square sharp billet of blue steel, its ends sawn", ingot("steel", 2, "billet", ("steel", 0)), "0.18"),
-    "lead ingot": ("a dull blue pig of two humps with a lug at each end", ingot("lead", 1, "pig"), "0.18"),
-    "nickel ingot": ("two thin pale bars joined by a web", ingot("glint rich", 3, "twin", ("glint rich", 1)), "0.18"),
-    "aluminium ingot": ("a white bar with lugs to stack it by, a stamp on top", ingot("alumina rich", 5, "tee", ("blue petal rich", 1)), "0.18"),
-    "titanium ingot": ("a stepped block of warm grey, two violet bands across it", ingot("iron-nickel", 1, "hip", ("amethyst", 4)), "0.2"),
-    "bismuth ingot": ("square stairs of bismuth crystal that shimmer from gold to blue", bismuth, "0.18"),
+    "copper ingot": ("a cast bar of copper, a slanting shine on it", ingot("copper nugget rich", 4), "0.18"),
+    "bronze ingot": ("a cast golden bar, a slanting shine on it", ingot("bronze rich", 5), "0.18"),
+    "tin ingot": ("a cast bright bar, a slanting shine on it", ingot("tin rich", 5), "0.18"),
+    "iron ingot": ("a cast dark bar, a slanting shine on it", ingot("wrought iron rich", 4), "0.18"),
+    "steel ingot": ("a cast blue grey bar, a slanting shine on it", ingot("steel rich", 4), "0.18"),
+    "lead ingot": ("a cast dull blue bar", ingot("lead pebble rich", 3), "0.18"),
+    "nickel ingot": ("a cast pale warm bar, a slanting shine on it", ingot("glint rich", 2), "0.18"),
+    "aluminium ingot": ("a cast white bar, a slanting shine on it", ingot("alumina rich", 4), "0.18"),
+    "titanium ingot": ("a low wide bar of warm grey, a slanting shine on it", ingot("iron-nickel", 1, True), "0.2"),
+    "bismuth ingot": ("a cast bar of pinkish silver, a slanting shine on it", ingot("granite rubble fine", 6), "0.18"),
     "copper plate": ("a copper sheet beaten by hand", plate("copper", 2, "beaten"), "0.23"),
     "bronze plate": ("a golden plate with a raised rim", plate("bronze rich", 5, "bossed"), "0.23"),
     "iron plate": ("a dark plate, its edges ragged and rusty", plate("wrought iron rich", 5, "rough"), "0.23"),
