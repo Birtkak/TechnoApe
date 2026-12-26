@@ -35,3 +35,54 @@ fn the_sun_is_as_strong_as_the_journal_says() {
     let (venus, _) = sun("venus");
     assert!((55.0..75.0).contains(&venus), "Venus {venus:.0} W/m2");
 }
+
+/// The minutes a trip takes and the minutes a suit stands Jupiter's radiation, as each world's page tells them.
+#[test]
+fn trips_and_suits_last_as_long_as_the_journal_says() {
+    let page = |n: &str| engine::journal::JOURNAL.entries.iter().find(|e| e.name == n).unwrap_or_else(|| panic!("no page {n}"));
+    let mut wrong = Vec::new();
+    for (name, engine, to, huge, says) in [
+        ("mars-landing", "chemical", "Mars", false, "gets there in {} minutes"),
+        ("mars-landing", "fusion", "Mars", false, "fusion ship in {}"),
+        ("callisto-landing", "chemical", "Callisto", true, "gets there in {} minutes"),
+        ("fusion-engine", "fusion", "Mars", false, "Mars in {} minutes"),
+        ("miranda-landing", "fusion", "Miranda", false, "{} minutes with a fusion engine"),
+        ("ceres-landing", "fusion", "Ceres", false, "gets there in {} minutes"),
+        ("ceres-landing", "chemical", "Ceres", true, "on methane in {}"),
+        ("pluto-landing", "fusion", "Pluto", false, "takes {} minutes"),
+        ("triton-landing", "fusion", "Triton", false, "Half an hour"),
+    ] {
+        let min = engine::ship::crossing(engine, "Terra", to, "Terra", huge).map(|s| ((s + 75.0) / 60.0).round());
+        let says = says.replace("{}", &min.map_or("?".into(), |m| m.to_string()));
+        if !page(name).text.contains(&says) || to == "Triton" && min != Some(30.0) {
+            wrong.push(format!("{name} should say \"{says}\" ({min:?} minutes)"));
+        }
+    }
+    // (minutes until one is sick and until one is dead. Io: "sick in five minutes and dead in twenty", and the belt suit to stand there;
+    // Europa: "less than a day", which is half an hour of play, and "for days" in the belt suit; Ganymede: "a few days")
+    let day = engine::sky::DAY / 60.0;
+    for (moon, suit, sick, dead) in [
+        ("io", "space suit", 4.5..6.5, 18.0..25.0),
+        ("io", "belt suit", day..1e9, day..1e9),
+        ("europa", "space suit", 0.5 * day..day, day..1e9),
+        ("europa", "belt suit", 3.0 * day..1e9, day..1e9),
+        ("ganymede", "space suit", 3.0 * day..10.0 * day, day..1e9),
+    ] {
+        let (mut s, _c) = super::jupiter::on_moon(moon);
+        s.clients[0].creative = false;
+        let b = super::jupiter::open_ground(&s);
+        s.clients[0].phys.pos = s.world.block_centre(b);
+        s.clients[0].slots[items::WEAR_AT + 1] = Some(Stack::new(ITEMS.named(suit).unwrap(), 1));
+        for _ in 0..30 {
+            s.clients[0].vitals.health = engine::vitals::MAX;
+            s.tick();
+        }
+        let p = &engine::radiation::RAD;
+        let after = |msv: f64| msv / s.clients[0].rad_rate / 60.0;
+        let (at_sick, at_dead) = (after(p.sick_msv), after(p.deadly_msv));
+        if !sick.contains(&at_sick) || !dead.contains(&at_dead) {
+            wrong.push(format!("{moon} in a {suit}: sick after {at_sick:.1} minutes, dead after {at_dead:.1}"));
+        }
+    }
+    assert!(wrong.is_empty(), "{wrong:#?}");
+}
