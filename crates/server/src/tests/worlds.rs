@@ -70,7 +70,7 @@ fn stays(s: &mut Server, c: &Link<ToServer, ToClient>, b: Block, suit: u16, secs
 }
 
 /// The blocks of `put` round `at` (cells from it), wired, its flywheels full.
-fn set_up(s: &mut Server, at: Block, put: &[(i32, i32, i32, &str)]) -> Vec<Block> {
+pub(super) fn set_up(s: &mut Server, at: Block, put: &[(i32, i32, i32, &str)]) -> Vec<Block> {
     let edits: Vec<(Block, u16)> = put.iter().map(|&(x, y, z, n)| (Block { pos: at.pos + glam::IVec3::new(x, y, z), ..at }, BLOCKS.id(n))).collect();
     for &(b, m) in &edits {
         s.world.set_block(b, m);
@@ -375,5 +375,90 @@ fn a_mine_left_behind_works_on() {
             bad.push(name.clone());
         }
     }
+    assert!(bad.is_empty(), "{bad:?}");
+}
+
+/// At Mercury's noon a furnace in the open is too hot to work, and stays stopped: it does not start again for every other second. Under a roof it works.
+#[test]
+fn a_machine_in_the_open_at_mercurys_noon_stays_stopped() {
+    let (mut s, _c) = sky(1536, 1);
+    let i = engine::bodies::find("mercury").unwrap();
+    bring(&mut s, i);
+    for (roof, works) in [("electric lamp", false), ("glass", true)] {
+        let g = place(&s, i, true);
+        let at = Block { pos: g.pos + glam::IVec3::Z * 6, ..g };
+        s.put(0, s.world.block_centre(at), DVec3::X);
+        let on = set_up(&mut s, at, &[(0, 0, 0, "electric flywheel"), (0, 1, 0, "electric furnace"), (0, 1, 3, roof)]);
+        let mut f = engine::furnace::Furnace::default();
+        f.slots[engine::furnace::IN] = Some(Stack::new(ITEMS.named("hematite rubble").unwrap(), 64));
+        s.furnaces.insert(key(on[1]), f);
+        wait(&mut s, 120.0);
+        let m = s.world.block(on[1]);
+        let on_s = (0..60).filter(|_| { wait(&mut s, 1.0); s.drawn_share(on[1], m) > 0.0 }).count();
+        assert_eq!(on_s, if works { 60 } else { 0 }, "{on_s} of 60 s at work, {roof} over it, {:?} C", s.cool.heat.get(&key(on[1])));
+    }
+}
+
+/// Three small bases left alone on every world for HOURS (2) hours: 20 kW of heaters on a thorium reactor with 8 rods and no water, a lamp on a radioisotope generator, and a lamp on
+/// four solar panels and a battery. The reactor and the generator keep theirs going all the time; what the sun gives is told. By hand: some minutes.
+#[test]
+#[ignore]
+fn the_power_lasts_for_hours_on_every_world() {
+    let ask = |k: &str, or: i32| std::env::var(k).ok().and_then(|v| v.parse().ok()).unwrap_or(or);
+    let only = std::env::var("WORLDS_ONLY").unwrap_or_default();
+    let (mut s, c) = sky(ask("WORLDS_N", 1536), ask("WORLDS_SEED", 1));
+    let home = s.clients[0].phys.pos;
+    let p = engine::multiblocks::MULTIBLOCKS.named("thorium reactor").unwrap();
+    // (the world, the reactor's heart, the three lamps)
+    let mut bases: Vec<(String, Block, [Block; 3], [u32; 3], f64)> = Vec::new();
+    for i in 1..s.world.bodies.len() {
+        let name = s.world.bodies[i].name.clone();
+        if s.world.rows[i].deep.is_some() || s.world.bodies[i].gas || !only.is_empty() && !only.split(',').any(|o| o == name) {
+            continue;
+        }
+        bring(&mut s, i);
+        // (by day, the hardest on what gets hot; the night comes as it does)
+        let g = place(&s, i, true);
+        let at = Block { pos: g.pos + glam::IVec3::Z * 6, ..g };
+        s.put(0, s.world.block_centre(at), DVec3::X);
+        let mut put: Vec<(i32, i32, i32, &str)> = p.cells(0).map(|(d, _)| (d.x, d.y + 2, d.z, if d == glam::IVec3::ZERO { "thorium reactor" } else { "shielded wall" })).collect();
+        let heart = put.iter().position(|q| q.3 == "thorium reactor").unwrap();
+        // (against its front wall)
+        put.extend((-1..=1).flat_map(|x| (0..3).map(move |z| (x, 0, z, if (x, z) == (0, 0) { "electric lamp" } else { "electric heater" }))));
+        let lamp = put.iter().position(|q| q.3 == "electric lamp").unwrap();
+        let n = put.len();
+        put.extend([(12, 0, 0, "electric lamp"), (12, 1, 0, "radioisotope generator"), (18, 0, 0, "electric lamp"), (18, 1, 0, "lead-acid battery")]);
+        put.extend((2..6).map(|y| (18, y, 0, "solar panel")));
+        // (a roof over the reactor: Luna's and Mercury's noon stops what has none)
+        put.extend((-3..=3).flat_map(|x| (-1..=7).map(move |y| (x, y, 6, "steel"))));
+        let on = set_up(&mut s, at, &put);
+        let mut f = engine::furnace::Furnace::default();
+        f.slots[engine::furnace::IN] = Some(Stack::new(ITEMS.named("thorium fuel rod").unwrap(), 8));
+        s.furnaces.insert(key(on[heart]), f);
+        bases.push((name, on[heart], [on[lamp], on[n], on[n + 2]], [0; 3], f64::MIN));
+    }
+    c.send(ToServer::Input(Input::default()));
+    s.put(0, home, DVec3::X);
+    wait(&mut s, 10.0);
+    drain(&c);
+    let looks = ask("HOURS", 2) as u32 * 360;
+    for _ in 0..looks {
+        wait(&mut s, 10.0);
+        for (_, heart, lamps, lit, hot) in &mut bases {
+            (0..3).for_each(|k| lit[k] += (s.world.block(lamps[k]) == BLOCKS.id("electric lamp lit")) as u32);
+            *hot = hot.max(s.cool.heat.get(&key(*heart)).map_or(f64::MIN, |h| *h as f64));
+        }
+    }
+    let told: Vec<String> = drain(&c).into_iter().filter_map(|m| m.told()).collect();
+    let mut bad = Vec::new();
+    for (name, heart, _, lit, hot) in &bases {
+        let share = lit.map(|n| n * 100 / looks);
+        let rods = s.furnaces.get(&key(*heart)).and_then(|f| f.slots[engine::furnace::IN]).map_or(0, |t| t.n);
+        println!("{name}: reactor {} % of the time, {hot:.0} C at most, {rods} rods left; generator {} %; sun {} %", share[0], share[1], share[2]);
+        if share[0] < 100 || share[1] < 100 {
+            bad.push(name.clone());
+        }
+    }
+    println!("told {told:?}");
     assert!(bad.is_empty(), "{bad:?}");
 }

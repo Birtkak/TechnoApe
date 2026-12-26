@@ -281,7 +281,20 @@ fn way(item: u16) -> (Option<&'static engine::recipes::Recipe>, Option<&'static 
             return (None, Some(w));
         }
     }
-    (grid, if grid.is_some() { None } else { RECIPES.work_making(item) })
+    (grid, if grid.is_some() { None } else { RECIPES.work_making(item).map(of_ore) })
+}
+
+/// The work that makes the same as `w` of the least of one thing, when `w` takes several of what lies loose: a pebble is a crumb of the ore a
+/// hammer finds, and few lie about (tin's and lead's).
+fn of_ore(w: &'static engine::recipes::Work) -> &'static engine::recipes::Work {
+    let loose = w.input.1 > 1 && w.with.is_none() && engine::clutter::CLUTTER.iter().any(|r| r.gives.as_ref().is_some_and(|g| g.0 == ITEMS.name(w.input.0)));
+    alike(w).filter(|_| loose).min_by_key(|v| v.input.1).unwrap_or(w)
+}
+
+/// The works that make the same as `w` in the same place, each of one thing alone; none for a `w` that takes two, or a mould.
+fn alike(w: &'static engine::recipes::Work) -> impl Iterator<Item = &'static engine::recipes::Work> {
+    let one = |v: &engine::recipes::Work| v.with.is_none() && v.more.is_empty() && v.mould.is_none();
+    RECIPES.works.iter().filter(move |v| one(w) && one(v) && v.out.0 == w.out.0 && (v.machine, v.crucible) == (w.machine, w.crucible))
 }
 
 /// What may stand beside `w`'s input, any one of them: the partners of all works that make the same of the same input (glass's lime is
@@ -297,7 +310,14 @@ fn partners(w: &engine::recipes::Work) -> Option<(Vec<u16>, u16)> {
 /// Making `item` takes: each thing, count and `held`: grid recipe's, else furnace input, partner, mould. Any-of cells
 /// show the one held, counting all (review: oak and birch are two logs); staying tools count once; found-only: none.
 pub(crate) fn needs(item: u16, held: &dyn Fn(u16) -> u32) -> Vec<(u16, u32, u32)> {
-    way_card(item).map_or(Vec::new(), |c| needs_of(c, 1, held))
+    let Some(card) = way_card(item) else { return Vec::new() };
+    // (what is in the pack already does as well: four pebbles, or the gravel of a stream)
+    if let Card::Work(k) = card {
+        if let Some(w) = alike(&RECIPES.works[k]).find(|w| held(w.input.0) >= w.input.1 as u32) {
+            return vec![(w.input.0, w.input.1 as u32, held(w.input.0))];
+        }
+    }
+    needs_of(card, 1, held)
 }
 
 /// The recipe `way` gives, as a card of the recipe window.
@@ -412,13 +432,19 @@ fn made(item: u16) -> bool {
     RECIPES.making(item).is_some() || RECIPES.work_making(item).is_some()
 }
 
-/// Where `item` is made, for the goal card: "By hand", "At a workbench", or in the coolest fire or the machine that does it.
-fn station(item: u16) -> Option<String> {
-    station_of(way_card(item)?)
+/// Where `item` is made, for the goal card of an age: "By hand", "At a workbench", or in the coolest fire or the machine that does it. In
+/// Terra's first two ages a fire that burns, as the electric ones come later; past them the coolest, as nothing burns on a world without air.
+fn station(item: u16, age: &str) -> Option<String> {
+    station_in(way_card(item)?, ["steam", "electric"].contains(&age))
 }
 
 /// Where a recipe is made, in words.
 pub(crate) fn station_of(card: Card) -> Option<String> {
+    station_in(card, false)
+}
+
+/// `station_of`, with `fire` one that burns before an electric one.
+fn station_in(card: Card, fire: bool) -> Option<String> {
     use crate::inventory::{cat_of, catalysts, Cat};
     let cat = cat_of(card);
     let at = |i: &u16| {
@@ -429,7 +455,11 @@ pub(crate) fn station_of(card: Card) -> Option<String> {
     Some(match cat {
         Cat::Hand => "By hand".into(),
         Cat::Bench => "At a workbench".into(),
-        c => format!("In {}", at(catalysts(c).first()?)),
+        c => {
+            let all = catalysts(c);
+            let burns = |i: &&u16| RECIPES.furnace(**i).is_none_or(|f| !f.powered);
+            format!("In {}", at(all.iter().find(|i| fire && burns(i)).or(all.first())?))
+        }
     })
 }
 
@@ -1433,7 +1463,7 @@ pub(crate) fn card(b: &Book, p: &mut hud::Paint, key: &str, held: &dyn Fn(u16) -
         _ => things(e).0.first().map_or(Vec::new(), |i| needs(*i, held)),
     };
     // (where its first thing is made, the one whose things the row counts)
-    let at = if need.is_empty() || !e.bring.is_empty() { None } else { things(e).0.first().and_then(|i| station(*i)) };
+    let at = if need.is_empty() || !e.bring.is_empty() { None } else { things(e).0.first().and_then(|i| station(*i, &e.age)) };
     let ready = !need.is_empty() && need.iter().all(|n| n.2 >= n.1);
     // (or where a thing to find lies: the goal itself, or what making it still lacks)
     let at = Some(e.lies.clone()).filter(|l| !done && !ready && !l.is_empty()).or(at);
@@ -1875,7 +1905,7 @@ mod tests {
         assert_eq!(line("rubber"), "campfire: 120 C, 2 x latex");
         assert_eq!(line("iron plate"), "trip hammer: iron ingot", "a hammer heats nothing");
         assert_eq!(line("diesel"), "refinery column: 350 C, crude oil bucket", "what comes out beside another thing");
-        assert_eq!(station(ITEMS.named("diesel").unwrap()).as_deref(), Some("In a refinery column"));
+        assert_eq!(station(ITEMS.named("diesel").unwrap(), "steam").as_deref(), Some("In a refinery column"));
         // one of many alike is one word and one picture (the portable boiler took 29 kinds of rubble, each named)
         let boiler = live_recipe(ITEMS.named("portable boiler").unwrap()).unwrap();
         assert_eq!(boiler.1, "Workbench: 3 x bronze ingot + bucket + 3 x any plain rock rubble");
@@ -2056,15 +2086,28 @@ mod tests {
         }
         b.track(k("workbench"));
         // (nine nuggets make an ingot, but no one comes by one so)
-        assert_eq!(station(item("copper ingot")).as_deref(), Some("In a crucible"));
+        assert_eq!(station(item("copper ingot"), "steam").as_deref(), Some("In a crucible"));
         assert_eq!(needs(item("copper ingot"), &|_| 0), [(item("malachite rubble"), 1, 0)]);
-        assert_eq!(station(item("glass")).as_deref(), Some("In a bloomery"));
+        assert_eq!(station(item("glass"), "steam").as_deref(), Some("In a bloomery"));
         // (any lime does, and what lies on the ground is asked for; where that lies, until all of it is held)
         let lime = |name: &'static str| needs(item("glass"), &move |i| if i == item(name) { 4 } else { 0 })[1];
         assert_eq!((lime("sand"), lime("marble rubble"), lime("limestone rubble")), ((item("shells"), 1, 0), (item("marble rubble"), 1, 4), (item("limestone rubble"), 1, 4)));
-        assert_eq!(station(item("crucible")).as_deref(), Some("In a campfire"));
-        assert_eq!(station(item("iron pick")).as_deref(), Some("At a workbench"));
-        assert_eq!(station(item("flint")), None);
+        assert_eq!(station(item("crucible"), "steam").as_deref(), Some("In a campfire"));
+        assert_eq!(station(item("iron pick"), "steam").as_deref(), Some("At a workbench"));
+        // (a fire before an electric oven, which the first rubber is long before)
+        assert_eq!(station(item("rubber"), "steam").as_deref(), Some("In a campfire"));
+        assert_eq!(station(item("sulfur"), "Io").as_deref(), Some("In an electric oven"), "nothing burns there");
+        // (and the ore a hammer finds, not the few pebbles that lie far apart)
+        for (metal, ore) in [("tin ingot", "cassiterite rubble"), ("lead ingot", "galena rubble"), ("iron ingot", "bog iron")] {
+            assert_eq!(needs(item(metal), &|_| 0), vec![(item(ore), 1, 0)], "{metal}");
+            assert!(live_recipe(item(metal)).unwrap().1.ends_with(ore), "{metal}");
+        }
+        // (but what is held already will do)
+        for (n, of) in [(4, "tin pebble"), (2, "tin gravel")] {
+            assert_eq!(needs(item("tin ingot"), &|i| if i == item(of) { n } else { 0 }), vec![(item(of), n, n)]);
+        }
+        assert_eq!(needs(item("tin ingot"), &|i| (i == item("tin pebble")) as u32), vec![(item("cassiterite rubble"), 1, 0)]);
+        assert_eq!(station(item("flint"), "steam"), None);
         assert_eq!(draw(&b, 0), (CARD.1 + 30.0 + LINE_H, none.len()), "where it is made, and a row of what it takes");
         b.pin = None;
         assert_eq!(draw(&b, 0), (CARD.1 + LINE_H, 0), "flint is found: where it lies, and no row");
