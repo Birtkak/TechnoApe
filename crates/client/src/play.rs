@@ -1636,6 +1636,8 @@ impl App {
                     }
                 }
             }
+            // (put away its shape stays: a stray press changed what it would build next, unseen)
+            "b" if !self.hammer => {}
             "b" => {
                 self.tool.kind = match self.tool.kind {
                     Kind::Box => Kind::Cylinder,
@@ -1761,7 +1763,7 @@ impl App {
                 let on = !self.settings.on(S::Marks);
                 self.settings.set(S::Marks, on as u8 as f64);
                 self.save_settings();
-                self.notice(engine::notice::Notice::new(engine::notice::Tone::Info, "waypoints", if on { "Waypoints shown" } else { "Waypoints hidden" }, ""));
+                self.notice(engine::notice::Notice::new(engine::notice::Tone::Info, "waypoints", if on { "Waypoints shown" } else { "Waypoints hidden" }, crate::guide::keyed(if on { "" } else { "{waypoint_overlay}: show them again" }, &self.settings)));
             }
             // F10: the playtest menu, opened or closed (bugs/2026-11-11_13-12-42)
             "f10" if !self.texting() => self.set_menu(match self.menu {
@@ -1816,7 +1818,7 @@ impl App {
             }
             // (creative's alone: the server takes no shape from survival, and up it hid the hand and shut off half the uses,
             // bugs/2026-12-25_06-57-24)
-            "h" => self.hammer = self.creative && !self.hammer,
+            "h" => self.hammer = self.creative && !self.spectator && !self.hammer,
             // the chat and the bug report (ADR 0023): t opens the chat, / opens it on a command, type:x writes,
             // back takes a character, enter sends or saves, cancel closes; say:x sends a line at once
             "t" | "/" if !self.texting() => {
@@ -4103,13 +4105,10 @@ impl App {
             self.goal_draw(&mut paint, season);
             // each waypoint where it is now in the camera's frame (it may be on another body, or this one in
             // space), and its up there; those its view lets show from here, unless the marks are switched off
+            // (the death's stays: its card and hint send the player after it)
             let wd = &self.world;
-            let here: Vec<(&nav::Waypoint, DVec3, DVec3)> = self
-                .waypoints
-                .iter()
-                .chain(&self.marks)
-                .chain(&self.factory.mark)
-                .filter(|p| p.body < wd.bodies.len() && self.settings.on(S::Marks))
+            let here: Vec<(&nav::Waypoint, DVec3, DVec3)> = nav::drawn(&self.waypoints, self.marks.iter().chain(&self.factory.mark), self.settings.on(S::Marks))
+                .filter(|p| p.body < wd.bodies.len())
                 // (the chests just asked for show with the marks switched off too)
                 .chain(self.stores.marks.iter().map(|m| &m.1).filter(|p| p.body < wd.bodies.len()))
                 .map(|p| {
