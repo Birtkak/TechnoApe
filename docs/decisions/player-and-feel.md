@@ -562,12 +562,12 @@ All in `phys::step`, shared by server and prediction; no new field, message or s
 - Open: cloth that hangs or moves. (Done since: a picture per item in its slot, a painted model per piece by `tools/paint_clothes.py`, seen front-on.)
   made in the Studio instead of boxes from the look's.
 
-## A world's own rules
+## A world's own rules (ADR 0743, 2026-12-26)
 
 - A world keeps rules of its own that make it easier (`engine::rules`, a bit each; save part `rules`): who dies keeps everything it carried, hunger
   stays full, a hard landing hurts nobody. All are off in a new world, so the game is as it was unless someone turns one on. Esc, "World rules";
   anyone on singleplayer's server, an operator's where there are roles; everyone is told who changed what
-  [draft, 2026-12-26; the page and the three rules are Claude's, for the developer to judge].
+  [the page and the three rules are Claude's, for the developer to judge].
 
 ## Death and what it costs
 
