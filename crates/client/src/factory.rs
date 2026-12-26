@@ -33,7 +33,7 @@ const DARK: usize = 2;
 /// The height of a key on an item's page.
 const KEY: f32 = 30.0;
 /// The width of a plan's key that lays a row's machines out.
-const LAY: f32 = 78.0;
+const LAY: f32 = 92.0;
 /// The keys of the graph's spans (`engine::output::SPANS`), and where each begins.
 const SPANS: [(&str, &str); 3] = [("10 min", "10 min ago"), ("1 hour", "1 hour ago"), ("10 hours", "10 hours ago")];
 const GOOD: [f32; 4] = [0.45, 0.93, 0.52, 1.0];
