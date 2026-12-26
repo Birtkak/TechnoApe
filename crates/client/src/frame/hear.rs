@@ -312,6 +312,7 @@ impl App {
             // (and what rides: boats, carts on rails, a lift's car with someone in it)
             self.boats_heard(p.pos, &mut fliers);
             self.carts_heard(p.pos, Instant::now(), &mut fliers);
+            self.models.tethers.heard(cf, p.pos, &mut fliers);
             let cars = self.models.lifted.iter().map(|(b, over)| {
                 let c = self.world.block_centre(*b);
                 c + phys::up(&self.world, c) * *over as f64
@@ -322,7 +323,7 @@ impl App {
             }
         }
         let (fliers, own) = (fliers.heard(&[]), if title { 0.0 } else { self.own_jets() });
-        for row in [crate::robots::FLY, crate::drone::FLY, crate::rigid::MILL, crate::rigid::PROPELLER, crate::rovers::BOAT, crate::carts::ROLL, LIFT] {
+        for row in [crate::robots::FLY, crate::drone::FLY, crate::rigid::MILL, crate::rigid::PROPELLER, crate::rovers::BOAT, crate::carts::ROLL, LIFT, crate::tethers::CLIMB] {
             let (g, way) = fliers.iter().find(|f| f.0 == row).map_or((0.0, DVec3::ZERO), |f| (f.1 * self.audio.carry, f.2));
             // (one's own jets are heard through the frame, where there is no air too, and from no side; what one rides, through its seat)
             let own = match row {
@@ -331,6 +332,7 @@ impl App {
                 crate::rovers::BOAT => 0.5 * self.boat_pace(),
                 crate::carts::ROLL => 0.5 * self.rides().map_or(0.0, |s| s.rolls(Instant::now())),
                 LIFT if self.seat.is_some_and(|(s, _)| self.ambience.lifts.iter().any(|w| w.runs(Instant::now()) && w.at.distance(s) < 1.0)) => 0.5,
+                crate::tethers::CLIMB => 0.5 * self.models.tethers.ride,
                 _ => 0.0,
             };
             self.audio.hold_from(row, g.max(own), if own > g { DVec3::ZERO } else { way });

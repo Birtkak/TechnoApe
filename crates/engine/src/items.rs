@@ -226,11 +226,12 @@ pub fn steam_worn(slots: &[Slot]) -> Option<(Steam, f64)> {
 }
 
 /// What a player is seen wearing (`net::Player::wear`): the item on its head, chest, legs and feet (armour over the clothes under it),
-/// then the pack or steam gear on its back; 0 none.
+/// then the pack or steam gear on its back; 0 none. A suit is one piece from helmet to boots, over the clothes: seen wherever no armour covers it.
 pub fn seen_worn(slots: &[Slot]) -> [u16; 5] {
     let at = |k: usize| slots.get(k).copied().flatten().map_or(0, |s| s.item);
     // (part k's armour: the head's, chest's, legs' and feet's in `WEAR`)
-    let over = |k: usize| Some(at(wear_slot([6, 4, 5, 7][k]))).filter(|i| *i != 0).unwrap_or(at(wear_slot(k)));
+    let suit = Some(at(wear_slot(1))).filter(|i| ITEMS.get(*i).is_some_and(|d| d.suit.is_some()));
+    let over = |k: usize| Some(at(wear_slot([6, 4, 5, 7][k]))).filter(|i| *i != 0).or(suit).unwrap_or(at(wear_slot(k)));
     std::array::from_fn(|k| if k < 4 { over(k) } else { at(WORN) })
 }
 
@@ -1869,6 +1870,10 @@ mod tests {
         assert_eq!(seen_worn(&s)[..4], [it("copper helmet"), it("copper chestplate"), it("copper leggings"), it("copper boots")]);
         (s[ARMOUR_AT], s[ARMOUR_AT + 2]) = (None, None);
         assert_eq!(seen_worn(&s)[..2], [it("leather cap"), it("leather chestpiece")]);
+        // a suit is seen from head to feet, but for the armour over it
+        let mut suited = s.clone();
+        (suited[WEAR_AT + 1], suited[ARMOUR_AT]) = (one("space suit"), one("steel chestplate"));
+        assert_eq!(seen_worn(&suited)[..4], [it("space suit"), it("steel chestplate"), it("copper leggings"), it("copper boots")]);
         // the back's: a pack is seen as steam gear is (F9, 2026-12-23: "I cannot see the pack on my back")
         assert_eq!(seen_worn(&s)[4], 0);
         for n in ["basket", "hide pack", "frame pack", "steam jetpack"] {

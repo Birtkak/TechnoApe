@@ -35,7 +35,8 @@
 "thunder" = "Thunder"
 "thunder.near" = "Thunder, close by"
 "slump" = "Ground slides"
-"land" = "Something lands"
+"pod.land" = "A cargo pod lands"
+"pack.catch" = "Cargo is caught"
 "ice.crack" = "Ice cracks"
 "boiler.burst" = "A boiler bursts"
 "driver.shot" = "The mass driver fires"
@@ -116,12 +117,13 @@
 "compute.work" = "Machines work"
 "robot.work" = "Machines work"
 "lift.run" = "A lift runs"
+"climber.run" = "The elevator climbs"
 
 # Not told: what the player does, wears or already sees written, and what is always there.
 [none]
 rows = [
   "breeze", "wind", "wind.dry", "wind.thin", "wind.deep", "rustle", "cave", "water.calm", "underwater", "sea.drone",
-  "deep.sea", "deep.drops", "deep.metal", "deep.bed", "deep.gem", "suit.air", "splash", "tool.break", "pant", "shiver", "pickup",
+  "deep.sea", "deep.drops", "deep.metal", "deep.bed", "deep.gem", "suit.air", "splash", "land", "tool.break", "pant", "shiver", "pickup",
   "pickup.few", "pickup.many", "eat", "furnace.clank", "knap", "flint.strike", "torch.light",
   "lantern.rattle", "drill", "grapple.dry", "clock.tick", "count.tick", "count.go", "count.stop", "rover.knock",
   "bucket.scoop", "bucket.pour", "lever.throw", "wrench.turn", "drop.toss", "hit.body", "hit.shell", "wear.cloth",
