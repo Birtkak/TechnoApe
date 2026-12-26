@@ -76,7 +76,14 @@ impl App {
                 Recv::Msg(ToClient::Players(ps)) => {
                     // each one's figure sets off from where it is to where this roster puts it (ADR 0209)
                     let now = Instant::now();
-                    self.seen = ps.iter().map(|p| (p.id, crate::looks::Seen::roster(self.seen.get(&p.id).copied(), (DVec3::from_array(p.pos), DVec3::from_array(p.fwd.map(f64::from))), now))).collect();
+                    let seen = ps.iter().map(|p| {
+                        let (was, at) = (self.seen.get(&p.id).copied(), DVec3::from_array(p.pos));
+                        let s = crate::looks::Seen::roster(was, (at, DVec3::from_array(p.fwd.map(f64::from))), now);
+                        // (out of a `Near`'s sight: aboard by this word alone, or who got off there would be drawn in the ship for ever)
+                        let deck = if s.live.is_some() { s.deck } else { crate::voyage::deck_of(&self.world.rigid, was.and_then(|w| w.deck), at) };
+                        (p.id, crate::looks::Seen { deck, ..s })
+                    });
+                    self.seen = seen.collect();
                     (self.players, self.globe.others) = (ps.len(), ps);
                 }
                 // those near, ten times a second, with what they do (ADR 0212)
@@ -88,14 +95,13 @@ impl App {
                         if s.hit == Some(now) && m.id != self.globe.id && self.world.frame_at(self.me.pos) == 0 {
                             self.audio.play("hurt", Some(DVec3::from_array(m.pos)), 1.0, 1.0, false);
                         }
-                        // (aboard this player's ship it is drawn where it is in there: both go hundreds of metres a second between two worlds)
-                        let was = self.seen.get(&m.id).and_then(|s| s.deck);
-                        let deck = self.aboard.filter(|a| a.1.elapsed().as_secs_f64() < 0.3).and_then(|a| Some((a.0, self.world.rigid.get(a.0)?))).and_then(|(id, b)| {
-                            let p = b.to_local(DVec3::from_array(m.pos));
-                            let inside = p.cmpgt(DVec3::splat(-1.0)).all() && p.cmplt(b.dims.as_dvec3() + 1.0).all();
-                            inside.then(|| (id, was.filter(|w| w.0 == id).map_or(p, |w| w.2), p))
-                        });
+                        // (aboard a ship under way it is drawn where it is in there: ship and all go hundreds of metres a second between two worlds)
+                        let deck = crate::voyage::deck_of(&self.world.rigid, self.seen.get(&m.id).and_then(|s| s.deck), DVec3::from_array(m.pos));
                         self.seen.insert(m.id, crate::looks::Seen { deck, ..s });
+                        // (the map, the compass and the names go by the roster's, a second old at worst)
+                        if let Some(o) = self.globe.others.iter_mut().find(|o| o.id == m.id) {
+                            o.pos = m.pos;
+                        }
                     }
                 }
                 Recv::Msg(ToClient::Looks(v)) => self.worn = v.into_iter().collect(),
@@ -161,6 +167,7 @@ impl App {
                     // the physics' copy too: the player stands on them and aims at them as the server has them
                     if let ToClient::Rigid { full, poses, gone, .. } = &m {
                         self.carry_news(full, poses, gone);
+                        self.carry_friends(poses);
                     }
                     // (as of the moment this frame's eye was worked out at, aboard a ship by its pose then: some ms later the hull is tens of
                     // metres on, at a crossing's speed)
@@ -447,7 +454,7 @@ impl App {
                     self.models.lines = pole_lines(&self.world, &all);
                     self.world.set_spans(all);
                 }
-                Recv::Msg(ToClient::Doing { at, line }) => self.doing = Some((at, line)),
+                Recv::Msg(ToClient::Doing { at, line, name }) => self.doing = Some((at, line, name)),
                 Recv::Msg(ToClient::Chest { at, slots }) => {
                     if self.chest.as_ref().is_some_and(|o| o.0 == at) {
                         self.chest = Some((at, slots));

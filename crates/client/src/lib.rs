@@ -60,6 +60,8 @@ mod maker;
 mod meals;
 mod menu;
 mod minimap;
+mod labels;
+mod clock;
 mod modes;
 pub mod models;
 mod photo;
@@ -79,6 +81,7 @@ mod pov;
 mod proxy;
 mod play;
 mod nav;
+mod news;
 mod notes;
 mod notices;
 mod sights;
@@ -126,6 +129,7 @@ mod ui_fit;
 mod places;
 mod voyage;
 mod lay;
+mod worlds;
 mod ways;
 mod weather;
 
@@ -1075,6 +1079,7 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, mut window: O
         _ => pins::Pins { file: pins_file, ..Default::default() },
     };
     // and the pack's locked places
+    let news_file = favs_file.as_ref().map(|f| std::path::Path::new(f).with_file_name("news_seen.txt").to_string_lossy().into_owned());
     let locks_file = favs_file.as_ref().map(|f| std::path::Path::new(f).with_file_name("locked.txt").to_string_lossy().into_owned());
     let locks = match locks_file.as_ref().map(std::fs::read_to_string) {
         Some(Ok(s)) => locks::Locks { file: locks_file, ..locks::Locks::parse(&s) },
@@ -1482,6 +1487,8 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, mut window: O
         done: false,
         cap_prev: false,
         title_note: None,
+        copying: None,
+        world_told: String::new(),
         chat: Vec::new(),
         notices: Default::default(),
         typing: None,
@@ -1517,6 +1524,9 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, mut window: O
         tally_asked: None,
         alarms: Default::default(),
         pickups: Default::default(),
+        dusk: Default::default(),
+        naming: None,
+        news: news::News::read(news_file),
         notes: notes_file.map_or(Default::default(), |f| notes::Notes { list: std::fs::read_to_string(&f).map_or(Vec::new(), |t| notes::Notes::parse(&t)), file: Some(f) }),
         waypoint_file,
         waypoints_back: Menu::Pause,
@@ -1591,6 +1601,7 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, mut window: O
         dev: Default::default(),
         sprint_latch: false,
         strides: Default::default(),
+        keys_shown: Default::default(),
         focused: true,
         audio: audio::Audio::new(),
         walked: 0.0,

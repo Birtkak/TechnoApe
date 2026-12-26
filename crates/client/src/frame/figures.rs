@@ -270,7 +270,7 @@ impl App {
             let Some(s) = self.seen.get_mut(&o.id).filter(|s| s.hurt < 255) else { continue };
             let (feet, fwd, speed) = s.at(now);
             // (aboard this player's ship: as far as it walked in there, where the ship is drawn)
-            let (feet, speed) = aboard.unwrap_or((feet, speed));
+            let (feet, speed, up) = aboard.unwrap_or_else(|| (feet, speed, self.world.up_at(feet)));
             s.strode += speed * dt;
             let s = *s;
             let body = self.world.frame_at(feet);
@@ -303,7 +303,7 @@ impl App {
                 body,
                 at: feet - cam,
                 fwd,
-                up: self.world.up_at(feet),
+                up,
                 clip,
                 t,
                 pass: crate::proxy::holder(&proxies, o.id) as u32,
@@ -438,7 +438,7 @@ impl App {
             let (me_id, dead) = (self.globe.id, self.dead.is_some());
             let alive = |o: &&engine::net::Player| !(o.id == me_id && dead) && self.seen.get(&o.id).is_none_or(|s| s.hurt < 255);
             let eased = self.globe.others.iter().filter(alive).cloned().map(|mut o| {
-                if let Some((feet, fwd, _)) = self.seen.get(&o.id).map(|s| s.at(at)) {
+                if let Some((feet, fwd)) = self.seen.get(&o.id).map(|s| (self.seen_feet(s, at), s.at(at).1)) {
                     let fwd = crate::watch::facing(&self.turned, o.id, self.world.frame_at(feet), fwd);
                     (o.pos, o.fwd) = (feet.to_array(), fwd.as_vec3().to_array());
                 }

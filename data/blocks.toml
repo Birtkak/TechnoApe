@@ -8396,6 +8396,24 @@ pattern = "frame"
 metal = 0.3
 
 [[block]]
+id = 2612
+name = "copilot seat"
+density = 28
+turns = [2613, 2614, 2615]
+model = "copilot seat"
+seat = true
+seat_h = 0.375
+hardness = 4.0
+tool = "pick"
+loose = true
+sound = "metal"
+tip = ["See all the pilot sees, from inside or outside", "It cannot fly the ship"]
+colour = [0.80, 0.82, 0.84]
+colour2 = [0.20, 0.24, 0.30]
+pattern = "frame"
+metal = 0.3
+
+[[block]]
 id = 2305
 name = "ship engine"
 density = 250
@@ -10074,7 +10092,7 @@ amount = 0.4
 id = 3706
 name = "fuel works"
 model = "fuel works"
-tip = ["Fills 16 rocket fuel canisters at a time", "Needs ice and empty canisters", "yellow: One side must touch a methane lake"]
+tip = ["Fills 16 rocket fuel canisters at a time", "Needs ice and empty canisters", "yellow: Place it on the shore of a methane lake"]
 window = "crucible"
 hardness = 3.0
 tool = "pick"
@@ -10104,7 +10122,7 @@ pattern = "bricks"
 id = 3720
 name = "methane pump"
 model = "methane pump"
-tip = ["Fills empty tanks with liquid methane", "yellow: One side must touch a methane lake"]
+tip = ["Fills empty tanks with liquid methane", "yellow: Place it on the shore of a methane lake"]
 window = "crucible"
 hardness = 3.0
 tool = "pick"

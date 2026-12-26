@@ -7,6 +7,7 @@
 //! main path's next or a tracked one, on the HUD as a card (`card`) and where the book opens. The layout is in named rects; the drawing and the clicks read the
 //! same placed parts (`Book::targets`).
 use crate::app::App;
+use crate::boosts::Opens;
 use crate::hud;
 use crate::inventory::{cap, edge, Card};
 use crate::menu::Menu;
@@ -653,6 +654,10 @@ pub(crate) struct Book {
     pub boosts: Option<engine::boosts::Boosts>,
     /// The first row of upgrades shown, where they are more than the tab's room (`boosts`).
     pub boosts_from: usize,
+    /// The steps the journal's key has opened the upgrades for, each its kind and how many of it were made (`opens`).
+    pub told: Vec<(engine::boosts::Kind, u8)>,
+    /// The book was opened on the upgrades by that, not by a click.
+    pub jumped: bool,
 }
 
 impl Book {
@@ -1142,9 +1147,14 @@ impl App {
             None if self.home() != Menu::Title && self.dead.is_none() => {
                 self.book.drag = None;
                 self.set_menu(Some(Menu::Book));
-                // the book opens on the goal (ADR 0410), unless a page still to do was left open
-                if let Some(g) = self.book.goal().filter(|_| self.book.sel.is_none_or(|k| self.book.done.contains(&k))) {
-                    self.book_go(g);
+                let held = (self.goal_shown() && self.may_boost()).then_some(&self.inv[..]);
+                match self.book.opens(held) {
+                    Opens::Upgrades => {
+                        self.book.find.clear();
+                        self.book.turn(Book::upgrades());
+                    }
+                    Opens::Entry(k) => self.book_go(k),
+                    Opens::Left => {}
                 }
             }
             _ => {}
@@ -1239,7 +1249,7 @@ impl App {
     pub(crate) fn goal_draw(&self, p: &mut hud::Paint, season: (f64, f64)) {
         let over = age_over(&self.book, p);
         let mut foot = 124.0;
-        if !self.side_taken && self.spawned && self.dead.is_none() && !self.creative && !self.spectator && self.settings.on(crate::settings::S::Goal) {
+        if self.goal_shown() {
             let held = |i: u16| self.inv.iter().flatten().filter(|s| s.item == i).map(|s| s.n as u32).sum();
             foot = card(&self.book, p, &self.journal_key().unwrap_or_default(), &held, &mut |p, item, x, y, size| self.look_of(p, Stack::new(item, 1), x, y, size, season)).map_or(foot, |r| r[1] + r[3] + 8.0);
             foot = self.boost_strip(p, foot);
@@ -1249,6 +1259,11 @@ impl App {
         if !over {
             self.notes_draw(p, foot);
         }
+    }
+
+    /// Whether the goal's card stands on the screen, and with it what is under it.
+    fn goal_shown(&self) -> bool {
+        !self.side_taken && self.spawned && self.dead.is_none() && !self.creative && !self.spectator && self.settings.on(crate::settings::S::Goal)
     }
 
     /// The journal's key as its label.

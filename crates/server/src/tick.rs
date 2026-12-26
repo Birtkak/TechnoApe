@@ -367,7 +367,7 @@ impl Server {
                 sent_furnace: None,
                 chest: None,
                 sent_chest: None,
-                sent_doing: String::new(),
+                sent_doing: Default::default(),
                 cutter: None,
                 heard: self.tick,
                 maps: Vec::new(),
@@ -439,8 +439,10 @@ impl Server {
                             self.tell_dig(j, None);
                             self.uncraft(j);
                             self.drop_avatar(j, None);
+                            let kept = saved_in(&self.clients[j], &self.world);
+                            self.free_seat(j);
                             let g = &mut self.clients[j];
-                            self.absent.insert(g.player.name.clone(), saved_in(g, &self.world));
+                            self.absent.insert(g.player.name.clone(), kept);
                             self.taken_in.insert(g.player.name.clone(), taken_in(g));
                             let line = format!("{} left", std::mem::take(&mut g.player.name));
                             g.slots.iter_mut().for_each(|s| *s = None);
@@ -732,6 +734,7 @@ impl Server {
                     Recv::Msg(ToServer::Wrench(at)) => self.wrench(i, at, &mut changed),
                     Recv::Msg(ToServer::Survey(at)) => self.save_finding(i, at),
                     Recv::Msg(ToServer::Appear(l)) => self.take_look(i, l),
+                    Recv::Msg(ToServer::Name(at, text)) => self.name_chest(i, at, &text),
                     Recv::Msg(ToServer::Sign(at, text)) => self.sign_page(i, at, &text),
                     Recv::Msg(ToServer::Mined(at, mined)) => self.mark_mined(i, at, mined),
                     Recv::Msg(ToServer::Close) => self.uncraft(i),
@@ -1356,6 +1359,7 @@ impl Server {
         lap.mark("carts");
         // the chests: one broken lays what it held; an open window told what changed (lane C)
         self.chests();
+        self.sweep_labels();
         // the chutes pass items down between chests and furnaces
         self.chutes();
         self.bucket_elevators();

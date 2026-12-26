@@ -49,6 +49,12 @@ pub enum Stuck {
     Apart,
     /// This lies in an input slot and no work it can run takes it.
     Alien(u16),
+    /// This one burns in it and lies in an input slot.
+    Fuel(u16),
+    /// A work of these needs a crucible in the fire.
+    Crucible,
+    /// A work of these needs more heat than it stands: the coolest fire that reaches it.
+    Hotter(u16),
     /// This one is only partly full (a bucket) or partly used.
     Part(u16),
     /// A cast's metal with no mould.
@@ -85,6 +91,11 @@ impl Default for Furnace {
 /// Whether a work only empties a full bucket (a boiler's): its output is the empty bucket its input is the full row of.
 pub fn empties(w: &Work) -> bool {
     ITEMS.get(w.input.0).and_then(|d| d.full.as_ref()).is_some_and(|f| f.1 == w.out.0)
+}
+
+/// Whether a work takes a full bucket, for which any bucket kind that holds the fluid stands (`is_input`).
+pub fn of_a_bucket(w: &Work) -> bool {
+    ITEMS.get(w.input.0).is_some_and(|d| d.full.is_some())
 }
 
 /// Whether `s` is a work's input `item` ([draft], the review: no batch from a part-full bucket). A full bucket's row (the water
@@ -294,6 +305,9 @@ impl Furnace {
         if (1..held.len()).any(|i| held[..i].iter().any(|h| h.item == held[i].item)) {
             return Stuck::Twice;
         }
+        if let Some(s) = self.misplaced(f, r, &held) {
+            return s;
+        }
         // (a container a work gave back empty where it stood, a bucket not full, or meat in a fire a crucible went into)
         if let Some(s) = held.iter().find(|&&h| !self.runnable(f, r).any(|w| w.inputs().any(|p| feeds(w, h, p.0)))) {
             let part = self.runnable(f, r).any(|w| w.inputs().any(|p| p.0 == s.item));
@@ -315,6 +329,47 @@ impl Furnace {
         }
     }
 
+    /// What a fire that a hand feeds holds for another fire or another slot: fuel among its inputs, or all of a work's inputs where the work needs a
+    /// crucible or more heat than this one has. (Iron alone in a bloomery is a try at steel, not a magnet short of its oxide.) None where a work
+    /// it can run takes just these.
+    fn misplaced(&self, f: &FurnaceDef, r: &Recipes, held: &[Stack]) -> Option<Stuck> {
+        if f.driven || f.powered || f.suns > 0.0 || r.machine(f.block) {
+            return None;
+        }
+        let whole = |w: &Work| w.inputs().count() == held.len() && held.iter().all(|&h| w.inputs().any(|p| feeds(w, h, p.0)));
+        if self.runnable(f, r).any(whole) {
+            return None;
+        }
+        let fires = || r.furnaces.iter().filter(|d| !d.driven && !d.powered && d.suns <= 0.0 && !r.machine(d.block));
+        // the coolest work of a fire that `fits`, and what this fire lacks for it
+        let elsewhere = |fits: &dyn Fn(&Work) -> bool| {
+            let mut works: Vec<&Work> = r.works_of(None).filter(|w| fits(w)).collect();
+            works.sort_by(|a, b| a.heat.total_cmp(&b.heat));
+            works.into_iter().find_map(|w| {
+                if w.crucible {
+                    return (!self.crucible(f) && fires().any(|d| d.crucible.is_some_and(|c| c.1 >= w.heat))).then_some(Stuck::Crucible);
+                }
+                // (its bellows' heat is in its top)
+                let hot = fires().filter(|d| d.top >= w.heat && d.top > f.top).min_by(|a, b| a.top.total_cmp(&b.top))?;
+                (w.heat > f.top).then_some(Stuck::Hotter(hot.block))
+            })
+        };
+        // two things that go together come before one of them as fuel (merrillite and charcoal)
+        if let Some(s) = (held.len() > 1).then(|| elsewhere(&whole)).flatten() {
+            return Some(s);
+        }
+        // a fuel that no work here takes along with the rest (charcoal beside iron, though merrillite takes charcoal)
+        let along = |h: &Stack| self.runnable(f, r).any(|w| w.inputs().any(|p| p.0 == h.item) && held.iter().any(|o| o.item != h.item && w.inputs().any(|p| p.0 == o.item)));
+        if let Some(h) = held.iter().find(|h| f.fuel(r, h.item).is_some() && !along(h)) {
+            return Some(Stuck::Fuel(h.item));
+        }
+        elsewhere(&whole).or_else(|| {
+            // a part of a work no work here has a use for: sand in a campfire
+            let alien = held.iter().any(|h| !self.runnable(f, r).any(|w| w.inputs().any(|p| p.0 == h.item)));
+            alien.then(|| elsewhere(&|w| held.iter().all(|&h| w.inputs().any(|p| feeds(w, h, p.0))))).flatten()
+        })
+    }
+
     /// What a belt may still bring an assembler: of each part of its recipe up to `AHEAD` makes' worth, less what it holds and what is on its
     /// way (`coming`), so no part fills the line while another is wanted. Of a recipe that takes one of several items, the one most of which
     /// is there or in `stock`. A machine of its own works ([draft]) is brought the inputs of the one it is nearest to in the same way; None, no bound, where
@@ -328,10 +383,20 @@ impl Furnace {
         let fit = fit.filter(|w| f.assembles || w.inputs().any(|p| of(&has, p.0) + of(stock, p.0) > 0));
         // (the first of the best)
         let best = fit.min_by_key(|w| w.inputs().filter(|p| of(&has, p.0) + of(stock, p.0) < p.1 as u32).count());
-        if !f.assembles && best.is_none_or(|w| w.with.is_none() || w.leaves.is_some()) {
+        if !f.assembles && best.is_none_or(|w| w.with.is_none() || of_a_bucket(w)) {
             return None;
         }
         Some(best.map_or(Vec::new(), |w| w.inputs().map(|(i, n)| (i, ((n * AHEAD).min(ITEMS.stack(i)) as u32).saturating_sub(of(&has, i)) as u16)).filter(|p| p.1 > 0).collect()))
+    }
+
+    /// The input slots that hold a container a work gave back (`Work::leaves`), which a belt may take with what was made ([draft]): one that feeds no work of
+    /// this machine, since any other may just have been brought.
+    pub fn given_back<'a>(&'a self, f: &'a FurnaceDef, r: &'a Recipes) -> impl Iterator<Item = usize> + 'a {
+        // (of a steel bucket of crude the steel bucket)
+        let bucket = |s: Stack| ITEMS.get(s.item).is_some_and(|d| d.melts.is_some());
+        let left = move |w: &Work, s: Stack| w.leaves.is_some_and(|l| l == s.item || of_a_bucket(w) && bucket(s));
+        let back = move |s: Stack| s.payload == 0 && self.runnable(f, r).any(|w| left(w, s)) && !self.runnable(f, r).any(|w| w.inputs().any(|p| feeds(w, s, p.0)));
+        INS.into_iter().filter(move |&k| self.slots.get(k).copied().flatten().is_some_and(back))
     }
 
     /// Takes `n` of `item` from the input slots that hold it, the first one first (`wants` found it there).
@@ -605,6 +670,25 @@ mod tests {
         assert_eq!(is(&with(&[(CRUCIBLE, "crucible", 1), (IN, "copper gravel", 1), (IN2, "tin gravel", 1)]), fire), Stuck::Apart);
         // (the crucible went in over the meat; a bucket the reactor gave back)
         assert_eq!(is(&with(&[(CRUCIBLE, "crucible", 1), (IN, "raw meat", 1)]), fire), Stuck::Alien(id("raw meat")));
+        // the right thing in the wrong fire or slot: what to do, not a rare thing that would go with it hours later
+        let hotter = |n: &str| Stuck::Hotter(crate::blocks::BLOCKS.id(n));
+        assert_eq!(is(&with(&[(IN, "iron ingot", 5)]), bloomery), hotter("blast furnace"));
+        assert_eq!(is(&with(&[(IN, "bog iron", 5)]), fire), hotter("bloomery"));
+        assert_eq!(is(&with(&[(IN, "malachite rubble", 5)]), fire), Stuck::Crucible);
+        assert_eq!(is(&with(&[(IN, "copper ingot", 3), (IN2, "tin ingot", 1)]), bloomery), Stuck::Crucible);
+        assert_eq!(is(&with(&[(IN, "iron ingot", 5), (IN2, "coke", 5)]), def("blast furnace")), Stuck::Fuel(id("coke")));
+        assert_eq!(is(&with(&[(IN, "coal lump", 5)]), fire), Stuck::Fuel(id("coal lump")));
+        // (charcoal is an input of one work too, and is told as fuel all the same; with that work's other half it is no fuel)
+        assert_eq!(is(&with(&[(IN, "iron pebble", 5), (IN2, "charcoal", 5)]), bloomery), Stuck::Fuel(id("charcoal")));
+        assert_eq!(is(&with(&[(IN, "charcoal", 5)]), bloomery), Stuck::Fuel(id("charcoal")));
+        assert_eq!(is(&with(&[(IN, "iron ingot", 5), (IN2, "coal lump", 5)]), def("blast furnace")), Stuck::Fuel(id("coal lump")));
+        assert_eq!(is(&with(&[(IN, "merrillite rubble", 5), (IN2, "charcoal", 5)]), fire), hotter("bloomery"));
+        // (half of a work is told the fire too)
+        assert_eq!(is(&with(&[(IN, "sand", 4)]), fire), hotter("bloomery"));
+        assert_eq!(is(&with(&[(IN, "tin ingot", 1)]), fire), Stuck::Crucible);
+        // a magnet begun, and glass short of its lime, are short as before
+        assert_eq!(is(&with(&[(IN, "rare earth oxide", 1), (IN2, "iron ingot", 1)]), bloomery), Stuck::Short(vec![(id("iron ingot"), 1)]));
+        assert!(matches!(is(&with(&[(IN, "sand", 4)]), bloomery), Stuck::Short(_)));
         assert_eq!(is(&with(&[(IN, "bucket", 1)]), def("chemical reactor")), Stuck::Alien(id("bucket")));
         let mut half = with(&[(IN, "water bucket", 1)]);
         half.slots[IN].as_mut().unwrap().payload = 1;
@@ -1401,5 +1485,23 @@ mod tests {
         };
         assert_eq!([made("assembler", 1.0), made("industrial assembler", 0.5), made("industrial assembler", 1.0)], [4, 8, 8], "8 wheels are all 64 blades make");
         assert_eq!(made("industrial assembler", 0.25), 4);
+    }
+
+    /// A belt takes the container a work gave back, of whichever bucket kind it was; not one that may just have been brought for another work.
+    #[test]
+    fn what_is_given_back_may_go() {
+        let back = |m: &str, item: &str, payload: u32| {
+            let mut f = Furnace::default();
+            f.slots[IN2] = Some(Stack { payload: payload as _, ..Stack::new(ITEMS.named(item).unwrap(), 1) });
+            let def = RECIPES.furnace(crate::blocks::BLOCKS.id(m)).unwrap();
+            f.given_back(def, &RECIPES).collect::<Vec<_>>()
+        };
+        for (m, item) in [("electrolyser", "oxygen tank"), ("refinery column", "bucket"), ("refinery column", "steel bucket"), ("chemical reactor", "empty tank")] {
+            assert_eq!(back(m, item, 0), [IN2], "{item} out of the {m}");
+        }
+        for (m, item) in [("electrolyser", "empty tank"), ("chemical reactor", "methane tank"), ("refinery column", "crude oil bucket")] {
+            assert!(back(m, item, 0).is_empty(), "{item} stays in the {m}");
+        }
+        assert!(back("refinery column", "steel bucket", 1000).is_empty(), "a full one");
     }
 }

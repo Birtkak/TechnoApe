@@ -2425,3 +2425,5 @@ data/models/star iron axe.toml
 data/models/star iron axe.png
 data/models/shredder.toml
 data/models/shredder.png
+data/models/copilot seat.toml
+data/models/copilot seat.png

@@ -75,7 +75,7 @@ decoration = [
 ]
 lights = ["electric lamp"]
 machines = [
-    "launch pad", "fuel loader", "cockpit", "ship engine", "side thruster", "gauge", "height dial", "speed dial", "air dial", "horizon ball", "nav table", "fuel tank", "rover charger", "ship hull", "ship hull slope", "ship hull overhang", "ship hull edge", "ship hull corner", "nacre hull", "dark ship hull", "dark ship hull edge", "landing leg", "landing foot", "ship nose", "large ship nose", "ship window", "sleeping pod", "garden bed", "large ship engine interface", "fusion ship engine interface", "engine frame", "ship life support", "meteor shield", "airlock hatch",
+    "launch pad", "fuel loader", "cockpit", "copilot seat", "ship engine", "side thruster", "gauge", "height dial", "speed dial", "air dial", "horizon ball", "nav table", "fuel tank", "rover charger", "ship hull", "ship hull slope", "ship hull overhang", "ship hull edge", "ship hull corner", "nacre hull", "dark ship hull", "dark ship hull edge", "landing leg", "landing foot", "ship nose", "large ship nose", "ship window", "sleeping pod", "garden bed", "large ship engine interface", "fusion ship engine interface", "engine frame", "ship life support", "meteor shield", "airlock hatch",
     "workbench", "blockcutter", "campfire", "crucible", "bloomery", "bellows", "blast furnace", "water wheel",
     "wooden shaft", "gearbox", "clutch", "step gear", "flywheel", "crusher", "sawmill", "trip hammer", "wire drawer",
     "chute", "funnel", "conveyor", "fast conveyor", "belt tunnel", "portable boiler", "boiler casing", "steel boiler interface", "safety valve", "boiler intake", "shaft outlet", "generator", "steam turbine", "vent fan", "windmill bearing", "windmill blade", "windmill hub", "white steel",

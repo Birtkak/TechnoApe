@@ -281,6 +281,90 @@ fn the_liftoff_camps_loader_fills_its_ship() {
     assert!(left > 0, "with some to spare: {line}");
 }
 
+/// [draft] Every work of those machines runs by belt alone, three times over: what a belt from one mixed chest may bring goes in one by one, what a belt may
+/// take comes out, and nothing is left over that stops the next. (Not what wants a vacuum pump at its side: the fab as above.)
+#[test]
+#[ignore = "3 minutes"]
+fn the_camps_machines_do_every_work_by_belt() {
+    use engine::recipes::{Work, RECIPES};
+    const TIMES: u16 = 3;
+    struct Job {
+        at: Block,
+        m: u16,
+        own: Vec<&'static Work>,
+        chest: Vec<Stack>,
+        out: std::collections::BTreeMap<u16, u32>,
+        since: f32,
+    }
+    let (mut bad, mut done) = (Vec::new(), std::collections::HashSet::new());
+    for name in ["electric", "compute", "space"] {
+        let (mut s, _l, _) = started(name);
+        wait(&mut s, 2.0);
+        let mut seen = std::collections::HashSet::new();
+        let (mut jobs, mut gens): (Vec<Job>, Vec<(Block, u16)>) = Default::default();
+        for (at, m) in s.snapshot().edits {
+            let own: Vec<_> = RECIPES.works.iter().filter(|w| w.machine == Some(m) && (engine::cooling::pressure(m).is_none() || m == BLOCKS.id("vacuum pump")) && !done.contains(&w.name)).collect();
+            if !own.is_empty() && RECIPES.furnace(m).is_some_and(|f| !f.assembles && !f.generates && (f.driven || f.powered)) && seen.insert(m) {
+                // (all of them at once are more than the camp's own generators bear)
+                let body = [vec![at], engine::multiblocks::cells_of(&s.world, at)].concat();
+                let by = body.iter().flat_map(|b| engine::pipes::FACES.map(|d| Block { pos: b.pos + d, ..*b })).find(|b| s.world.block(*b) == AIR);
+                gens.extend(by.map(|b| (b, BLOCKS.id("dev generator"))));
+                jobs.push(Job { at, m, own, chest: Vec::new(), out: Default::default(), since: -1.0 });
+            }
+        }
+        gens.iter().for_each(|g| drop(s.world.set_block(g.0, g.1)));
+        s.note_power(&gens);
+        for _ in 0..12000 {
+            for j in &mut jobs {
+                let Some(&w) = j.own.last() else { continue };
+                let (def, who) = (RECIPES.furnace(j.m).unwrap(), &BLOCKS.get(j.m).unwrap().name);
+                if j.since < 0.0 {
+                    j.chest = w.inputs().map(|(i, n)| Stack::new(i, n * TIMES)).collect();
+                    (j.since, j.out) = (0.0, Default::default());
+                    s.furnaces.insert(key(j.at), engine::furnace::Furnace { heat: s.furnaces.get(&key(j.at)).map_or(0.0, |f| f.heat), ..Default::default() });
+                }
+                for _ in 0..8 {
+                    let may = s.furnaces.get(&key(j.at)).and_then(|f| f.wants_brought(def, &RECIPES, &[], &j.chest));
+                    let Some(k) = j.chest.iter().position(|c| may.as_ref().is_none_or(|m| m.iter().any(|p| p.0 == c.item && p.1 > 0)) && s.takes_one(j.at, *c)) else { break };
+                    let left = s.fill(j.at, Stack { n: 1, ..j.chest[k] });
+                    assert_eq!(left, 0);
+                    j.chest[k].n -= 1;
+                    j.chest.retain(|c| c.n > 0);
+                }
+                while let Some(o) = s.draw(j.at, 64, None) {
+                    *j.out.entry(o.item).or_default() += o.n as u32;
+                }
+                j.since += 1.0;
+                if w.outputs().all(|(i, n)| j.out.get(&i).is_some_and(|got| *got >= (n * TIMES) as u32)) {
+                    let rest: Vec<_> = s.furnaces.get(&key(j.at)).into_iter().flat_map(|f| f.slots.iter().flatten()).map(|x| ITEMS.name(x.item).to_string()).collect();
+                    if !rest.is_empty() || !j.chest.is_empty() {
+                        bad.push(format!("{name}: the {who} keeps {rest:?} after '{}'", w.name));
+                    }
+                    done.insert(w.name.clone());
+                } else if j.since > 120.0 + 5.0 * TIMES as f32 * w.secs {
+                    let f = s.furnaces.get(&key(j.at)).cloned().unwrap_or_default();
+                    let holds: Vec<_> = f.slots.iter().flatten().map(|x| format!("{} {}", x.n, ITEMS.name(x.item))).collect();
+                    let left: Vec<_> = j.chest.iter().map(|x| format!("{} {}", x.n, ITEMS.name(x.item))).collect();
+                    let out: Vec<_> = j.out.iter().map(|(i, n)| format!("{n} {}", ITEMS.name(*i))).collect();
+                    bad.push(format!("{name}: the {who} stops at '{}': holds {holds:?}, the chest {left:?}, made {out:?}, {:.0} C, power {:.2}, {:?}", w.name, f.heat, s.elec.share(key(j.at)), f.stuck(def, &RECIPES)));
+                } else {
+                    continue;
+                }
+                j.own.pop();
+                j.since = -1.0;
+            }
+            if jobs.iter().all(|j| j.own.is_empty()) {
+                break;
+            }
+            // (hours of work in minutes, with no radiators: cooling has tests of its own)
+            s.cool.heat.clear();
+            wait(&mut s, 1.0);
+        }
+    }
+    println!("{} works done", done.len());
+    assert!(bad.is_empty() && done.len() > 60, "{} done\n{}", done.len(), bad.join("\n"));
+}
+
 /// The stretch from the first circuit to the first rocket, played by its machines: in the camps that stand ready with them, each machine is given
 /// what each of its works takes, by the rules a player's hand is held to (`furnace::fits`), and makes it, fed by the camp's own generators. Not
 /// the chip fab, which wants a vacuum pump and a room of filtered air the player builds round it (`tests::cooling`).

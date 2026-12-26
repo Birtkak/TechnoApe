@@ -1346,7 +1346,8 @@ impl App {
         }
         if self.rover_in().is_some() {
             self.rover_out();
-        } else if let Some(h) = self.helm {
+        } else if let Some(h) = self.helm.filter(|h| !h.mate) {
+            // (a copilot gets up by the key held, as from any seat aboard: `Input::down`)
             // (the server takes the same word for sitting down: a second press before its answer would sit down again)
             if self.got_up.is_none_or(|t| t.elapsed().as_secs_f64() > 0.5) {
                 self.got_up = Some(Instant::now());
@@ -1505,6 +1506,12 @@ impl App {
                     }
                 }
             }
+            // a copilot has the picture of the ship on it, whatever is in hand (`shipcheck`; on the ground it stands there anyway)
+            "R" if self.is_mate() && self.menu.is_none() => {
+                if self.helm.as_ref().is_some_and(|h| !crate::shipcheck::stands(h)) {
+                    self.shipcheck.on = !self.shipcheck.on;
+                }
+            }
             // the star telescope under the feet, or up to 3 m under a flyer's, looked through (off-screen films:
             // `say:/place star telescope` first)
             // the look turned to the nearest block of that name in the ship one is in, for films: `aboard:sleeping pod`, then `R`
@@ -1558,12 +1565,12 @@ impl App {
             "R" if self.helm.is_some() && self.crosses() && self.drone_waits() => self.link.send(ToServer::Drone(engine::drone::Order::Call)),
             "L" | "R" if self.helm.is_some() => {}
             // (flown by hand they pick what the computer holds, `attitude`)
-            "1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "9" if self.steers() => {
+            "1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "9" if self.steers() && self.flies() => {
                 if let Some(h) = engine::attitude::HOLDS.get(a.parse::<usize>().unwrap() - 1) {
                     self.link.send(ToServer::Steer(Some(*h)));
                 }
             }
-            "1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "9" if self.goes_places() => {
+            "1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "9" if self.goes_places() && self.flies() => {
                 let to = a.parse::<u16>().unwrap() - 1;
                 if (to as usize) < self.world.bodies.len() {
                     let again = self.helm.unwrap().to.is_some_and(|t| engine::ship::Goal::of(t).body() == Some(to));
@@ -1777,6 +1784,8 @@ impl App {
             }
             "nudge+" | "nudge-" if self.menu == Some(Menu::Guide) => self.guide_step(if a == "nudge+" { 1 } else { -1 }),
             "esc" if self.menu == Some(Menu::Guide) => self.guide_close(),
+            // a tap of the guide's key: a craft's keys or a blueprint's shown or folded
+            "keys" => self.keys_shown.tap(),
             // a guide by script (ADR 0239): guide:<name> opens one, guide:next|back|pause|again|close|turn:<deg>|zoom:<x>
             a if a.starts_with("guide:") => self.guide_act(&a[6..]),
             "nudge+" | "nudge-" => self.nudge(a == "nudge-"),
@@ -1857,12 +1866,12 @@ impl App {
                 self.link.send(ToServer::Mirror(self.mirror));
             }
             // at a ship's helm: stand still beside what is looked at (the server finds what)
-            "manual" if self.goes_places() && self.menu.is_none() && !self.texting() => {
+            "manual" if self.goes_places() && self.flies() && self.menu.is_none() && !self.texting() => {
                 let on = self.steers();
                 self.link.send(ToServer::Steer((!on).then(Default::default)));
             }
             "match" if self.avatar.is_some() && self.menu.is_none() && !self.texting() => self.link.send(ToServer::Drone(engine::drone::Order::Leave)),
-            "match" if self.helm.is_some() && self.menu.is_none() && !self.texting() => self.link.send(ToServer::Match),
+            "match" if self.flies() && self.menu.is_none() && !self.texting() => self.link.send(ToServer::Match),
             "ping" => self.ping_due = self.menu.is_none() && !self.texting(),
             "waypoints" => {
                 let on = !self.settings.on(S::Marks);
@@ -1998,7 +2007,17 @@ impl App {
                 }
             }
             // the item list's search lets the keys go (Enter, Esc)
-            "unfocus" => self.search_on = false,
+            // (or the name of the chest)
+            "unfocus" => {
+                self.chest_named();
+                self.search_on = false;
+            }
+            // the open chest's Name button (`labels`)
+            "name" => {
+                if !self.chest_named() {
+                    self.name_chest();
+                }
+            }
             // the inventory (ADR 0075): its key, a pick in the world, the screen's clicks
             "inventory" => self.toggle_inventory(),
             // the journal's book (draft ADR journal-book): its key; entry:<name> chooses an entry in it (acts=)
@@ -2082,9 +2101,10 @@ impl App {
                 Some(Menu::Inventory) | Some(Menu::Book) | Some(Menu::Prints) | Some(Menu::Guide) | Some(Menu::Sleep) | Some(Menu::Drill) | Some(Menu::Signal) | Some(Menu::Overlays) | Some(Menu::Screen) | Some(Menu::Sign) => None,
                 Some(Menu::Console) => (self.home() == Menu::Title).then_some(Menu::Title),
                 Some(Menu::Pause) | Some(Menu::Confirm) => None,
-                Some(Menu::Page(_) | Menu::Credits | Menu::Ape | Menu::Notes) => Some(self.home()),
+                Some(Menu::Credits) => Some(Menu::News),
+                Some(Menu::Page(_) | Menu::News | Menu::Ape | Menu::Notes) => Some(self.home()),
                 Some(Menu::Title | Menu::Worlds) => Some(Menu::Title),
-                Some(Menu::Remove(..) | Menu::NewWorld) => Some(Menu::Worlds),
+                Some(Menu::World(_) | Menu::Remove(..) | Menu::NewWorld) => Some(Menu::Worlds),
                 Some(Menu::Waypoints) => Some(self.waypoints_back),
                 Some(Menu::Waypoint(_)) => Some(self.waypoint_back()),
                 Some(Menu::Pick(j, _)) => Some(Menu::Waypoint(j)),
@@ -2267,10 +2287,11 @@ impl App {
         // a slider's number takes digits and a point only; the settings' search and a waypoint's name take words
         let search = self.page_row(0) == Some(Row::Search) && self.edit.as_ref().is_some_and(|e| e.0 == 0);
         let notes = self.menu == Some(Menu::Notes);
-        let words = matches!(self.menu, Some(Menu::Waypoint(_) | Menu::NewWorld)) || search || notes;
+        let words = matches!(self.menu, Some(Menu::Waypoint(_) | Menu::NewWorld | Menu::World(_))) || search || notes;
         let sign = self.menu == Some(Menu::Sign);
         let any: fn(char) -> bool = |_| true;
         let number: fn(char) -> bool = |c| c.is_ascii_digit() || c == '.';
+        let plain: fn(char) -> bool = |c| (' '..='~').contains(&c);
         // the chat's line and the form are held to what a person writes (a pasted megabyte would be sent, wrapped
         // every frame and kept for undo)
         let (of, t, max, ok) = if let Some(t) = self.bug.as_mut() {
@@ -2281,6 +2302,8 @@ impl App {
             (4 + *k, t, if sign { engine::signs::WIDTH } else if notes { crate::notes::WIDTH } else if words { 32 } else { 6 }, if sign { crate::signs::takes } else if words { any } else { number })
         } else if let Some(c) = self.cutter.as_mut().filter(|c| c.naming && self.search_on && self.menu == Some(Menu::Inventory)) {
             (9, &mut c.name, engine::cut::NAME, any)
+        } else if let Some(t) = self.naming.as_mut().filter(|_| self.search_on && self.menu == Some(Menu::Inventory)) {
+            (13, &mut t.0, engine::stores::NAME, plain)
         } else if self.search_on && self.menu == Some(Menu::Inventory) {
             (3, &mut self.inv_query, 24, any)
         } else if self.search_on && self.menu == Some(Menu::Book) {
@@ -2678,6 +2701,11 @@ impl App {
             }
             self.edit = None;
             return;
+        }
+        if let (Some((_, t)), Some(Menu::World(w))) = (&self.edit, self.menu) {
+            let t = t.clone();
+            self.edit = None;
+            return self.world_named(w, &t);
         }
         if let (Some((k, t)), Some(Menu::NewWorld)) = (&self.edit, self.menu) {
             // a new world's name (an empty one keeps the old) or its seed (an empty one is a new seed)
@@ -4252,6 +4280,7 @@ impl App {
         if !title {
             // (the opened chat has what the cards said)
             // (and all of it stands over what is told in the middle, where the screen is too narrow for both)
+            self.keys_shown.frame();
             let told = if self.menu.is_none() && !self.f3 { crate::signals::words(self, &mut paint).or_else(|| self.print_draw(&mut paint, season)) } else { None };
             // (nor over the word beside the core's sign)
             let word = if self.creative || self.spectator || self.avatar.is_some() { None } else { hud::core_word_at(lw, self.core.0, self.breath < engine::vitals::MAX) };
@@ -4382,7 +4411,7 @@ impl App {
             let now = Instant::now();
             for o in self.globe.others.iter().filter(|o| o.id != self.globe.id && Some(o.id) != self.watched_id() && !o.name.is_empty()) {
                 let Some(s) = self.seen.get(&o.id).filter(|s| s.hurt < 255) else { continue };
-                let feet = s.at(now).0;
+                let feet = self.seen_feet(s, now);
                 let head = feet + p.up * (engine::phys::EYE + 0.55);
                 let clip = vp * (head - eye).as_vec3().extend(1.0);
                 // shortcut: only one in the camera's own frame (the review: another frame's place needs its transform);
@@ -4475,7 +4504,7 @@ impl App {
                         let none = Default::default();
                         let inside = self.world.told_inside.as_ref().filter(|n| n.0 == hit && engine::stores::is_chest(self.world.block(hit))).map_or(&none, |n| &n.1);
                         let mut look = |p: &mut hud::Paint, item, x, y, size| self.look_of(p, engine::items::Stack::new(item, 1), x, y, size, season);
-                        hud::looking_in(&mut paint, &l.name, colour, side, pattern, [pt[0].as_ref(), pt[1].as_ref()], picture, &note, label_y, inside, &mut look);
+                        hud::looking_in(&mut paint, &crate::labels::called(&inside.name, &l.name), colour, side, pattern, [pt[0].as_ref(), pt[1].as_ref()], picture, &note, label_y, inside, &mut look);
                     } else if let Some(s) = picture {
                         // a thing whose item shows as no block after all: its own picture in the panel
                         hud::looking_at(&mut paint, &l.name, [0.5; 3], [0.35; 3], 0, [None; 2], Some(s), &note, label_y);
@@ -4554,6 +4583,7 @@ impl App {
             self.gesture_draw(&mut paint);
         }
         self.minimap_draw(&mut paint, p.fwd);
+        self.clock_draw(&mut paint);
         if self.menu == Some(Menu::Globe) {
             self.menu_boxes = self.globe_draw(&mut paint, lw, lh, p.fwd, season);
         } else if self.menu == Some(Menu::Inventory) {
@@ -4602,6 +4632,7 @@ impl App {
                 paint.rect(0.0, 0.0, lw, lh, [0.22, 0.0, 0.02, 0.4], 0);
             }
             let whereabouts = if let Menu::Waypoint(j) = m { self.waypoint_hint(j) } else { String::new() };
+            let worlds = self.world_hint(m);
             let drilled = self.drill.as_ref().map_or(String::new(), |d| d.1.clone());
             let switched = self.signals.told.as_ref().map_or(String::new(), crate::signals::hint);
             let overlaid = self.overlay_hint();
@@ -4623,8 +4654,9 @@ impl App {
                 Menu::Inventory | Menu::Book | Menu::Prints | Menu::Guide | Menu::Console => unreachable!(),
                 Menu::Dead => ("You died", cause.as_str()),
                 Menu::Title => ("TechnoApe", noted.as_str()),
-                Menu::Worlds => ("Singleplayer", "A world carries on from its save. Right click or Delete removes one."),
+                Menu::Worlds => ("Singleplayer", worlds.as_str()),
                 Menu::NewWorld => ("New universe", "The same seed and size always make the same universe. Click a row to change it."),
+                Menu::World(_) => ("World", worlds.as_str()),
                 Menu::Remove(..) => ("Remove world", "It moves to saves/removed/ and can be put back by hand."),
                 Menu::Waypoints => ("Waypoints", crate::menu::WAY_HINT),
                 Menu::Notes => ("To-do list", crate::notes::HINT),
@@ -4636,6 +4668,7 @@ impl App {
                 Menu::Page(_) => unreachable!(),
                 Menu::Confirm => ("Display", "Can you see this? It goes back by itself if you do nothing."),
                 Menu::Lost => ("Connection lost", lost.as_str()),
+                Menu::News => ("What's new", crate::news::HINT),
                 Menu::Credits => ("Credits", "The wheel or the arrow keys scroll. Esc goes back."),
                 Menu::Signal => ("Automatic switch", switched.as_str()),
                 Menu::Overlays => ("Overlays", overlaid.as_str()),

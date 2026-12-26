@@ -883,3 +883,398 @@ fn a_restart_while_dead_takes_no_room_away() {
         assert_eq!(s.clients[0].marks.home, Some(bed));
     }
 }
+
+/// A rover put down, got into and driven on the made ground of every world, by day and by night, by a driver who backs off and turns away where it stops: it gets
+/// somewhere, the server takes its driver's word, it hurts nobody, and it stands where it was left after a save and a restart. WORLDS_N, WORLDS_SEED and WORLDS_ONLY as above.
+#[test]
+fn a_rover_gets_about_on_every_world() {
+    use engine::rover::{self, Order, Stick};
+    let ask = |k: &str, or: i32| std::env::var(k).ok().and_then(|v| v.parse().ok()).unwrap_or(or);
+    let only = std::env::var("WORLDS_ONLY").unwrap_or_default();
+    let (mut s, c) = sky(ask("WORLDS_N", 1536), ask("WORLDS_SEED", 1));
+    let item = ITEMS.named(rover::ITEM).unwrap();
+    let (mut bad, mut left) = (Vec::new(), Vec::new());
+    for i in 0..s.world.bodies.len() {
+        let name = s.world.bodies[i].name.clone();
+        if s.world.rows[i].deep.is_some() || s.world.bodies[i].gas || !only.is_empty() && !only.split(',').any(|o| o == name) {
+            continue;
+        }
+        bring(&mut s, i);
+        for noon in [true, false] {
+            let b = place(&s, i, noon);
+            let mid = s.world.block_centre(b);
+            let up = phys::up(&s.world, mid);
+            s.put(0, mid - up * 0.49, up.any_orthonormal_vector());
+            c.send(ToServer::Input(Input::default()));
+            s.tick();
+            s.clients[0].slots[0] = Some(Stack::new(item, 1));
+            s.clients[0].hand = 0;
+            let had = s.rovers.list.len();
+            // (the first of the blocks round one that has room, as a player looks for it)
+            let near = [(2, 0), (0, 2), (-2, 0), (0, -2), (3, 3), (-3, -3), (3, -3), (-3, 3)].into_iter().find(|(x, y)| {
+                let d = s.world.block_centre(Block { pos: b.pos + glam::IVec3::new(*x, *y, 0), ..b });
+                let over = s.world.air_over_ground(i, (d - s.world.bodies[i].centre).normalize());
+                s.clients[0].phys.fwd = phys::tangent(d - mid, up, up);
+                s.put_rover(0, Block { pos: over.pos - glam::IVec3::Z, ..over });
+                s.rovers.list.len() > had
+            });
+            if near.is_none() {
+                bad.push(format!("{name}: no room to put one down"));
+                continue;
+            }
+            let k = had;
+            let (id, from) = (s.rovers.list[k].id, s.rovers.list[k].at.pos);
+            c.send(ToServer::Rover(Order::Ride(id)));
+            s.tick();
+            if s.rovers.list[k].seats[0].is_none() {
+                bad.push(format!("{name}: no getting into it"));
+                continue;
+            }
+            let (mut at, mut put, mut off) = (s.rovers.list[k].at, s.rovers.list[k].put, 0);
+            let (mut far, mut way, mut high, mut slow, mut back, mut stops, mut worst, mut quick) = (0.0f64, 0.0, 0.0f64, 0, 0, 0, 0.0f64, 0.0f64);
+            for t in 0..40 * TICK_HZ as usize {
+                // (back with the wheels one way, on with them the other, then straight)
+                let side = if stops % 6 < 3 { 1.0 } else { -1.0 };
+                let (go, turn) = if back > 30 { (-1.0, side) } else if back > 0 { (1.0, -side) } else { (1.0, 0.0) };
+                let stick = Stick { go, left: turn, ..Default::default() };
+                back = (back - 1i32).max(0);
+                let was = at.pos;
+                for _ in 0..3 {
+                    worst = worst.max(rover::step(&s.world, &mut at, stick, 1.0 / (3.0 * TICK_HZ)).1);
+                }
+                way += at.pos.distance(was);
+                let (up, g) = phys::pull(&s.world, at.pos);
+                quick = quick.max(at.vel.reject_from(up).length() / (g * (at.pos - s.world.bodies[i].centre).length()).sqrt());
+                slow = if back <= 30 && at.pos.distance(was) < 0.04 { slow + 1 } else { 0 };
+                if slow > 20 {
+                    (slow, back, stops) = (0, 60, stops + 1);
+                }
+                c.send(ToServer::Rover(Order::Drive { id, at, lamp: true, up: false }));
+                c.send(ToServer::Input(Input::default()));
+                s.tick();
+                let _ = drain(&c);
+                let r = &s.rovers.list[k];
+                if r.put != put {
+                    if off < 6 {
+                        println!("  {name} put back at {t}: {:.2} m off, {:.3} m up, on {}, over ground {}, way clear {}", at.pos.distance(r.at.pos), (at.pos - r.at.pos).dot(phys::up(&s.world, r.at.pos)), at.on, rover::over_ground(&s.world, &at), rover::clear(&s.world, r.at.pos, at.pos));
+                    }
+                    (put, off, at) = (r.put, off + 1, r.at);
+                }
+                far = far.max(at.pos.distance(from));
+                let ground = s.world.air_over_ground(i, (at.pos - s.world.bodies[i].centre).normalize());
+                high = high.max((at.pos - s.world.block_centre(ground)).dot(phys::up(&s.world, at.pos)));
+            }
+            let when = if noon { "noon" } else { "night" };
+            println!("{name} {when}: {far:.0} m off after {way:.0} m, {stops} stops, {off} times put back, {high:.1} m over the ground, struck at {worst:.0} m/s");
+            // (at 1.4 of that speed it would leave a moon for good)
+            if far < 5.0 || off > 2 || quick > 1.0 {
+                bad.push(format!("{name} {when}: {far:.0} m, put back {off}, at {quick:.2} of the speed the ground falls away at"));
+            }
+            c.send(ToServer::Rover(Order::Leave));
+            wait(&mut s, 3.0);
+            if s.clients[0].seat.is_some() || phys::blocked(&s.world, s.clients[0].phys.pos) {
+                bad.push(format!("{name} {when}: not well out of it"));
+            }
+            left.push((name.clone(), id));
+        }
+    }
+    let was: Vec<_> = left.iter().map(|l| s.rovers.list.iter().find(|r| r.id == l.1).map(|r| r.at.pos)).collect();
+    let save = Save::from_bytes(&s.snapshot().to_bytes()).unwrap();
+    drop(s);
+    let mut s = Server::from_save(save, channel().1);
+    wait(&mut s, 5.0);
+    for ((name, id), was) in left.iter().zip(was) {
+        let now = s.rovers.list.iter().find(|r| r.id == *id).map(|r| r.at.pos);
+        if was.zip(now).is_none_or(|(a, b)| a.distance(b) > 0.5) {
+            bad.push(format!("{name}: at {was:?}, after the restart {now:?}"));
+        }
+    }
+    assert!(bad.is_empty(), "{bad:#?}");
+}
+
+/// A derrick over the middle of each of Terra's oil fields bores down to it, whatever lies between, and pumps, before and after a restart. By hand, for a small Terra has no
+/// field: 100 s with WORLDS_N=12288.
+#[test]
+#[ignore = "at full size alone"]
+fn a_derrick_reaches_every_oil_field_of_terra() {
+    let ask = |k: &str, or: i32| std::env::var(k).ok().and_then(|v| v.parse().ok()).unwrap_or(or);
+    let (mut s, _c) = sky(ask("WORLDS_N", 1536), ask("WORLDS_SEED", 1));
+    let b = s.world.bodies[0].clone();
+    let oil = BLOCKS.id("oil-bearing limestone");
+    let mut wells: Vec<(Block, i32)> = Vec::new();
+    for o in (0..b.ores.len()).filter(|o| MINERALS.kinds[b.ores[*o].kind as usize].block == oil) {
+        let cells = ore::cells(&b, o);
+        let Some(mid) = cells.get(cells.len() / 2).copied() else { continue };
+        let top = s.world.air_over_ground(0, (s.world.block_centre(Block { body: 0, face: b.ores[o].face, pos: mid }) - b.centre).normalize());
+        // (dry land, two levels free)
+        if s.world.fluid_surface(s.world.block_centre(top)).is_some() || wells.len() >= ask("WELLS", 12) as usize {
+            continue;
+        }
+        let on = set_up(&mut s, top, &[(0, 0, 0, "oil derrick"), (1, 0, 0, "electric flywheel"), (0, 1, 0, "electric flywheel")]);
+        s.note_instruments(&[(on[0], BLOCKS.id("oil derrick"))]);
+        wells.push((on[0], top.pos.z - mid.z));
+    }
+    assert!(wells.len() >= 3, "{} fields under dry land", wells.len());
+    let pump = |s: &mut Server, secs: usize| {
+        for _ in 0..secs / 60 {
+            let full: Vec<(Block, f64)> = wells.iter().flat_map(|w| [(1, 0), (0, 1)].map(|(x, y)| (Block { pos: w.0.pos + glam::IVec3::new(x, y, 0), ..w.0 }, 9.0e6))).collect();
+            s.restore_charges(&full);
+            wait(s, 60.0);
+        }
+    };
+    pump(&mut s, 1200);
+    let crude: Vec<f64> = wells.iter().map(|w| s.crude(key(w.0))).collect();
+    let mut bad = Vec::new();
+    for (w, c) in wells.iter().zip(&crude) {
+        let foot = Block { pos: w.0.pos - glam::IVec3::Z * (s.bore(w.0) + 1), ..w.0 };
+        let what = BLOCKS.get(s.world.block(foot)).map_or("air", |d| d.name.as_str());
+        println!("field {} m down: {} The next block is {what}, wet {}", w.1, s.derrick_panel(w.0), s.world.fluid_surface(s.world.block_centre(foot)).is_some());
+        if *c <= 0.0 {
+            bad.push(format!("{:?}: field {} m down, {} next {what}", w.0, w.1, s.derrick_panel(w.0)));
+        }
+        // (room in its tank to go on after the restart)
+        s.ins.tanks.entry(key(w.0)).or_default()[0] = 0.0;
+    }
+    let save = Save::from_bytes(&s.snapshot().to_bytes()).unwrap();
+    drop(s);
+    let mut s = Server::from_save(save, channel().1);
+    pump(&mut s, 60);
+    for (w, c) in wells.iter().zip(&crude) {
+        if *c > 0.0 && s.crude(key(w.0)) <= 0.0 {
+            bad.push(format!("{:?}: nothing after the restart: {}", w.0, s.derrick_panel(w.0)));
+        }
+    }
+    assert!(bad.is_empty(), "{bad:#?}");
+}
+
+/// A methane pump set on dry ground at the edge of each of Titan's liquids fills its tank there.
+#[test]
+fn a_methane_pump_drinks_at_titans_shores() {
+    let ask = |k: &str, or: i32| std::env::var(k).ok().and_then(|v| v.parse().ok()).unwrap_or(or);
+    let (mut s, _c) = sky(ask("WORLDS_N", 1536), ask("WORLDS_SEED", 1));
+    let i = s.world.bodies.iter().position(|b| b.name == "Titan").unwrap();
+    bring(&mut s, i);
+    let wet = |s: &Server, b: Block| s.world.fluid_surface(s.world.block_centre(b)).is_some();
+    let mut pumps = Vec::new();
+    for k in 0..4000 {
+        let z = 1.0 - (2.0 * k as f64 + 1.0) / 4000.0;
+        let (r, a) = ((1.0 - z * z).sqrt(), 2.399963 * k as f64);
+        let mut b = s.world.air_over_ground(i, DVec3::new(r * a.cos(), r * a.sin(), z));
+        // (from dry ground on until the next column is wet)
+        for _ in 0..60 {
+            let on = Block { pos: b.pos + glam::IVec3::X, ..b };
+            let next = s.world.air_over_ground(i, (s.world.block_centre(on) - s.world.bodies[i].centre).normalize());
+            if wet(&s, b) || next.face != b.face {
+                break;
+            }
+            if wet(&s, next) || wet(&s, Block { pos: next.pos - glam::IVec3::Z, ..next }) {
+                pumps.push(b);
+                break;
+            }
+            b = next;
+        }
+        if pumps.len() >= 8 {
+            break;
+        }
+    }
+    assert!(pumps.len() >= 3, "{} shores", pumps.len());
+    let (mut bad, mut none) = (Vec::new(), 0);
+    for b in &pumps {
+        let on = set_up(&mut s, *b, &[(0, 0, 0, "methane pump"), (0, 1, 0, "electric flywheel")]);
+        s.furnaces.insert(key(on[0]), engine::furnace::Furnace::default());
+        s.furnaces.get_mut(&key(on[0])).unwrap().slots[engine::furnace::IN] = Some(Stack::new(ITEMS.named("empty tank").unwrap(), 2));
+    }
+    s.put(0, s.world.block_centre(pumps[0]), DVec3::X);
+    wait(&mut s, 60.0);
+    for b in &pumps {
+        let got = s.furnaces[&key(*b)].slots[engine::furnace::OUT].map_or(0, |o| o.n);
+        let near: Vec<i32> = [(1, 0), (-1, 0), (0, -1)].into_iter().flat_map(|(x, y)| (-4..=0).rev().map(move |z| (x, y, z))).filter(|(x, y, z)| wet(&s, Block { pos: b.pos + glam::IVec3::new(*x, *y, *z), ..*b })).map(|c| c.2).collect();
+        println!("shore {b:?}: {got} tanks, liquid beside it at {near:?}");
+        // (a cliff higher over the lake than its hose is no shore)
+        none += near.is_empty() as usize;
+        if got == 0 && !near.is_empty() {
+            bad.push(format!("{b:?}: liquid at {near:?}"));
+        }
+    }
+    assert!(bad.is_empty() && none < pumps.len() / 2, "{none} cliffs, {bad:#?}");
+}
+
+/// By the edge of a cube's face a methane pump's hose goes by what was dug and built on the next face too.
+#[test]
+fn a_methane_pumps_hose_goes_over_a_faces_edge() {
+    let mut w = World::new(256, 32, 1);
+    let methane = engine::fluids::FLUIDS.now().kind("methane").unwrap();
+    let drive = |w: &World, b: Block| engine::recipes::Stands::Methane.drive(w, b).is_some();
+    let low = w.bodies[0].clone();
+    // (a column on an edge, and over it one whose ground is at least two lower)
+    let (b, next) = (0..low.n).flat_map(|y| (0..6u8).map(move |face| (face, y))).find_map(|(face, y)| {
+        let b = w.air_over_ground(0, (w.block_centre(Block { body: 0, face, pos: glam::IVec3::new(0, y, 60) }) - low.centre).normalize());
+        let next = [0, -1, -2].map(|z| w.block_at(w.block_centre(Block { pos: b.pos + glam::IVec3::new(-1, 0, z), ..b })));
+        next.iter().all(|c| c.face != b.face && !BLOCKS.solid(w.block(*c))).then_some((b, next))
+    }).expect("a drop over an edge");
+    drop(low);
+    // walled in but for that side, a lake up to a block under it
+    for d in [glam::IVec3::X, glam::IVec3::Y, -glam::IVec3::Y] {
+        w.set_block(Block { pos: b.pos + d, ..b }, BLOCKS.id("stone"));
+    }
+    w.body_mut(0).lakes = Some((b.pos.z as f64 - 1.0, methane));
+    let wet = w.fluid_at(w.block_centre(next[2])) == Some(methane);
+    assert!(wet && drive(&w, b), "wet {wet}, {b:?} over {next:?}");
+    w.set_block(next[1], BLOCKS.id("stone"));
+    assert!(!drive(&w, b), "a wall over the edge stops the hose");
+}
+
+/// In the mouth of every jet and geyser a plume catcher fills a tank and a geyser turbine turns, set on its floor.
+#[test]
+fn every_jet_feeds_what_stands_in_its_mouth() {
+    let ask = |k: &str, or: i32| std::env::var(k).ok().and_then(|v| v.parse().ok()).unwrap_or(or);
+    let (mut s, _c) = sky(ask("WORLDS_N", 1536), ask("WORLDS_SEED", 1));
+    let (mut bad, mut worlds) = (Vec::new(), Vec::new());
+    for i in 0..s.world.bodies.len() {
+        if s.world.bodies[i].name == "Europa" {
+            continue;
+        }
+        bring(&mut s, i);
+        let (name, jets, centre) = (s.world.bodies[i].name.to_string(), s.world.bodies[i].jets.to_vec(), s.world.bodies[i].centre);
+        if jets.is_empty() {
+            continue;
+        }
+        let mut works = Vec::new();
+        for j in jets.iter().take(12) {
+            let b = s.world.air_over_ground(i, j.mouth);
+            let (side, high) = j.place(s.world.block_centre(b) - centre);
+            let on = set_up(&mut s, b, &[(0, 0, 0, "plume catcher"), (1, 0, 0, "geyser turbine")]);
+            let mut f = engine::furnace::Furnace::default();
+            f.slots[engine::furnace::IN] = Some(Stack::new(ITEMS.named("empty tank").unwrap(), 4));
+            s.furnaces.insert(key(on[0]), f);
+            works.push((on[0], on[1], side, high));
+        }
+        s.put(0, s.world.block_centre(works[0].0) + DVec3::X * 40.0, DVec3::X);
+        wait(&mut s, 150.0);
+        for (c, t, side, high) in &works {
+            let got = s.furnaces[&key(*c)].slots[engine::furnace::OUT].map_or(0, |o| o.n);
+            let share = s.geyser_share(*t);
+            println!("JET {name}: {got} tanks, turbine {share}, {side:.1} m off its middle, {high:.1} m over its floor");
+            if got == 0 || share <= 0.0 {
+                bad.push(format!("{name} {c:?}: {got} tanks, turbine {share}, {side:.1} m aside, {high:.1} m high"));
+            }
+        }
+        worlds.push((name, jets.len()));
+    }
+    println!("JETS {worlds:?}");
+    assert!(bad.is_empty() && worlds.len() >= 2, "{worlds:?} {bad:#?}");
+}
+
+/// Water wheels in Terra's own rivers turn, at once or, where the river is too shallow, with its bed dug a block deeper, and until then say so.
+#[test]
+fn a_water_wheel_turns_in_every_river_of_terra() {
+    let ask = |k: &str, or: i32| std::env::var(k).ok().and_then(|v| v.parse().ok()).unwrap_or(or);
+    let (mut s, _c) = sky(ask("WORLDS_N", 1536), ask("WORLDS_SEED", 1));
+    bring(&mut s, 0);
+    let (n, wheel) = (s.world.bodies[0].n, BLOCKS.id("water wheel"));
+    let (mut x, mut deep, mut shallow) = (12345u64, Vec::new(), Vec::new());
+    for _ in 0..4_000_000 {
+        x = x.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+        let (face, i, j) = (((x >> 60) % 6) as u8, ((x >> 40) as u32 % n as u32) as i32, ((x >> 20) as u32 % n as u32) as i32);
+        if s.world.bodies[0].river_at(face, i, j).is_none() {
+            continue;
+        }
+        let at = |z: i32| Block { body: 0, face, pos: glam::IVec3::new(i, j, z) };
+        let out = s.world.block_centre(at(60)) - s.world.bodies[0].centre;
+        let top = s.world.air_over_ground(0, out.normalize());
+        // (water on its bed, if only a little)
+        let up = (s.world.block_centre(top) - s.world.bodies[0].centre).normalize();
+        let damp = s.world.water_surface(s.world.block_centre(top) - up * 0.48).is_some();
+        // (the highest cell of the column a stream goes through)
+        match (0..8).rev().map(|z| at(top.pos.z + z)).find(|b| !BLOCKS.solid(s.world.block(*b)) && s.world.stream(*b).is_some()) {
+            Some(b) if deep.len() < 20 => deep.push(b),
+            None if damp && shallow.len() < 20 && top.face == face && (top.pos.x, top.pos.y) == (i, j) => shallow.push(top),
+            _ => {}
+        }
+        if deep.len() + shallow.len() == 40 {
+            break;
+        }
+    }
+    let set = |s: &mut Server, b: Block| {
+        s.world.set_block(b, wheel);
+        s.note_shafts(&[(b, wheel)]);
+    };
+    for b in deep.iter().chain(&shallow) {
+        set(&mut s, *b);
+    }
+    wait(&mut s, 3.0);
+    let why = |s: &Server, b: Block| s.stands_still(b).map(|w| w.0);
+    let mut bad: Vec<String> = deep.iter().filter(|b| why(&s, **b).is_some()).map(|b| format!("deep {b:?}: {:?}", why(&s, *b))).collect();
+    bad.extend(shallow.iter().filter(|b| why(&s, **b) != Some(engine::factory::Why::NoStream)).map(|b| format!("shallow {b:?}: {:?}", why(&s, *b))));
+    // the bed dug out a block, and the wheel set down in there
+    let low: Vec<Block> = shallow.iter().map(|b| Block { pos: b.pos - glam::IVec3::Z, ..*b }).collect();
+    for (b, l) in shallow.iter().zip(&low) {
+        s.world.set_block(*b, engine::blocks::AIR);
+        s.world.regap(*b);
+        s.world.set_block(*l, engine::blocks::AIR);
+        s.world.regap(*l);
+        s.put(0, s.world.block_centre(*b) + DVec3::X * 3.0, DVec3::X);
+        wait(&mut s, 5.0);
+    }
+    for l in &low {
+        set(&mut s, *l);
+    }
+    wait(&mut s, 3.0);
+    bad.extend(low.iter().filter(|b| why(&s, **b).is_some()).map(|b| format!("dug {b:?}: {:?}", why(&s, *b))));
+    println!("{} deep, {} shallow, {bad:#?}", deep.len(), shallow.len());
+    assert!(bad.is_empty() && deep.len() >= 5 && !shallow.is_empty(), "{} deep, {} shallow, {bad:#?}", deep.len(), shallow.len());
+}
+
+/// A pump on the shore of Terra's own seas, lakes and rivers finds the water under its intake; one on dry land says what it needs.
+#[test]
+fn a_pump_finds_water_at_terras_shores() {
+    let ask = |k: &str, or: i32| std::env::var(k).ok().and_then(|v| v.parse().ok()).unwrap_or(or);
+    let (mut s, _c) = sky(ask("WORLDS_N", 1536), ask("WORLDS_SEED", 1));
+    bring(&mut s, 0);
+    let wet = |s: &Server, b: Block| s.world.water_surface(s.world.block_centre(b)).is_some();
+    let put = BLOCKS.placeable().filter(|d| d.faces == Some(BLOCKS.id("pump"))).map(|d| d.id);
+    let (mut shores, mut land) = (Vec::new(), None);
+    for k in 0..4000 {
+        let z = 1.0 - (2.0 * k as f64 + 1.0) / 4000.0;
+        let (r, a) = ((1.0 - z * z).sqrt(), 2.399963 * k as f64);
+        let mut b = s.world.air_over_ground(0, DVec3::new(r * a.cos(), r * a.sin(), z));
+        for step in 0..60 {
+            let on = Block { pos: b.pos + glam::IVec3::X, ..b };
+            let next = s.world.air_over_ground(0, (s.world.block_centre(on) - s.world.bodies[0].centre).normalize());
+            if wet(&s, b) || next.face != b.face {
+                break;
+            }
+            if wet(&s, next) {
+                shores.push((b, next.pos.z - b.pos.z));
+                break;
+            }
+            if step == 59 {
+                land = Some(b);
+            }
+            b = next;
+        }
+        if shores.len() >= 24 {
+            break;
+        }
+    }
+    let put = put.collect::<Vec<_>>().into_iter().find(|m| engine::edit::other_half(&s.world, shores[0].0, *m).is_some_and(|h| h.0.pos - shores[0].0.pos == glam::IVec3::X)).expect("a turn along x");
+    let (mut bad, mut cliffs) = (Vec::new(), 0);
+    for (b, _) in shores.iter().copied().chain(land.map(|b| (b, 0))) {
+        // (where the bank stands higher beside it there is no room for the intake)
+        let (intake, hid) = engine::edit::other_half(&s.world, b, put).unwrap();
+        if BLOCKS.solid(s.world.block(intake)) {
+            continue;
+        }
+        s.world.set_block(b, put);
+        s.world.set_block(intake, hid);
+        let (found, why) = (s.pump_water(b), s.stands_still(b).map(|w| w.0));
+        // (a cliff higher over its water than the hose is long is no shore)
+        let dry = Some(b) == land || (1..=24).all(|d| !wet(&s, Block { pos: intake.pos - glam::IVec3::Z * d, ..intake }));
+        println!("{} {b:?}: water {:?} lower, {why:?}", if dry { "land" } else { "shore" }, found.map(|w| b.pos.z - w.pos.z));
+        cliffs += (dry && Some(b) != land) as usize;
+        if found.is_some() == dry || (why == Some(engine::factory::Why::NoIntake)) != dry {
+            bad.push(format!("{b:?} dry {dry}: {found:?}, {why:?}"));
+        }
+    }
+    assert!(bad.is_empty() && shores.len() >= 10 + cliffs && land.is_some(), "{} shores, {cliffs} cliffs, {bad:#?}", shores.len());
+}

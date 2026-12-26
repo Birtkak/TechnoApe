@@ -130,6 +130,8 @@ settings! {
     Goal "goal_shown" "Goal on the HUD" Kind::Choice(OFF_ON), 1.0;
     // the ground round you at the top left (minimap.rs)
     Minimap "minimap" "Minimap" Kind::Choice(OFF_ON), 1.0;
+    // the time and when it gets dark or light, on the minimap or in its place (clock.rs)
+    Clock "clock" "Clock" Kind::Choice(OFF_ON), 1.0;
     // the sleep panel's hours (a bed's right click), on no page: the last chosen kept
     SleepHours "sleep_hours" "Hours to sleep" Kind::Slider { lo: 1.0, hi: 24.0, step: 1.0, max: 24.0, unit: Unit::Hours }, 8.0;
     // what goes into the pack, at the bottom right (pickups.rs)
@@ -413,7 +415,7 @@ pub fn page_rows(page: usize) -> Vec<Row> {
             Row::Group("Volume"), Set(S::Volume), Set(S::VolWorld), Set(S::VolSteps), Set(S::VolUi), Set(S::VolMusic),
             Row::Group("Output"), Set(S::SoundDevice), Set(S::MuteBack), Set(S::SpaceSound), Set(S::WeatherSound),
         ],
-        _ => vec![Set(S::UiScale), Set(S::ViewerCols), Set(S::Contrast), Set(S::Minimap), Set(S::Marks), Set(S::Goal), Set(S::Pickups), Set(S::Coords), Set(S::Hints), Set(S::ChatStays), Set(S::Crosshair), Set(S::CrossColour), Set(S::CrossSize), Set(S::Outline), Set(S::ZoomMode), Set(S::SprintMode), Set(S::CrouchMode), Set(S::AutoJump), Set(S::Textures), Set(S::Brightness), Set(S::HeadBob)],
+        _ => vec![Set(S::UiScale), Set(S::ViewerCols), Set(S::Contrast), Set(S::Minimap), Set(S::Clock), Set(S::Marks), Set(S::Goal), Set(S::Pickups), Set(S::Coords), Set(S::Hints), Set(S::ChatStays), Set(S::Crosshair), Set(S::CrossColour), Set(S::CrossSize), Set(S::Outline), Set(S::ZoomMode), Set(S::SprintMode), Set(S::CrouchMode), Set(S::AutoJump), Set(S::Textures), Set(S::Brightness), Set(S::HeadBob)],
     }
 }
 
@@ -520,6 +522,7 @@ pub fn help(row: Row) -> &'static str {
         S::Minimap => "Shows the ground around you at the top left while you play. North is up.",
         S::Goal => "Shows the journal's goal as a card on the screen while you play.",
         S::SleepHours => "How many hours you sleep in a bed. Chosen on the bed's own panel; the last one is kept.",
+        S::Clock => "Shows the time where you stand, and how many minutes you play until it gets dark or light.",
         S::Pickups => "Shows what goes into your pack at the bottom right: its picture, how many came in, and how many you have now.",
         S::Coords => "Shows your latitude, longitude and height under the compass in creative. F3 always has them.",
         S::Hints => "Short tips under the compass the first time something happens, such as your first night.",

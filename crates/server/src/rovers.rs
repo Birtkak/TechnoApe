@@ -80,11 +80,13 @@ pub(super) struct Rover {
     left: Vec<String>,
     /// Until which tick a geyser has it in the air.
     thrown: u64,
+    /// How fast it rises, m/s, by its driver's last word that was taken: off the ground no faster than that.
+    rise: f64,
 }
 
 impl Rover {
     pub(super) fn new(id: u32, kind: u8, at: Drive, battery: f64) -> Rover {
-        Rover { id, kind, at, battery, lamp: false, seats: [None; 2], aboard: None, sun: 0.0, plugged: false, allow: 0.0, pace: rover::KINDS[kind as usize].fast, empty: battery <= 0.0, heard: 0, back: 0, put: 0, still: 0, strain: 0.0, creaks: false, leans: 0, rises: false, stick: Stick::default(), caught: 0.0, catches: false, full: 0, asked: 0, names: Default::default(), left: Vec::new(), thrown: 0 }
+        Rover { id, kind, at, battery, lamp: false, seats: [None; 2], aboard: None, sun: 0.0, plugged: false, allow: 0.0, pace: rover::KINDS[kind as usize].fast, empty: battery <= 0.0, heard: 0, back: 0, put: 0, still: 0, strain: 0.0, creaks: false, leans: 0, rises: false, stick: Stick::default(), caught: 0.0, catches: false, full: 0, asked: 0, names: Default::default(), left: Vec::new(), thrown: 0, rise: 0.0 }
     }
 
     pub(super) fn row(&self) -> &'static Kind {
@@ -320,16 +322,26 @@ impl Server {
                 }
                 let thrown = tick < r.thrown && went.length() < THROWN_M * (since + 2) as f64;
                 let far = if thrown { 0.0 } else if boat { side } else if swims { went.length() } else if row.rolls { side.hypot(went.dot(up).max(0.0)) } else { side * (depths::FAST / depths::DRAGS) + went.dot(up).max(0.0) * 50.0 };
-                let held = || thrown || boat && went.dot(up) < WAVE_M || swims || !row.rolls && went.dot(up) < 0.0 || went.dot(up) < 0.05 || [0.3, 1.3, 2.3].iter().any(|d| BLOCKS.solid(self.world.block(self.world.block_at(at.pos - up * *d))));
-                if at.sound() && far <= r.allow && held() && self.world.frame_at(at.pos) == self.world.frame_at(r.at.pos) && (row.clear)(&self.world, r.at.pos, at.pos) {
+                let held = || thrown || boat && went.dot(up) < WAVE_M || swims || !row.rolls && (went.dot(up) < 0.05 || [0.3, 1.3, 2.3].iter().any(|d| BLOCKS.solid(self.world.block(self.world.block_at(at.pos - up * *d)))));
+                // (a hop goes on over a gap, and on a small moon a fast one far: up as fast as it left the ground, and less by its weight)
+                let said = at.vel.dot(up).max(0.0);
+                let hop = if !row.rolls || !at.sound() {
+                    None
+                } else if rover::over_ground(&self.world, &at) {
+                    Some(said.min(rover::leaves_at(phys::pull(&self.world, at.pos).1, at.vel.reject_from(up).length().min(row.fast * 1.2))))
+                } else {
+                    let rise = rover::may_rise(&self.world, r.at.pos, r.rise, 1.0 / TICK_HZ);
+                    (went.dot(up) < 0.01 + 2.0 * r.rise / TICK_HZ).then_some(said.min(rise))
+                };
+                if at.sound() && far <= r.allow && (held() || hop.is_some()) && self.world.frame_at(at.pos) == self.world.frame_at(r.at.pos) && (row.clear)(&self.world, r.at.pos, at.pos) {
                     r.allow -= far;
                     r.battery = (r.battery - if row.rolls || swims { far } else { side }).max(0.0);
-                    r.at = at;
+                    (r.at, r.rise) = (at, hop.unwrap_or(0.0));
                     if at.on && !blown {
                         r.thrown = 0;
                     }
                 } else if tick >= r.back + PUT_BACK {
-                    r.at.vel = DVec3::ZERO;
+                    (r.at.vel, r.rise) = (DVec3::ZERO, 0.0);
                     (r.back, r.put) = (tick, r.put.wrapping_add(1));
                 }
             }
@@ -637,6 +649,16 @@ impl Server {
             c.tell(Notice::new(Tone::Good, "rover", "It hangs on the ship", "It charges there. From a door: get in, or empty its crate"));
         }
         true
+    }
+
+    /// Player `id` out of its craft's seat, listed as one who left the server from it.
+    pub(super) fn free_rover(&mut self, id: Option<u32>) {
+        for r in &mut self.rovers.list {
+            if let Some(k) = r.seats.iter().position(|s| s.is_some() && *s == id) {
+                r.seats[k] = None;
+                r.left.push(std::mem::take(&mut r.names[k]));
+            }
+        }
     }
 
     /// Client i, back on the server in the sea or the gas it dived in, sits in its craft again: the one it left by, wherever a friend took it, or the one

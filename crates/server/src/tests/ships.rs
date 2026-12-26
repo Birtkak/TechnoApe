@@ -82,6 +82,10 @@ fn a_ship_lifts_off_with_all_aboard_and_lands_as_blocks() {
     let mut set = engine::signal::Signal { starts: true, ..Default::default() };
     assert!(set.link(IVec3::new(0, -1, 0)) && set.link(IVec3::new(0, 20, 0)));
     s.chests.insert(key(sw), set.slots());
+    // (the chest's name goes up and down with it)
+    let chest = s.chests.keys().map(|k| unkey(*k)).find(|b| *b != sw).unwrap();
+    assert_eq!(BLOCKS.get(s.world.block(chest)).unwrap().name, "chest");
+    s.labels.cells.insert(key(chest), "Plates".into());
     let n = blocks(&s);
     chat(&l[0]);
     l[0].send(ToServer::Use(helm));
@@ -92,6 +96,9 @@ fn a_ship_lifts_off_with_all_aboard_and_lands_as_blocks() {
     println!("{lines:?}");
     run(&mut s, 3.0);
     assert_eq!(s.ships.len(), 1, "it waits for its pilot");
+    assert_eq!((s.labels.cells.len(), s.labels.aboard.values().map(String::as_str).collect::<Vec<_>>()), (0, vec!["Plates"]));
+    let back = Save::from_bytes(&s.snapshot().to_bytes()).unwrap();
+    assert_eq!(back.labels, s.labels, "saved aboard too");
     let h0 = s.world.altitude(s.clients[0].phys.pos);
     l[0].send(ToServer::Input(Input { jump: true, ..Default::default() }));
     // (the count, then the climb)
@@ -124,6 +131,8 @@ fn a_ship_lifts_off_with_all_aboard_and_lands_as_blocks() {
     assert!(s.clients[0].vitals.dead.is_none() && s.clients[0].seat.is_none());
     let kept: Vec<_> = s.chests.values().filter_map(|c| c[3]).collect();
     assert_eq!(kept.iter().map(|x| x.n).collect::<Vec<_>>(), [7]);
+    let named: Vec<_> = s.labels.cells.iter().map(|(k, n)| (BLOCKS.get(s.world.block(unkey(*k))).unwrap().name.as_str(), n.as_str())).collect();
+    assert_eq!((named, s.labels.aboard.len()), (vec![("chest", "Plates")], 0));
     let (at, set) = s.chests.iter().map(|(k, v)| (unkey(*k), v)).find(|c| engine::signal::of(s.world.block(c.0)).is_some()).map(|(b, v)| (b, engine::signal::Signal::read(v))).expect("its switch");
     assert!(set.starts && set.links.len() == 1);
     assert_eq!(BLOCKS.get(s.world.block(Block { pos: at.pos + set.links[0], ..at })).unwrap().name, "chest");
@@ -1427,8 +1436,8 @@ fn a_ship_docks_at_the_station_fills_up_and_comes_home() {
     let burnt = 80_000.0 - kerosene(&s);
     assert!(burnt > 0.15 * ship.craft.tank && burnt < ship.craft.tank, "what it was short of and what the climb burnt: {burnt}");
     let lines = chat(&l);
-    assert!(lines.iter().any(|t| t.contains("tanks full")), "{lines:?}");
-    assert!(lines.iter().all(|t| !t.contains("ift-off")), "{lines:?}");
+    // (that its tanks fill and are full stands in the pilot's strip, no card says it too)
+    assert!(s.ships[0].dock == Dock::Full && lines.iter().all(|t| !t.contains("tanks full") && !t.contains("ift-off")), "{lines:?}");
     // a foot on the stick does not cast it off
     l.send(ToServer::Input(Input { mv: [1.0, 0.0], ..Default::default() }));
     run(&mut s, 1.0);
@@ -2484,7 +2493,7 @@ fn a_ship_waits_for_who_gets_out_in_space() {
         assert!((2.5..7.0).contains(&rose), "{what}: {rose} m");
         assert_eq!(s.clients[0].phys.beside, Some(id));
         // left and back on the server, it is aboard
-        assert!(s.ships[0].riders.get("ann").is_some_and(|l| *l == helm.as_dvec3() + 0.5));
+        assert!(s.ships[0].riders.get("ann").is_some_and(|l| l.floor().as_ivec3() == helm && *l != helm.as_dvec3() + 0.5));
         let saved = Server::from_save(Save::from_bytes(&s.snapshot().to_bytes()).unwrap(), channel().1);
         assert!(!saved.ships[0].landing && saved.ships[0].riders.contains_key("ann"));
         // it sets out to land: taken in first

@@ -40,7 +40,7 @@ fn sign(h: Hold) -> ([&'static str; 7], [f32; 4]) {
 }
 
 /// A hold in a word of the way it looks along the flight: under its sign, for who does not know what "antinormal" is (the developer's list of
-/// 2026-12-24, number 6). The name other games give it stands over the ball.
+/// 2026-12-24, number 6).
 fn word(h: Hold) -> &'static str {
     match h {
         Hold::Still => "Still",
@@ -75,8 +75,8 @@ fn draw_sign(p: &mut Paint, h: Hold, x: f32, y: f32, px: f32, dim: f32) {
 /// Over the ball while the ship flies itself: to another world, into its orbit, down to land.
 const ITSELF: &str = "Computer flies";
 
-/// The ball, the holds under it and the held one's name over it, for a ship at `rot` going at `v`, its cockpit looking `nose` in its own cells.
-/// `hold` is None while its computer flies: nothing is held then, and the holds are dimmed.
+/// The ball and the holds under it, the held one lit, for a ship at `rot` going at `v`, its cockpit looking `nose` in its own cells.
+/// `hold` is None while its computer flies: nothing is held then, the holds are dimmed and words over the ball say so.
 fn draw(p: &mut Paint, hold: Option<Hold>, rot: DQuat, nose: DVec3, v: DVec3, up: DVec3) {
     let wide = HOLDS.len() as f32 * (TILE + GAP) - GAP;
     let (x0, y1) = (((p.w - wide) / 2.0).round(), p.h - HOLDS_FOOT);
@@ -115,11 +115,13 @@ fn draw(p: &mut Paint, hold: Option<Hold>, rot: DQuat, nose: DVec3, v: DVec3, up
     for (x, w) in [(-22.0, 14.0), (8.0, 14.0), (-2.0, 4.0)] {
         p.rect(cx + x, cy - 2.0, w, 4.0, AMBER, 0);
     }
-    let name = hold.map_or(ITSELF, |h| h.name());
-    // (on a plate: over the engines' fire it could not be read)
-    let (nw, y) = (hud::text_width(name), cy - R - LINE);
-    p.rect(((p.w - nw) / 2.0).round() - 8.0, y - 4.0, nw + 14.0, LINE + 1.0, DARK, 0);
-    p.text(((p.w - nw) / 2.0).round(), y, name, LINE_C);
+    // (what is held is lit at the foot: its name over the ball said it twice)
+    if hold.is_none() {
+        // (on a plate: over the engines' fire it could not be read)
+        let (nw, y) = (hud::text_width(ITSELF), cy - R - LINE);
+        p.rect(((p.w - nw) / 2.0).round() - 8.0, y - 4.0, nw + 14.0, LINE + 1.0, DARK, 0);
+        p.text(((p.w - nw) / 2.0).round(), y, ITSELF, LINE_C);
+    }
     for (k, h) in HOLDS.iter().enumerate() {
         let (x, y) = (x0 + k as f32 * (TILE + GAP), y1 - HIGH);
         if Some(*h) == hold {
@@ -190,7 +192,8 @@ mod tests {
         for (_, _, _, w, h) in crate::ui_fit::ui_sizes() {
             for (rot, sky) in [(DQuat::IDENTITY, 1.0), (DQuat::from_rotation_y(std::f64::consts::FRAC_PI_2), 0.5), (DQuat::from_rotation_x(std::f64::consts::PI), 0.0)] {
                 let mut p = Paint::new(w, h);
-                draw(&mut p, Some(Hold::Retrograde), rot, DVec3::X, DVec3::new(30.0, 80.0, 5.0), DVec3::Z);
+                // (with the words over it, its highest)
+                draw(&mut p, None, rot, DVec3::X, DVec3::new(30.0, 80.0, 5.0), DVec3::Z);
                 assert!((share(&p) - sky).abs() < 0.03, "{rot}: {}", share(&p));
                 let (top, foot) = p.out.iter().fold((f32::MAX, 0.0f32), |(a, b), r| (a.min((1.0 - r.xy[3]) / 2.0 * h), b.max((1.0 - r.xy[1]) / 2.0 * h)));
                 assert!(top >= crate::ways::UNDER_STRIP && foot <= h - HOLDS_FOOT + 2.5, "{w} x {h}: {top} to {foot}");
@@ -198,7 +201,7 @@ mod tests {
                 assert!(p.out.len() < 600, "{}", p.out.len());
             }
         }
-        assert!(HOLDS.iter().all(|h| sign(*h).0.iter().all(|r| r.len() == 7) && hud::text_width(h.name()) < 260.0));
+        assert!(HOLDS.iter().all(|h| sign(*h).0.iter().all(|r| r.len() == 7)));
         assert!(hud::text_width(ITSELF) < 260.0);
         assert!(HOLDS.iter().all(|h| hud::text_width(word(*h)) <= TILE - 8.0));
         // the words say where each looks: flying ahead (x) with up over one (z), y is to the left

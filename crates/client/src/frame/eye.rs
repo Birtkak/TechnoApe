@@ -61,7 +61,7 @@ impl App {
                 self.pitch = (self.pitch - my * sens).clamp(if self.lies().is_some() { -0.35 } else { -1.55 }, 1.55);
             }
             // (a ship flown by hand rolls while they are held: the server turns it, `attitude`)
-            let rolls = (self.steers() && !flown) as i32 as f32 * (self.settings.held(&self.keys, Act::RollRight) as i32 - self.settings.held(&self.keys, Act::RollLeft) as i32) as f32;
+            let rolls = (self.steers() && self.flies() && !flown) as i32 as f32 * (self.settings.held(&self.keys, Act::RollRight) as i32 - self.settings.held(&self.keys, Act::RollLeft) as i32) as f32;
             let k = |a: Act| self.settings.held(&self.keys, a) as i32 as f32;
             let auto = a.get("autowalk", 0) == 1;
             let keys = crate::strides::Keys { forward: k(Act::Forward) > 0.0, back: k(Act::Back) > 0.0, jump: k(Act::Jump) > 0.0, crouch: k(Act::Down) > 0.0 };
@@ -79,7 +79,7 @@ impl App {
                 // (walking, a crouch on land, ADR 0307; in the water it swims down, ADR 0118)
                 // (at a helm the crouch key gets up, `get_out`, and sprint's sinks)
                 // (`crouch=1` holds it the whole run, to film the crouch off-screen)
-                down: if self.helm.is_some() { self.settings.sinks(&self.keys, true) } else { low } || a.get("crouch", 0) == 1,
+                down: if self.flies() { self.settings.sinks(&self.keys, true) } else { low } || a.get("crouch", 0) == 1,
                 t: self.world.time,
                 // held; each step's prediction refuses it below the floor as the server will (ADR 0118)
                 // (a press in flight is let go, not kept for the landing)
@@ -88,6 +88,8 @@ impl App {
             };
             // (nobody runs at a helm: there the key sinks the ship)
             inp.sprint &= self.helm.is_none();
+            // (a copilot who reaches for the pilot's keys stays seated: the crouch key alone gets up)
+            inp.jump &= !self.is_mate();
             // (a player drone hovers, at one of its two speeds)
             if self.avatar.is_some() {
                 inp.fly = if self.settings.held(&self.keys, Act::Sprint) { engine::avatar::FAST } else { engine::avatar::SPEED } as f32;

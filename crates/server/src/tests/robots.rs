@@ -77,7 +77,7 @@ fn a_station_and_its_chests_say_what_they_lack() {
     s.note_robots(&[(station, AIR)]);
     assert_eq!(s.doing(supply), "Needs a robot station within 32 blocks");
     // over the wire
-    let told = |l: &Link<ToServer, ToClient>| drain(l).into_iter().filter_map(|m| if let ToClient::Doing { at, line } = m { Some((at, line)) } else { None }).collect::<Vec<_>>();
+    let told = |l: &Link<ToServer, ToClient>| drain(l).into_iter().filter_map(|m| if let ToClient::Doing { at, line, .. } = m { Some((at, line)) } else { None }).collect::<Vec<_>>();
     s.clients[0].phys.pos = s.world.block_centre(supply);
     l[0].send(ToServer::Use(supply));
     s.tick();

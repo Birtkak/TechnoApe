@@ -8,9 +8,10 @@ use crate::ships::{gaze, Airs, Ship};
 use engine::boost::{Boost, Shown, Shut};
 use engine::farm;
 use engine::notice::{Notice, Tone};
+use engine::rigid::Rigid;
 use engine::ship;
 use engine::voyage::{self, Berth, VOYAGE};
-use glam::IVec3;
+use glam::{DQuat, IVec3};
 
 /// How a ship's trip goes by (none of it saved: a crew asleep at a restart falls asleep anew).
 #[derive(Clone, Debug)]
@@ -166,20 +167,54 @@ impl Server {
         if pod && !crossing {
             c.link.send(card(Tone::Info, "The pod waits for the trip", "Between two worlds it makes the time go by quickly"));
         }
-        self.hold_berths(k);
+        self.hold_berths(k, None);
         true
     }
 
+    /// The copilots of ship `s` with its `body`: those in a copilot's seat of it, and the seat's place in its cells.
+    pub(super) fn mates(&self, s: &Ship, body: &Rigid) -> Vec<(usize, [f64; 3])> {
+        let seat = |c: &Client| c.berth.filter(|l| l.body == s.body && ship::is_mate(body.cell(l.at))).and_then(|l| Berth::of(body, l.at, s.flip)).map(|o| o.seat);
+        self.clients.iter().enumerate().filter_map(|(i, c)| Some((i, seat(c)?))).collect()
+    }
+
+    /// The ship player `id` reads the instruments of, as its pilot or a copilot. (What flies it asks `Ship::pilot`.)
+    pub(super) fn at_controls(&self, id: u32) -> Option<usize> {
+        let mate = || {
+            let l = self.clients.iter().find(|c| c.player.id == id)?.berth?;
+            self.world.rigid.get(l.body).filter(|b| ship::is_mate(b.cell(l.at)))?;
+            self.ships.iter().position(|s| s.body == l.body)
+        };
+        self.ships.iter().position(|s| s.pilot == Some(id)).or_else(mate)
+    }
+
+    /// Those who sit in a copilot's seat on the ground, by the seat's block, of whom one of `blocks` is taken into a ship.
+    pub(super) fn seated_mates(&self, blocks: &HashSet<Block>) -> Vec<(usize, Block)> {
+        let sits = |c: &Client| c.seat.filter(|s| s.1.is_finite() && !c.rides).map(|s| self.world.block_at(s.0)).filter(|b| blocks.contains(b) && ship::is_mate(self.world.block(*b)));
+        self.clients.iter().enumerate().filter_map(|(i, c)| Some((i, sits(c)?))).collect()
+    }
+
+    /// Client i, who sat in the copilot's seat that is now cell `at` of ship k, stays in it.
+    pub(super) fn stay_seated(&mut self, i: usize, k: usize, at: IVec3) {
+        (self.clients[i].seat, self.clients[i].rides) = (None, false);
+        self.sit_aboard(i, k, at);
+    }
+
     /// Those in a seat or bed of ship k held there where the ship is now; who asks to get up, or whose seat is gone, stands beside it.
-    pub(super) fn hold_berths(&mut self, k: usize) {
+    /// `was`: how the ship was turned a tick ago: flown by hand, a copilot's look goes round with it as its pilot's does.
+    pub(super) fn hold_berths(&mut self, k: usize, was: Option<DQuat>) {
         let (id, flip) = (self.ships[k].body, self.ships[k].flip);
+        let was = was.filter(|_| self.ships[k].steer.is_some());
         for i in 0..self.clients.len() {
             let Some(l) = self.clients[i].berth.filter(|l| l.body == id) else { continue };
             let Some(b) = self.world.rigid.get(id) else { return };
             let mid = b.to_world(l.at.as_dvec3() + 0.5);
             let at = Berth::of(b, l.at, flip).map(|o| b.to_world(DVec3::from_array(o.seat)));
             let asks = self.clients[i].last.down || self.clients[i].last.jump;
+            let turn = was.filter(|_| ship::is_mate(b.cell(l.at))).map(|w| (b.rot * w.inverse(), b.rot * DVec3::Z));
             let c = &mut self.clients[i];
+            if let Some((turn, up)) = turn {
+                c.phys.fwd = phys::tangent(turn * c.phys.fwd, up, c.phys.fwd);
+            }
             if let Some(at) = at {
                 c.seat = Some((at, DVec3::INFINITY));
                 (c.phys.pos, c.phys.vel) = (at, DVec3::ZERO);
@@ -204,6 +239,7 @@ impl Server {
                     (c.seat, c.rides) = (None, false);
                 }
                 c.berth = None;
+                c.link.send(ToClient::Helm(None));
                 c.link.send(ToClient::Berth(None));
             }
         }

@@ -229,7 +229,7 @@ pub(crate) fn draw(app: &App, p: &mut Paint, vp: &Mat4, eye: DVec3) {
 /// What to do while linking, in the middle: where it begins and how far over the foot of the view its top is.
 pub(crate) fn words(app: &App, p: &mut Paint) -> Option<(f32, f32)> {
     let t = app.signals.told.as_ref().filter(|_| app.signals.linking && app.menu.is_none())?;
-    let lines = [format!("Linking: {} of {} linked", t.set.links.len(), signal::LINKS), "Right click a machine or belt. Esc when done.".to_string()];
+    let lines = [format!("Linked: {} of {}", t.set.links.len(), signal::LINKS), "Right click a machine or belt. Esc when done.".to_string()];
     for (k, line) in lines.iter().enumerate() {
         let w = hud::text_width(line);
         let (x, y) = ((p.w - w) / 2.0, p.h * 0.7 + k as f32 * 24.0);

@@ -243,6 +243,18 @@ chairs, beds, pods, carts, cockpits, airship wheels, rovers and diving crafts; t
 - Between two worlds only that press gets the pilot up; the server no longer takes `Input::down` for it there.
 - Alternative rejected: Shift gets out only where it had no other use. Then it would sink a ship over the ground and get you up in space.
 
+### A copilot sees all the pilot sees and flies nothing (ADR 0740, 2026-12-26)
+
+The developer asked for a seat that "cannot fly but can have 3rd person view and look at all the other tools and engine etc".
+- A `copilot seat` is a part of its own (`Part::mate`), not a second cockpit: the ship check still wants exactly one of those. Any number of them may be aboard, on ships and
+  airships; the one in it is a passenger to the flight (a `Berth`), never `Ship::pilot`.
+- The server sends a copilot the pilot's own instruments, `Helm` with `mate` set, and the checklist. `at_controls` says who may see them, `Ship::pilot` alone who decides:
+  every order to the ship is still taken from the pilot only, so an altered client flies nothing from this seat.
+- The client asks `App::flies()` before any key or button that flies. The view from outside is F5's, as the pilot has it.
+- What a copilot has and a pilot under way has not: the ship cut open while it flies, with the engines' thrust and the holes in the hull. It is on the place button, off until asked
+  for, because the screen was to have less on it, not more.
+- With the pilot gone the copilot keeps the instruments, and the ship does what any ship without a pilot does.
+
 ### A bed, and sleeping the hours chosen by vote [0287, 2026-11-28]
 The developer's call: "a bed so you can sleep through the night", the hours chosen, more than half the players
 voting yes on a server. The bed (block 251, `seat = true`): three plant fibre over three planks at a workbench.
@@ -950,7 +962,7 @@ The developer chose "a small win every 20 to 30 minutes" (2026-12-26); which upg
 kinds, 37 steps (`data/boosts.toml`, `engine::boosts`): dig, walk, reach, pick-up, landing, hunger, breath, healing and how long
 tools last. A step opens with a main entry of the journal and is made once in the journal's Upgrades tab from up to four kinds of thing in the pack,
 a few minutes' worth (`cargo run -p engine --example pace -- upgrades`); no item, no slot, no recipe. It is the player's for good, a death included, kept by name
-(save part `boosts`). A line under the goal card names one only while it can be made from the pack. The drone worked through has none of them; `/start` gives those of the way there but the last three.
+(save part `boosts`). A line under the goal card names one only while it can be made from the pack; the journal's key then opens the book on this tab, once a step. The drone worked through has none of them; `/start` gives those of the way there but the last three.
 - The server keeps and applies them; the client is told its own (`ToClient::Boosts`) and steps, digs and aims by the same numbers (`Input::haste` is set on both sides, as `jet` is).
 - What a player threw down itself comes back only from 1.5 m, however wide its pick-up (until the world is loaded again, which forgets whose it was).
 - Paid with whole things only (no oxygen tank breathed from), and a press names the step it buys, so a double click buys one.
@@ -1642,6 +1654,21 @@ not judged by the developer yet.
 - A kind's numbers are counted by kind in the same buckets as the item's (`Count::kinds`), so they add up to the number above them.
 - What one machine makes a minute stands in its recipe and in its window (at full power there), so how many are needed can be planned.
 - On the wire: `Overview::parts`, for the round that joins it.
+
+### A step of a plan laid out as a blueprint (ADR 0741, 2026-12-26)
+The plan said "9 x induction furnace, have 3", and then the player set each furnace, belt, sorter and funnel down by hand, the same row every time. Claude's
+choice in the swarm round, not judged by the developer yet.
+- "Lay out" at a row of the plan gives the machines still missing as a blueprint in the hand (`engine::lineup`): turned, set down, kept, shared and undone like a
+  copied one. It only makes ghosts: every block is paid for, by the player's own hand or by robots.
+- One step at a time, in one shape: up to two ingredients come along one belt, a lane each, past a sorter at every machine, and what is made leaves on a belt
+  behind them; with three or more each machine has a chest of its own before and behind it. The chests stand at the ends, so a belt of the player's own can take
+  their place. An assembler has its recipe set. A whole chain in one go would choose the player's factory for them.
+- All of it touches, so one cable powers it, and nothing lies under the ground, where ghosts would meet rock.
+- At most as many machines as one belt feeds and empties, or as fit in a blueprint, and sixteen where each has its own
+  chests to fill; the rest is a second line.
+- Only what runs wherever it stands: nothing for fires, sun furnaces, machines tied to a place or to one kind of air, or those that want a
+  water loop, a vacuum pump or a clean room.
+- No blueprint with a sorter can be flipped any more: a sorter gives to its left alone, so a mirrored one turned its back on its machine and fed nothing.
 
 ### An item's plan: how many machines for so many a minute (ADR 0732, 2026-12-26)
 To build a line, or a bigger one, a player had to work out from sixty recipes how many of each machine it takes. Claude's choice in the swarm round, not

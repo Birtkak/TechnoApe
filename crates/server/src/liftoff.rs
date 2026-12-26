@@ -304,7 +304,7 @@ impl Server {
         let last = matches!(s.launch.phase, Phase::Count { left, .. } if left - self.dt <= 1e-9);
         if s.launch.list.is_empty() || begin || last || self.tick.is_multiple_of(TICK_HZ as u64) {
             s.launch.list = self.checklist(s, body);
-            if let Some(c) = pilot {
+            for c in pilot.into_iter().chain(self.mates(s, body).iter().map(|m| &self.clients[m.0])) {
                 c.link.send(ToClient::LiftOff(Told::List(s.launch.list.clone())));
             }
         }
@@ -360,7 +360,7 @@ impl Server {
         }
         s.launch.phase = Phase::Rising { from: self.world.altitude(body.pos), secs: 0.0 };
         s.still = 0.0;
-        if let Some(c) = pilot {
+        for c in pilot.into_iter().chain(self.mates(s, body).iter().map(|m| &self.clients[m.0])) {
             c.link.send(ToClient::LiftOff(Told::List(Vec::new())));
         }
         let from = &self.world.rows[self.world.near(body.pos)].name;

@@ -181,3 +181,36 @@ fn only_a_ship_on_its_way_reaches_the_bases() {
         assert!(s.clients[0].drone.is_none() && s.clients[0].avatar.is_none());
     }
 }
+
+/// A copilot goes to a base from the seat as the pilot does, and sits in it again after; not where someone took it meanwhile.
+#[test]
+fn a_copilot_works_at_a_base_and_sits_down_again() {
+    for taken in [false, true] {
+        let (mut s, l, _tx) = crossing(&["ann", "bob", "cy"], 4000.0);
+        pad(&mut s);
+        let (id, seat) = (s.ships[0].body, s.ships[0].helm + glam::IVec3::new(-1, 0, 0));
+        s.world.rigid.set_cells(id, &[(seat, BLOCKS.id("copilot seat"))]);
+        let sit = |l: &L| l.send(ToServer::Touch { id, at: seat.to_array() });
+        let sits = |s: &Server, i: usize| s.clients[i].berth.is_some_and(|b| (b.body, b.at) == (id, seat));
+        sit(&l[1]);
+        run(&mut s, 0.5);
+        assert!(sits(&s, 1), "{:?}", chat(&l[1]));
+        ask(&mut s, &l[1], Order::Call);
+        assert!(s.clients[1].avatar.is_some() && s.clients[1].berth.is_none(), "{:?}", chat(&l[1]));
+        run(&mut s, 1.0);
+        drain(&l[1]);
+        run(&mut s, 1.0);
+        assert!(!drain(&l[1]).iter().any(|m| matches!(m, ToClient::Helm(Some(_)))), "no instruments over the base");
+        assert!(at_helm(&s), "the pilot stays");
+        if taken {
+            sit(&l[2]);
+            run(&mut s, 0.5);
+            assert!(sits(&s, 2));
+        }
+        ask(&mut s, &l[1], Order::Leave);
+        run(&mut s, 0.5);
+        assert!(s.clients[1].avatar.is_none());
+        assert_eq!(sits(&s, 1), !taken);
+        assert_eq!(drain(&l[1]).iter().any(|m| matches!(m, ToClient::Helm(Some(h)) if h.mate)), !taken);
+    }
+}
