@@ -5,10 +5,10 @@ use crate::hud::{self, Paint, LINE};
 use engine::blocks::AIR;
 use engine::landing::{spot, top, Spot, Top, EVEN};
 use engine::rigid::Rigid;
-use engine::ship::{Dock, Pad};
+use engine::ship::{Dock, Helm, Pad};
 use engine::world::{Block, FxMap, World};
 use glam::{DQuat, DVec3, IVec2, IVec3};
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::time::{Duration, Instant};
 
 const GREEN: [f32; 4] = [0.45, 0.95, 0.55, 1.0];
@@ -37,7 +37,15 @@ type Col = (u16, u8, i32, i32);
 
 /// What the view keeps between frames: the columns it has looked at, the ship's footprint, and how far its second look round is.
 #[derive(Default)]
-pub(crate) struct Landing(RefCell<Kept>);
+pub(crate) struct Landing(RefCell<Kept>, Cell<Option<(u32, f32)>>);
+
+impl Landing {
+    /// Helm `h` with the ground's own height as long as the view tells one: the server's is over the mean sphere, so over a low plain the strip said
+    /// 180 m up beside the view's 137, and 43 on the ground.
+    pub(crate) fn over_ground(&self, h: &Helm) -> Helm {
+        Helm { high: self.1.get().filter(|o| o.0 == h.body).map_or(h.high, |o| o.1), ..*h }
+    }
+}
 
 #[derive(Default)]
 struct Kept {
@@ -204,6 +212,7 @@ impl App {
     }
 
     pub(crate) fn landing_draw(&self, p: &mut Paint) {
+        self.landing.1.set(None);
         let Some(h) = self.helm.as_ref().filter(|h| h.pad == Pad::Off && h.dock == Dock::Away && h.eta <= 0.0 && !self.liftoff.leaving(h.body, std::time::Instant::now())) else { return };
         let Some(b) = self.world.rigid.get(h.body) else { return };
         let here = self.world.nearest(b.pos);
@@ -211,6 +220,7 @@ impl App {
             return;
         }
         if let Some(v) = self.landing.0.borrow_mut().view(&self.world, b, self.me.fwd, BUDGET) {
+            self.landing.1.set(Some((h.body, v.high.max(0.0) as f32)));
             panel(p, &v, (h.speed * h.speed - h.climb * h.climb).max(0.0).sqrt(), self.foot_right(p.w, p.h, WIDE));
         }
     }
@@ -290,6 +300,18 @@ mod tests {
         let high = see(280.0).unwrap();
         assert!((high - 280.0).abs() < 4.0, "{high} m told, 280 m up");
         assert!(see(320.0).is_none(), "shown from under 300 m");
+    }
+
+    /// The strip tells the height over the ground the view sees, of its own ship only, and warns of a fast fall by it.
+    #[test]
+    fn the_strip_tells_the_views_height() {
+        let l = Landing::default();
+        let h = Helm { high: 180.0, ..crate::ways::tests::helm() };
+        assert_eq!(l.over_ground(&h).high, 180.0, "high up, or over ground not loaded");
+        l.1.set(Some((h.body, 137.0)));
+        assert_eq!(l.over_ground(&h), Helm { high: 137.0, ..h });
+        l.1.set(Some((h.body + 1, 137.0)));
+        assert_eq!(l.over_ground(&h).high, 180.0, "another ship's");
     }
 
     /// What a look at the ground costs: a column, and a frame that has seen it all.
