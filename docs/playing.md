@@ -1065,9 +1065,9 @@ ordinary and `play` builds have no hooks at all.
 - A tool in your hotbar that comes down to a tenth of its uses (20 at the most) says so once on a card.
 - Come back to a server after ten minutes or more and a card says what its factories made meanwhile, less what other machines used of it.
 - Auto-run (2026-12-26): `R` and you walk on by yourself, also with a window or the map open, at a run if sprint is held as you press it; R, back or forward ends it, a seat too (act `autorun`). Settings, Controls: Crouch "press once" stays down until the next press or a jump; Invert scroll wheel.
-- Look at a chest within reach (2026-12-26) and the panel at the top says what is in it: the four things it has most of, how many kinds more, and its free slots.
+- Look at a chest within reach (2026-12-26) and the panel at the top shows what is in it: a picture and a number for each of the ten things it has most of, how many kinds more, and its free slots.
 - U (2026-12-26) brings the next row of your pack into the hotbar, and Shift+U the one before: the rows go round, so a few presses bring your first hotbar back (acts `row`, `row-`). In a settings file where U is already another key's, it has no key until you give it one.
-- The `+` of a recipe (2026-12-26) brings what your pack lacks for it out of the chests within 16 m, the nearest first, and lays it out: all of it, or nothing and a card with what is missing. With Shift it lays the recipe out for as many as your pack makes, so Shift and a click on the result makes them all.
+- The `+` of a recipe (2026-12-26) lays it out from your pack; with Shift it lays the recipe out for as many as your pack makes, so Shift and a click on the result makes them all.
 - Stack nearby (2026-12-26): the button beside Sort in the inventory puts what the pack's rows hold into the chests within 16 m that hold the same already, the nearest first;
   a card says what went. The hotbar stays; request chests, machines and chests aboard a flying ship get nothing. Off-screen `stash`.
 - Pick block in survival (2026-12-26): the middle mouse button on a block takes the same block in hand: from the hotbar, else out of the pack into an empty hotbar slot (none empty:

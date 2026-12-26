@@ -2574,29 +2574,8 @@ impl App {
         for (a, b, n) in moves {
             self.send_items((Holder::Ape, a as u16), (Holder::Ape, b as u16), n);
         }
-        // (what the pack lacks may lie in the chests round about: `fetched` lays it out then)
-        self.fetching = None;
-        if !lack.is_empty() && !self.creative {
-            self.fetching = Some((k, Instant::now(), engine::recipes::grid(&self.inv)));
-            self.link.send(ToServer::Fetch(r.name.clone()));
-        }
         self.lack = lack;
         self.recipe_view.close();
-    }
-
-    /// New slots from the server: the recipe whose parts were asked for is laid out, if all are here now and its grid is still open.
-    pub(crate) fn fetched(&mut self) {
-        let Some((k, since, grid)) = self.fetching else { return };
-        // (hands off once the player has gone on: a stack lifted, or the grid changed)
-        if since.elapsed().as_secs_f32() > FETCH_S || self.lifted.is_some() || grid != engine::recipes::grid(&self.inv) || self.menu != Some(Menu::Inventory) || !matches!(self.screen(), Screen::Inventory | Screen::Bench) {
-            self.fetching = None;
-        } else if let Some((moves, _)) = fill_plan(&self.inv, &RECIPES.rows[k], self.bench.is_some()).filter(|p| p.1.is_empty()) {
-            self.fetching = None;
-            self.lack.clear();
-            for (a, b, n) in moves {
-                self.send_items((Holder::Ape, a as u16), (Holder::Ape, b as u16), n);
-            }
-        }
     }
 
     /// Whether a row's Fill is drawn for card `c` (a grid recipe on a crafting screen), and whether it can fill
@@ -4860,9 +4839,6 @@ fn a_tooltip_says_a_tools_uses_and_what_a_pack_opens() {
     assert_eq!(tip(Holder::Ground, Stack::new(axe, 1)).as_deref(), Some("Lasts 100 uses"));
     assert_eq!(tip(Holder::Ground, Stack::new(granite, 1)), None);
 }
-
-/// How long after a recipe's parts were asked for out of the chests they are still laid out as they come, s.
-const FETCH_S: f32 = 3.0;
 
 /// The red of a grid cell, or a pattern's cell, whose item the slots lack.
 const RED: [f32; 4] = [0.5, 0.1, 0.09, 0.9];

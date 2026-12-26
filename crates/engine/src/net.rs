@@ -225,8 +225,6 @@ pub enum ToServer {
     Stores(Option<u16>),
     /// Puts what the pack's rows hold away into the chests within `stores::STASH_M` that hold the same ([draft]): answered by a card.
     Stash,
-    /// Brings what the pack lacks for one make of this grid recipe out of the chests within `stores::STASH_M` ([draft]): all of it or nothing.
-    Fetch(String),
     /// The pack's next row into the hotbar, the rows going round, or the one before (`back`) ([draft], `items::turn_rows`): alive, no window open.
     Rows { back: bool },
     /// Asks what it did in this world so far ([draft], `tally`): answered by `ToClient::Tally`.

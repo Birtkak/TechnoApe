@@ -759,6 +759,30 @@ fn panels_size(list: &[Section], px: f32) -> (f32, f32) {
 /// worth knowing about it (empty for most blocks). A thing with a model of its own (`picture`) shows it in the
 /// swatch instead of the block's cube (bugs/2026-12-06_15-01-30: the reeds' panel showed a grass block).
 pub fn looking_at(p: &mut Paint, name: &str, colour: [f32; 3], side: [f32; 3], pattern: u8, painted: [Option<&engine::textures::Pixels>; 2], picture: Option<&crate::sprite::Sprite>, note: &str, y: f32) {
+    looking_in(p, name, colour, side, pattern, painted, picture, note, y, &Default::default(), &mut |_, _, _, _, _| {});
+}
+
+/// The side of a thing's picture in a chest's panel, and the room about it.
+const GOODS: f32 = 28.0;
+const GOODS_GAP: f32 = 14.0;
+
+/// Where each of the numbers `n` stands with its picture before it, in rows no wider than `most`: the pictures' corners, and the size of it all.
+fn goods_at(n: &[String], most: f32) -> (Vec<(f32, f32)>, f32, f32) {
+    let (mut at, mut x, mut y, mut wide) = (Vec::new(), 0.0f32, 0.0f32, 0.0f32);
+    for s in n {
+        let w = GOODS + 4.0 + text_width(s);
+        if x > 0.0 && x + w > most {
+            (x, y) = (0.0, y + GOODS + 4.0);
+        }
+        at.push((x, y));
+        wide = wide.max(x + w);
+        x += w + GOODS_GAP;
+    }
+    (at, wide, if n.is_empty() { 0.0 } else { y + GOODS + 6.0 })
+}
+
+/// `looking_at` a chest: between its name and its note what is `inside`, each kind its picture (`look`) and how many, no names.
+pub fn looking_in(p: &mut Paint, name: &str, colour: [f32; 3], side: [f32; 3], pattern: u8, painted: [Option<&engine::textures::Pixels>; 2], picture: Option<&crate::sprite::Sprite>, note: &str, y: f32, inside: &engine::stores::Inside, look: &mut dyn FnMut(&mut Paint, u16, f32, f32, f32)) {
     // Each comma-separated reading gets a little breathing room and its own tint, so machine readings scan as
     // distinct values instead of one run-on sentence. Long readings still wrap at word boundaries.
     // (no wider than clear of the goal's card at the right of a 1280 window)
@@ -784,8 +808,12 @@ pub fn looking_at(p: &mut Paint, name: &str, colour: [f32; 3], side: [f32; 3], p
     let note_w = lines.iter().map(|line| {
         line.iter().map(|(s, _)| text_width(s)).sum::<f32>() + line.len().saturating_sub(1) as f32 * text_width(" | ")
     }).fold(0.0, f32::max);
-    let w = note_w.max(text_width(name)) + 34.0 + 20.0;
-    let h = (1 + lines.len()) as f32 * LINE + 12.0;
+    let mut counts: Vec<String> = inside.items.iter().map(|i| i.1.to_string()).collect();
+    // (the kinds there is no room for come last, without a picture)
+    counts.extend((inside.more > 0).then(|| format!("+{}", inside.more)));
+    let (spots, goods_w, goods_h) = goods_at(&counts, cols as f32 * ADV * PX);
+    let w = note_w.max(text_width(name)).max(goods_w) + 34.0 + 20.0;
+    let h = (1 + lines.len()) as f32 * LINE + 12.0 + goods_h;
     let x = (p.w - w) / 2.0;
     glass(p, x, y, w, h);
     brackets(p, [x - 4.0, y - 4.0, w + 8.0, h + 8.0], 8.0, false, CYAN);
@@ -795,6 +823,17 @@ pub fn looking_at(p: &mut Paint, name: &str, colour: [f32; 3], side: [f32; 3], p
         None => cube(&mut |x, y, w, h, c, g| p.rect(x, y, w, h, c, g), sx, sy, 16.0, colour, side, pattern, 1.0, painted),
     }
     p.text(x + 10.0 + 34.0, y + 7.0, name, [0.95, 0.95, 0.95, 1.0]);
+    for (k, (s, at)) in counts.iter().zip(&spots).enumerate() {
+        let (gx, gy) = (x + 10.0 + 34.0 + at.0, y + 7.0 + LINE + at.1);
+        match inside.items.get(k) {
+            Some(i) => {
+                look(p, i.0, gx, gy, GOODS);
+                p.text(gx + GOODS + 4.0, gy + (GOODS - 14.0) / 2.0, s, [0.95, 0.95, 0.95, 1.0]);
+            }
+            None => p.text(gx, gy + (GOODS - 14.0) / 2.0, s, [0.62, 0.68, 0.76, 1.0]),
+        }
+    }
+    let y = y + goods_h;
     for (k, line) in lines.iter().enumerate() {
         let mut dx = x + 10.0 + 34.0;
         for (j, (part, c)) in line.iter().enumerate() {
@@ -804,6 +843,27 @@ pub fn looking_at(p: &mut Paint, name: &str, colour: [f32; 3], side: [f32; 3], p
             }
             p.text(dx, y + 7.0 + (1 + k) as f32 * LINE, part, *c);
             dx += text_width(part);
+        }
+    }
+}
+
+/// What a chest holds stands in its panel whole, on every screen, each number clear of the next picture.
+#[test]
+fn a_chests_goods_stand_in_their_panel() {
+    let id = |n: &str| engine::items::ITEMS.named(n).unwrap();
+    let full = engine::stores::Inside { items: vec![(id("flint"), 1728); engine::stores::KINDS], more: 17, free: 3 };
+    let few = engine::stores::Inside { items: vec![(id("flint"), 7)], more: 0, free: 26 };
+    for (.., w, h) in crate::ui_fit::ui_sizes() {
+        for inside in [&full, &few] {
+            let mut drawn = Vec::new();
+            let mut p = Paint::new(w, h);
+            looking_in(&mut p, "chest", [0.5; 3], [0.4; 3], 0, [None; 2], None, &inside.room(), 100.0, inside, &mut |_, _, x, y, s| drawn.push([x, y, x + s, y + s]));
+            assert_eq!(drawn.len(), inside.items.len());
+            assert!(drawn.iter().all(|b| b[0] >= 0.0 && b[2] + text_width("1728") <= w), "{w} x {h}");
+            for (k, a) in drawn.iter().enumerate() {
+                assert!(drawn[..k].iter().all(|b| b[1] != a[1] || b[2] + 4.0 + text_width("7") <= a[0]), "{w} x {h}");
+            }
+            assert!(p.out.iter().filter(|r| r.glyph != 0).all(|r| r.xy.iter().all(|v| (-1.0..=1.0).contains(v))), "{w} x {h}");
         }
     }
 }

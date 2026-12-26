@@ -241,7 +241,6 @@ impl App {
                         for (from, to, n) in refill {
                             self.send_items((engine::items::Holder::Ape, from as u16), (engine::items::Holder::Ape, to as u16), n);
                         }
-                        self.fetched();
                     }
                 }
                 // what happened this tick (ADR 0149): the cells of the edits that follow, and this
