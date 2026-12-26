@@ -888,7 +888,11 @@ impl Server {
         for (hit, prev, m, foreseen) in struck {
             // (somebody landed or built where a shower's comes down while it flew: it goes by)
             let aimed = foreseen.map_or(hit, |f| f.0);
-            if self.spared(aimed) || self.find_spared(aimed) {
+            if self.find_spared(aimed) {
+                self.finds.broke = true;
+                continue;
+            }
+            if self.spared(aimed) {
                 continue;
             }
             self.meteor_contact(hit, prev, m, foreseen, None, &mut changed);
