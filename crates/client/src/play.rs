@@ -1287,6 +1287,19 @@ pub(crate) fn scope_watch(eye: &Pose, s: Scope) -> Option<DVec3> {
 pub(crate) const CAM_REACH: f64 = 4.0;
 const CAM_GAP: f64 = 0.25;
 
+/// On the way between two worlds the camera behind the helm rises this far over the ship, and goes this much further back, in ships' lengths, over some
+/// `RISE_S` seconds: the pilot looks over the ship at the world ahead, which it hid.
+const OVER: (f64, f64) = (0.62, 0.7);
+pub(crate) const RISE_S: f64 = 1.5;
+
+/// The camera `cam` behind a ship `long` m from corner to corner, risen by `share` of `OVER`; its look stays as it is. (Square to the look, however far up or
+/// down that goes: halfway round the way the world ahead lies under the floor.)
+fn over_ship(cam: Pose, long: f64, share: f64) -> Pose {
+    let s = share * share * (3.0 - 2.0 * share);
+    let up = (cam.up - cam.fwd * cam.fwd.dot(cam.up)).normalize_or_zero();
+    Pose { pos: cam.pos + (up * OVER.0 - cam.fwd * OVER.1) * long * s, ..cam }
+}
+
 /// Third-person camera for `eye` (ADR 0208): `person` 1 behind the head looking where the player looks, 2 ahead looking
 /// back; `reach` away along the look, or short of the first solid point, never through ground. Up is the eye's.
 // shortcut: one ray in 5 cm steps, as `edit::aim`; a wall grazed beside the ray can cut the near plane: sweep a box when it shows
@@ -1331,7 +1344,19 @@ impl App {
             return *eye;
         }
         // (from a ship's helm the whole ship is in view, [draft])
-        third_person(self.solid_to_camera(), eye, self.person, self.camera_reach(CAM_REACH))
+        let cam = third_person(self.solid_to_camera(), eye, self.person, self.camera_reach(CAM_REACH));
+        over_ship(cam, self.risen_over(), self.risen)
+    }
+
+    /// How long the ship is that the camera rises over between two worlds, m; none: 0. (A small ship on a huge one's clamp sees that one's hull round it.)
+    fn risen_over(&self) -> f64 {
+        let ship = self.helm.filter(|h| self.person == 1 && self.risen > 0.0 && h.dock == engine::ship::Dock::Away).and_then(|h| self.world.rigid.get(h.body));
+        ship.map_or(0.0, |b| b.dims.as_dvec3().length())
+    }
+
+    /// How much further from the head than `camera_reach` the camera may be for that, m: photo mode begins where it is.
+    pub(crate) fn risen_by(&self) -> f64 {
+        self.risen_over() * (OVER.0 + OVER.1) * self.risen
     }
 }
 
@@ -1351,6 +1376,32 @@ fn the_telescope_moves_the_eye_along_the_look_and_watches_once_near() {
     assert_eq!(glass_step(GLASS_RANGE.1, true), GLASS_RANGE.1);
     assert_eq!(glass_step(GLASS_RANGE.0, false), GLASS_RANGE.0);
     assert_eq!(scope_watch(&eye, s(3000.0 / SCOPE_LIVE)), Some(DVec3::new(3000.0, 0.0, 100.0)));
+}
+
+/// Between two worlds what lies ahead is seen past the ship: from the risen camera no line within some degrees of its look meets the hull, which stays in the
+/// picture under it; before it rises it is the camera it was.
+#[test]
+fn the_camera_rises_over_a_ship_between_two_worlds() {
+    // (as long as high, the most it hides; the ready-made ship is slimmer)
+    let half = DVec3::new(4.0, 4.0, 10.0);
+    let long = 2.0 * half.length();
+    for look in [0.0f64, 45.0, -45.0, 60.0, -60.0, 88.0, -88.0] {
+        let (sin, cos) = look.to_radians().sin_cos();
+        let eye = Pose { pos: DVec3::ZERO, fwd: DVec3::new(cos, 0.0, sin), up: DVec3::Z };
+        let cam = third_person(|_| false, &eye, 1, long * 1.6 + CAM_REACH);
+        assert_eq!(over_ship(cam, long, 0.0).pos, cam.pos);
+        let cam = over_ship(cam, long, 1.0);
+        assert!(cam.fwd == eye.fwd && cam.up == eye.up);
+        let up = DVec3::new(-sin, 0.0, cos);
+        let down = |c: DVec3| {
+            let d = c - cam.pos;
+            (-d.dot(up)).atan2(d.dot(cam.fwd)).to_degrees()
+        };
+        let side = |k: usize, b: usize, r: f64| if k & b == 0 { r } else { -r };
+        let all = (0..8).map(|k| down(DVec3::new(side(k, 1, half.x), side(k, 2, half.y), side(k, 4, half.z))));
+        let (top, foot) = all.fold((f64::MAX, f64::MIN), |(a, b), d| (a.min(d), b.max(d)));
+        assert!(top > 2.0 && foot < 33.0, "looking {look} up: {top} to {foot} degrees under the look");
+    }
 }
 
 #[test]
@@ -4056,7 +4107,8 @@ impl App {
             let n = p.out.len();
             self.shipcheck_draw(&mut p);
             self.landing_draw(&mut p);
-            self.side_taken = p.out.len() > n;
+            // (and the count and the lift-off are told large on that side)
+            self.side_taken = p.out.len() > n || self.helm.as_ref().is_some_and(|h| self.liftoff.leaving(h.body, Instant::now()));
             rects.extend(p.out);
         }
         // (where the panel of what ails the ship lies: the keys of a craft keep off it)

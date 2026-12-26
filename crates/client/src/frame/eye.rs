@@ -10,6 +10,8 @@ impl App {
         // (a camera drone flown takes the mouse and the keys, [draft]: `drone`)
         // (and so does the camera of photo mode)
         let flown = self.drone.is_some() || self.photo.is_some();
+        let rises = if self.crosses() { dt } else { -dt };
+        self.risen = (self.risen + rises / crate::play::RISE_S).clamp(0.0, 1.0);
         let (mx, my) = if self.run == "play" {
             let mouse = std::mem::take(&mut self.mouse);
             let mouse = self.gesture_look(mouse);

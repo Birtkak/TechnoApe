@@ -1247,6 +1247,7 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, mut window: O
         store_aboard: None,
         voyage: None,
         crossed: ([0; 2], 0.0),
+        risen: 0.0,
         berth: None,
         dozed: 0.0,
         helm: None,
