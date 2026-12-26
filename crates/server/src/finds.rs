@@ -50,6 +50,10 @@ impl File {
     pub fn sound(mut self, exists: impl Fn(Block) -> bool) -> File {
         let on = |n: &Now| exists(n.told.at) && n.cells.iter().all(|c| exists(c.0)) && n.prize.iter().all(|c| exists(c.0));
         self.now = self.now.filter(on);
+        // (ticks begin anew at a start, and what flew is not saved: given up soon)
+        if let Some(n) = self.now.as_mut().filter(|n| n.due > 0) {
+            n.due = 1;
+        }
         self.shut.retain(on);
         self
     }
@@ -162,6 +166,7 @@ impl Server {
         self.finds.asked = None;
         self.finds.file.made += 1;
         self.finds.file.last = Some(kind);
+        self.finds.broke = false;
         self.finds.file.now = Some(now);
     }
 
