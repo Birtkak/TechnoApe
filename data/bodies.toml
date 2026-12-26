@@ -30,6 +30,7 @@
 # `[body.aurora]` and `[body.haze]`: what its thin air shows (bodies.rs `Aurora`, `Haze`; drawn by the client alone, aurora.rs): `when` its light comes,
 # by its own "field", "always" (its giant's belts rain on it) or in a "storm" of the sun; `from` and `to` how high it stands, in the body's radii;
 # a haze's `high` how far up it thins to a third, in radii too, and `much` how thick it looks along the ground.
+# `sunlight` (over 0 to 1; 1 if left out): the share of the sun's light its clouds let through to panels and solar furnaces on the ground.
 # `gain` (1 to 3; 1 if left out): how much wider the eye opens to its ground, day and night: a world as dark as coal is seen by it.
 # `glow`: the hue its caves' glowing ice and its light take, 0 to 1 with a 1 in it (as painted, blue, if left out): each ice moon its own.
 # What a body is made of (planet-model.md; its interior, crates/engine/src/interior.rs, is derived from these and
@@ -383,6 +384,8 @@ day = -243.0
 generator = "hills"
 ground = ["venus slab", "venus grit", "basalt"]
 air = true
+# the clouds throw most of it back: some 17 W/m2 a day and night over reach the ground of 650 (Venera), a fortieth
+sunlight = 0.025
 colour = [1.0, 0.95, 0.78]
 kind = "rocky"
 # a core of half the radius, all liquid still; with so slow a turn there is no field either way
@@ -871,6 +874,8 @@ incline = 4.0
 generator = "hills"
 ground = ["soot crust", "stained ice", "ice"]
 air = true
+# a tenth comes through the orange haze (Huygens)
+sunlight = 0.1
 colour = [0.95, 0.72, 0.35]
 kind = "icy"
 iron = 0.6

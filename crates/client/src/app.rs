@@ -213,6 +213,8 @@ pub(crate) struct App {
     pub(crate) copying: Option<crate::worlds::Copying>,
     /// What the last press on a world came to, under the pages' title.
     pub(crate) world_told: String,
+    /// The backups of the world whose page is open: how long ago it was played, and its save.
+    pub(crate) world_backups: Vec<(String, std::path::PathBuf)>,
     /// The title's Multiplayer row: what the Tower last said.
     pub(crate) tower: menu::TowerProbe,
     pub(crate) new_world: menu::NewWorld,

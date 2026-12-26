@@ -887,7 +887,8 @@ impl App {
             }
             Some(Menu::World(k)) => {
                 let name = self.worlds.get(k).map_or("", |p| world_name(p));
-                crate::worlds::rows(&self.edit.as_ref().map_or(name.to_string(), |e| self.field.label(&e.1)))
+                let ago: Vec<String> = self.world_backups.iter().map(|b| b.0.clone()).collect();
+                crate::worlds::rows(&self.edit.as_ref().map_or(name.to_string(), |e| self.field.label(&e.1)), &ago)
             }
             Some(Menu::Remove(k, v)) => remove_rows(self.worlds.get(k).map_or("", |p| world_name(p)), v),
             Some(Menu::Dead) => vec!["Respawn".into(), "Main menu".into()],
