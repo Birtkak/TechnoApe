@@ -942,6 +942,14 @@ Moved out of CLAUDE.md (principle 15) so a feature's keys do not touch the file 
   a field of ice spires.
 - Look for ice arches, boulders, stone tables, crystals and frost blades on the icy moons of Jupiter, Saturn and Uranus.
 
+## Rare finds ([draft])
+
+- Once you have copper tools, now and then something rare turns up 450 to 1200 m away: a card says what and which way, a gold ring marks it on the map, the
+  minimap and in the world with the minutes left. 25 minutes later it is gone, but not while you are near it.
+- **Fresh meteorite:** five star iron in its crater; three and a stick at the workbench, with a hammer, make a pick or an axe a third faster than steel.
+  **Crystal hollow:** steps lead down to glowing amethyst (a lamp without power) and six diamonds. **Rich vein:** some 130 blocks of ore in an open trench.
+- Try them: `/find`, or `/find meteorite`, `/find hollow`, `/find vein` (creative or spectator); `/find go` sets you beside it, and once more into it. Numbers: `data/finds.toml`.
+
 ## Starting a playtest at any age ([draft])
 
 - F10, the first rows, or `/start <name>` in the chat: `steam` (bare hands), `iron`, `electric`, `compute`, `space` (the first launch), `ship`

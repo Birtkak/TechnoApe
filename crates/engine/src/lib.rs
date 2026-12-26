@@ -56,6 +56,7 @@ pub mod acidrain;
 pub mod duststorm;
 pub mod drone;
 pub mod edit;
+pub mod finds;
 pub mod fire;
 pub mod entry;
 pub mod events;

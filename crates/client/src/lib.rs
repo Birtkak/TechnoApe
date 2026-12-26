@@ -1487,6 +1487,7 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, mut window: O
         home: waypoint_file.as_deref().and_then(|f| std::fs::read_to_string(f).ok()).and_then(|t| nav::parse_home(&t)),
         waypoints: waypoint_file.as_deref().and_then(|f| std::fs::read_to_string(f).ok()).map_or(Vec::new(), |t| nav::parse(&t)),
         marks: Vec::new(),
+        find: None,
         pings: Vec::new(),
         ping_due: false,
         ping_told: false,

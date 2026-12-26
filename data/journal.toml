@@ -203,10 +203,22 @@ title = "Copper tools"
 question = "A cast head on a twig: would it outlast flint?"
 text = "Put a copper head or blade on a twig. Make the hammer and the saw too: iron tools and planks need them. The hammer finds ore from farther than the flint pick; a copper pick only digs."
 known_by = ["have:copper pick", "have:copper axe", "have:copper shovel", "have:copper knife", "have:copper hammer", "have:copper saw"]
-points_at = ["planks"]
+points_at = ["planks", "rare-finds"]
 group = "metal"
 main = true
 at = [3, 6]
+
+# [draft] data/finds.toml
+[[entry]]
+name = "rare-finds"
+age = "steam"
+title = "Rare finds"
+question = "Something fell beyond the hills. Will it still be there tomorrow?"
+text = "Now and then something rare turns up within a kilometre or so. A card tells you and your map marks it: a fresh meteorite, a hollow full of crystals, or a rich vein a slide laid bare. After 25 minutes it is gone, but never while you stand near it. A meteorite's star iron needs no fire: hammer it cold onto sticks for a pick or an axe that beats steel."
+known_by = ["have:star iron", "have:amethyst", "have:glowing amethyst"]
+explains = ["star iron pick", "star iron axe"]
+group = "metal"
+at = [3, 7]
 
 [[entry]]
 name = "planks"

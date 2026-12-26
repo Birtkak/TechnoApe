@@ -164,9 +164,25 @@ pub const DEATH: [f32; 3] = [0.93, 0.9, 0.82];
 /// The death mark's colour index: none of COLOURS'.
 pub const DEATH_K: usize = usize::MAX;
 
-/// A waypoint's colour: its place in COLOURS (wrapped), or the death's.
+/// A rare find's mark ([draft], `engine::finds`): its own gold, and its index.
+pub const FIND: [f32; 3] = [1.0, 0.86, 0.25];
+pub const FIND_K: usize = usize::MAX - 1;
+
+/// A waypoint's colour: its place in COLOURS (wrapped), the death's or a find's.
 pub fn colour(k: usize) -> [f32; 3] {
-    if k == DEATH_K { DEATH } else { COLOURS[k % COLOURS.len()] }
+    match k {
+        DEATH_K => DEATH,
+        FIND_K => FIND,
+        k => COLOURS[k % COLOURS.len()],
+    }
+}
+
+/// The mark of the rare find `f`: what it is and how long it still lies there. Seen from its own world.
+pub fn find_mark(w: &engine::world::World, f: &engine::finds::Told) -> Waypoint {
+    let body = f.at.body as usize;
+    let left = if f.left == 0 { "going".into() } else { format!("{} min", f.left.div_ceil(60)) };
+    // (a ring, in ICONS)
+    Waypoint { name: format!("{}, {left}", f.kind.name()), body, rel: w.block_centre(f.at) - w.bodies[body].centre, colour: FIND_K, icon: 3, view: View::Body, hidden: false }
 }
 
 /// The game's marks for this player as the server sent them (needs.md "What death costs"): Death at its last
@@ -572,6 +588,10 @@ mod tests {
         assert_eq!((colour(m[0].colour), m[0].view), (DEATH, View::Always));
         assert!(COLOURS.iter().all(|c| *c != DEATH), "death has its own colour");
         assert!(game_marks(&w, None).is_empty());
+        // a rare find's mark: what it is and its minutes, from its own world alone
+        let find = |left| find_mark(&w, &engine::finds::Told { kind: engine::finds::Kind::Vein, at: pile, left });
+        assert_eq!((find(1500).name, find(61).name, find(0).name), ("Rich vein, 25 min".into(), "Rich vein, 2 min".into(), "Rich vein, going".into()));
+        assert!(find(9).shown(pile.body as usize, 1e5) && !find(9).shown(pile.body as usize + 1, 1e5) && colour(find(9).colour) == FIND);
     }
 
     /// bugs/2026-12-23_14-04-52: Home is the player's own waypoint, and one hidden or deleted stays so when told again.

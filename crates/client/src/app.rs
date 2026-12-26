@@ -568,8 +568,10 @@ pub(crate) struct App {
     pub(crate) waypoint_file: Option<String>,
     /// Where the server last said home is: its waypoint, once made, is the player's to hide or delete (`nav::home_moved`).
     pub(crate) home: Option<(usize, glam::DVec3)>,
-    /// The game's own mark for this player (Death), as the server last sent it (`nav::game_marks`).
+    /// The game's own marks for this player (Death, a rare find), as the server last sent it (`nav::game_marks`).
     pub(crate) marks: Vec<nav::Waypoint>,
+    /// The rare find that lies somewhere, as told last; its mark is one of `marks`.
+    pub(crate) find: Option<engine::finds::Told>,
     /// The players' pings (pings.rs), whether the key was pressed since the last frame, and whether another's was explained.
     pub(crate) pings: Vec<crate::pings::Ping>,
     pub(crate) ping_due: bool,
