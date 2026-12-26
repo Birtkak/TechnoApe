@@ -1145,7 +1145,7 @@ Open: a craft that cannot fly yet stays blocks in the grid, so its list has no p
 
 ### Before lift-off only what is wrong is written ([draft], 2026-12-26)
 The developer, of the screen at the helm with the picture above: "Better but still a lot of text and clutter". So:
-- **The list** (`client::liftoff`) is one word, READY (and for which world) or NOT READY, the key that lifts off, and under it only what is not all right, what keeps the ship down first. The server
+- **The list** (`client::liftoff`) is one word, READY or NOT READY, the key that lifts off, and under it only what is not all right, what keeps the ship down first. The server
   still sends every line; the client leaves out the fine ones.
 - **The picture** (`client::shipcheck`) has the names of what flies the craft in the colours of their frames, and nothing else: no title, sizes, second picture, lines to the names or "balanced".
 - **The balance is told once**: by the picture, only when it is off (the middle of the weight, the line it belongs on, "Move weight left"); the list has it where no picture fits.

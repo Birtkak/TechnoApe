@@ -70,8 +70,7 @@ impl Airships {
 
 pub static AIRSHIPS: LazyLock<Airships> = LazyLock::new(|| Airships::parse(include_str!("../../../data/airships.toml")).unwrap_or_else(|e| panic!("data/airships.toml: {e}")));
 
-/// The lines of an airship's checklist about the whole of it and about its bag. No ship's list has either and every airship's has one, so the
-/// client knows whose list it is.
+/// The lines of an airship's checklist about the whole of it and about its bag.
 pub const WHOLE: &str = "Airship";
 pub const BAG: &str = "Bag";
 

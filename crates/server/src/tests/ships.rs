@@ -2706,7 +2706,7 @@ fn a_ship_on_another_world_says_whether_it_gets_home() {
         // (and its autopilot, asked to go, agrees)
         l.send(ToServer::Bound(Some(0)));
         s.tick();
-        assert_eq!(s.ships[0].to.is_some(), home(&list).unwrap().go == Go::Go, "{list:?}");
+        assert_eq!(s.ships[0].to.is_some(), home(&list).unwrap().say.starts_with("enough fuel"), "{list:?}");
         let (id, seat) = (s.ships[0].body, s.ships[0].helm);
         l.send(ToServer::Touch { id, at: seat.to_array() });
         run(&mut s, 5.0);

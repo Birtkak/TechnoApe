@@ -728,7 +728,7 @@ Moved out of CLAUDE.md (principle 15) so a feature's keys do not touch the file 
   fuel, life support, way up, crew, the map of Luna): red keeps it down, amber is your own risk. When READY, a tap of jump, or a world picked with the map key, starts the count: 10 s on a ship's first flight, 5 later.
   The engines light at 3 and it climbs to 30 m by itself; sprint (Ctrl), or the same world picked again, stops the count. Everyone on the server is told of a first flight and of a trip to another
   world. A ship that cannot fly shows all that is wrong with it on the same list. Check: `cargo test -p server tests::liftoff`.
-  On another world the list has a line "Way home": enough fuel to fly to Terra, or how many canisters more that takes; the panel shown on landing says it too.
+  On another world the list has a line "Way home" when there is not enough fuel to fly to Terra: how many canisters more that takes. The panel shown on landing always has it.
   "Reach" stands there when the fuel takes it to no other world, or to some but not back; the map shows which. At the right stands a picture of your craft, an airship's too while it
   stands on the ground: cut open and seen from its side, what flies it framed and named (cockpit, fuel, engines; wheel, burner, propellers). Too heavy on one side, the ship is seen from behind, and the
   middle of its weight, an arrow and "Move weight left" say what to do (on a screen too small for the picture the list says it). A leak in the cabin is framed red. Check: `cargo test -p client shipcheck`.
