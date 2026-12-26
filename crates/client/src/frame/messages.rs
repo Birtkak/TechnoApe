@@ -113,8 +113,9 @@ impl App {
                     let now = Instant::now();
                     for a in seen {
                         let was = self.animals.get(&a.id).map(|(o, _, _)| *o);
+                        let says = was.map_or(crate::cries::Says::Nothing, |o| crate::cries::says((o.call, o.hurt), (a.call, a.hurt)));
                         // a new call plays its voice where it stands
-                        if was.is_some_and(|o| o.call != a.call) {
+                        if says == crate::cries::Says::Call {
                             if let Some(Some((_, voice, _))) = self.kinds.get(a.kind as usize).filter(|_| self.world.frame_at(self.me.pos) == 0) {
                                 // a hunter's call as it charges is its growl (ADR 0447)
                                 let growl = self.kind_info.get(a.kind as usize).map_or(String::new(), |k| format!("{}.growl", k.0));
@@ -124,12 +125,10 @@ impl App {
                                 }
                             }
                         }
-                        // hurt more (ADR 0229): it flinches and cries out where it stands, a small one higher
-                        if was.is_some_and(|o| a.hurt > o.hurt) {
+                        // hurt more (ADR 0229): it flinches and cries out where it stands
+                        if says == crate::cries::Says::Struck {
                             self.animal_hits.insert(a.id, now);
-                            if let Some(Some((_, _, scale))) = self.kinds.get(a.kind as usize).filter(|_| self.world.frame_at(self.me.pos) == 0) {
-                                self.audio.play("hurt", Some(DVec3::from_array(a.pos)), 1.0, 1.0 / scale.max(0.25).sqrt(), false);
-                            }
+                            self.animal_struck(a.kind, DVec3::from_array(a.pos), false);
                         }
                         let from = self.animal_at(a.id, now).unwrap_or(DVec3::from_array(a.pos));
                         self.animals.insert(a.id, (a, from, now));

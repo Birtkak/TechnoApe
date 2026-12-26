@@ -45,6 +45,7 @@ mod robots;
 mod blueprint;
 mod rocks;
 mod cranes;
+mod cries;
 mod crumbs;
 mod cutter;
 mod grapple;
@@ -1354,6 +1355,7 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, mut window: O
         bucket_asked: Vec::new(),
         eating: false,
         inv_told: false,
+        dressed: None,
         window_moved: false,
         digs: Vec::new(),
         fx_edits,

@@ -1248,9 +1248,7 @@ impl crate::app::App {
             Event::Killed { id, kind, pos, fwd, .. } => {
                 let Some(Some((model, _, scale))) = self.kinds.get(*kind as usize).cloned() else { return };
                 let feet = DVec3::from_array(*pos);
-                if self.world.frame_at(self.me.pos) == 0 {
-                    self.audio.play("hurt", Some(feet), 1.0, 1.0 / scale.max(0.25).sqrt(), false);
-                }
+                self.animal_struck(*kind, feet, true);
                 // its last drawn place, so it falls where it was seen
                 let feet = self.animal_at(*id, now).unwrap_or(feet);
                 let fwd = self.watch.get(id).map_or(DVec3::from_array(fwd.map(f64::from)), |w| w.1);
