@@ -59,7 +59,7 @@ pub struct Loaded {
     pub boxes: Vec<(usize, Mat4)>,
     /// Where it is at rest in its cell's metres, the lowest corner and the highest (what a pile lays down).
     pub bounds: [Vec3; 2],
-    /// Its pictures for the inventory (ADR 0113): a slot's, and the ape's large one (`FIGURE` only).
+    /// Its pictures for the inventory (ADR 0113): a slot's, and the ape's large one (`FIGURE`, its looks and the player drone only).
     pub pictures: [Option<crate::sprite::Sprite>; 2],
     /// Its quads at rest, made the first time a guide's diorama draws it (`guide::model_quads`).
     pub rest: std::sync::OnceLock<Vec<(Vec3, Vec3, Vec3, Vec3, [u8; 3], u16)>>,
@@ -4040,7 +4040,12 @@ fn pictures(l: &Loaded, paint: Option<&engine::models::Painting>) -> [Option<cra
     for i in (0..bare.parts.len()).filter(|&i| l.model.parts[i].name == FIRE || !shows(link_of(&l.model, i), alone(&l.name))) {
         bare.parts[i].boxes.clear();
     }
-    let figure = (l.name == FIGURE || l.name.starts_with(crate::looks::LOOKS)).then(|| crate::sprite::sprite(&bare, paint, FIGURE_PX, 22.0, 8.0)).flatten();
+    // (the player drone's as its slot's: seen from over it)
+    let figure = match l.name.as_str() {
+        n if n == FIGURE || n.starts_with(crate::looks::LOOKS) => crate::sprite::sprite(&bare, paint, FIGURE_PX, 22.0, 8.0),
+        engine::avatar::MODEL => crate::sprite::sprite(&bare, paint, FIGURE_PX, yaw, pitch),
+        _ => None,
+    };
     [crate::sprite::sprite(&bare, paint, ICON_PX, yaw, pitch), figure]
 }
 
