@@ -744,6 +744,93 @@ fn a_crew_flies_and_lands_through_restarts() {
     }
 }
 
+/// Two in the narrow cabin land on another world, get up, and walk out through a hole made in its wall, unhurt: on a few unlike ones, or on
+/// those of `WORLDS_ONLY=Io,Pluto`, or on `all` with ground (half a minute).
+#[test]
+fn a_crew_walks_out_on_other_worlds() {
+    let only = std::env::var("WORLDS_ONLY").unwrap_or("Venus,Amalthea,Hyperion,Titan,Phobos".into());
+    let rows = &engine::bodies::BODIES;
+    let mut wrong = Vec::new();
+    for (to, row) in rows.iter().enumerate().skip(1).filter(|(_, r)| !r.gas() && r.deep.is_none() && (only == "all" || only.split(',').any(|n| n == r.name))) {
+        if let Err(e) = lands_and_walks(to) {
+            println!("{}: {e}", row.name);
+            wrong.push(format!("{}: {e}", row.name));
+        }
+    }
+    assert!(wrong.is_empty(), "{wrong:#?}");
+}
+
+fn lands_and_walks(to: usize) -> Result<(), String> {
+    let (mut s, l, _tx) = crossing(&["ann", "bob"], 300.0);
+    s.data = concat!(env!("CARGO_MANIFEST_DIR"), "/../../data").into();
+    let id = s.ships[0].body;
+    let all = 300.0;
+    let k = &mut s.ships[0];
+    (k.to, k.flight.fuel) = (Some(to as u16), k.craft.tank);
+    k.cross = k.cross.map(|c| engine::ship::Crossing { to: to as u16, gone: all - 5.0, all, ..c });
+    for c in &mut s.clients {
+        c.slots[items::WEAR_AT + 1] = Some(Stack::new(super::worlds::suit_for(&s.world.rows[to].name), 1));
+    }
+    let hurt = |s: &Server| s.clients.iter().find(|c| c.vitals.dead.is_some() || c.vitals.health < engine::vitals::MAX).map(|c| format!("{} {:?} {}", c.player.name, c.vitals.dead, c.vitals.health));
+    let mut last = DVec3::ZERO;
+    let mut t = 0;
+    while !s.ships.is_empty() {
+        l.iter().for_each(|l| l.send(ToServer::Input(Input::default())));
+        run(&mut s, 0.5);
+        // (a meteoroid in the cabin is no matter of the landing, nor what it burns: Amalthea takes more than this ship holds)
+        s.ships.iter_mut().for_each(|k| (k.hurts, k.flight.fuel) = (Default::default(), k.craft.tank));
+        if let Some(b) = s.world.rigid.get(id) {
+            last = b.pos;
+        }
+        t += 1;
+        if let Some(h) = hurt(&s) {
+            return Err(format!("{:.0} s after arriving, {:.0} m up: {h}", t as f64 / 2.0, s.world.altitude(last)));
+        }
+        if t > 2400 {
+            return Err(format!("not down after 20 min: {:.0} m up, {:?}", s.world.altitude(last), chat(&l[0])));
+        }
+    }
+    let near = s.world.near(s.clients[0].phys.pos);
+    if near != to {
+        return Err(format!("on {} instead", s.world.rows[near].name));
+    }
+    run(&mut s, 5.0);
+    for c in &s.clients {
+        if phys::blocked(&s.world, c.phys.pos) || c.phys.pos.distance(last) > 4.0 || c.seat.is_some() {
+            return Err(format!("{} stands {:.1} m from the ship, in a wall: {}", c.player.name, c.phys.pos.distance(last), phys::blocked(&s.world, c.phys.pos)));
+        }
+    }
+    // the wall on bob's side opened, out and on for 10 s
+    let hull = BLOCKS.id("ship hull");
+    let me = s.clients[1].phys.pos;
+    let up = phys::up(&s.world, me);
+    let feet = s.world.block_at(me + up * 0.5);
+    let (dir, _) = [glam::IVec3::X, -glam::IVec3::X, glam::IVec3::Y, -glam::IVec3::Y].into_iter().map(|d| (d, (1..4).find(|k| s.world.block(Block { pos: feet.pos + d * *k, ..feet }) != AIR))).filter_map(|(d, k)| Some((d, k?))).filter(|(d, k)| s.world.block(Block { pos: feet.pos + *d * *k, ..feet }) == hull).min_by_key(|x| x.1).ok_or("no wall beside")?;
+    for k in 1..4 {
+        for z in 0..2 {
+            let b = Block { pos: feet.pos + dir * k + glam::IVec3::Z * z, ..feet };
+            if s.world.block(b) == hull {
+                s.world.set_block(b, AIR);
+            }
+        }
+    }
+    let ahead = s.world.block_centre(Block { pos: feet.pos + dir * 3, ..feet }) - s.world.block_centre(feet);
+    let fwd = phys::tangent(ahead, up, ahead);
+    s.put(1, me, fwd);
+    for _ in 0..10 * TICK_HZ as usize {
+        l[1].send(ToServer::Input(Input { mv: [1.0, 0.0], fwd: fwd.as_vec3().to_array(), ..Default::default() }));
+        s.tick();
+        if let Some(h) = hurt(&s) {
+            return Err(format!("walking out: {h}"));
+        }
+    }
+    let gone = s.clients[1].phys.pos.distance(me);
+    if gone < 2.5 {
+        return Err(format!("walked only {gone:.1} m, {:?}", chat(&l[1])));
+    }
+    Ok(())
+}
+
 /// Who sat in a pod or at the helm and comes back finds their seat again; one taken meanwhile stays with who took it, and they stand by it.
 #[test]
 fn who_comes_back_sits_where_they_sat() {

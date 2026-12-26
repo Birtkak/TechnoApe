@@ -27,7 +27,7 @@ fn bring(s: &mut Server, i: usize) {
 }
 
 /// The suit its page in the journal asks for (`brings`), else a space suit.
-fn suit_for(world: &str) -> u16 {
+pub(super) fn suit_for(world: &str) -> u16 {
     let own = match world {
         "Venus" => "hard suit",
         "Mercury" => "mirror suit",
