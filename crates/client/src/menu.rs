@@ -1582,6 +1582,10 @@ impl App {
         self.waypoints.push(nav::Waypoint::new(name, body, rel, nav::next_colour(&self.waypoints)));
         self.note(line);
         self.save_waypoints();
+        // (all of them hidden by K, the new one would not be seen: bugs/2026-12-26_15-01-04)
+        if !self.settings.on(S::Marks) {
+            self.show_marks();
+        }
     }
 
     /// How far a waypoint is from the player, its body where it is now; None on a body this world has not.

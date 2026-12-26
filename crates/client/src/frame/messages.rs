@@ -834,7 +834,6 @@ impl App {
                     }
                 }
                 Recv::Msg(ToClient::Notice(n)) => {
-                    let n = self.hungry(n);
                     self.notice(n);
                 }
                 Recv::Msg(ToClient::Chat(text)) => {
