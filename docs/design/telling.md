@@ -14,6 +14,7 @@ Players of a small game cannot look up a guide, so each system says itself what 
 | A tool that will not do | A card as the dig begins | `engine::edit::wrong_tool` |
 | What to do next | The goal card at the right: the journal's next entry, where the thing is made and what it takes | `client::book::card` |
 | What a key has switched on and left on (the build hammer, faster time) | A line at the left under the minimap for as long as it is on, with the key that ends it | `client::modes` |
+| The keys that fly a ship, as they are for who flies it now, its computer or the pilot's hand | The top of that list; the pilot's strip has only what matters now | `client::modes` |
 | Something far away, or an overview | A view, a row or a card on the map; never a new screen | [`navigation.md`](navigation.md) |
 | How something works | A page of the journal, and a Ponder guide where it has to be built | `data/journal.toml`, [`journal.md`](journal.md) |
 | A big moment, or a list that stays (a lift-off, a hull leak) | Its own panel, and then no card about the same | `client::liftoff`, `hud::danger` |
