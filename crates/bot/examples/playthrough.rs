@@ -1276,7 +1276,8 @@ const STAGES: &[Stage] = &[
         r.need("bronze ingot", 4)
     }),
     ("first iron", 95.0, |r| {
-        r.gather("bog iron", 17)?;
+        // (three an ingot)
+        r.gather("bog iron", 51)?;
         r.need("iron ingot", 4)
     }),
     ("boiler lit", 120.0, |r| {

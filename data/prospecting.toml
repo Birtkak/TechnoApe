@@ -1,7 +1,7 @@
 # The ores a prospecting tool can be set to look for (Shift and the wheel with it in hand), in the order the wheel steps
 # through them: engine::ore::SOUGHT. Every element data/minerals.toml `gives` has a row here (a test checks).
 # `gives`: the element; `name`: what the player reads; `colour`: its lines in the chat and its mark on the compass (r, g, b 0..1).
-# `from`: offered to a tool that hears at least this many metres (the flint pick 16; a hammer 1.5 times its head's `prospect`
+# `from`: offered to a tool that hears at least this many metres (the flint pick 16, and of its ores only those it `seeks` in data/items.toml; a hammer 1.5 times its head's `prospect`
 #   in data/items.toml, so copper 36, bronze 48, iron 60, steel 64, the most). A strike set to "Any" names every ore whatever the tool.
 # New rows go at the end: a player's choice is kept by its place.
 

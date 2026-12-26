@@ -261,8 +261,14 @@ impl App {
         let Some(b) = self.world.bodies.get(body) else { return };
         self.notices.struck(body, self.me.pos - b.centre, finds, !ore.is_empty(), Instant::now());
         if finds.is_empty() {
-            let name = SOUGHT.iter().find(|s| s.gives == ore).map_or("ore".to_string(), |s| s.name.to_lowercase());
-            return self.notice(none_near(&name, reach));
+            // (a flint pick finds two kinds: another ore may well lie near, so the kinds are named)
+            let seeks = self.struck_for;
+            let none = |only: &[String]| engine::ore::choices(b, engine::items::PROSPECT_MAX as f64, only).is_empty();
+            return self.notice(match (none(&[]), none(seeks)) {
+                (true, _) => no_veins(),
+                (_, true) => none_here(),
+                _ => none_near(&sought_name(ore, seeks), reach),
+            });
         }
         self.notices.cards.retain(|c| c.0.about != PROSPECT);
         finds.iter().for_each(|f| self.kept_line(f.text()));
@@ -280,9 +286,31 @@ impl App {
 
 const PROSPECT: &str = "prospect";
 
+/// What a strike for `ore` (empty: any) with a tool that finds the kinds `seeks` alone (empty: every one) did not find.
+pub(crate) fn sought_name(ore: &str, seeks: &[String]) -> String {
+    if seeks.is_empty() {
+        return SOUGHT.iter().find(|s| s.gives == ore).map_or("ore".to_string(), |s| s.name.to_lowercase());
+    }
+    let gives = |n: &String| engine::ore::MINERALS.kinds.iter().any(|k| k.name == *n && (ore.is_empty() || k.gives == ore));
+    seeks.iter().filter(|n| gives(n)).cloned().collect::<Vec<_>>().join(" or ")
+}
+
+/// A tool that finds a few kinds alone, on a world where none of them forms.
+fn none_here() -> Notice {
+    Notice::new(Tone::Care, PROSPECT, "This tool finds no ore here", "Strike with a metal hammer: it finds every ore")
+}
+
+/// A world where no kind of ore body forms.
+fn no_veins() -> Notice {
+    Notice::new(Tone::Care, PROSPECT, "No veins on this world", "No strike will find any here")
+}
+
 /// Nothing within `reach` m: how far to walk before another strike hears new ground.
 fn none_near(name: &str, reach: u32) -> Notice {
-    Notice::new(Tone::Care, PROSPECT, format!("No {name} within {reach}m"), format!("Walk {reach}m on, then strike again"))
+    // (a title holds 32 letters)
+    let near = format!("No {name} within {reach}m");
+    let title = if near.len() > 32 { format!("No {name}") } else { near };
+    Notice::new(Tone::Care, PROSPECT, title, format!("Walk {reach}m on, then strike again"))
 }
 
 /// A prospecting tool struck on ground that is no rock (its own card: the last strike's finds stay).
@@ -372,5 +400,10 @@ mod tests {
     #[test]
     fn a_strike_that_hears_nothing_says_what_to_do() {
         assert_eq!(none_near("iron", 1280).line(), "No iron within 1280m. Walk 1280m on, then strike again");
+        let flint = &engine::items::ITEMS.get(engine::items::ITEMS.named("flint pick").unwrap()).unwrap().tool.as_ref().unwrap().seeks;
+        assert_eq!(["", "copper", "iron"].map(|o| sought_name(o, flint)), ["copper gravel or bog iron", "copper gravel", "bog iron"], "what a flint pick finds, not all copper");
+        assert_eq!([sought_name("", &[]), sought_name("copper", &[])], ["ore", "copper"]);
+        assert_eq!(none_near("copper gravel or bog iron", 1280).title, "No copper gravel or bog iron");
+        assert_eq!(none_near("copper gravel", 1280).title, "No copper gravel within 1280m");
     }
 }

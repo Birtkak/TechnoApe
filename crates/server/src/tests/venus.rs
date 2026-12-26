@@ -341,7 +341,7 @@ fn acid_rain_burns_and_stops_what_has_no_roof() {
     put.extend([(0, 3, 0, "electric furnace"), (0, 3, 5, "glass")]);
     let b = machines_at(&mut s, &l[0], &put);
     for k in 0..7 {
-        s.furnaces.entry(key(b[k])).or_default().slots[engine::furnace::IN] = Some(Stack::new(ITEMS.named("bog iron").unwrap(), 30));
+        s.furnaces.entry(key(b[k])).or_default().slots[engine::furnace::IN] = Some(Stack::new(ITEMS.named("hematite rubble").unwrap(), 30));
     }
     // (whose: all but the last this player's, by using them; a solar furnace and a reactor are nobody's, for the rain spares them)
     for k in 0..7 {

@@ -391,8 +391,11 @@ impl Server {
                 // (a belt runs always, or it lacks power)
                 _ if engine::belt::runs(m).is_some() => match self.elec.shares_at(k)? {
                     s if s <= 0.0 => Some((Why::NoPower, 0)),
-                    s if s < SLOW => Some((Why::Slow, 0)),
-                    _ => None,
+                    // (by its pace, which drops to half under nine tenths of its power)
+                    _ => {
+                        let full = engine::belt::level(1.0, 0, engine::belt::quick(&self.world, b));
+                        (self.world.turning.get(&b).copied().unwrap_or(0) < full).then_some((Why::Slow, 0))
+                    }
                 },
                 // (a boiler's own generator is the boiler's to tell)
                 (Some(Kind::Dynamo { .. }), Some(engine::shaft::Kind::Load { .. })) if engine::multiblocks::of(&self.world, b).is_some() => None,

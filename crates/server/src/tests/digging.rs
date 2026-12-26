@@ -590,6 +590,47 @@ fn a_player_digs_an_ore_body_out_and_its_ledger_reaches_zero() {
     assert_eq!((s.world.ore_left.clone(), s.ore_ledger()), (Some(vec![0]), vec![]), "dug out");
 }
 
+/// The developer, 2026-12-26: a flint pick's strike finds copper gravel and bog iron alone, a hammer on the same rock the malachite and tin too.
+#[test]
+fn a_flint_pick_finds_copper_gravel_and_no_other_copper() {
+    use engine::ore::{OreBody, MINERALS};
+    let mut world = World::new(256, 32, 1);
+    let b0 = &world.bodies[0];
+    let top = world.air_over_ground(0, DVec3::Z);
+    let ground = b0.centre + b0.dir(top.face as usize, top.pos.x as f64 + 0.5, top.pos.y as f64 + 0.5) * b0.col_height(top.face, top.pos.x, top.pos.y);
+    let body = |name: &str, di: f64, z: f64| {
+        let kind = MINERALS.kinds.iter().position(|k| k.name == name).unwrap() as u16;
+        OreBody { kind, face: top.face, at: DVec3::new(top.pos.x as f64 + 0.5 + di, top.pos.y as f64 + 0.5, z), a: 4.0, b: 4.0, h: 1.5, angle: 0.0 }
+    };
+    let ores = vec![body("tin vein", 0.0, top.pos.z as f64 - 6.0), body("copper cap", 12.0, 1.5), body("copper gravel", 40.0, 1.5)];
+    world.body_mut(0).set_ores(ores);
+    let (tx, rx) = channel();
+    let mut s = Server::with_world(world, 1, rx);
+    let (l, sv) = local();
+    tx.send(sv).unwrap();
+    s.tick();
+    l.send(ToServer::hello("prospector".into()));
+    l.send(ToServer::Move { pos: (ground + (ground - s.world.bodies[0].centre).normalize()).to_array(), fwd: [1.0, 0.0, 0.0], pitch: 0.0 });
+    let cell = Block { pos: top.pos - glam::IVec3::Z, ..top };
+    s.world.set_block(cell, BLOCKS.id("granite"));
+    let mut seek = |tool: &str, slot: u8, ore: &str| {
+        l.send(ToServer::Chat(format!("/give {tool} 1")));
+        l.send(ToServer::Hand(slot));
+        wait(&mut s, 1.1);
+        drain(&l);
+        l.send(if ore.is_empty() { ToServer::Strike(cell) } else { ToServer::Seek(cell, ore.into()) });
+        s.tick();
+        let told = drain(&l).into_iter().find_map(|m| if let ToClient::Prospect { finds, .. } = m { Some(finds) } else { None });
+        told.expect("an answer").iter().map(|f| (f.ore.clone(), f.way.map_or(0, |w| w.1) > 24)).collect::<Vec<_>>()
+    };
+    let far = vec![("copper".to_string(), true)];
+    assert_eq!(seek("flint_pick", 0, ""), far, "the gravel, not the malachite nearer by, nor the tin underfoot");
+    assert_eq!(seek("flint_pick", 0, "copper"), far);
+    assert_eq!(seek("flint_pick", 0, "tin"), []);
+    let all = seek("copper_hammer", 3, "");
+    assert!(all.contains(&("tin".into(), false)) && all.contains(&("copper".into(), false)), "{all:?}");
+}
+
 /// Prospecting (ADR 0138): a copper hammer on rock over a lead lump 3.5 m down answers "lead: strong" and costs a use; a
 /// strike within a second of the last is unanswered and free; soil and creative answer nothing.
 #[test]

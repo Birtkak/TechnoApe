@@ -294,6 +294,12 @@ alone, at 1.5 times its head's range as before (0242); a copper or better pick o
 the first hammer is copper, and the first malachite lay 500 to 1,400 m from the start in four worlds.
 Replaces: 0138's and 0242's prospecting pick.
 
+### The flint pick finds copper gravel and bog iron alone [draft, 2026-12-26]
+The developer, 2026-12-26: "lets make the flint pick only find bog sources", "or copper gravel". A head's material lists the kinds of body its
+tools find (`seeks` in data/items.toml; none listed: every kind). Hafted flint: `copper gravel`, `bog iron`; its reach stays 1,280 m. Malachite,
+tin, coal and the deep layers are told by the copper hammer on, whose head takes 27 copper gravel. On a world with neither, the flint pick
+finds nothing and says so. Replaces: 0701's flint pick that finds copper, tin, iron and coal.
+
 ### The gravimeter: prospecting by mass [0511, 2026-12-17]
 The `gravimeter` (block 1006; the draft `gravimeter` model of tools/paint_gravity.py: a riveted steel case on three levelling feet, a
 dial and lamp in its hatch, the spring's glass tube on top; steel plates, glass, copper wire and a steel ingot): placed, the place button
@@ -486,6 +492,7 @@ Locked hashes (`technoape-server report=1 seed=1 planet=6144` `made_hash`):
 - A strike answers in bands (traces, some, strong, rich, a mined body's fading) [0138], with a way as coarse as its band [0242], and past
   its range as a faint ring without a depth [0528]: replaced by 0600 Choose the ore you prospect for.
 - A pick prospects at its head's range [0138, 0242]: replaced by 0701, A hammer prospects, and the flint pick before there is one.
+- The flint pick finds copper, tin, iron and coal of every kind of body [0600, 0701]: replaced by [draft], The flint pick finds copper gravel and bog iron alone.
 - A strike hears only the struck face's bodies; a body across the seam is not heard [0138]: replaced by 0242.
 - 0063's `made_hash` 8ecb5dadddbbf9b5 as a lock: replaced by the table above.
 - 0063's "Luna has no minerals until her own budget" and "the ledger counts the planet only": replaced by 0166.

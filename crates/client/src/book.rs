@@ -2334,7 +2334,7 @@ mod tests {
         assert_eq!(station(item("glass"), "Luna").as_deref(), Some("In an electric furnace"), "nor there");
         assert_eq!(station(item("glass"), "compute").as_deref(), Some("In a bloomery"));
         // (and the ore a hammer finds, not the few pebbles that lie far apart)
-        for (metal, ore) in [("tin ingot", "cassiterite rubble"), ("lead ingot", "galena rubble"), ("iron ingot", "bog iron")] {
+        for (metal, ore) in [("tin ingot", "cassiterite rubble"), ("lead ingot", "galena rubble"), ("iron ingot", "hematite rubble")] {
             assert_eq!(needs(item(metal), &|_| 0), vec![(item(ore), 1, 0)], "{metal}");
             assert_eq!(live_recipe(item(metal)).unwrap().0.last().unwrap().any[0], item(ore), "{metal}");
         }

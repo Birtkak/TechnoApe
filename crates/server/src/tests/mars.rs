@@ -135,7 +135,7 @@ fn a_dust_storm_jams_machines_without_a_roof() {
     let load = |s: &mut Server| {
         s.restore_charges(&[(b[1], 9.0e6)]);
         for k in [0, 2, 5, 7] {
-            s.furnaces.entry(key(b[k])).or_default().slots[IN] = Some(Stack::new(ITEMS.named("bog iron").unwrap(), 30));
+            s.furnaces.entry(key(b[k])).or_default().slots[IN] = Some(Stack::new(ITEMS.named("hematite rubble").unwrap(), 30));
         }
     };
     load(&mut s);

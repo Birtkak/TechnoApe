@@ -873,7 +873,7 @@ mod tests {
     #[test]
     fn a_hotter_fuel_takes_over_a_fire_too_cold_for_its_work() {
         let f = RECIPES.furnace(crate::blocks::BLOCKS.id("bloomery")).unwrap();
-        let lit = |fuel| Furnace { heat: 900.0, burn: 400.0, flame: 1150.0, ..holding(&[(IN, "bog iron", 1), (FUEL, fuel, 3)]) };
+        let lit = |fuel| Furnace { heat: 900.0, burn: 400.0, flame: 1150.0, ..holding(&[(IN, "hematite rubble", 1), (FUEL, fuel, 3)]) };
         let (mut hot, mut cold) = (lit("charcoal"), lit("coal lump"));
         let mut led = Ledger::new();
         for _ in 0..(60.0 / 0.05) as u32 {
@@ -882,7 +882,7 @@ mod tests {
             }
             assert!(cold.step(f, &RECIPES, 0.05, 1.0).is_empty(), "coal does no better: {cold:?}");
         }
-        assert_eq!(led, [(id("charcoal"), -1), (id("bog iron"), -1), (id("iron ingot"), 1)].into_iter().collect::<Ledger>(), "{hot:?}");
+        assert_eq!(led, [(id("charcoal"), -1), (id("hematite rubble"), -1), (id("iron ingot"), 1)].into_iter().collect::<Ledger>(), "{hot:?}");
     }
 
     /// ADR 0283: a furnace saved burning (from before fires needed a light) carries on lit: its next fuel catches.
@@ -1051,22 +1051,21 @@ mod tests {
         assert_eq!(c.slots[OUT], Some(Stack::new(id("copper ingot"), 1)), "{ledger:?}");
     }
 
-    /// ADR 0284: bog iron, haematite rubble or four iron pebbles give an iron ingot at 1400 C, so only in the
+    /// ADR 0284: bog iron (three nuggets, the developer, 2026-12-26), haematite rubble or four iron pebbles give iron at 1400 C, so only in the
     /// closed bloomery and only on charcoal: a log's fire (1150 C) falls short and the crucible never gets there.
     /// The ledger exact.
     #[test]
     fn iron_comes_out_of_the_bloomery_as_ingots_only_at_its_heat() {
         let b = bloomery();
         assert!(b.top == 1400.0 && !b.open && crucible_top() < 1400.0 && b.crucible.is_none());
-        let fe = id("iron ingot");
-        for (n, k) in [("bog iron", 1), ("hematite rubble", 1), ("iron pebble", 4)] {
+        for (n, k, (fe, made)) in [("bog iron", 1, (id("iron nugget"), 3)), ("iron nugget", 9, (id("iron ingot"), 1)), ("hematite rubble", 1, (id("iron ingot"), 1)), ("iron pebble", 4, (id("iron ingot"), 1))] {
             let w = RECIPES.works.iter().find(|w| w.input.0 == id(n)).unwrap_or_else(|| panic!("no melt of {n}"));
-            assert_eq!((w.input.1, w.with, w.out, w.heat), (k, None, (fe, 1), 1400.0), "{n}");
+            assert_eq!((w.input.1, w.with, w.out, w.heat), (k, None, (fe, made), 1400.0), "{n}");
             let mut f = holding(&[(IN, n, 2 * k), (FUEL, "charcoal", 3)]);
             let mut led = Ledger::new();
             run_in(b, &mut f, 60.0, &mut led);
-            assert_eq!((f.slots[IN], f.slots[OUT]), (None, Some(Stack::new(fe, 2))), "{n}: {f:?}");
-            assert_eq!(led, [(id("charcoal"), -1), (id(n), -2 * k as i64), (fe, 2)].into_iter().collect::<Ledger>(), "{n}");
+            assert_eq!((f.slots[IN], f.slots[OUT]), (None, Some(Stack::new(fe, 2 * made))), "{n}: {f:?}");
+            assert_eq!(led, [(id("charcoal"), -1), (id(n), -2 * k as i64), (fe, 2 * made as i64)].into_iter().collect::<Ledger>(), "{n}");
             // a log's fire: hot, but not hot enough
             let mut l = holding(&[(IN, n, k), (FUEL, "oak log", 1)]);
             run_in(b, &mut l, 40.0, &mut Ledger::new());
@@ -1424,7 +1423,7 @@ mod tests {
     }
 
     /// Electric heat ([draft]): the electric furnace has no fire. Its heat heads for its top by the share of its power it gets
-    /// (`drive`): none, it stays at the air's; half, half way; all, its top, where bog iron smelts to iron. It takes no fuel and no
+    /// (`drive`): none, it stays at the air's; half, half way; all, its top, where hematite rubble smelts to iron. It takes no fuel and no
     /// spark, and burns nothing. Steel is not made in it: its carbon is the blast furnace's coke, which a wire's heat lacks.
     #[test]
     fn an_electric_furnace_heats_by_its_power_share_and_burns_nothing() {
@@ -1435,7 +1434,7 @@ mod tests {
             f.slots[IN] = Some(Stack::new(id(item), 1));
             f
         };
-        let iron = || with("bog iron");
+        let iron = || with("hematite rubble");
         let run_with = |item: &str, drive: f32| {
             let mut f = with(item);
             let mut moved = Vec::new();
@@ -1445,14 +1444,14 @@ mod tests {
             }
             (f, moved)
         };
-        let run = |drive: f32| run_with("bog iron", drive);
+        let run = |drive: f32| run_with("hematite rubble", drive);
         let (cold, moved) = run(0.0);
         assert!(cold.heat == AIR_C && cold.slots[IN].is_some() && moved.is_empty(), "unpowered: {cold:?}");
         let (half, _) = run(0.5);
         assert!((half.heat - (AIR_C + 0.5 * (def.top - AIR_C))).abs() < 1.0 && half.slots[IN].is_some(), "half: {half:?}");
         let (hot, moved) = run(1.0);
         assert!(hot.slots[OUT] == Some(Stack::new(id("iron ingot"), 1)) && !hot.burning(), "full: {hot:?}");
-        assert_eq!(moved, vec![(id("bog iron"), -1), (id("iron ingot"), 1)]);
+        assert_eq!(moved, vec![(id("hematite rubble"), -1), (id("iron ingot"), 1)]);
         let (ingot, moved) = run_with("iron ingot", 1.0);
         assert!(ingot.slots[OUT].is_none() && moved.is_empty(), "no steel without coke: {ingot:?}");
         let mut fuelled = iron().slots;

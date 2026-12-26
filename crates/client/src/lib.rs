@@ -1277,6 +1277,7 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, mut window: O
         hand_sent: None,
         struck: f64::MIN,
         struck_at: glam::DVec3::ZERO,
+        struck_for: &[],
         held_name: (usize::MAX, Instant::now()),
         vote: None,
         vote_btns: [[0.0; 4]; 2],
