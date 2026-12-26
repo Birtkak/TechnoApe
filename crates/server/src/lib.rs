@@ -61,6 +61,7 @@ mod pipes;
 mod carts;
 mod dials;
 mod diggers;
+mod doing;
 mod drills;
 mod avatars;
 mod drones;
@@ -463,6 +464,8 @@ struct Client {
     /// Chest whose window it opened, within `BENCH_REACH`, and its slots as last sent (`ToClient::Chest`).
     chest: Option<Block>,
     sent_chest: Option<Vec<Slot>>,
+    /// What it was last told of how that holder does (`ToClient::Doing`).
+    sent_doing: String,
     /// The BlockCutter whose window it opened (ADR 0420), while within `BENCH_REACH` (`Server::at_cutter`).
     cutter: Option<Block>,
     /// The tick a message was last taken from it (`GHOST_TICKS`); a tick count, so a replay judges the same.
@@ -603,6 +606,8 @@ struct Client {
     busy_to: u64,
     /// The tick before which it does not put its pack away again (`stash`): its own, or a list asked for would swallow the press.
     stash_to: u64,
+    /// The same for `fetch`.
+    fetch_to: u64,
     /// A dev tool's beam while its use button is held (`ToServer::Beam`, `devtools`). Not saved.
     beam: Option<devtools::Beam>,
     /// The other players' beams it was last told (`ToClient::Beams`) and the tick it was. Not saved.

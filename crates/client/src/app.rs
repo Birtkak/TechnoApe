@@ -247,7 +247,7 @@ pub(crate) struct App {
     pub(crate) blades_at: std::time::Instant,
     pub(crate) shipcheck: crate::shipcheck::Drawn,
     pub(crate) landing: crate::landing::Landing,
-    /// Whether a panel of the ship flown (its drawing on the pad, the ground under it) stands at the right of the screen, as last drawn: the goal card gives way.
+    /// Whether a panel of the ship flown (its drawing on the pad, the count, the ground under it) stands at the right of the screen, as last drawn: the goal card gives way.
     pub(crate) side_taken: bool,
     /// The plane this player builds on both sides of (ADR 0614), and the one whose lines are drawn.
     pub(crate) mirror: Option<engine::mirror::Mirror>,
@@ -373,6 +373,8 @@ pub(crate) struct App {
     pub(crate) fire_seen: Option<(Block, engine::furnace::Furnace)>,
     /// The chest used (lane C), while its window is open: its slots as the server last sent them.
     pub(crate) chest: Option<(Block, Vec<engine::items::Slot>)>,
+    /// How that holder does, as the server last said (`ToClient::Doing`).
+    pub(crate) doing: Option<(Block, String)>,
     /// `chest` is a yard's store, opened by the block standing here (`ToClient::Opened`): none stands in its own cell.
     pub(crate) store: Option<glam::DVec3>,
     /// What is open is a chest or a workbench of a ship in flight (ADR 0639): the ship's body and the block, `store` in the body's cells.
@@ -382,6 +384,8 @@ pub(crate) struct App {
     pub(crate) voyage: Option<(u16, f32, Instant, f32, [u8; 2])>,
     /// The bodies that ship crosses between, and how much of the distance was behind it then, 0 to 1.
     pub(crate) crossed: ([u16; 2], f32),
+    /// How far the camera behind the helm has risen over the ship for that way, 0 to 1 (`play::over_ship`).
+    pub(crate) risen: f64,
     /// The seat or bed of a ship in flight this player is in (`ToClient::Berth`), and how dark a sleeper's view is, 0 to 1.
     pub(crate) berth: Option<engine::voyage::Berth>,
     pub(crate) dozed: f32,
@@ -415,6 +419,8 @@ pub(crate) struct App {
     /// When the heartbeat's loop began (hurt from whole), the red edge's beat timed from it; None while well.
     pub(crate) heart_from: Option<Instant>,
     pub(crate) lack: Vec<usize>,
+    /// The recipe whose missing parts were asked for out of the chests round about, laid out once they are here (`inventory::fetched`).
+    pub(crate) fetching: Option<(usize, Instant, [Option<u16>; engine::items::CRAFT])>,
     /// Units of water in the bucket (ADR 0020).
     pub(crate) bucket_water: u32,
     /// The live air where the player stands, as the server last sent it (W3); None on an older map.
@@ -581,8 +587,10 @@ pub(crate) struct App {
     pub(crate) tally_asked: Option<std::time::Instant>,
     /// The alarms from the factories ([draft], alarms.rs).
     pub(crate) alarms: crate::alarms::State,
-    /// What the keys page's search holds (bugs/2026-11-11_13-13-42); a new page starts it empty.
+    /// What the settings' search holds (bugs/2026-11-11_13-13-42); a new page starts it empty.
     pub(crate) key_query: String,
+    /// The rows it found, kept until it changes: a key just rebound stays where it stands.
+    pub(crate) found_rows: Vec<crate::settings::Row>,
     /// When the open menu page came up, and the row lit and since when: the menu's short motion.
     pub(crate) menu_since: Instant,
     pub(crate) lit: (Option<usize>, Instant),

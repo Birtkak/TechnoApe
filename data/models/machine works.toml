@@ -1,6 +1,6 @@
-# machine works (a draft of Claude's, listed in data/drafts.txt), painted boxes at 32 px a metre:
-# the rocket works' panel in the machine works' green
-colours = ["hematite"]
+# machine works (a draft of Claude's, listed in data/drafts.txt; drawn by tools/crown-models.py), painted boxes at 32 px a metre:
+# its front, and a sawtooth roof of skylights
+colours = []
 
 [[part]]
 name = "body"
@@ -15,37 +15,200 @@ uv = [0, 0]
 [[part.boxes]]
 at = [3.0, 4.0, -1.4]
 size = [16, 22, 2]
-uv = [0, 64]
+uv = [112, 203]
 
 [[part.boxes]]
 at = [4.4, 14.0, -2.0]
 size = [13, 10, 1]
-uv = [36, 64]
+uv = [190, 279]
 
 [[part.boxes]]
 at = [5.0, 6.0, -2.0]
 size = [12, 6, 1]
-uv = [84, 64]
+uv = [228, 311]
 
 [[part.boxes]]
 at = [21.0, 16.0, -1.4]
 size = [8, 8, 2]
-uv = [64, 64]
+uv = [208, 311]
 
 [[part.boxes]]
 at = [21.0, 11.0, -1.2]
 size = [3, 3, 2]
-uv = [30, 88]
+uv = [20, 322]
 
 [[part.boxes]]
 at = [26.0, 11.0, -1.2]
 size = [3, 3, 2]
-uv = [20, 88]
+uv = [30, 322]
 
 [[part.boxes]]
 at = [21.0, 5.0, -1.2]
 size = [8, 4, 2]
-uv = [0, 88]
+uv = [0, 322]
+
+[[part.boxes]]
+at = [-30.0, 64.0, 2.0]
+size = [92, 18, 3]
+uv = [0, 237]
+
+[[part.boxes]]
+at = [-30.0, 72.0, 1.4]
+size = [92, 3, 32]
+turn = [30.0, 0.0, 0.0]
+uv = [0, 64]
+
+[[part.boxes]]
+at = [-29.987, 64.013, 4.0]
+size = [3, 9, 25]
+uv = [0, 169]
+
+[[part.boxes]]
+at = [59.013, 64.013, 4.0]
+size = [3, 9, 25]
+uv = [56, 169]
+
+[[part.boxes]]
+at = [-30.0, 64.0, 33.0]
+size = [92, 18, 3]
+uv = [0, 258]
+
+[[part.boxes]]
+at = [-30.0, 72.0, 32.4]
+size = [92, 3, 32]
+turn = [30.0, 0.0, 0.0]
+uv = [0, 99]
+
+[[part.boxes]]
+at = [-29.987, 64.013, 35.0]
+size = [3, 9, 25]
+uv = [112, 169]
+
+[[part.boxes]]
+at = [59.013, 64.013, 35.0]
+size = [3, 9, 25]
+uv = [168, 169]
+
+[[part.boxes]]
+at = [-30.0, 64.0, 64.0]
+size = [92, 18, 3]
+uv = [0, 279]
+
+[[part.boxes]]
+at = [-30.0, 72.0, 63.4]
+size = [92, 3, 32]
+turn = [30.0, 0.0, 0.0]
+uv = [0, 134]
+
+[[part.boxes]]
+at = [-29.987, 64.013, 66.0]
+size = [3, 9, 25]
+uv = [0, 203]
+
+[[part.boxes]]
+at = [59.013, 64.013, 66.0]
+size = [3, 9, 25]
+uv = [56, 203]
+
+[[part]]
+name = "glow fire"
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [4.4, 14.0, -2.12]
+size = [13, 10, 1]
+uv = [190, 279]
+
+[[part.boxes]]
+at = [-25.0, 68.0, 1.4]
+size = [12, 10, 1]
+uv = [218, 279]
+
+[[part.boxes]]
+at = [-11.0, 68.0, 1.4]
+size = [12, 10, 1]
+uv = [0, 300]
+
+[[part.boxes]]
+at = [3.0, 68.0, 1.4]
+size = [12, 10, 1]
+uv = [26, 300]
+
+[[part.boxes]]
+at = [17.0, 68.0, 1.4]
+size = [12, 10, 1]
+uv = [52, 300]
+
+[[part.boxes]]
+at = [31.0, 68.0, 1.4]
+size = [12, 10, 1]
+uv = [78, 300]
+
+[[part.boxes]]
+at = [45.0, 68.0, 1.4]
+size = [12, 10, 1]
+uv = [104, 300]
+
+[[part.boxes]]
+at = [-25.0, 68.0, 32.4]
+size = [12, 10, 1]
+uv = [130, 300]
+
+[[part.boxes]]
+at = [-11.0, 68.0, 32.4]
+size = [12, 10, 1]
+uv = [156, 300]
+
+[[part.boxes]]
+at = [3.0, 68.0, 32.4]
+size = [12, 10, 1]
+uv = [182, 300]
+
+[[part.boxes]]
+at = [17.0, 68.0, 32.4]
+size = [12, 10, 1]
+uv = [208, 300]
+
+[[part.boxes]]
+at = [31.0, 68.0, 32.4]
+size = [12, 10, 1]
+uv = [0, 311]
+
+[[part.boxes]]
+at = [45.0, 68.0, 32.4]
+size = [12, 10, 1]
+uv = [26, 311]
+
+[[part.boxes]]
+at = [-25.0, 68.0, 63.4]
+size = [12, 10, 1]
+uv = [52, 311]
+
+[[part.boxes]]
+at = [-11.0, 68.0, 63.4]
+size = [12, 10, 1]
+uv = [78, 311]
+
+[[part.boxes]]
+at = [3.0, 68.0, 63.4]
+size = [12, 10, 1]
+uv = [104, 311]
+
+[[part.boxes]]
+at = [17.0, 68.0, 63.4]
+size = [12, 10, 1]
+uv = [130, 311]
+
+[[part.boxes]]
+at = [31.0, 68.0, 63.4]
+size = [12, 10, 1]
+uv = [156, 311]
+
+[[part.boxes]]
+at = [45.0, 68.0, 63.4]
+size = [12, 10, 1]
+uv = [182, 311]
 
 [[state]]
 name = "working"

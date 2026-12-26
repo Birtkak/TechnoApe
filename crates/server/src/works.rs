@@ -314,6 +314,11 @@ impl Server {
         }
     }
 
+    /// Whether a ship over body `b` has a cargo catcher at work.
+    pub(super) fn catches_over(&self, b: usize) -> bool {
+        self.ships.iter().any(|s| s.works.catches && s.cross.is_none() && self.world.rigid.get(s.body).is_some_and(|r| self.world.nearest(r.pos) == b))
+    }
+
     /// What a mass driver on body `b` throws, caught by the ships over it with a cargo catcher at work, into the catcher and then the chests; how
     /// many are left.
     pub(super) fn caught_aboard(&mut self, b: usize, all: Stack) -> u16 {

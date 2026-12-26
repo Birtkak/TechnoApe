@@ -753,9 +753,9 @@ impl App {
             _ => None,
         }
     }
-    /// A settings page's rows: the keys page's as its search leaves them.
+    /// A settings page's rows, as the search leaves them.
     pub(crate) fn page_rows(&self, p: usize) -> Vec<Row> {
-        if p == 3 { self.settings.key_rows(&self.key_query) } else { settings::page_rows(p) }
+        if self.key_query.is_empty() { self.settings.rows(p, "") } else { self.found_rows.clone() }
     }
     /// The open page's rows' tones for `hud::menu`: a key another action shares red, a heading plain.
     pub(crate) fn menu_tones(&self) -> Vec<u8> {
@@ -1708,6 +1708,7 @@ impl App {
     /// Opens a menu page or closes the menu: the pointer is free while it is open.
     pub(crate) fn set_menu(&mut self, m: Option<Menu>) {
         let m = kept_page(self.dead.is_some(), self.reconnect.is_some(), m);
+        self.fetching = None;
         if m == Some(Menu::Waypoints) && m != self.menu {
             // sorted as the page opens, not while it is open: a row does not move from under the pointer
             let far: Vec<f64> = self.waypoints.iter().map(|p| self.waypoint_far(p).unwrap_or(f64::INFINITY)).collect();

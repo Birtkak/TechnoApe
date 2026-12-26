@@ -57,6 +57,73 @@ impl Server {
         self.clients[i].link.send(ToClient::Stores(told));
     }
 
+    /// The plain chests within `STASH_M` of client i, the nearest first: no request chest, nor a machine's window, whose slots ask for something.
+    fn near_chests(&self, i: usize) -> Vec<Block> {
+        let feet = self.clients[i].phys.pos;
+        let plain = |m: u16| BLOCKS.get(m).is_some_and(|d| d.name == "chest" || d.name.ends_with(" chest")) && engine::robots::chest(m) != Some(engine::robots::Chest::Request);
+        let mut near: Vec<(f64, Block)> = self.chests_in_world().filter(|c| plain(c.1)).map(|c| (self.world.block_centre(c.0).distance(feet), c.0)).filter(|c| c.0 <= STASH_M && self.avatar_reaches(i, c.1)).collect();
+        near.sort_by(|a, b| a.0.total_cmp(&b.0));
+        near.into_iter().map(|c| c.1).collect()
+    }
+
+    /// Client i's pack gets what it lacks for one make of the grid recipe called `recipe` out of `near_chests`: all of it, or nothing and
+    /// a card with what is missing.
+    pub(super) fn fetch(&mut self, i: usize, recipe: &str) {
+        self.clients[i].inv_dirty = true;
+        if self.tick < self.clients[i].fetch_to || self.clients[i].vitals.dead.is_some() {
+            return;
+        }
+        self.clients[i].fetch_to = self.tick + 4;
+        let Some(r) = engine::recipes::RECIPES.named(recipe).filter(|r| !r.assembler) else { return };
+        // (the client lays it out by the same plan, so what this one lacks is what that one marks)
+        let mut pack = self.clients[i].slots.clone();
+        let lack = |slots: &[Slot]| engine::recipes::fill_plan(slots, r, true).map_or(Vec::new(), |p| p.1);
+        let cells = lack(&pack);
+        let mut full = cells.iter().any(|k| pack[items::CRAFT_AT + k].is_some());
+        let near = self.near_chests(i);
+        let mut moves: Vec<(Block, usize, usize)> = Vec::new();
+        let mut missing: Vec<(u16, u32)> = Vec::new();
+        for any in cells.iter().filter(|_| !full).filter_map(|k| r.cells[k / 3 * r.w + k % 3].as_ref()) {
+            // (a stack partly used makes nothing: `recipes::make`)
+            let fits = |s: &Stack| any.contains(&s.item) && (s.payload == 0 || items::tool(Some(*s)).is_some());
+            let left = |b: Block, k: usize, s: &Stack| s.n as usize > moves.iter().filter(|m| (m.0, m.1) == (b, k)).count();
+            let found = near.iter().find_map(|&b| self.chests.get(&key(b))?.iter().enumerate().find_map(|(k, s)| s.filter(|s| fits(s) && left(b, k, s)).map(|s| (b, k, s))));
+            let Some((b, k, s)) = found else {
+                match missing.iter_mut().find(|m| m.0 == any[0]) {
+                    Some(m) => m.1 += 1,
+                    None => missing.push((any[0], 1)),
+                }
+                continue;
+            };
+            let room = |t: &Slot| t.is_some_and(|t| t.item == s.item && t.payload == s.payload && t.n < ITEMS.stack(t.item));
+            if let Some(j) = items::usable(&pack).find(|&j| room(&pack[j])).or_else(|| items::usable(&pack).find(|&j| pack[j].is_none())) {
+                pack[j] = Some(pack[j].map_or(Stack { n: 1, ..s }, |t| Stack { n: t.n + 1, ..t }));
+                moves.push((b, k, j));
+            }
+        }
+        if !missing.is_empty() {
+            return self.clients[i].tell(Notice::new(Tone::Care, "stash", "Not in the chests near you", put_line(&missing)));
+        }
+        // (all of it here, and what lies in the grid still has a place to go back to)
+        full |= !lack(&pack).is_empty();
+        if full {
+            return self.clients[i].tell(Notice::new(Tone::Care, "stash", "Your pack is full", "Make room for what the recipe takes"));
+        }
+        let mut got: Vec<(u16, u32)> = Vec::new();
+        for (b, k, j) in moves {
+            let Some(item) = self.chests.get(&key(b)).and_then(|v| v[k]).map(|s| s.item) else { continue };
+            if self.items_to(i, (Holder::Chest(b), k as u16), (Holder::Ape, j as u16), 1, true) {
+                match got.iter_mut().find(|g| g.0 == item) {
+                    Some(g) => g.1 += 1,
+                    None => got.push((item, 1)),
+                }
+            }
+        }
+        if !got.is_empty() {
+            self.clients[i].tell(Notice::new(Tone::Info, "stash", "Out of the chests near you", put_line(&got)));
+        }
+    }
+
     /// Client i puts its pack away: what its rows hold goes into the plain chests within `STASH_M` that hold the same already, the nearest
     /// first; its hotbar stays. Not into a request chest, nor a machine's window, whose slots ask for something.
     pub(super) fn stash(&mut self, i: usize) {
@@ -65,13 +132,10 @@ impl Server {
             return;
         }
         self.clients[i].stash_to = self.tick + 4;
-        let feet = self.clients[i].phys.pos;
-        let plain = |m: u16| BLOCKS.get(m).is_some_and(|d| d.name == "chest" || d.name.ends_with(" chest")) && engine::robots::chest(m) != Some(engine::robots::Chest::Request);
-        let mut near: Vec<(f64, Block)> = self.chests_in_world().filter(|c| plain(c.1)).map(|c| (self.world.block_centre(c.0).distance(feet), c.0)).filter(|c| c.0 <= STASH_M && self.avatar_reaches(i, c.1)).collect();
-        near.sort_by(|a, b| a.0.total_cmp(&b.0));
+        let near = self.near_chests(i);
         let (mut put, mut into): (Vec<(u16, u32)>, u32) = (Vec::new(), 0);
         let mut full = false;
-        for (_, b) in near {
+        for b in near {
             let Some(held) = self.chests.get(&key(b)) else { continue };
             let mut some = false;
             full |= self.clients[i].slots[items::ROWS_AT..].iter().take(items::open(&self.clients[i].slots) - items::ROWS_AT).flatten().any(|s| held.iter().flatten().any(|t| t.item == s.item && t.payload == s.payload));
@@ -97,7 +161,7 @@ impl Server {
     }
 }
 
-/// What was put away on a card's line: as many kinds as it has room for, the most first, then how many kinds more.
+/// Things on a card's line: as many kinds as it has room for, the most first, then how many kinds more.
 fn put_line(put: &[(u16, u32)]) -> String {
     let mut v = put.to_vec();
     v.sort_by_key(|p| std::cmp::Reverse(p.1));

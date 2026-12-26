@@ -1667,7 +1667,7 @@ fn a_loader_says_what_it_lacks() {
     // away from the pad, then on the ground beside one laid flush with it
     let (far, near) = (o(7, 0, 0), o(5, 2, 0));
     stand(&mut s, &[(tank, "fuel tank"), (far, "fuel loader"), (near, "fuel loader")]);
-    assert!(s.loader_line(far).contains("no launch pad beside it"));
+    assert!(s.loader_line(far).contains("Needs a launch pad beside it"));
     assert!(s.loader_line(near).contains("0 of 1000 kg aboard. Bring propellant canisters"), "{}", s.loader_line(near));
     assert!(!s.takes_one(near, Stack::new(ITEMS.named("iron plate").unwrap(), 1)) && s.takes_one(near, Stack::new(ITEMS.named("fusion cell").unwrap(), 1)));
     put_in(&mut s, near, 0, "fusion cell", 4);

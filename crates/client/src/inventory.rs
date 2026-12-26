@@ -5,7 +5,7 @@
 //! panel throws it. Every move is one `ToServer::Items`, predicted here with the server's rule (ADR 0074).
 use super::*;
 use engine::items::{self, Holder, Slot, Stack, CRAFT, CRAFT_AT, ITEMS, TABS};
-use engine::recipes::{Recipe, RECIPES};
+use engine::recipes::{fill_plan, Recipe, RECIPES};
 
 const SIZE: f32 = 52.0;
 const GAP: f32 = 6.0;
@@ -297,6 +297,30 @@ fn a_machine_with_a_shaft_and_a_wire_names_both() {
     assert_eq!(runs_on(false, true, false, true), "Runs by wire");
     assert_eq!(runs_on(false, false, true, true), "The shaft turns");
     assert_eq!(runs_on(true, false, false, false), "Runs on sunlight");
+}
+
+/// The room over a holder's window for the line that says how it does, two rows of it, and a row's height.
+const DOING_H: f32 = 2.0 * DOING_ROW + 14.0;
+const DOING_ROW: f32 = 20.0;
+
+/// `line` in rows as wide as the window `panel`, and the box they stand in, on top of it.
+fn doing_box(panel: [f32; 4], line: &str) -> (Vec<String>, [f32; 4]) {
+    let rows = hud::wrap(line, ((panel[2] - 24.0) / (hud::ADV * hud::SMALL)) as usize);
+    let h = rows.len() as f32 * DOING_ROW + 10.0;
+    (rows, [panel[0], panel[1] - h - 4.0, panel[2], h])
+}
+
+#[test]
+fn how_a_holder_does_stands_over_its_window_on_every_screen() {
+    let at = Block { body: 0, face: 0, pos: glam::IVec3::ONE };
+    for (w, h) in [(800.0, 600.0), (1280.0, 720.0), (1920.0, 1080.0)] {
+        for open in [items::ROWS_AT, items::APE_SLOTS] {
+            let l = layout(w, h, Screen::Chest(at), (&[], 0), (&[], 0, 8), &[], open, None);
+            let (rows, b) = doing_box(l.panel, "Needs a cargo catcher with power, on another world or a ship over this one");
+            assert!(rows.len() == 2 && b[1] >= 0.0 && b[1] + b[3] <= l.panel[1], "{w} x {h}, {open} slots: {rows:?} {b:?} over {:?}", l.panel);
+            assert!((l.panel[1] + l.panel[3]) * l.k <= h, "{w} x {h}, {open} slots: the window off the screen");
+        }
+    }
 }
 
 /// The heading over what a chest or the like holds: what goes in one that is for something, in the room left of its buttons.
@@ -604,13 +628,15 @@ pub(crate) fn layout(lw: f32, lh: f32, screen: Screen, (grid, scroll): (&[u16], 
     let (dw, dh) = (dock_w(cols), TITLE_H + VROWS as f32 * vstep - VGAP + 8.0 + 30.0 + VPAD);
     // a UI too small for the window (a small window at a large interface scale) draws all of it smaller, so every
     // slot stays on the screen and takes its click
-    l.k = (lw / (pw + 16.0 + dw + fav_w(1))).min(lh / (ph.max(dh) + 16.0)).min(1.0);
+    // (over a holder's window two lines' room for how it does)
+    let band = if matches!(screen, Screen::Chest(_)) { DOING_H } else { 0.0 };
+    l.k = (lw / (pw + 16.0 + dw + fav_w(1))).min(lh / ((ph + band).max(dh) + 16.0)).min(1.0);
     let (lw, lh) = (lw / l.k, lh / l.k);
     // the favourites as wide as the list, or as the room left of the window lets them
     let fcols = (1..=cols).rev().find(|&c| fav_w(c) <= lw - pw - 16.0 - dw).unwrap_or(1);
     let fw = fav_w(fcols);
     // the window in the middle of the room between the favourites and the list
-    let (left, top_y) = ((fw + (lw - dw - fw - pw) / 2.0).floor(), ((lh - ph) / 2.0).max(8.0).floor());
+    let (left, top_y) = ((fw + (lw - dw - fw - pw) / 2.0).floor(), ((lh - ph - band) / 2.0).max(8.0).floor() + band);
     l.panel = [left, top_y, pw, ph];
     if matches!(screen, Screen::Furnace(..)) {
         let w = MAKES.len() as f32 * hud::ADV * CARD_PX + 16.0;
@@ -1133,6 +1159,13 @@ fn the_screens_put_every_slot_apart_and_inside_the_panel() {
             }
         }
     }
+}
+
+/// What one machine of speed `speed` makes of `w` in a minute, and of what: how many of them a line needs is then a sum, no trial.
+fn each_minute(w: &engine::recipes::Work, speed: f32) -> String {
+    let n = w.a_minute(speed);
+    let list = |v: &mut dyn Iterator<Item = (u16, u16)>| v.map(|(i, k)| format!("{} {}", crate::factory::count(n * k as f32), ITEMS.name(i))).collect::<Vec<_>>().join(", ");
+    format!("One machine makes, each minute: {}\nfrom {}", list(&mut w.outputs()), list(&mut w.inputs()))
 }
 
 /// `s` in lines of at most `cols` characters, broken between words (a word longer than a line cut).
@@ -2178,6 +2211,7 @@ impl App {
         if RECIPES.furnace(self.world.block(b)).is_some() {
             self.furnace = Some((b, Default::default()));
         } else if BLOCKS.get(self.world.block(b)).is_some_and(|d| d.window.as_deref() == Some("chest")) {
+            self.doing = None;
             self.chest = Some((b, vec![None; items::CHEST_SLOTS]));
         } else if BLOCKS.get(self.world.block(b)).is_some_and(|d| d.window.as_deref() == Some("cutter")) {
             self.cutter = Some(crate::cutter::Cutter::new(b));
@@ -2436,8 +2470,29 @@ impl App {
         for (a, b, n) in moves {
             self.send_items((Holder::Ape, a as u16), (Holder::Ape, b as u16), n);
         }
+        // (what the pack lacks may lie in the chests round about: `fetched` lays it out then)
+        self.fetching = None;
+        if !lack.is_empty() && !self.creative {
+            self.fetching = Some((k, Instant::now(), engine::recipes::grid(&self.inv)));
+            self.link.send(ToServer::Fetch(r.name.clone()));
+        }
         self.lack = lack;
         self.recipe_view.close();
+    }
+
+    /// New slots from the server: the recipe whose parts were asked for is laid out, if all are here now and its grid is still open.
+    pub(crate) fn fetched(&mut self) {
+        let Some((k, since, grid)) = self.fetching else { return };
+        // (hands off once the player has gone on: a stack lifted, or the grid changed)
+        if since.elapsed().as_secs_f32() > FETCH_S || self.lifted.is_some() || grid != engine::recipes::grid(&self.inv) || self.menu != Some(Menu::Inventory) || !matches!(self.screen(), Screen::Inventory | Screen::Bench) {
+            self.fetching = None;
+        } else if let Some((moves, _)) = fill_plan(&self.inv, &RECIPES.rows[k], self.bench.is_some()).filter(|p| p.1.is_empty()) {
+            self.fetching = None;
+            self.lack.clear();
+            for (a, b, n) in moves {
+                self.send_items((Holder::Ape, a as u16), (Holder::Ape, b as u16), n);
+            }
+        }
     }
 
     /// Whether a row's Fill is drawn for card `c` (a grid recipe on a crafting screen), and whether it can fill
@@ -2831,7 +2886,7 @@ impl App {
                 // held until let go: a release here puts as the click did, a drag over more slots spreads
                 self.inv_drag = Some((right, vec![(h, i)]));
             }
-            (Some((fh, fi, n)), None) if !inside(l.panel, p) && !inside(l.dock, p) => {
+            (Some((fh, fi, n)), None) if !inside(l.panel, p) && !inside(l.dock, p) && !self.doing_shown().is_some_and(|d| inside(doing_box(l.panel, d).1, p)) => {
                 let k = if right { 1 } else { n };
                 self.put_items((fh, fi), (Holder::Ground, 0), k);
                 self.lifted = (right && n > 1).then_some((fh, fi, n - 1));
@@ -3343,6 +3398,12 @@ impl App {
         }
     }
 
+    /// The line over the open window of a holder, when there is one.
+    fn doing_shown(&self) -> Option<&str> {
+        let at = self.chest.as_ref()?.0;
+        self.doing.as_ref().filter(|d| d.0 == at && !d.1.is_empty()).map(|d| d.1.as_str())
+    }
+
     /// A window's crafting part: the grid's heading, its arrow and output (what the cells hold now); a furnace's
     /// window instead (`furnace_draw`). A new block window's kind draws its top part here.
     fn top_draw(&self, p: &mut hud::Paint, l: &Layout, season: (f64, f64), pointer: (f32, f32)) {
@@ -3361,7 +3422,16 @@ impl App {
             // (a yard's store has no block of its own where it is kept; it works as a pod pad does)
             let yard = self.store_aboard.is_none() && self.store.is_some() && c.is_some_and(|c| engine::rover::of_rack(c).is_none());
             let m = if yard { BLOCKS.id("pod pad") } else { c.map_or(engine::blocks::AIR, |c| self.store_block(c)) };
-            return head(p, l.craft[0], l.craft[1], holds(m));
+            head(p, l.craft[0], l.craft[1], holds(m));
+            if let Some(line) = self.doing_shown() {
+                let (rows, b) = doing_box(l.panel, line);
+                hud::cut(p, b[0], b[1], b[2], b[3], [0.03, 0.05, 0.08, 0.96]);
+                let ink = if line.starts_with("Needs") { hud::HUNGER } else { [0.8, 0.88, 0.94, 1.0] };
+                for (k, t) in rows.iter().enumerate() {
+                    p.text_px(b[0] + 12.0, b[1] + 6.0 + k as f32 * DOING_ROW, t, ink, small);
+                }
+            }
+            return;
         }
         // (the grid's own size says whether it is the bench's 3 x 3)
         let three = self.bench.is_some();
@@ -3623,6 +3693,29 @@ impl App {
                     if w.mould.is_some() {
                         lines.push(("the mould kept".into(), faint));
                     }
+                    // (last: where the lines before it take the room, the pointer over them still tells it; a boiler makes steam, not empty buckets)
+                    let of = if let Cat::Machine(k) = cat { Some(&RECIPES.furnaces[k]) } else { None };
+                    if !of.is_some_and(|d| engine::shaft::SHAFTS.of(d.block).is_some_and(|p| matches!(p.kind, engine::shaft::Kind::Engine { .. }))) {
+                        let speed = of.map_or(1.0, |d| d.speed);
+                        lines.push((format!("{} a minute", crate::factory::count(w.a_minute(speed) * w.out.1 as f32)), faint));
+                        if inside(r.text, pointer) {
+                            tip_of = Some((each_minute(w, speed), r.text));
+                        }
+                    }
+                }
+            }
+            // (what an assembler makes, at the speed of the one that is open)
+            if let Card::Craft(i) = card {
+                let open = self.furnace.as_ref().and_then(|f| RECIPES.furnace(self.world.block(f.0))).filter(|d| d.assembles);
+                let speed = open.map(|d| d.speed).or(RECIPES.rows[i].assembler.then_some(1.0));
+                if let Some((w, speed)) = RECIPES.assembly.get(&RECIPES.rows[i].name).and_then(|w| w.first()).zip(speed) {
+                    if open.is_some() {
+                        lines.clear();
+                    }
+                    lines.push((format!("{} a minute", crate::factory::count(w.a_minute(speed) * w.out.1 as f32)), faint));
+                    if inside(r.text, pointer) {
+                        tip_of = Some((each_minute(w, speed), r.text));
+                    }
                 }
             }
             let cols = (r.text[2] / (hud::ADV * small)) as usize;
@@ -3683,13 +3776,17 @@ impl App {
             let at = (v.row as f32 / rows.len() as f32).min(1.0 - part);
             p.rect(t[0], t[1] + t[3] * at, t[2], (t[3] * part).max(10.0), [CYAN[0], CYAN[1], CYAN[2], 0.8], 0);
         }
-        // a tab's or the "+"'s name beside it
+        // a tab's or the "+"'s name beside it, or what a recipe makes in a minute
         if let Some((s, b)) = tip_of {
-            let tw = s.chars().count() as f32 * hud::ADV * small + 20.0;
-            let (x, y) = tip_place(b, tw, 26.0, [0.0, 0.0, p.w, p.h]);
-            hud::glass(p, x, y, tw, 26.0);
-            p.rect(x, y, 2.0, 26.0, CYAN, 0);
-            p.text_px(x + 10.0, y + 5.0, &s, [0.97, 0.97, 0.97, 1.0], small);
+            let lines: Vec<String> = s.split('\n').flat_map(|s| wrap(s, 60)).collect();
+            let tw = lines.iter().map(|s| s.chars().count()).max().unwrap_or(0) as f32 * hud::ADV * small + 20.0;
+            let th = 8.0 + TEXT_LH * lines.len() as f32;
+            let (x, y) = tip_place(b, tw, th, [0.0, 0.0, p.w, p.h]);
+            hud::glass(p, x, y, tw, th);
+            p.rect(x, y, 2.0, th, CYAN, 0);
+            for (k, s) in lines.iter().enumerate() {
+                p.text_px(x + 10.0, y + 5.0 + TEXT_LH * k as f32, s, [0.97, 0.97, 0.97, 1.0], small);
+            }
         }
     }
 
@@ -3985,7 +4082,9 @@ impl App {
                 (Some(w), false) if sun => (format!("{:.0} °C, needs {:.0} °C", f.heat, w.heat), [1.0, 0.7, 0.35, 1.0]),
                 // (heated by wire: its heat first)
                 (Some(w), true) if def.powered && f.heat < w.heat => (format!("Heating to {:.0} °C", w.heat), [1.0, 0.7, 0.35, 1.0]),
-                (Some(_), true) => (format!("Working {:.0} %", done * 100.0), [0.55, 0.9, 0.5, 1.0]),
+                // (at its full power: how much of it a machine gets is not told to a window; one that waits on a geyser or a vent says no number)
+                (Some(_), true) if place.is_some() => (format!("Working {:.0} %", done * 100.0), [0.55, 0.9, 0.5, 1.0]),
+                (Some(w), true) => (format!("Working {:.0} %, up to {} a minute", done * 100.0, crate::factory::count(w.a_minute(def.speed) * w.out.1 as f32)), [0.55, 0.9, 0.5, 1.0]),
                 (Some(_), false) => (match (by_wire(def), engine::shaft::SHAFTS.of(def.block).is_some()) {
                     (true, true) => "Needs a shaft or wired power",
                     (true, false) => "Needs power by wire",
@@ -4050,7 +4149,7 @@ impl App {
             Some(w) if boiler && f.heat >= w.heat => format!("Steam up, water for {:.0} s", water * w.secs),
             None if boiler && f.slots[engine::furnace::OUT].is_some() => "Take the empty bucket out".into(),
             None if boiler => "Put in a water bucket".into(),
-            Some(w) if f.heat >= w.heat => format!("Working {:.0} %", done * 100.0),
+            Some(w) if f.heat >= w.heat => format!("Working {:.0} %, {} a minute", done * 100.0, crate::factory::count(w.a_minute(def.speed) * w.out.1 as f32)),
             Some(w) if flame.is_some_and(|h| w.heat > h + def.blast.map_or(0.0, |b| b.1)) => hotter_fuel(def, w.heat),
             // hotter than its fuel burns by itself: a blast furnace with no bellows turning beside it (ADR 0399)
             Some(w) if flame.is_some_and(|h| w.heat > h) && !blown => "Needs turning bellows".into(),
@@ -4570,6 +4669,20 @@ pub(crate) fn glow_colour(c: f32) -> [f32; 4] {
     [rgb[0], rgb[1], rgb[2], 1.0]
 }
 
+/// What a machine makes in a minute, from what, at its speed; the longest of them fits a small screen.
+#[test]
+fn a_recipe_says_what_a_minute_makes() {
+    let w = &RECIPES.assembly["conveyor"][0];
+    let n = |k: u16, speed: f32| crate::factory::count(k as f32 * 60.0 * speed / w.secs);
+    let said = each_minute(w, 4.0);
+    assert!(said.starts_with(&format!("One machine makes, each minute: {} conveyor\nfrom {} ", n(w.out.1, 4.0), n(w.input.1, 4.0))), "{said}");
+    assert_ne!(said, each_minute(w, 1.0));
+    for w in RECIPES.works.iter().chain(RECIPES.assembly.values().flatten()) {
+        let lines: Vec<String> = each_minute(w, 1.0).split('\n').flat_map(|s| wrap(s, 60)).collect();
+        assert!(lines.len() <= 7, "{lines:?}");
+    }
+}
+
 /// ADR 0114 second round: a tooltip of `w` x `h` beside slot `b`, never over it nor over a heading (which stand
 /// over a section's first row): right of the slot, its middle at the slot's, else left of it at the panel's right
 /// edge; held inside `panel`.
@@ -4644,43 +4757,11 @@ fn a_tooltip_says_a_tools_uses_and_what_a_pack_opens() {
     assert_eq!(tip(Holder::Ground, Stack::new(granite, 1)), None);
 }
 
+/// How long after a recipe's parts were asked for out of the chests they are still laid out as they come, s.
+const FETCH_S: f32 = 3.0;
+
 /// The red of a grid cell, or a pattern's cell, whose item the slots lack.
 const RED: [f32; 4] = [0.5, 0.1, 0.09, 0.9];
-
-/// Fill (ADR 0140): the moves, (from, to, n) within the ape's slots in order, that lay one make of
-/// `r` in the grid from its top left: first what lies in a cell the pattern does not want there goes back into the
-/// usable slots, then one of a wanted item from them into each pattern cell not holding one already. Also the cells
-/// whose items the slots lack; with any lacking nothing moves at all (the developer, 2026-11-30). None when `r` needs the bench and only the 2 x 2 is open.
-pub(crate) fn fill_plan(slots: &[Slot], r: &Recipe, three: bool) -> Option<(Vec<(usize, usize, u16)>, Vec<usize>)> {
-    if r.bench() && !three {
-        return None;
-    }
-    let want = |k: usize| (k / 3 < r.h && k % 3 < r.w).then(|| r.cells[k / 3 * r.w + k % 3].as_ref()).flatten();
-    let (mut s, mut moves, mut lack) = (slots.to_vec(), Vec::new(), Vec::new());
-    for k in 0..CRAFT {
-        let at = CRAFT_AT + k;
-        let Some(st) = s[at].filter(|st| !want(k).is_some_and(|any| any.contains(&st.item))) else { continue };
-        let room = |t: Slot| t.is_some_and(|t| t.item == st.item && t.payload == st.payload && t.n + st.n <= ITEMS.stack(t.item));
-        let to = items::usable(&s).find(|&j| room(s[j])).or_else(|| items::usable(&s).find(|&j| s[j].is_none()));
-        if let Some(j) = to.filter(|&j| items::shift(&mut s, at, None, j, st.n)) {
-            moves.push((at, j, st.n));
-        }
-    }
-    for k in 0..CRAFT {
-        let Some(any) = want(k).filter(|_| s[CRAFT_AT + k].is_none()) else { continue };
-        // (a stack partly used, a full bucket or a drawn-from tank, makes nothing: `recipes::make`)
-        let whole = |t: Stack| t.payload == 0 || items::tool(Some(t)).is_some();
-        match items::usable(&s).find(|&j| s[j].is_some_and(|t| any.contains(&t.item) && whole(t))) {
-            Some(j) if items::shift(&mut s, j, None, CRAFT_AT + k, 1) => moves.push((j, CRAFT_AT + k, 1)),
-            _ => lack.push(k),
-        }
-    }
-    // a piece missing: nothing moved at all, only the lacking cells marked (the developer, 2026-11-30)
-    if !lack.is_empty() {
-        moves.clear();
-    }
-    Some((moves, lack))
-}
 
 #[test]
 fn fill_lays_a_recipe_from_the_slots_and_marks_what_is_lacking() {
@@ -4706,6 +4787,18 @@ fn fill_lays_a_recipe_from_the_slots_and_marks_what_is_lacking() {
     items::give(&mut s, Stack::new(id("copper pick head"), 1));
     s[CRAFT_AT + 4] = Some(Stack::new(id("flint"), 2));
     assert_eq!(fill_plan(&s, pick, false), Some((vec![], vec![3])));
+    // two flint in one cell of the grid do for its two; a cell that can't be cleared is lacking
+    let bench = RECIPES.named("workbench").unwrap();
+    let mut s = items::ape();
+    items::give(&mut s, Stack::new(id("log"), 2));
+    s[CRAFT_AT] = Some(Stack::new(id("flint"), 2));
+    let (moves, lack) = fill_plan(&s, bench, false).unwrap();
+    assert!(lack.is_empty() && moves.contains(&(CRAFT_AT, CRAFT_AT + 1, 1)), "{moves:?}");
+    s[CRAFT_AT] = Some(Stack::new(id("stick"), 1));
+    for k in items::usable(&s.clone()) {
+        s[k] = Some(Stack::new(id("log"), ITEMS.stack(id("log"))));
+    }
+    assert_eq!(fill_plan(&s, bench, false).unwrap(), (vec![], vec![0, 1]));
     // any log for the workbench's two log cells, from two kinds, the flint over them (ADR 0213)
     let mut s = items::ape();
     items::give(&mut s, Stack::new(id("oak log"), 1));
