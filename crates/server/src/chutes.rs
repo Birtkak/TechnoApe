@@ -22,8 +22,13 @@ const RUN: usize = 64;
 
 /// The longest belt followed to its end.
 const LONG: usize = 256;
-/// Ticks between looks at where belts start and at what lies loose on them, and between tellings of all that is near.
+/// Ticks between looks at where belts start and at what lies loose on them.
 const LOOK: u64 = TICK_HZ as u64 / 4;
+/// The tick of a `LOOK` it is done at.
+const LATE: u64 = 3;
+/// Up to so many ticks more than one a thing waits at the end of a belt before what had no room for it is asked again.
+const AGAIN: u64 = TICK_HZ as u64 / 5;
+/// Ticks between tellings of all that is near.
 const TELL: u64 = 2 * TICK_HZ as u64;
 /// How far from a player belts are told, m: further than a pile is drawn.
 const TOLD_M: f64 = 80.0;
@@ -90,7 +95,7 @@ impl Did {
     }
     fn take(&mut self, belts: &mut Belts, b: Block, lane: usize, k: usize) {
         if let Some(i) = belts.take(b, lane, k) {
-            self.0.push((b, lane as u8, Change::Gone(i.told().0)));
+            self.0.push((b, lane as u8, Change::Gone(i.at())));
         }
     }
 }
@@ -241,12 +246,13 @@ impl Server {
     fn served(&self, b: Block) -> Option<Served> {
         let f = funnel(self.world.block(b))?;
         let cell = |d: glam::IVec3| Block { pos: b.pos + d, ..b };
+        // (nothing goes through a tunnel's lid, nor out of its way in: what is under the ground lies in there)
         let belt = |c: Block| runs(self.world.block(c)).is_some();
         let (under, front) = (cell(-glam::IVec3::Z), cell(-f.back));
-        let on = belt(under);
+        let on = belt(under) && engine::belt::tunnel(self.world.block(under)).is_none();
         let holder = |c: Block| Some(if f.fills { self.down_chutes(c) } else { engine::multiblocks::of(&self.world, c).unwrap_or(c) }).filter(|c| self.holds(*c).is_some());
         let holders = if on { [holder(cell(f.back - glam::IVec3::Z)), holder(cell(f.back))] } else { [holder(cell(f.back)), None] };
-        Some(Served { fills: f.fills, back: f.back, holders, belt: if on { Some((under, true)) } else { belt(front).then_some((front, false)) }, front })
+        Some(Served { fills: f.fills, back: f.back, holders, belt: if on { Some((under, true)) } else { (belt(front) && !(f.fills && engine::belt::tunnel(self.world.block(front)) == Some(false))).then_some((front, false)) }, front })
     }
 
     /// The holders the last belt of a line, at `b` running `d`, brings to by itself: the cell ahead of it and the one over that, or under their
@@ -266,7 +272,8 @@ impl Server {
             }
             let takes = |f: Block, on: bool| self.served(f).filter(|s| s.fills && s.belt == Some((c, on))).and_then(|s| s.holders.into_iter().flatten().next());
             let over = takes(Block { pos: c.pos + glam::IVec3::Z, ..c }, true);
-            let next = Block { pos: c.pos + d, ..c };
+            // (a tunnel with no way out brings nothing anywhere)
+            let (next, _) = engine::belt::onto(&self.world, c, d)?;
             let Some(n) = self.world.turning.get(&next).and_then(|_| runs(self.world.block(next))) else {
                 let ahead = takes(next, false).or_else(|| self.ahead(c, d).find(|h| self.holds(*h).is_some()));
                 // (a funnel over it and something before it: either may take)
@@ -286,7 +293,8 @@ impl Server {
         let (mut coming, mut b, mut d) = (Vec::new(), at, d);
         for _ in 0..LONG {
             coming.extend(belts.cells.get(&b).into_iter().flatten().flatten().map(|i| i.stack));
-            b.pos += d;
+            let Some((next, _)) = engine::belt::onto(&self.world, b, d) else { break };
+            b = next;
             let Some(n) = engine::belt::runs(self.world.block(b)) else { break };
             d = n;
         }
@@ -312,7 +320,8 @@ impl Server {
         let mut did = Did::default();
         if !self.world.turning.is_empty() || !self.world.belts.is_empty() {
             let mut belts = std::mem::take(&mut self.world.belts);
-            if self.tick.is_multiple_of(LOOK) {
+            // (off the ticks at which the power, the furnaces and all else that goes by the second are stepped)
+            if self.tick % LOOK == LATE {
                 self.look_at_belts(&mut belts, &mut did);
             }
             let told = std::cell::RefCell::new(&mut did);
@@ -321,12 +330,23 @@ impl Server {
             for s in belts.step(&self.world, (1.0 / TICK_HZ) as f32).into_iter().rev() {
                 let i = belts.cells[&s.at][s.lane][s.k];
                 let Some(d) = engine::belt::runs(self.world.block(s.at)) else { continue };
+                if engine::belt::tunnel(self.world.block(s.at)) == Some(false) {
+                    continue;
+                }
                 if s.gate {
                     self.sort(&mut belts, &mut did, s, i, d);
                 } else {
+                    // (hundreds stand at the ends of a big factory, and each asking costs what the holder has slots)
+                    if self.full_ends.get(&(s.at, s.lane)).is_some_and(|e| e.0 == i.stack && self.tick < e.1) {
+                        continue;
+                    }
                     let ahead: Vec<Block> = self.ahead(s.at, d).collect();
                     if ahead.into_iter().any(|h| self.fill(h, i.stack) == 0) {
                         did.take(&mut belts, s.at, s.lane, s.k);
+                    } else {
+                        // (each its own while, another every time: not all on one tick, and of two at one holder neither always first)
+                        let wait = 2 + cell_hash(s.at, 2 * self.tick + s.lane as u64) % AGAIN;
+                        self.full_ends.insert((s.at, s.lane), (i.stack, self.tick + wait));
                     }
                 }
             }
@@ -393,7 +413,7 @@ impl Server {
                 did.take(belts, s.at, s.lane, s.k);
             } else {
                 belts.cells.get_mut(&s.at).unwrap()[s.lane][s.k].past = true;
-                did.0.push((s.at, s.lane as u8, Change::Past(i.told().0)));
+                did.0.push((s.at, s.lane as u8, Change::Past(i.at())));
             }
             if picks.is_none() {
                 if aside { self.split.remove(&key(s.at)) } else { self.split.insert(key(s.at)) };
@@ -407,7 +427,8 @@ impl Server {
         let mut lost: Vec<Block> = belts.cells.keys().copied().filter(|b| self.world.loaded(b.body as usize) && engine::belt::runs(self.world.block(*b)).is_none()).collect();
         lost.sort_unstable_by_key(|b| key(*b));
         for b in lost {
-            let mut slots: Vec<Slot> = vec![None; 2 * (1.0 / GAP) as usize + 2];
+            let long = belts.cells[&b].iter().map(Vec::len).sum();
+            let mut slots: Vec<Slot> = vec![None; long];
             for i in belts.cells.remove(&b).unwrap().iter().flatten() {
                 items::give(&mut slots, i.stack);
             }
@@ -421,6 +442,10 @@ impl Server {
             let Some(l) = r.loose.as_mut().filter(|l| l.mark == 0) else { continue };
             let b = self.world.block_at(r.pos - phys::up(&self.world, r.pos) * 0.35);
             let Some(d) = self.world.turning.get(&b).and_then(|_| engine::belt::runs(self.world.block(b))) else { continue };
+            // (not onto the way out, whose lanes begin under the ground)
+            if engine::belt::tunnel(self.world.block(b)) == Some(true) {
+                continue;
+            }
             let (s, across) = engine::belt::along(&self.world, b, d, r.pos);
             let s = (s as f32).clamp(0.0, if self.shows(b) > 0 { GATE } else { 0.9 });
             let lane = (across < 0.5) as usize;
@@ -439,30 +464,33 @@ impl Server {
         none.into_iter().for_each(|id| drop(rigid.remove(id)));
         less.into_iter().for_each(|id| rigid.changed(id));
         self.world.rigid = rigid;
-        if !self.tick.is_multiple_of(2 * LOOK) {
+        if self.tick % (2 * LOOK) != LATE {
             return;
         }
-        let mut starts: Vec<(Block, glam::IVec3)> = self.world.turning.keys().filter_map(|b| Some((*b, runs(self.world.block(*b))?))).collect();
-        // (in the same order on every run)
-        starts.sort_unstable_by_key(|b| key(b.0));
+        self.full_ends.retain(|_, e| e.1 > self.tick);
+        // (a tunnel's way out starts at its way in, whatever stands behind it)
+        let begins = |m: u16| runs(m).filter(|_| engine::belt::tunnel(m) != Some(true));
         let loader = |at: Block, d: glam::IVec3, from: [Option<Block>; 2], (s, side, lane): (f32, i8, Option<usize>)| {
             from.iter().flatten().next()?;
             let to = self.belt_end(at, d);
             Some(Loader { at, from, s, side, lane, to, may: to.and_then(|t| self.may_bring(belts, at, d, from, t)), idle: false })
         };
-        let mut loaders: Vec<Loader> = starts
-            .into_iter()
-            .filter_map(|(at, d)| {
+        // (what stands behind it first, air or a belt behind most: few are left to put in order)
+        let mut starts: Vec<(Block, glam::IVec3, [Option<Block>; 2])> = (self.world.turning.keys())
+            .filter_map(|&at| {
+                let d = begins(self.world.block(at))?;
                 let old = || self.old_ends.contains(&(key(at), true));
-                // (air and belts first: that is all there is behind most)
                 let from = [0, 1].map(|z| Block { pos: at.pos - d + glam::IVec3::Z * z, ..at }).map(|c| {
                     let m = self.world.block(c);
                     let some = m != AIR && runs(m).is_none() && (!stores(m) || old());
                     some.then(|| engine::multiblocks::of(&self.world, c).unwrap_or(c)).filter(|c| self.holds(*c).is_some())
                 });
-                loader(at, d, from, (0.0, 0, None))
+                from.iter().any(Option::is_some).then_some((at, d, from))
             })
             .collect();
+        // (in the same order on every run)
+        starts.sort_unstable_by_key(|b| key(b.0));
+        let mut loaders: Vec<Loader> = starts.into_iter().filter_map(|(at, d, from)| loader(at, d, from, (0.0, 0, None))).collect();
         let mut takers = Vec::new();
         for k in &self.funnels {
             // (one a signal holds lets all by, and gives nothing)
@@ -596,7 +624,7 @@ impl Server {
         }
         // (a funnel with no belt but a holder before it passes as a chute does)
         // (most stand on a belt: those are passed over at the first look)
-        let on_belt = |b: Block| runs(self.world.block(Block { pos: b.pos - glam::IVec3::Z, ..b })).is_some();
+        let on_belt = |b: Block| Some(self.world.block(Block { pos: b.pos - glam::IVec3::Z, ..b })).is_some_and(|m| runs(m).is_some() && engine::belt::tunnel(m).is_none());
         let alone = self.funnels.iter().filter(|k| !self.told_to_wait(**k)).map(|k| unkey(*k)).filter(|b| self.world.loaded(b.body as usize) && !on_belt(*b));
         let between: Vec<Served> = alone.filter_map(|b| self.served(b).filter(|f| f.belt.is_none())).collect();
         for f in between {

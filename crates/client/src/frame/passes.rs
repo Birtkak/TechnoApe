@@ -545,7 +545,7 @@ impl App {
         sc_cut!(4);
         // from over the clouds: no water or glass is shaded where they hide it whole (not with anything drawn after that
         // tests this depth: the gas, its cells, the outline); `clouds_hide=0` shades it all
-        if !under && clouds_seen && clouds_half && gas.is_empty() && self.gas_n == 0 && self.ghost_n == 0 && self.plan_n == 0 && self.models.ghosts.is_empty() && self.args.get("clouds_hide", 1) == 1 {
+        if !under && clouds_seen && clouds_half && gas.is_empty() && self.gas_n == 0 && self.overlays.count() == [0; 2] && self.ghost_n == 0 && self.plan_n == 0 && self.models.ghosts.is_empty() && self.args.get("clouds_hide", 1) == 1 {
             gi.clouds_hide(&mut rp);
             rp.set_bind_group(0, &gpu.bind, &[]);
         }
@@ -592,6 +592,14 @@ impl App {
         }
         rp.set_bind_group(0, &gpu.bind, &[]);
         self.flames.draw(&gpu.device, &mut rp, tgbuf, under.then_some(false));
+        // the overlays' marks: behind walls first, faint, then what is in sight: the solid ones, which hide those
+        // behind them, and the shells round machines, which hide nothing
+        let marks = self.overlays.count();
+        for (pipe, kind) in [(0, 0), (0, 1), (1, 0), (2, 1)].into_iter().filter(|p| marks[p.1] > 0 && !bare) {
+            rp.set_pipeline(&gpu.mark_pipelines[pipe]);
+            rp.set_vertex_buffer(0, gpu.mark_bufs[kind].borrow().slice(..));
+            rp.draw(0..marks[kind], 4..5);
+        }
         if self.gas_n > 0 && !bare {
             rp.set_pipeline(&gpu.gas_pipeline);
             rp.set_vertex_buffer(0, gpu.gas_buf.borrow().slice(..));

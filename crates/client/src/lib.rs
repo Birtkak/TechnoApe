@@ -9,6 +9,7 @@ mod avatar;
 pub mod audio;
 mod bench;
 mod alarms;
+mod overlays;
 mod ambience;
 mod flame;
 mod glints;
@@ -16,6 +17,8 @@ mod falls;
 mod ball;
 mod path;
 mod signals;
+mod signs;
+mod sleep;
 mod watch;
 mod body;
 mod book;
@@ -30,6 +33,7 @@ pub mod frame;
 mod factory;
 pub mod fx;
 mod gestures;
+mod pings;
 mod gi;
 mod ground;
 mod globe;
@@ -54,7 +58,9 @@ mod modes;
 pub mod models;
 mod photo;
 mod pins;
+mod planner;
 mod stores;
+mod tally;
 mod piles;
 mod ragdoll;
 mod rigid;
@@ -282,6 +288,13 @@ impl ApplicationHandler for App {
                 let types = text.as_ref().is_some_and(|t| !t.chars().any(char::is_control));
                 if (self.menu.is_some() || self.texting()) && !types && self.rebind.is_none() && self.settings.acts_of(Bind::Key(code)).any(|a| a == settings::Act::Shot) {
                     self.photo_grab |= state == ElementState::Pressed && !repeat && self.loaded_at.is_some();
+                    return;
+                }
+                // (held since before a line was opened, a walking key would fill it)
+                if state == ElementState::Pressed && !repeat {
+                    self.text_key = self.texting().then_some(code);
+                }
+                if self.texting() && repeat && self.text_key != Some(code) {
                     return;
                 }
                 if self.texting() {
@@ -1232,6 +1245,7 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, mut window: O
         seat_told: None,
         store_aboard: None,
         voyage: None,
+        crossed: ([0; 2], 0.0),
         berth: None,
         dozed: 0.0,
         helm: None,
@@ -1249,6 +1263,7 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, mut window: O
         blades_at: std::time::Instant::now(),
         shipcheck: Default::default(),
         landing: Default::default(),
+        side_taken: false,
         mirror: None,
         print_eye: (DVec3::ZERO, DVec3::X),
         ghost_mirror: None,
@@ -1308,6 +1323,7 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, mut window: O
         dig_on: None,
         repeat: None,
         scoop: None,
+        bucket_asked: Vec::new(),
         eating: false,
         inv_told: false,
         window_moved: false,
@@ -1347,6 +1363,8 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, mut window: O
         store: None,
         drill: None,
         signals: Default::default(),
+        signs: Default::default(),
+        text_key: None,
         screen: None,
         cutter: None,
         designs: Vec::new(),
@@ -1387,7 +1405,7 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, mut window: O
         ghost_plan: Vec::new(),
         ghost_site: None,
         ghost_n: 0,
-        gas_view: false,
+        overlays: Default::default(),
         gas_cells: Vec::new(),
         gas_open: (None, Vec::new()),
         gas_dirty: false,
@@ -1444,11 +1462,16 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, mut window: O
         home: waypoint_file.as_deref().and_then(|f| std::fs::read_to_string(f).ok()).and_then(|t| nav::parse_home(&t)),
         waypoints: waypoint_file.as_deref().and_then(|f| std::fs::read_to_string(f).ok()).map_or(Vec::new(), |t| nav::parse(&t)),
         marks: Vec::new(),
+        pings: Vec::new(),
+        ping_due: false,
+        ping_told: false,
         book: Default::default(),
         guide: Default::default(),
         globe,
         factory: Default::default(),
         stores: Default::default(),
+        tally: None,
+        tally_asked: None,
         alarms: Default::default(),
         waypoint_file,
         waypoints_back: Menu::Pause,

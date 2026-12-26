@@ -130,6 +130,29 @@ fn a_ship_lifts_off_with_all_aboard_and_lands_as_blocks() {
     assert!(!phys::blocked(&s.world, s.clients[1].phys.pos), "nobody stands in a wall");
 }
 
+/// A wing that reaches past the launch pad stays behind, and the checklist says so before the lift-off; what else touches the ship is no part of it.
+#[test]
+fn a_part_off_the_launch_pad_is_told_of() {
+    let line = |wing: std::ops::RangeInclusive<i32>, off: &str| {
+        let (mut s, l) = server_with(1);
+        let helm = built(&mut s);
+        // (the hull's wall is three blocks from the helm on that side, the pad's edge five)
+        for y in wing {
+            s.world.set_block(Block { pos: helm.pos + IVec3::new(0, y, 0), ..helm }, BLOCKS.id(if y > 4 { off } else { "ship hull" }));
+        }
+        l[0].send(ToServer::Use(helm));
+        run(&mut s, 0.2);
+        assert_eq!(s.ships.len(), 1, "{:?}", chat(&l[0]));
+        let list = drain(&l[0]).into_iter().filter_map(|m| if let ToClient::LiftOff(engine::liftoff::Told::List(v)) = m { Some(v) } else { None }).next_back().unwrap();
+        list.into_iter().find(|c| c.name == "Whole ship").map(|c| (c.go, c.say))
+    };
+    let (go, say) = line(3..=7, "ship hull").expect("told");
+    assert!(go == engine::liftoff::Go::Care && say.starts_with("3 blocks next to it stand off the launch pad"), "{say}");
+    assert_eq!(line(3..=4, "ship hull"), None, "all of it on the pad");
+    assert_eq!(line(5..=7, "ship hull"), None, "not joined to it");
+    assert_eq!(line(3..=7, "planks"), None, "the way up to it");
+}
+
 /// The autopilot takes it to Luna by itself in the trip's minutes, the ones aboard with it, and lands it; it is saved on the way.
 #[test]
 fn the_autopilot_flies_to_luna_and_lands() {
@@ -201,7 +224,7 @@ fn the_autopilot_flies_to_luna_and_lands() {
             run(&mut s, 1.5);
             let told = drain(&l[0]);
             assert_eq!(slots(&told).unwrap()[5].unwrap().n, 7);
-            assert!(told.iter().any(|m| matches!(m, ToClient::Voyage { to, eta, .. } if *to == luna as u16 && *eta > 10.0)), "how long yet");
+            assert!(told.iter().any(|m| matches!(m, ToClient::Voyage { to, eta, way, gone, .. } if *to == luna as u16 && *way == [0, luna as u16] && *eta > 10.0 && *gone > 0.0 && *gone < 1.0)), "how long yet");
             assert!(feet.distance(s.clients[0].phys.pos) > 1000.0, "all the while it flies");
         }
         if t == 60.0 {
@@ -2618,6 +2641,70 @@ fn reaching_another_world_is_told_as_the_moment_it_is() {
     assert!(s.untrodden(luna, true));
     engine::journal::JOURNAL.been(&mut s.clients[1].journal, engine::journal::Place::Body(luna));
     assert!(!s.untrodden(luna, true));
+}
+
+/// On another world the ship says whether it gets home: as it lands, and on the checklist, with how many canisters it is short of; and so many are enough.
+#[test]
+fn a_ship_on_another_world_says_whether_it_gets_home() {
+    use engine::liftoff::{Check, Go, Told};
+    let (mut s, l, luna) = ship_for_luna_of(1);
+    let l = &l[0];
+    l.send(ToServer::Bound(Some(luna as u16)));
+    let mut t = 0.0;
+    let mut got = Vec::new();
+    while !s.ships.is_empty() && t < 900.0 {
+        if let Some(c) = s.ships[0].cross.as_mut().filter(|c| c.gone < c.all - 3.0) {
+            c.gone = c.all - 3.0;
+        }
+        run(&mut s, 0.5);
+        got.extend(drain(l));
+        t += 0.5;
+    }
+    let home = |v: &[Check]| v.iter().find(|c| c.name == "Way home").cloned();
+    let told = got.iter().find_map(|m| if let ToClient::LiftOff(Told::Arrived { outside, .. }) = m { Some(home(outside)) } else { None });
+    println!("{told:?}");
+    // (the ready-made ship flies there one way, as its pilot was told before)
+    assert_eq!(told.expect("it landed").expect("and says so").go, Go::Care);
+    let on = s.world.frame_at(s.clients[0].phys.pos);
+    let cells: Vec<_> = s.snapshot().edits.iter().filter(|e| e.0.body as usize == on).cloned().collect();
+    let helm = cells.iter().find(|e| engine::ship::is_helm(e.1)).unwrap().0;
+    // sits down with `kg` in its tanks and up again: the lines of the list
+    let mut sit = |kg: f64| {
+        let mut kg = kg;
+        for e in cells.iter().filter(|e| e.1 == BLOCKS.id("fuel tank")) {
+            s.tanks.insert(key(e.0), kg.min(1000.0));
+            kg = (kg - 1000.0).max(0.0);
+        }
+        drain(l);
+        s.clients[0].phys.pos = s.world.block_centre(Block { pos: helm.pos - IVec3::X, ..helm });
+        l.send(ToServer::Use(helm));
+        run(&mut s, 1.5);
+        assert_eq!(s.ships.len(), 1, "{:?}", chat(l));
+        let list = drain(l).into_iter().rev().find_map(|m| if let ToClient::LiftOff(Told::List(v)) = m { Some(v) } else { None }).expect("a list");
+        // the same ship on a world its engines have no way home from: no canister is asked for
+        let mut far = s.world.rigid.get(s.ships[0].body).unwrap().clone();
+        let far_off = s.world.rows.iter().position(|r| r.name == "Callisto").unwrap();
+        far.pos = s.world.bodies[far_off].centre + DVec3::Z * (s.world.bodies[far_off].radius + 5.0);
+        let lost = s.way_home(&s.ships[0], &far).unwrap();
+        assert!(lost.go == Go::Care && lost.say.starts_with("this ship does not get to Terra") && !lost.say.contains("canister"), "{lost:?}");
+        // (and its autopilot, asked to go, agrees)
+        l.send(ToServer::Bound(Some(0)));
+        s.tick();
+        assert_eq!(s.ships[0].to.is_some(), home(&list).unwrap().go == Go::Go, "{list:?}");
+        let (id, seat) = (s.ships[0].body, s.ships[0].helm);
+        l.send(ToServer::Touch { id, at: seat.to_array() });
+        run(&mut s, 5.0);
+        assert!(s.ships.is_empty(), "up again");
+        list
+    };
+    let list = sit(250.0);
+    println!("{list:?}");
+    let short = home(&list).unwrap();
+    assert!(short.go == Go::Care && !list.iter().any(|c| c.name == "Reach"), "{list:?}");
+    let n: f64 = short.say.split(' ').nth(1).unwrap().parse().expect("a number of canisters");
+    assert!(short.say.contains("more propellant canisters to fly to Terra") && (2.0..296.0).contains(&n), "{short:?}");
+    assert_eq!(home(&sit(250.0 + n * 250.0)).unwrap().go, Go::Go, "so many are enough");
+    assert_eq!(home(&sit(250.0 + (n - 1.0) * 250.0)).unwrap().say, "needs 1 more propellant canister to fly to Terra");
 }
 
 /// The autopilot flies to another world as real ships go: into an orbit, round to the far side, a burn along its way, and there a burn against it, some way

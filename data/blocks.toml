@@ -148,7 +148,7 @@ colour = [0.86, 0.86, 0.84]
 [[block]]
 id = 8
 name = "sand"
-tip = ["Lies on beaches, in deserts and in shallow water", "yellow: Four with one limestone rubble make glass"]
+tip = ["Lies on beaches, in deserts and in shallow water", "yellow: Four with shells or limestone rubble make glass"]
 hardness = 0.6
 tool = "shovel"
 loose = true
@@ -2283,6 +2283,7 @@ metal = 0.3
 [[block]]
 id = 341
 name = "solar tracker"
+model = "solar tracker"
 hardness = 1.5
 tool = "pick"
 loose = true
@@ -12230,3 +12231,33 @@ density = 150.0
 colour = [0.85, 0.85, 0.83]
 pattern = "plain"
 # --- End of decoration by age.
+
+# The belt tunnel ([draft]; crates/engine/src/belt.rs `other_end`): a belt's way under up to seven blocks and out again. One thing, two blocks: put down, it is
+# the way in, or the way out of one that still lacks it (`belt::lay_tunnel`).
+[[block]]
+id = 439
+name = "belt tunnel"
+model = "belt tunnel"
+tip = ["Takes a belt under up to 7 blocks", "Set one down, then the next further on: that is the way out"]
+turns = [440, 441, 442]
+hardness = 2.0
+tool = "axe"
+loose = true
+sound = "metal"
+colour = [0.32, 0.33, 0.35]
+colour2 = [0.72, 0.47, 0.11]
+pattern = "planks"
+
+[[block]]
+id = 443
+name = "belt tunnel out"
+model = "belt tunnel out"
+turns = [444, 445, 446]
+drops = "belt tunnel"
+hardness = 2.0
+tool = "axe"
+loose = true
+sound = "metal"
+colour = [0.32, 0.33, 0.35]
+colour2 = [0.72, 0.47, 0.11]
+pattern = "planks"

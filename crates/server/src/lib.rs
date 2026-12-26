@@ -27,7 +27,7 @@ use engine::vitals::{self, Vitals};
 use glam::DVec3;
 use serde::{Deserialize, Serialize};
 use save::{Save, Saved};
-use std::collections::{BTreeMap, BTreeSet, HashMap, VecDeque};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet, VecDeque};
 use std::io::{BufWriter, Write};
 use std::path::Path;
 use std::sync::mpsc::{channel, Receiver};
@@ -42,8 +42,11 @@ mod wreck;
 mod stage;
 mod cutter;
 mod factory;
+mod acidrain;
+mod hurricane;
 mod alarms;
 mod lights;
+mod overlay;
 mod farm;
 mod roles;
 mod furnaces;
@@ -53,6 +56,7 @@ mod power;
 mod shafts;
 mod signals;
 mod boilers;
+mod pings;
 mod pipes;
 mod carts;
 mod dials;
@@ -111,6 +115,7 @@ mod tide;
 mod weight;
 mod arrival;
 mod stores;
+mod tally;
 mod street;
 pub use replay::*;
 
@@ -428,6 +433,8 @@ struct Client {
     told_gauge: Option<engine::cooling::Gauge>,
     /// Why the machine it looks at stands still, as last sent (`ToClient::Needs`).
     told_needs: Option<(engine::factory::Why, u16)>,
+    /// The overlays it has on ([draft], `overlay`).
+    shown: overlay::Shown,
     /// The screen whose panel it has open ([draft], `ToClient::Screen`).
     screen: Option<Block>,
     /// The factory overview it has open (ADR 0592, `ToServer::Factory`): on which body, None the nearest, and the item its graph is of; and the tick it was last told.
@@ -507,6 +514,10 @@ struct Client {
     crust: Option<(Block, u32)>,
     /// The vent whose area it is in, by body and vent (`run_vents`): told as it comes in.
     vent: Option<(usize, usize)>,
+    /// The world and what it was told of the acid rain there (`acid_rain`): 0 nothing or over, 1 it rains, 2 it comes.
+    acid: (usize, u32),
+    /// What it was told of a hurricane where it is (`hurricanes`): 0 nothing or past, 1 it comes, 2 it blows.
+    gale: u8,
     /// The valley that floods on whose ground it is, by body and valley (`run_floods`): told as it comes in.
     valley: Option<(usize, usize)>,
     sent_rad: Option<(u32, u32, Option<(bool, u32)>)>,
@@ -549,6 +560,9 @@ struct Client {
     last: Input,
     /// What its body does for others to see (`ToServer::Gesture`). Not saved.
     gesture: u8,
+    /// The ticks of its last ping and of the last waypoint it shared (`pings`).
+    pinged: Option<u64>,
+    shared: Option<u64>,
     /// Seated on a chair (ADR 0216): its feet on the seat and where it stands up (`phys::sit`);
     /// what its client was last told. Not saved: a load stands.
     seat: Option<(DVec3, DVec3)>,
@@ -562,6 +576,8 @@ struct Client {
     gazes: Option<voyage::Gazes>,
     /// In a space elevator's cabin ([draft], `elevator`), shut and heated: where it got in, and is saved. Not saved itself.
     aboard: Option<DVec3>,
+    /// Where it stood last tick, from the middle of the body it stood on; None while it is not on foot (`tally`).
+    trod: Option<(usize, DVec3)>,
     /// Whether it is where a station or a capsule keeps air, warmth and the sun's rays right ([draft], `station`).
     aired: bool,
     /// Told that the water is near what its suit holds (`engine::depths`).
@@ -583,6 +599,8 @@ struct Client {
     site_asked: u64,
     /// The tick before which it is not heard again on what costs the server a look round (`busy`).
     busy_to: u64,
+    /// The tick before which it does not put its pack away again (`stash`): its own, or a list asked for would swallow the press.
+    stash_to: u64,
     /// A dev tool's beam while its use button is held (`ToServer::Beam`, `devtools`). Not saved.
     beam: Option<devtools::Beam>,
     /// The other players' beams it was last told (`ToClient::Beams`) and the tick it was. Not saved.
@@ -633,6 +651,8 @@ pub struct Server {
     storm_phase: Option<u8>,
     /// Each body's dust storm's phase at the last tick (`duststorm::at`: 0 calm, 1 on, 2 warned): a change is said.
     dust_phase: HashMap<usize, u32>,
+    /// The acid rain's state (`acidrain`).
+    acid: acidrain::Acid,
     /// Each vent's eruption and its phase when last looked at, by body and vent (`run_vents`).
     vent_phase: HashMap<(usize, usize), (u64, engine::vents::Phase)>,
     /// Each valley's flood and its phase, the same way (`run_floods`).
@@ -798,6 +818,8 @@ pub struct Server {
     alarms: alarms::Alarms,
     /// What the lights on the machines show (`lights`).
     lights: lights::Lights,
+    /// Where the belts' first items were a tick ago, while someone watches belts (`overlay`).
+    belt_heads: engine::world::FxMap<Block, overlay::Heads>,
     /// The kg that left the items since the start (or the load), by what took it (lane C's matter, `matter`):
     /// "fire" a furnace's burnt fuel and its melts' slag, "worn" a tool's wear, "chips" knapping, "eaten" food.
     matter_out: BTreeMap<&'static str, f64>,
@@ -835,6 +857,8 @@ pub struct Server {
     /// before funnels that still wait for theirs (saved).
     funnels: BTreeSet<PileKey>,
     takers: Vec<chutes::Taker>,
+    /// The belt ends whose item found no room, by lane: what it was, and the tick it is asked for again.
+    full_ends: HashMap<(Block, usize), (Stack, u64)>,
     old_ends: chutes::OldEnds,
     split: BTreeSet<PileKey>,
     belts_told: bool,
@@ -989,6 +1013,8 @@ pub struct Server {
     street: street::Street,
     /// The worlds a ship's crew has reached, by name, and whether on its ground (`arrival`).
     reached: BTreeSet<(String, bool)>,
+    /// What each player did here, by name (`tally`).
+    tallies: BTreeMap<String, engine::tally::Tally>,
 }
 
 #[cfg(test)]

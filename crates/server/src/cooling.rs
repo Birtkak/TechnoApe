@@ -363,7 +363,8 @@ impl Server {
 
     /// The second of cooling, the pumps and the fabs' air (after the power step).
     pub(super) fn cooling(&mut self) {
-        if !self.tick.is_multiple_of(TICK_HZ as u64) {
+        // (half a second after the power step, whose watts it goes by: both at once were the longest tick of a huge factory)
+        if self.tick % TICK_HZ as u64 != TICK_HZ as u64 / 2 {
             return;
         }
         if self.elec.machines.is_empty() && self.cool.heat.is_empty() && self.pipes.cells.is_empty() {
@@ -458,8 +459,8 @@ impl Server {
                 }
             }
         }
-        // the pumps
-        let pumps: Vec<Block> = self.elec.machines.keys().map(|k| unkey(*k)).filter(|b| is_pump(self.world.block(*b))).collect();
+        // the pumps (by their row first: belts are machines too, and there are thousands)
+        let pumps: Vec<Block> = self.elec.machines.iter().filter(|m| is_pump(*m.1)).map(|m| unkey(*m.0)).filter(|b| is_pump(self.world.block(*b))).collect();
         self.cool.pa.retain(|k, _| pumps.contains(&unkey(*k)));
         for b in pumps {
             let air = self.air_pa(b);

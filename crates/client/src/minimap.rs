@@ -17,7 +17,7 @@ pub const WINDOW: [f64; 4] = [EDGE as f64, EDGE as f64, SIDE as f64, SIDE as f64
 /// Half the compass's width (`hud::compass`), which it stays clear of.
 pub(crate) const COMPASS: f32 = 280.0;
 
-/// Whether a screen has room for it beside the compass, and over the gas legend at the left's middle (`hud::gas_legend`).
+/// Whether a screen has room for it beside the compass, and over the overlays' pane under it (`App::overlay_pane`).
 fn fits(lw: f32, lh: f32) -> bool {
     EDGE + SIDE + EDGE <= lw / 2.0 - COMPASS && lh >= 600.0
 }
@@ -61,9 +61,9 @@ impl App {
         let (g, body, zero) = (&self.globe, &self.world.bodies[b], self.globe.zeros[b]);
         hud::glass(p, EDGE - 3.0, EDGE - 3.0, SIDE + 6.0, SIDE + 6.0);
         p.rect(EDGE, EDGE, SIDE, SIDE, [1.0; 4], globe::GLYPH);
-        for w in self.waypoints.iter().filter(|w| w.body == b && !w.hidden && self.settings.on(S::Marks)) {
+        for w in nav::drawn(&self.waypoints, &self.marks, self.settings.on(S::Marks)).filter(|w| w.body == b && !w.hidden) {
             if let Some((x, y)) = spot(&v, w.rel, zero, 6.0) {
-                let c = nav::COLOURS[w.colour % nav::COLOURS.len()];
+                let c = nav::colour(w.colour);
                 hud::icon(p, x + 1.0, y + 1.0, 6.0, w.icon, [0.0, 0.0, 0.0, 0.8]);
                 hud::icon(p, x, y, 6.0, w.icon, [c[0], c[1], c[2], 1.0]);
             }

@@ -14,10 +14,13 @@ for c in tomllib.loads((ROOT / "data/palette.toml").read_text(encoding="utf-8"))
     RAMPS.setdefault(c.get("ramp", c["name"]), []).append(tuple(int(c["rgb"][i:i + 2], 16) for i in (1, 3, 5)))
 SIDES = ("+x", "-x", "+y", "-y", "+z", "-z")
 RUST = "terracotta rich"
+RUSTY = ("black ice", "spent uranium rod")  # what glows or is burnt keeps its red specks
 
 
 class Face:
     """One face's pixels, painted from its top left."""
+
+    rusty = False
 
     def __init__(self, w, h, rnd):
         self.w, self.h, self.rnd = w, h, rnd
@@ -34,7 +37,8 @@ class Face:
                 self.set(a, b, ramp, i)
 
     def metal(self, ramp, i, rust=0.0):
-        """A worn plate: patches of light and dark, a lit top edge, a dark foot, rust at the edges."""
+        """A worn plate: patches of light and dark, a lit top edge, a dark foot, dark stains at the edges (`rust`: how many; until 2026-12-26 they
+        were specks of rust, which the developer did not want on metal)."""
         rnd = self.rnd
         blot = [(rnd.random() * self.w, rnd.random() * self.h, 1.5 + rnd.random() * 5, rnd.choice((-1, -1, 1))) for _ in range(self.w * self.h // 60 + 1)]
         for y in range(self.h):
@@ -46,7 +50,8 @@ class Face:
                 self.set(x, y, ramp, k)
                 edge = min(x, y, self.w - 1 - x, self.h - 1 - y)
                 if rust and rnd.random() < rust * (3.0 if edge < 2 else 0.6) * (1.6 if y > self.h * 0.7 else 0.7):
-                    self.set(x, y, RUST, rnd.choice((1, 2, 2, 3)))
+                    j = rnd.choice((1, 2, 2, 3))
+                    self.set(x, y, *((RUST, j) if Face.rusty else (ramp, k - min(j, 2))))
 
     def frame(self, ramp, i, t=2, rivets=True):
         for x in range(self.w):
@@ -79,6 +84,7 @@ class Face:
 
 class Kit:
     def __init__(self, name, what):
+        Face.rusty = name in RUSTY
         self.name, self.what, self.boxes, self.item, self.away = name, what, [], None, False
         self.tool = "tools/box-models.py"
         self.rnd = random.Random(zlib.crc32(name.encode()))
@@ -663,6 +669,40 @@ def funnel(fills):
         k.box((2, 0.1, 6), (28, 3, 4), wood, 2)
         k.box((2, 0.1, 22), (28, 3, 4), wood, 2)
         k.box((11, 31.05, 5), (10, 1, 22), wood, 3, top=down)
+    return draw
+
+
+def tunnel(out):
+    """An end of a belt tunnel; its belt runs to +z: down from the front edge into the dark under a lid, or up out of it."""
+    z = lambda a, long: 32 - a - long if out else a
+
+    def rubber(f):
+        for y in range(2, f.h, 5):
+            f.rect(1, y, f.w - 2, 1, "acid rich", 3)
+
+    def plate(f):  # (flat, as the conveyor's casing beside it)
+        f.rect(0, 0, f.w, f.h, "boiler casing", 1)
+        f.frame("boiler casing", 2, 2, False)
+        f.rect(0, f.h - 3, f.w, 3, DARK, 1)
+        for x in (4, f.w - 6):
+            for y in (4, f.h - 9):
+                f.rect(x, y, 2, 2, "bronze rich", 4)
+
+    def lid(f):
+        f.rect(0, 0, f.w, f.h, DARK, 3)
+        f.frame("boiler casing", 2, 1, False)
+        mid = f.w // 2
+        for q in range(5):  # (the top's rows run from -z, and the arrow points where the belt goes)
+            f.rect(mid - 1 - q, f.h - 5 - q, 2, 2, "acid rich", 5)
+            f.rect(mid - 1 + q, f.h - 5 - q, 2, 2, "acid rich", 5)
+
+    def draw(k):
+        k.box((2.5, 0, 0.3), (27, 2, 31), IRON, 2, 0.04)
+        for x in (0, 29):
+            k.box((x, 0, z(0, 32)), (3, 32, 32), "boiler casing", 2, left=plate, right=plate)
+        k.box((3, 2, z(17, 15)), (26, 24, 15), "coal lump rich", 0)
+        k.box((2.6, 25.8, z(14, 18)), (27, 6, 18), "boiler casing", 1, top=lid, **{"back" if out else "front": lambda f: f.stripes(0, 0, f.w, f.h)})
+        k.box((3.2, 18.9, z(-3.2, 27)), (25, 3, 27), "chip rich", 1, turn=[-43.5 if out else 43.5, 0.0, 0.0], top=rubber)
     return draw
 
 
@@ -1681,15 +1721,126 @@ def flywheel(k):
         k.box((16 + 12.6 * math.cos(r) - 1, 23.2, 16 + 12.6 * math.sin(r) - 1), (2, 1, 2), STEEL, 6)
     # the motor that spins it up and draws it down again, and its two terminals
     k.drum((16, 23.4, 16), (6, 14), "y", COPPER, 2, 4, side=lambda f: f.louvres(0, 1, f.w, f.h - 2, COPPER, 2, 2))
-    k.drum((16, 29, 16), (2, 10), "y", DARK, 3, 4)
     for x, ramp in ((7, "red petal rich"), (22, "coal lump rich")):
         k.box((x, 23.3, 2.8), (3, 4, 3), "alumina rich", 4)
         k.box((x + 0.6, 27, 3.3), (2, 2, 2), ramp, 3)
+    # a post at the back that its signal light sits on (`glints::perch`: the highest level top that stands still)
+    k.box((14, 23.4, 26), (4, 9, 4), DARK, 3, every=frame(DARK, 4, 1))
+    # the end of the shaft, that turns while there is charge in it: a hub with four bronze vanes
+    k.part = "shaft"
+    k.hinge["shaft"] = (16, 30, 16)
+    k.drum((16, 29, 16), (2, 6), "y", DARK, 4, 4)
+    for q in range(4):
+        r = math.radians(90 * q)
+        k.box((16 + 4 * math.sin(r) - 1, 29.2 + q * 0.05, 16 + 4 * math.cos(r) - 2.5), (2, 1, 5), "bronze rich", 5, turn=[0.0, 90.0 * q, 0.0])
+    k.tail = spin("shaft", "y", 0.8) + work("dynamo.hum", clip="spin")
+
+
+def lean(name, axis, most=60, secs=4.0):
+    """A clip and its state of one name: the panel leaned from `-most` degrees to `most` about an axis, for the client to hold where the sun is."""
+    turn = lambda d: [d if a == axis else 0 for a in "xyz"]
+    keys = "".join(f'  {{ part = "panel", t = {secs * q / 4}, turn = {turn(most * (q - 2) / 2)} }},\n' for q in range(5))
+    return f'\n[[clip]]\nname = "{name}"\nlength = {secs}\nloop = false\nkey = [\n{keys}]\n\n[[state]]\nname = "{name}"\nclip = "{name}"\n'
+
+
+def tracker(k):
+    k.box((8, 0, 8), (16, 2, 16), IRON, 2, top=lambda f: (f.frame(IRON, 3, 1), [f.set(x, y, STEEL, 6) for x in (2, 13) for y in (2, 13)]))
+    k.box((11, 1.8, 11), (10, 3, 10), "alumina rich", 3)
+    k.drum((16, 4.4, 16), (13, 5), "y", "alumina rich", 4, 4)
+    # the box of its motor on the post, an orange cable down to the foot
+    k.box((12.6, 7, 9.6), (7, 6, 4), DARK, 3, front=lambda f: (f.frame(DARK, 4, 1), f.rect(4, 2, 1, 1, "glaze green rich", 7)))
+    k.box((14.4, 2.4, 10.4), (1, 5, 1), "ember rich", 4)
+    k.drum((16, 16.6, 16), (3, 7), "y", STEEL, 3, 4)
+    k.part = "panel"
+    k.hinge["panel"] = (16, 20, 16)
+
+    def cells(f):
+        f.metal("indigo rich", 2)
+        # (sixteen cells with their corners cut, each with two bright wires)
+        for x in range(1, f.w, 7):
+            f.rect(x, 0, 1, f.h, "glint rich", 5)
+            f.rect(x + 3, 0, 1, f.h, "indigo rich", 4)
+        for y in range(1, f.h, 7):
+            f.rect(0, y, f.w, 1, "glint rich", 5)
+        f.frame("bronze rich", 5, 1, False)
+    # the knuckle it leans on, two rails under it, and the panel
+    k.box((14, 18.6, 14), (4, 4, 4), COPPER, 3)
+    for z in (7, 23):
+        k.box((3, 21.2, z), (26, 1, 2), STEEL, 4)
+    k.box((15, 21.4, 4), (2, 1, 24), STEEL, 3)
+    k.box((1, 22.4, 1), (30, 1, 30), "bronze rich", 4, top=cells, foot=lambda f: (f.metal("alumina rich", 4), f.frame("bronze rich", 3, 1, False)))
+    points = "".join(f'\n[[point]]\nname = "{n}"\npart = "panel"\nat = [0.0, {y}, 0.0]\n' for n, y in (("knuckle", 0.0), ("face", 2.0)))
+    k.tail = points + lean("sun x", "z") + lean("sun z", "x")
+
+
+# A windmill blade from the hub to its tip, in pixels: how far its leading edge (left) and its trailing edge lie from the pitch axis at these
+# heights, and how thick it is. A middle narrows by `engine::links::TAPER`, and the game draws the next one that much smaller.
+SHOULDER, TAPER = (-5.0, 12.0), 0.92
+WHITE = "alumina rich"
+
+
+def skin(k, y0, y1, a, b, thick):
+    """One stretch of a blade: its leading edge from a[0] to b[0], its trailing edge from a[1] to b[1]; a thick nose and spar, a thin tail."""
+    plain = lambda i: lambda f: f.rect(0, 0, f.w, f.h, WHITE, i)
+    long, least = y1 - y0, min(a[1] - a[0], b[1] - b[0])
+    tail = max(1, round(thick * 0.5))
+    for side, share, z, shade in ((0, 0.45, thick, 7), (1, 0.62, tail, 6)):
+        w = max(1, round(least * share))
+        t = math.atan2(a[side] - b[side], long)
+        # (its edge through the middle of that side, the box turned about its own middle)
+        inward = (1 if side == 0 else -1) * w / 2
+        cx, cy = (a[side] + b[side]) / 2 + inward * math.cos(t), (y0 + y1) / 2 + inward * math.sin(t)
+        h = max(1, round(long / math.cos(t) + 0.6))
+        k.box((16 + cx - w / 2, cy - h / 2, 16 - z / 2), (w, h, z), WHITE, shade, turn=(0.0, 0.0, math.degrees(t)), every=plain(shade))
+    # (where they lean apart, what lies between them: steps that end under the two)
+    if abs((b[1] - b[0]) - (a[1] - a[0])) > 2:
+        n = max(1, round(long / 3))
+        for q in range(n):
+            ends = [[a[j] + (b[j] - a[j]) * (q + e) / n for j in (0, 1)] for e in (0, 1)]
+            lo, hi = max(e[0] for e in ends) + 0.7, min(e[1] for e in ends) - 0.7
+            if hi - lo >= 1:
+                w, h = round(hi - lo), max(1, math.ceil(long / n + 0.5))
+                k.box(((lo + hi - w) / 2 + 16, y0 + long * q / n - 0.5, 16 - tail / 2 + 0.05), (w, h, tail), WHITE, 6, every=plain(6))
+
+
+def neck(k, y1, wide=8):
+    k.drum((16, 0, 16), (y1, wide), "y", WHITE, 7, 4, side=lambda f: f.rect(0, 0, f.w, f.h, WHITE, 7), top=lambda f: f.rect(0, 0, f.w, f.h, WHITE, 7), foot=lambda f: f.rect(0, 0, f.w, f.h, WHITE, 6))
+
+
+def narrower(e, by):
+    return tuple(v * by for v in e)
+
+
+def bladeroot(k):
+    neck(k, 10)
+    skin(k, 6, 20, (-3.6, 3.0), (-5.2, 12.8), 5)
+    skin(k, 19, 32, (-5.2, 13.0), SHOULDER, 4)
+
+
+def blademiddle(k):
+    skin(k, 0, 32, SHOULDER, narrower(SHOULDER, TAPER), 4)
+
+
+def bladetip(k, foot=0, s=SHOULDER):
+    skin(k, foot, 16, s, narrower(s, 0.8), 4)
+    skin(k, 15, 25, narrower(s, 0.8), (-3.0, 5.2), 4)
+    skin(k, 24, 31, (-3.0, 5.2), (-1.6, 1.0), 3)
+
+
+def bladealone(k):
+    neck(k, 5, 6)
+    skin(k, 3, 10, (-2.6, 2.0), (-4.0, 8.6), 4)
+    bladetip(k, 9, (-4.0, 9.0))
 
 
 MODELS = {
+    "windmill blade root": ("a white blade's root, round at the hub and flaring to its shoulder", bladeroot),
+    "windmill blade middle": ("a stretch of a white blade: thick nose, thin trailing edge, a little narrower at its far end", blademiddle),
+    "windmill blade tip": ("a white blade's end, drawn in to a rounded tip", bladetip),
+    "windmill blade": ("one short white blade: a round neck, a shoulder, a rounded tip", bladealone),
     "electrolyser": ("two glass baths of bubbling water between iron frames, a red and a white gas dome and a copper bar on top", electrolyser),
     "air filter": ("a white frame with a pleated filter in front (-z), a fan in its back", airfilter),
+    "solar tracker": ("a blue panel in a gold frame on a white post, leaned after the sun by the client", tracker),
     "electric flywheel": ("a round steel drum with its bronze rotor behind glass, a copper motor on its lid", flywheel),
     "bloomery": ("a square stack of clay brick, its two top courses drawn in, a tapping hole at its foot (-z), charcoal in its open throat", bloomery),
     "player drone": ("a low striped pad, a lit ring and an orange cross on it, clamps and a small mast", hover_pad),
@@ -1762,6 +1913,8 @@ MODELS = {
     "automatic switch off": ("the same with its red lit", auto(False)),
     "funnel": ("a copper throat on plank sides, wide at the chest and narrow over the belt, yellow arrows from the chest", funnel(False)),
     "funnel in": ("the same the other way: its wide mouth to the belt, its neck in the chest", funnel(True)),
+    "belt tunnel": ("the way into a belt tunnel: iron sides, a rubber belt that goes down into the dark under a striped lid", tunnel(False)),
+    "belt tunnel out": ("the way out of a belt tunnel: the belt comes up from under its striped lid", tunnel(True)),
     "electric rail": ("steel rails on iron sleepers, three copper coils between them", track(False)),
     "station rail": ("the same with a dark plate of yellow arrows and a lamp post on each side", track(True)),
     "diesel generator": ("a yellow set on skids: an iron engine with four heads, a grille, an exhaust, a red tank", diesel),
@@ -1883,7 +2036,7 @@ def ground(ramp, blots, flecks=(), cracks=0, seam=None):
     return draw
 
 
-def blades(f):
+def spinifex(f):
     """Komatiite: long crystal blades lying every way."""
     ground("komatiite", (3, 7))(f)
     for _ in range(26):
@@ -1911,7 +2064,7 @@ TEXTURES = {
     "red sulfur": ground("red sulfur", (2, 6), [("sulfur", 1, 10, 2), ("dark sulfur", 0, 8, 2)]),
     "dark sulfur": ground("dark sulfur", (2, 6), [("sulfur", 1, 7, 2), ("dark sulfur", 0, 9, 3)]),
     "sulfur rock": beds,
-    "komatiite": blades,
+    "komatiite": spinifex,
     "hard ice": ground("hard ice", (5, 12), [("hard ice", 4, 5, 2)], 3),
     "brown ice": ground("brown ice", (3, 8), [("hard ice", 1, 9, 4), ("red sulfur", 0, 7, 3)], 3),
     "serpentinite": ground("serpentinite", (3, 8), [("serpentinite", 4, 9, 4)], 5, ("grey ice", 1)),

@@ -1,0 +1,16 @@
+# Acid rain (crates/engine/src/acidrain.rs, crates/server/src/acidrain.rs): showers over a whole world whose clouds are sulfuric acid. (Over the real Venus it
+# dries up on the way down; here some of it lands.) On a schedule of the seed and the world's clock alone, as the dust storms'. Every number is a taste default.
+# `body`: the row of data/bodies.toml it is on. One rain in each window of `every_days` of the home's days; `hours` game hours long, `rise_s` seconds of them it
+# takes to come and to stop; told `warn_s` seconds ahead. `hurts_s`: s for each point of health (of 20) it takes from who stands out in it. `eats_s`: s for each
+# machine it stops, `most` of them in one rain, only ones that make things, with no roof, within `near_m` of the player who placed them (or first used them): nothing
+# happens while they are away, and a steel plate mends it.
+[[rain]]
+body = "Venus"
+every_days = 1.0
+hours = 2.0
+rise_s = 12.0
+warn_s = 90.0
+hurts_s = 6.0
+eats_s = 40.0
+most = 3
+near_m = 150.0

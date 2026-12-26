@@ -44,6 +44,7 @@ impl App {
                     // the map works out every edited column again, wherever it is (the server sends every edit)
                     for &(b, _) in &v {
                         self.globe.touch(b);
+                        self.overlays.edited(b);
                     }
                     for &(b, was, m) in &a.heard {
                         self.heard(b, was, m, false);
@@ -62,6 +63,7 @@ impl App {
                 }
                 Recv::Msg(ToClient::Done { seq, ok }) => {
                     self.items_pending.retain(|s| *s != seq);
+                    self.bucket_done(seq, ok);
                     // a take refused may be tried again (ADR 0144); one taken lies there no more
                     if !ok && self.taking.is_some_and(|k| k.1 == seq) {
                         self.taking = None;
@@ -209,7 +211,7 @@ impl App {
                 Recv::Msg(ToClient::Burns(v)) => self.burns.extend(v.into_iter().map(|(id, b)| (id, b.min(8) as f32 / 8.0))),
                 Recv::Msg(ToClient::LiftOff(t)) => self.told_liftoff(t),
                 Recv::Msg(ToClient::Danger(d)) => self.endangered(d),
-                Recv::Msg(ToClient::Spectator(on)) => (self.spectator, self.flying) = (on, on || self.flying && self.creative),
+                Recv::Msg(ToClient::Spectator(on)) => (self.spectator, self.flying, self.hammer) = (on, on || self.flying && self.creative, self.hammer && !on),
                 Recv::Msg(ToClient::Inventory { creative, mut slots, water }) => {
                     (self.creative, self.bucket_water) = (creative, water);
                     self.hammer &= creative;
@@ -475,7 +477,7 @@ impl App {
                 }
                 // the ship a yard's cranes build (ADR 0626)
                 Recv::Msg(ToClient::Slipway { body, lo, dims, cells }) => self.slips.told(body, lo, dims, cells),
-                Recv::Msg(ToClient::Voyage { to, eta, pace, pods }) => self.voyage = Some((to, eta, Instant::now(), pace, pods)),
+                Recv::Msg(ToClient::Voyage { to, eta, pace, pods, way, gone }) => (self.voyage, self.crossed) = (Some((to, eta, Instant::now(), pace, pods)), (way, gone)),
                 Recv::Msg(ToClient::Berth(b)) => self.berthed(b),
                 // a yard's store (ADR 0616): its chest's window, which stands in no cell here
                 Recv::Msg(ToClient::Opened { at, by, aboard }) => {
@@ -493,12 +495,15 @@ impl App {
                     }
                 }
                 Recv::Msg(ToClient::Stores(t)) => self.stores_told(t),
+                Recv::Msg(ToClient::Tally(t)) => self.tally = Some(t),
                 Recv::Msg(ToClient::Factory(o)) => self.factory.told = Some(o),
                 Recv::Msg(ToClient::Signs(v)) => {
                     v.iter().for_each(|(b, s)| self.models.set_at_work(*b, *s == Some(engine::factory::Sign::Works)));
                     self.glints.told(v);
                 }
                 Recv::Msg(ToClient::Alarms(v)) => self.alarms.list = v,
+                Recv::Msg(ToClient::Ping { id, name, at }) => self.pinged(id, name, at),
+                Recv::Msg(ToClient::Shared { by, spot }) => self.shared(by, spot),
                 Recv::Msg(ToClient::Tethers(v)) => {
                     self.world.set_frames(&v);
                     self.models.tethers.told(v, std::time::Instant::now());
@@ -526,7 +531,11 @@ impl App {
                     }
                 }
                 // (the air over lava the near gas warmed, ADR 0257)
-                Recv::Msg(ToClient::WarmAir(v)) => self.world.warm_air = v.into_iter().collect(),
+                Recv::Msg(ToClient::WarmAir(v)) => {
+                    self.world.warm_air = v.into_iter().collect();
+                    self.gas_dirty |= self.overlays.shows(engine::overlay::Layer::Heat);
+                }
+                Recv::Msg(ToClient::Overlay(t)) => self.overlays.told(t),
                 Recv::Msg(ToClient::Rooms(v)) => self.world.rooms = v.into_iter().collect(),
                 Recv::Msg(ToClient::DevHot(v)) => self.world.dev_hot = v.into_iter().collect(),
                 // shafts and what they drive set turning or standing (the first machines): drawn working while they turn
@@ -756,6 +765,7 @@ impl App {
                         self.world.put_edit(b, None);
                         self.streamer.touch_block(&self.world, b);
                         self.globe.touch(b);
+                        self.overlays.edited(b);
                     }
                 }
                 Recv::Msg(ToClient::Welcome { .. } | ToClient::Map { .. }) => {}

@@ -1,6 +1,7 @@
 //! Server: what the chests hold (`engine::stores`), told to a player who asks from the inventory.
 use super::*;
-use engine::stores::{Found, Told, SPOTS};
+use engine::notice::{Notice, Tone, TODO};
+use engine::stores::{Found, Told, SPOTS, STASH_M};
 use std::collections::BTreeMap;
 
 /// The things in `slots` of a chest that is block `m`: not what a request chest asks for (its first slots), nor a sign's text or a switch's settings,
@@ -55,4 +56,54 @@ impl Server {
         };
         self.clients[i].link.send(ToClient::Stores(told));
     }
+
+    /// Client i puts its pack away: what its rows hold goes into the plain chests within `STASH_M` that hold the same already, the nearest
+    /// first; its hotbar stays. Not into a request chest, nor a machine's window, whose slots ask for something.
+    pub(super) fn stash(&mut self, i: usize) {
+        self.clients[i].inv_dirty = true;
+        if self.tick < self.clients[i].stash_to || self.clients[i].vitals.dead.is_some() {
+            return;
+        }
+        self.clients[i].stash_to = self.tick + 4;
+        let feet = self.clients[i].phys.pos;
+        let plain = |m: u16| BLOCKS.get(m).is_some_and(|d| d.name == "chest" || d.name.ends_with(" chest")) && engine::robots::chest(m) != Some(engine::robots::Chest::Request);
+        let mut near: Vec<(f64, Block)> = self.chests_in_world().filter(|c| plain(c.1)).map(|c| (self.world.block_centre(c.0).distance(feet), c.0)).filter(|c| c.0 <= STASH_M && self.avatar_reaches(i, c.1)).collect();
+        near.sort_by(|a, b| a.0.total_cmp(&b.0));
+        let (mut put, mut into): (Vec<(u16, u32)>, u32) = (Vec::new(), 0);
+        let mut full = false;
+        for (_, b) in near {
+            let Some(held) = self.chests.get(&key(b)) else { continue };
+            let mut some = false;
+            full |= self.clients[i].slots[items::ROWS_AT..].iter().take(items::open(&self.clients[i].slots) - items::ROWS_AT).flatten().any(|s| held.iter().flatten().any(|t| t.item == s.item && t.payload == s.payload));
+            for (from, to, n) in items::stack_moves(&self.clients[i].slots, held) {
+                let Some(item) = self.clients[i].slots[from].map(|s| s.item) else { continue };
+                if self.items_to(i, (Holder::Ape, from as u16), (Holder::Chest(b), to as u16), n, true) {
+                    some = true;
+                    match put.iter_mut().find(|p| p.0 == item) {
+                        Some(p) => p.1 += n as u32,
+                        None => put.push((item, n as u32)),
+                    }
+                }
+            }
+            into += some as u32;
+        }
+        let card = if put.is_empty() {
+            let why = if full { "The chests near you that hold the same are full".into() } else { format!("No chest within {STASH_M:.0} m holds what your pack does") };
+            Notice::new(Tone::Info, "stash", "Nothing put away", why)
+        } else {
+            Notice::new(Tone::Good, "stash", format!("Put into {into} chest{}", if into == 1 { "" } else { "s" }), put_line(&put))
+        };
+        self.clients[i].tell(card);
+    }
+}
+
+/// What was put away on a card's line: as many kinds as it has room for, the most first, then how many kinds more.
+fn put_line(put: &[(u16, u32)]) -> String {
+    let mut v = put.to_vec();
+    v.sort_by_key(|p| std::cmp::Reverse(p.1));
+    let all: Vec<String> = v.iter().map(|(i, n)| format!("{n} {}", ITEMS.name(*i))).collect();
+    (1..=all.len()).rev().map(|k| match all.len() - k {
+        0 => all.join(", "),
+        more => format!("{} and {more} more", all[..k].join(", ")),
+    }).find(|s| s.chars().count() <= TODO).unwrap_or_else(|| all[0].chars().take(TODO).collect())
 }

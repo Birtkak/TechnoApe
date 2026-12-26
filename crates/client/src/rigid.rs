@@ -49,6 +49,8 @@ pub(crate) struct Seen {
     was: (DVec3, DQuat),
     at: Instant,
     span: f64,
+    /// The ends of a windmill's blades, from its middle (`swish`); none for a ship or an airship, whatever it is built of.
+    ends: Vec<DVec3>,
     /// An airship (ADR 0612), and how far round its propellers are, radians.
     floats: bool,
     spin: f32,
@@ -75,9 +77,10 @@ fn look(body: &Rigid, c: IVec3) -> Option<(u16, Option<Model>)> {
     let model = engine::blocks::BLOCKS.get(m).and_then(|d| Some((d, d.model.as_deref()?))).map(|(d, name)| {
         // (the body's own cells are the grid's where it was built: x along i, z up; a blade in a row its piece of one blade)
         match engine::links::blade(m, |o| body.cell(c + o)) {
-            Some((piece, along)) => {
+            // (its way across as long as it is wide there: `Models::frame` draws its thickness by it too)
+            Some((piece, along, wide)) => {
                 let (l, thin) = (along.as_dvec3(), if d.turn % 2 == 0 { DVec3::X } else { DVec3::Y });
-                (c, piece.model(), [l, l.cross(thin), thin], 0.0, 0)
+                (c, piece.model(), [l, l.cross(thin) * wide, thin * wide], 0.0, 0)
             }
             None => (c, if engine::airship::AIRSHIPS.of(m).is_some_and(|p| p.pushes > 0.0) { MOUNT } else { name }, [DVec3::Z, DVec3::X, DVec3::Y], (engine::links::turn(m, |o| body.cell(c + o)) as f32 + 1.0) * std::f32::consts::FRAC_PI_2, crate::models::joined_sides(m, |o| body.cell(c + o))),
         }
@@ -103,6 +106,15 @@ const MOUNT: &str = "airship propeller mount";
 /// How fast they turn, rad/s, and the seconds they take to come up to it or to a stop.
 const SPIN: f32 = 11.0;
 const SPIN_UP_S: f32 = 1.5;
+
+/// The sounds of a windmill's rotor and of an airship's propellers, and how far they are heard, m (their rows' `reach`).
+pub(crate) const MILL: &str = "windmill.turn";
+pub(crate) const MILL_M: f32 = 60.0;
+pub(crate) const PROPELLER: &str = "propeller.turn";
+pub(crate) const PROPELLER_M: f32 = 45.0;
+/// The speed of its tips a rotor is heard in full at, m/s, and how much of that is left while no blade goes past its tower.
+const SWISH_MS: f64 = 45.0;
+const SWISH_LOW: f32 = 0.4;
 
 /// How an airship runs, as the server tells it (`ToClient::Airship`): how hard its burner burns, whether its propellers are driven, and how fast
 /// and how far round they are.
@@ -136,7 +148,7 @@ impl Seen {
                 }
             }
         }
-        let mut s = Seen { was: (body.pos, body.rot), shell, models, scales: Default::default(), body, at: now, span: 0.0, far: false, yard: false, trail: None, floats: false, spin: 0.0, lit: 0.0, hot: Default::default() };
+        let mut s = Seen { was: (body.pos, body.rot), shell, models, scales: Default::default(), body, at: now, span: 0.0, far: false, yard: false, trail: None, ends: Vec::new(), floats: false, spin: 0.0, lit: 0.0, hot: Default::default() };
         s.note();
         s
     }
@@ -148,17 +160,27 @@ impl Seen {
         self.far = cells.iter().any(|m| *m == nose || engine::ship::is_helm(*m));
         self.floats = cells.iter().any(|m| engine::airship::is_wheel(*m));
         self.yard = cells.contains(&desk);
+        self.ends.clear();
+        if !self.far && !self.floats && !self.yard && self.body.cells.iter().any(|m| engine::links::is_blade(*m)) {
+            let com = self.body.shape.as_ref().expect("made in Seen::new").com;
+            let blades: Vec<DVec3> = self.shell.iter().filter(|c| engine::links::is_blade(c.1)).map(|c| c.0.as_dvec3() + 0.5 - com).collect();
+            let far = blades.iter().map(|e| e.length()).fold(0.0, f64::max);
+            self.ends = blades.into_iter().filter(|e| e.length() > 0.9 * far).collect();
+        }
         self.trail = if cells.contains(&hot) { Some("lava bomb") } else if cells.contains(&lit) { Some("rocket exhaust") } else { None };
     }
 
     /// Cells `set`, as `body` has them set already: only the cells round them are looked at again, unless the box grew. (What a cell is drawn as
-    /// asks its neighbours and no further: `look`.)
+    /// asks its neighbours and no further, `look`, but for a windmill's blade, as wide as its place in its row.)
     fn set(&mut self, body: &Rigid, set: &[IVec3], now: Instant) {
         if body.dims != self.body.dims {
             *self = Seen::new(body.clone(), now);
             return;
         }
-        let near: std::collections::HashSet<IVec3> = set.iter().flat_map(|c| SIDES.iter().map(move |d| *c + *d).chain([*c])).collect();
+        let near: std::collections::HashSet<IVec3> = set.iter().flat_map(|c| SIDES.iter().map(move |d| *c + *d).chain([*c])).chain(set.iter().flat_map(|c| {
+            let row = engine::links::blades_by(|o| body.cell(*c + o));
+            SIDES.iter().flat_map(move |d| (2..=row).map(move |k| *c + *d * k))
+        })).collect();
         self.body = body.clone();
         (self.was, self.span) = ((body.pos, body.rot), 0.0);
         self.shell.retain(|s| !near.contains(&s.0));
@@ -215,6 +237,24 @@ impl Seen {
     /// How fast it is drawn going, m/s.
     fn pace(&self) -> DVec3 {
         if self.span > 0.0 { (self.body.pos - self.was.0) / self.span } else { DVec3::ZERO }
+    }
+
+    /// How loud a windmill's rotor is as drawn at `now`, 0 to 1, `up` there: by the speed of its tips, a swish as each goes down past the
+    /// tower; 0 for a body without blades or one that stands.
+    fn swish(&self, now: Instant, up: DVec3) -> f32 {
+        // (no news for a few ticks: it stands)
+        if self.ends.is_empty() || self.span <= 0.0 || now.saturating_duration_since(self.at).as_secs_f64() > 4.0 * TICK_S {
+            return 0.0;
+        }
+        let turn = self.was.1.angle_between(self.body.rot) / self.span;
+        // (about its middle: a rotor of one arm turns about its hub, and is heard a little softer than it is)
+        let far = self.ends.iter().map(|e| e.length()).fold(0.0, f64::max);
+        if far * turn < 0.5 {
+            return 0.0;
+        }
+        let rot = self.pose(now).1;
+        let down = self.ends.iter().map(|e| -(rot * *e).normalize_or_zero().dot(up)).fold(0.0, f64::max) as f32;
+        ((far * turn / SWISH_MS).min(1.0) as f32).sqrt() * (SWISH_LOW + (1.0 - SWISH_LOW) * down.powi(8))
     }
 
     /// The pose drawn at `now`: from the last tick's toward this one's over `span`.
@@ -507,7 +547,9 @@ pub(crate) fn belted(world: &World, me: DVec3, footprint: &dyn Fn(&str, bool, bo
         let top = at + up * 0.5 - centre;
         for (lane, i) in lanes.iter().enumerate().flat_map(|(l, v)| v.iter().map(move |i| (l, i))) {
             let (s, off) = engine::belt::spot(lane, i);
-            let p = top + fwd * (s as f64 - 0.5) + left * off as f64;
+            // (down into a belt tunnel, and out of sight in it)
+            let Some(low) = engine::belt::sunk(world.block(b), s) else { continue };
+            let p = top + fwd * (s as f64 - 0.5) + left * off as f64 - up * low as f64;
             let item = i.stack.item;
             let name = crate::models::stack_name(i.stack);
             let (is_item, tool) = (item >= engine::items::ITEM_BASE, engine::items::tool(Some(i.stack)).is_some());
@@ -624,6 +666,23 @@ impl App {
         if self.leaking() && self.leak_at.elapsed().as_secs_f32() >= 1.0 {
             self.leak_at = now;
             self.audio.play("ship.leak", None, 1.0, 1.0, true);
+        }
+    }
+
+    /// The rotors of the windmills and the propellers of the airships that turn near the ear, for `Hall`.
+    pub(crate) fn rotors_heard(&self, ear: DVec3, now: Instant, hall: &mut crate::models::Hall) {
+        for s in self.rigid.values().filter(|s| !s.ends.is_empty() || s.floats) {
+            let (pos, rot) = s.pose(now);
+            // (a body is a few dozen metres at most round its middle: one far off is let be)
+            if pos.distance(ear) > 2.0 * MILL_M as f64 {
+                continue;
+            }
+            hall.add_at(MILL, pos - ear, MILL_M, s.swish(now, self.world.up_at(pos)));
+            let Some(rate) = self.airships.get(&s.body.id).map(|r| r.rate / SPIN).filter(|r| *r > 0.02) else { continue };
+            let com = s.body.shape.as_ref().expect("made in Seen::new").com;
+            for m in s.models.iter().filter(|m| m.1 == BLADES) {
+                hall.add_at(PROPELLER, pos + rot * (m.0.as_dvec3() + 0.5 - com) - ear, PROPELLER_M, rate);
+            }
         }
     }
 
@@ -888,6 +947,60 @@ mod tests {
                 (v, s.models.len(), s.far)
             };
             assert_eq!(sorted(&seen[&id]), sorted(&Seen::new(w.rigid.get(id).unwrap().clone(), now)), "{set_:?}");
+        }
+        // a windmill's arm that loses a blade: those far out are as wide as they are now
+        let (hub, blade) = (engine::blocks::BLOCKS.id("windmill hub"), engine::blocks::BLOCKS.id("windmill blade"));
+        let arm = w.rigid.spawn(IVec3::new(1, 1, 9), (0..9).map(|k| if k == 0 { hub } else { blade }).collect(), DVec3::Z * 9.0, DQuat::IDENTITY, false);
+        w.rigid.get_mut(arm).unwrap().shape();
+        seen.insert(arm, Seen::new(w.rigid.get(arm).unwrap().clone(), now));
+        let drawn = |s: &Seen| {
+            let mut v: Vec<_> = s.models.iter().map(|m| (m.0.to_array(), format!("{m:?}"))).collect();
+            v.sort();
+            v
+        };
+        let whole = drawn(&seen[&arm]);
+        set(&mut w, &mut seen, &[(arm, [0, 0, 3], 0)], now);
+        let broken = drawn(&seen[&arm]);
+        assert_eq!(broken, drawn(&Seen::new(w.rigid.get(arm).unwrap().clone(), now)));
+        assert!(whole.last() != broken.last(), "the last blade is narrower on a whole arm");
+    }
+
+    /// A turning rotor swishes as a blade goes down past its tower, more the faster it turns; one that stands, and a hull that turns, are silent.
+    #[test]
+    fn a_rotor_swishes_as_a_blade_goes_past_its_tower() {
+        let mut w = World::new(256, 32, 1);
+        let [hub, blade, hull] = ["windmill hub", "windmill blade", "ship hull"].map(|n| engine::blocks::BLOCKS.id(n));
+        let cells: Vec<u16> = (0..17).map(|k| if k == 8 { hub } else { blade }).collect();
+        let (mill, ship) = (w.rigid.spawn(IVec3::new(1, 1, 17), cells, DVec3::Z * 9.0, DQuat::IDENTITY, false), w.rigid.spawn(IVec3::new(1, 1, 17), vec![hull; 17], DVec3::Z * 9.0, DQuat::IDENTITY, false));
+        let t0 = Instant::now();
+        // the arms along z, turned to `a` about x in a tick from a little before it
+        let mut at = |id: u32, a: f64, rate: f64| {
+            w.rigid.get_mut(id).unwrap().shape();
+            let mut s = Seen::new(w.rigid.get(id).unwrap().clone(), t0);
+            (s.was.1, s.body.rot, s.span) = (DQuat::from_rotation_x(a - rate * TICK_S), DQuat::from_rotation_x(a), TICK_S);
+            s.swish(t0 + std::time::Duration::from_secs_f64(TICK_S), DVec3::Z)
+        };
+        let (past, level, slow) = (at(mill, 0.0, 5.0), at(mill, std::f64::consts::FRAC_PI_2, 5.0), at(mill, 0.0, 1.0));
+        assert!(past > 0.8 && past <= 1.0 && (level / past - SWISH_LOW).abs() < 0.01, "{past} {level}");
+        assert!(slow > 0.2 && slow < 0.6 * past, "{slow}");
+        assert!(at(mill, 0.0, 0.0) == 0.0 && at(ship, 0.0, 5.0) == 0.0);
+        // blades of one block round a hub are a rotor too; a ship with a row of blades on it is none
+        let small = w.rigid.spawn(IVec3::new(1, 1, 3), vec![blade, hub, blade], DVec3::Z * 9.0, DQuat::IDENTITY, false);
+        let mut cells = vec![blade; 17];
+        cells[0] = engine::blocks::BLOCKS.id("cockpit");
+        let trim = w.rigid.spawn(IVec3::new(1, 1, 17), cells, DVec3::Z * 9.0, DQuat::IDENTITY, false);
+        let mut heard = |id: u32, later: f64| {
+            w.rigid.get_mut(id).unwrap().shape();
+            let mut s = Seen::new(w.rigid.get(id).unwrap().clone(), t0);
+            (s.was.1, s.span) = (DQuat::from_rotation_x(-0.5), TICK_S);
+            s.swish(t0 + std::time::Duration::from_secs_f64(later), DVec3::Z)
+        };
+        assert!(heard(small, TICK_S) > 0.0 && heard(trim, TICK_S) == 0.0);
+        assert!(heard(mill, TICK_S) > 0.0 && heard(mill, 1.0) == 0.0, "no news of it: it stands");
+        let rows = crate::audio::parse(crate::audio::ROWS_TOML).unwrap();
+        let rides = [(crate::rovers::BOAT, crate::rovers::BOAT_M), (crate::carts::ROLL, crate::carts::HEARD), (crate::frame::hear::LIFT, crate::frame::hear::LIFT_M)];
+        for (name, far) in [(MILL, MILL_M), (PROPELLER, PROPELLER_M)].into_iter().chain(rides) {
+            assert_eq!(rows.iter().find(|r| r.name == name).unwrap().reach, far, "{name}");
         }
     }
 

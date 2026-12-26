@@ -164,6 +164,8 @@ pub(crate) struct Prints {
     /// The ghost looked at, and when the next is filled while the button is held.
     aimed: Option<(Block, u16)>,
     fill: Option<f64>,
+    /// While the key that gives the copied settings is held: the machine that got them last.
+    sweep: Option<Option<Block>>,
     /// The key that did something here and is still held: its repeats do nothing else.
     key: Option<KeyCode>,
     /// What the window shows of each blueprint, worked out once (`Facts`), by where its cells lie.
@@ -225,7 +227,7 @@ impl Prints {
 
     /// The button is up, or something else has the hands.
     pub(crate) fn let_go(&mut self) {
-        self.fill = None;
+        (self.fill, self.sweep) = (None, None);
         if let Some(h) = self.hand.as_mut() {
             h.drag = None;
         }
@@ -358,13 +360,23 @@ impl Hand {
     }
 }
 
-/// Block `m` from `a` to `b` as one goes: a row along the longer way, a belt round the corner to there; from its lowest corner.
+/// Block `m` from `a` to `b` as one goes: a row along the longer way, a belt round the corner to there, of a belt tunnel its two ends (as far apart as
+/// it reaches); from its lowest corner.
 fn row(m: u16, a: Block, b: Block) -> (Block, Blueprint) {
     let d = (b.pos - a.pos).clamp(IVec3::splat(1 - blueprint::SIDE / 2), IVec3::splat(blueprint::SIDE / 2 - 1));
     let axis = |v: IVec3| (0..3).max_by_key(|k| (v[*k].abs(), -(*k as i32))).unwrap_or(0);
     let first = axis(d);
+    if engine::belt::tunnel(m).is_some() && first < 2 && d[first] != 0 {
+        let mut step = IVec3::ZERO;
+        step[first] = d[first].signum();
+        let end = a.pos + step * d[first].abs().min(engine::belt::REACH);
+        let lo = a.pos.min(end);
+        let part = |out: bool, p: IVec3| Cell { at: (p - lo).to_array().map(|v| v as i16), block: engine::belt::tunnel_block(out, step), sets: None };
+        let cells = vec![part(false, a.pos), part(true, end)];
+        return (Block { pos: lo, ..a }, Blueprint::of(ITEMS.name(robots::made_of(m)), cells, Vec::new()));
+    }
     let mut legs = vec![first];
-    let belt = engine::belt::runs(m).is_some();
+    let belt = engine::belt::runs(m).is_some() && engine::belt::tunnel(m).is_none();
     if belt && first < 2 && d[1 - first] != 0 {
         legs.push(1 - first);
     }
@@ -445,8 +457,24 @@ impl App {
         if a == "r" {
             self.blue.fill = None;
         }
+        if a == "setput-" {
+            self.blue.sweep = None;
+            return true;
+        }
         if self.menu.is_some() || self.texting() {
             return false;
+        }
+        if a == "sets" && !self.hands_away() {
+            if let Some((at, _)) = self.settable_aimed() {
+                self.link.send(ToServer::Plan(Order::Sets { at, put: false }));
+                self.audio.play("ui.pick", None, 1.0, 1.0, false);
+            }
+            return true;
+        }
+        // (`print_frame` gives them, to each it is held over)
+        if a == "setput" && !self.hands_away() {
+            self.blue.sweep = Some(None);
+            return true;
         }
         if a == "pick" {
             return self.pick_ghost();
@@ -687,6 +715,11 @@ impl App {
     /// Block `m` as it would stand at `b`: by the look, and as it was turned in hand.
     fn print_way(&self, m: u16, b: Block) -> u16 {
         let turn = self.blue.hand.as_ref().map_or(0, |h| h.turn);
+        // (a belt tunnel's end finds the other one planned, too)
+        if engine::belt::tunnel(m).is_some() {
+            let at = |c: Block| self.robots.laid_at(c).unwrap_or_else(|| self.world.block(c));
+            return robots::turned(engine::belt::lay_tunnel(&at, b, edit::look_turn(&self.world, b, self.me.fwd)), turn);
+        }
         robots::turned(robots::planned(edit::facing(&self.world, b, robots::made_of(m), self.me.fwd, None)), turn)
     }
 
@@ -704,6 +737,11 @@ impl App {
                 return busy;
             }
         };
+        // (one's own first, out of the pack too; Shift is always the ghost)
+        if !self.creative && !self.shift && self.pick_own(m) {
+            (self.blue.hand, self.blue.select) = (None, None);
+            return true;
+        }
         if !robots::holds(robots::planned(m)) {
             return true;
         }
@@ -739,7 +777,7 @@ impl App {
     pub(crate) fn print_frame(&mut self, eye: DVec3, fwd: DVec3) {
         self.print_eye = (eye, fwd);
         if self.hands_away() {
-            (self.blue.hand, self.blue.select, self.blue.aimed, self.blue.fill) = (None, None, None, None);
+            (self.blue.hand, self.blue.select, self.blue.aimed, self.blue.fill, self.blue.sweep) = (None, None, None, None, None);
             return;
         }
         if self.menu != Some(Menu::Prints) {
@@ -765,7 +803,14 @@ impl App {
         }
         self.blue.aimed = if self.blue.busy() || self.menu.is_some() { None } else { self.ghost_aimed(eye, fwd) };
         if self.menu.is_some() || self.texting() {
-            self.blue.fill = None;
+            (self.blue.fill, self.blue.sweep) = (None, None);
+        }
+        if let Some(last) = self.blue.sweep {
+            if let Some((at, _)) = self.settable_aimed().filter(|(b, m)| Some(*b) != last && blueprint::settable(*m)) {
+                self.blue.sweep = Some(Some(at));
+                self.link.send(ToServer::Plan(Order::Sets { at, put: true }));
+                self.audio.play("ui.pick", None, 1.0, 0.9, false);
+            }
         }
         if self.blue.fill.is_some_and(|t| now >= t) && self.can_fill() {
             let (b, _) = self.blue.aimed.expect("one to fill");
@@ -773,6 +818,11 @@ impl App {
             self.blue.fill = Some(now + FILL_S);
             self.swung(now, engine::hand::Swing::Place);
         }
+    }
+
+    /// The machine or ghost looked at, and its block: whose settings are copied, or set.
+    fn settable_aimed(&self) -> Option<(Block, u16)> {
+        self.blue.aimed.or_else(|| self.aim.map(|(b, _)| (b, self.world.block(b))))
     }
 
     /// The first ghost along the look, nearer than what stands there; or that over the block looked at.
@@ -1319,6 +1369,13 @@ mod tests {
         let (_, p) = row(id("chest"), a, Block { pos: IVec3::new(12, 30, 6), ..a });
         assert_eq!((p.cells.len(), p.size()), (21, IVec3::new(1, 21, 1)));
         assert_eq!(row(id("conveyor"), a, a).1.cells.len(), 1);
+        // a belt tunnel: its two ends
+        for (to, far, way) in [(IVec3::new(5, 10, 5), 5, -IVec3::X), (IVec3::new(11, 30, 5), 8, IVec3::Y)] {
+            let (lo, p) = row(id("belt tunnel"), a, Block { pos: to, ..a });
+            let mut at: Vec<_> = p.cells.iter().map(|c| (engine::belt::tunnel(c.block), engine::belt::runs(c.block), Blueprint::place(lo, c).pos)).collect();
+            at.sort_by_key(|c| c.0);
+            assert_eq!(at, [(Some(false), Some(way), a.pos), (Some(true), Some(way), a.pos + way * far)]);
+        }
     }
 
     #[test]

@@ -2,6 +2,7 @@
 //! and z are drawn only on the sides where `linked` holds, parts named `open+y` and so on only where it does not
 //! (client `models.rs`, the guide screen). One rule for every kind of network, each asked in turn: shafts and chutes
 //! today; pipes and belts add theirs here.
+use crate::same::Same;
 use glam::IVec3;
 
 /// Whether block `a` and block `b`, one grid step `d` from it, are joined.
@@ -78,8 +79,9 @@ impl Piece {
 
 /// Whether block `m` is a windmill blade, either way it is turned.
 pub fn is_blade(m: u16) -> bool {
-    let b = &crate::blocks::BLOCKS;
-    b.get(b.get(m).map_or(m, |d| d.upright())).is_some_and(|d| d.name == "windmill blade")
+    // (asked of every cell of a yard of 290,000)
+    static IDS: std::sync::LazyLock<[u16; 2]> = std::sync::LazyLock::new(|| ["windmill blade", "windmill blade 1"].map(|n| crate::blocks::BLOCKS.id(n)));
+    IDS.contains(&m)
 }
 
 /// Whether block `m` is what a windmill's blades hang from: its bearing or a rotor's frame (the hub, steel, iron, planks, any log).
@@ -88,10 +90,15 @@ pub fn rotor_frame(m: u16) -> bool {
     b.get(m).map(|d| b.get(d.upright()).unwrap_or(d)).is_some_and(|d| ["windmill bearing", "windmill hub", "steel", "white steel", "iron", "planks"].contains(&d.name.as_str()) || d.name.ends_with(" log"))
 }
 
-/// The piece blade `id` is drawn as, among its neighbours (`next`, a grid step away); the step its length points along
-/// runs from hub end to free end; None for a lone blade (drawn whole). Only in-plane neighbours of its own turn count
-/// (grid i at turn 0, j at turn 1): a middle has a blade both sides, a root frame on one, a tip a blade on one side.
-pub fn blade(id: u16, next: impl Fn(IVec3) -> u16) -> Option<(Piece, IVec3)> {
+/// How far a row of blades is looked along for its hub, steps: more than twice what a rotor has room for.
+const ROW: i32 = 32;
+/// How wide each blade of a row is drawn against the one before it: a blade of nine ends half as wide as its shoulder.
+const TAPER: f64 = 0.92;
+
+/// How blade `id` is drawn among its neighbours (`next`, some grid steps away): its piece, the step its length points along, from the hub end
+/// to the free end, and how wide it is against its shoulder where it starts; None for a lone blade (drawn whole). Only in-plane neighbours of
+/// its own turn count (grid i at turn 0, j at turn 1): a middle has a blade both sides, a root frame on one, a tip a blade on one side.
+pub fn blade(id: u16, next: impl Fn(IVec3) -> u16) -> Option<(Piece, IVec3, f64)> {
     if !is_blade(id) {
         return None;
     }
@@ -100,14 +107,38 @@ pub fn blade(id: u16, next: impl Fn(IVec3) -> u16) -> Option<(Piece, IVec3)> {
     let ways = [IVec3::Z, across];
     let row = |d: IVec3| next(d) == id;
     let frame = |d: IVec3| { let m = next(d); rotor_frame(m) && !is_blade(m) };
+    // the blades that way before the row ends, and whether a frame holds it there
+    let end = |d: IVec3| { let n = (1..ROW).find(|k| !row(d * *k)).unwrap_or(ROW); (n - 1, frame(d * n)) };
+    // (the shoulder is the root's far end: the blade next to it starts as wide)
+    let out = |n: i32| TAPER.powi_same((n - 1).max(0));
+    // (a row no frame holds, straight across a bearing: two blades, back to back in its middle)
+    let from_middle = |near: i32, far: i32| TAPER.powi_same((far - near) / 2);
     if let Some(&d) = ways.iter().find(|d| row(**d) && row(-**d)) {
-        return Some((Piece::Middle, d));
+        let ((up, held_up), (down, held_down)) = (end(d), end(-d));
+        // which way its length points, by its hub or the nearer of two; by its nearer free end where it has none
+        let (points_up, wide) = match (held_up, held_down) {
+            (true, false) => (false, out(up)),
+            (false, true) => (true, out(down)),
+            (true, true) => (up >= down, out(up.min(down))),
+            (false, false) => (up <= down, from_middle(up.min(down), up.max(down))),
+        };
+        return Some((Piece::Middle, if points_up { d } else { -d }, wide));
     }
     let sides = ways.iter().flat_map(|d| [*d, -*d]);
     if let Some(d) = sides.clone().find(|d| frame(*d)) {
-        return Some((Piece::Root, -d));
+        return Some((Piece::Root, -d, 1.0));
     }
-    sides.clone().find(|d| row(*d)).map(|d| (Piece::Tip, -d))
+    sides.clone().find(|d| row(*d)).map(|d| {
+        let (n, held) = end(d);
+        (Piece::Tip, -d, if held { out(n) } else { from_middle(0, n) })
+    })
+}
+
+/// Whether an edit of the block at a place where `next` looks from may change how the blades in line with it are drawn: those within this
+/// many steps along each way of the grid; 0 where no blade is by.
+pub fn blades_by(next: impl Fn(IVec3) -> u16) -> i32 {
+    let by = [IVec3::ZERO, IVec3::X, IVec3::NEG_X, IVec3::Y, IVec3::NEG_Y, IVec3::Z, IVec3::NEG_Z];
+    if by.iter().any(|d| is_blade(next(*d))) { ROW } else { 0 }
 }
 
 #[cfg(test)]
@@ -288,16 +319,40 @@ mod tests {
             1..=4 => b,
             _ => crate::blocks::AIR,
         });
-        assert_eq!([1, 2, 3, 4].map(up), [Some((Piece::Root, IVec3::Z)), Some((Piece::Middle, IVec3::Z)), Some((Piece::Middle, IVec3::Z)), Some((Piece::Tip, IVec3::Z))]);
+        let of = |p: Option<(Piece, IVec3, f64)>| p.map(|p| (p.0, p.1));
+        assert_eq!([1, 2, 3, 4].map(|z| of(up(z))), [Some((Piece::Root, IVec3::Z)), Some((Piece::Middle, IVec3::Z)), Some((Piece::Middle, IVec3::Z)), Some((Piece::Tip, IVec3::Z))]);
+        // each starts as wide as the one before it ends, and hanging down from the hub it is the same blade
+        assert_eq!([1, 2, 3, 4].map(|z| up(z).unwrap().2), [1.0, 1.0, TAPER, TAPER * TAPER]);
+        let down = |z: i32| blade(b, |d| match z + d.z {
+            _ if d.x != 0 || d.y != 0 => crate::blocks::AIR,
+            0 => hub,
+            -4..=-1 => b,
+            _ => crate::blocks::AIR,
+        });
+        for z in 1..=4 {
+            let (u, v) = (up(z).unwrap(), down(-z).unwrap());
+            assert!(u.0 == v.0 && u.1 == -v.1 && u.2 == v.2, "{z}: {u:?} {v:?}");
+        }
+        // nine across a bearing, held by none: two blades back to back, as wide in the middle, narrowing to both tips
+        let across = |j: i32| blade(b, |d| if d.x == 0 && d.z == 0 && (-4..=4).contains(&(j + d.y)) { b } else { crate::blocks::AIR }).unwrap();
+        for j in 1..=4 {
+            let (r, l) = (across(j), across(-j));
+            assert!(r.1 == IVec3::Y && l.1 == -IVec3::Y && r.0 == l.0 && r.2 == l.2, "{j}: {r:?} {l:?}");
+            assert!((r.2 - TAPER.powi(j)).abs() < 1e-9, "{j}: {r:?}");
+        }
+        assert!(across(4).0 == Piece::Tip && across(0).2 == 1.0);
+        // between two hubs it narrows from each to the middle
+        let held = |z: i32| blade(b, |d| match z + d.z { _ if d.x != 0 || d.y != 0 => crate::blocks::AIR, 0 | 7 => hub, 1..=6 => b, _ => crate::blocks::AIR }).unwrap();
+        assert_eq!([1, 2, 3, 4, 5, 6].map(|z| (held(z).1.z, held(z).2)), [(1, 1.0), (1, 1.0), (1, TAPER), (-1, TAPER), (-1, 1.0), (-1, 1.0)]);
         assert_eq!(blade(b, |_| crate::blocks::AIR), None, "alone");
         // across: a turn-0 blade joins along j, not along i (its thin way)
         let along = |d0: IVec3, m: u16| blade(b, |d| if d == d0 { m } else { crate::blocks::AIR });
-        assert_eq!(along(IVec3::Y, b), Some((Piece::Tip, -IVec3::Y)));
+        assert_eq!(of(along(IVec3::Y, b)), Some((Piece::Tip, -IVec3::Y)));
         assert_eq!(along(IVec3::X, b), None, "a blade beside it along its thin way");
         assert_eq!(along(IVec3::Y, id("windmill blade 1")), None, "a blade turned the other way");
-        assert_eq!(along(-IVec3::Z, id("steel")), Some((Piece::Root, IVec3::Z)), "hung from steel");
+        assert_eq!(of(along(-IVec3::Z, id("steel"))), Some((Piece::Root, IVec3::Z)), "hung from steel");
         assert_eq!(along(-IVec3::Z, id("granite")), None, "granite is no frame");
         let b1 = id("windmill blade 1");
-        assert_eq!(blade(b1, |d| if d == IVec3::X { hub } else { crate::blocks::AIR }), Some((Piece::Root, -IVec3::X)), "a turn-1 blade joins along i");
+        assert_eq!(of(blade(b1, |d| if d == IVec3::X { hub } else { crate::blocks::AIR })), Some((Piece::Root, -IVec3::X)), "a turn-1 blade joins along i");
     }
 }

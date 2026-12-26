@@ -8,6 +8,7 @@
 //! trip its own tanks do not reach (`Goal::Via`).
 //! shortcut: a ship's machines stand still in flight, and another ship or body in its way is passed through; the station has one berth.
 use engine::notice::{Notice, Tone};
+use engine::liftoff::{Check, Go};
 use super::*;
 use crate::autopilot;
 use engine::blocks::{AIR, BLOCKS};
@@ -247,6 +248,13 @@ pub(super) struct Came {
     pub(super) first_down: bool,
 }
 
+/// Whether block `m` is made for ships: what flies one, its hull and windows, its nose and its legs.
+fn ship_made(m: u16) -> bool {
+    SHIPS.of(m).is_some() || BLOCKS.get(m).is_some_and(|d| ["ship hull", "ship window", "ship nose", "landing leg", "landing foot"].iter().any(|n| d.name.contains(n)))
+}
+
+/// So many blocks left off the pad are counted, and no more.
+pub(super) const LEFT_MOST: usize = 500;
 /// Climbing faster than this from a world too small to go round, engines on, a ship flown by hand leaves it, m/s.
 const LEAVES: f64 = 5.0;
 /// How much more than a landing takes is little, as a share of that.
@@ -528,11 +536,35 @@ impl Server {
         over
     }
 
+    /// The launch pad's block right under the place `from` a cockpit at `at`.
+    fn pad_under(&self, at: Block, from: IVec3) -> Option<Block> {
+        (1..=ship::LONGEST).filter_map(|z| step(&self.world, at, from - IVec3::Z * z)).find(|b| self.world.block(*b) == *ship::PAD_ID)
+    }
+
+    /// How many blocks joined to the ship `steps` round the cockpit at `at` stay behind as they stand off its pad: only what is made for ships (`ship_made`), or the
+    /// stairs, wires and belts that touch it would count. At most `LEFT_MOST` are looked at.
+    fn left_behind(&self, at: Block, steps: &[IVec3]) -> usize {
+        let Some(pad) = self.pad_under(at, IVec3::ZERO).or_else(|| self.pad_under(at, IVec3::X)) else { return 0 };
+        let over = self.pad_from(pad);
+        let ours: HashSet<IVec3> = steps.iter().copied().collect();
+        let (mut left, mut todo) = (HashSet::new(), steps.to_vec());
+        while let Some(o) = todo.pop() {
+            for n in SIDES.iter().map(|s| o + *s).filter(|n| !ours.contains(n)) {
+                let Some(b) = step(&self.world, at, n) else { continue };
+                let off = b.pos.z > pad.pos.z && !over.contains(&(b.pos.x, b.pos.y));
+                if off && left.len() < LEFT_MOST && self.world.edit(b).is_some_and(ship_made) && left.insert(n) {
+                    todo.push(n);
+                }
+            }
+        }
+        left.len()
+    }
+
     /// What a ship's chests, furnaces and tanks hold, with the cells it is made of (steps from its cockpit), or why it cannot be one.
     pub(super) fn hull(&self, at: Block) -> Result<Vec<IVec3>, String> {
         // the pad under it: all of it that joins, by column (an airship asks for none)
         let float = airship::is_wheel(self.world.block(at));
-        let under = |from: IVec3| (1..=ship::LONGEST).filter(|_| !float).filter_map(|z| step(&self.world, at, from - IVec3::Z * z)).find(|b| self.world.block(*b) == *ship::PAD_ID);
+        let under = |from: IVec3| if float { None } else { self.pad_under(at, from) };
         let mut over = BTreeSet::new();
         let mut pad = under(IVec3::ZERO);
         if let Some(p) = pad {
@@ -651,7 +683,10 @@ impl Server {
             let need = ((craft.dry + fuel) * g * 1.3 / (craft.thrust / craft.engines as f64)).ceil();
             return Err(format!("too heavy to lift off: it needs {need:.0} engines like these instead of {}, or fewer blocks", craft.engines));
         }
-        Ok((self.cast_off(i, at, &steps, &blocks, craft, fuel, changed), None))
+        let left = self.left_behind(at, &steps);
+        let k = self.cast_off(i, at, &steps, &blocks, craft, fuel, changed);
+        self.ships[k].launch.left = left;
+        Ok((k, None))
     }
 
     /// The blocks `blocks`, `steps` from the helm at `at`, out of the grid and into a body, with what they hold: client i's ship, `craft` its numbers
@@ -1485,6 +1520,43 @@ impl Server {
         let ground = self.world.bodies[t].centre + DVec3::Z * self.world.bodies[t].radius;
         let thick = self.air_at(ground).map_or(0.0, |a| a.rho);
         c.dry * (((end(t, thick, false) + end(here, 0.0, true)) * SPARE / (c.thrust / c.flow)).exp() - 1.0)
+    }
+
+    /// Whether ship `s`, its `body` standing on another world than home, gets back there on the propellant it has, and what it is short of. Asks what the
+    /// autopilot is asked (`to_body`), so the two cannot disagree. None: it is home, or flies no trips.
+    pub(super) fn way_home(&self, s: &Ship, body: &Rigid) -> Option<Check> {
+        let here = self.world.near(body.pos);
+        if here == 0 || s.craft.flow <= 0.0 || self.bags.contains_key(&s.body) {
+            return None;
+        }
+        let home = &self.world.rows[0].name;
+        let c = &s.craft;
+        let kind = kind_of(&body.cells);
+        // (no way for these engines, or nothing in the chests for a far one: propellant mends neither)
+        let lacks = if trip(&self.world, &body.cells, here, 0, c.orbit).is_none() { Some(self.no_way(s, body, here, 0)) } else { self.far_lacks(s, kind, here, 0) };
+        if let Some(not) = lacks {
+            return Some(Check::new("Way home", Go::Care, format!("this ship does not get to {home}. {}", not.say)));
+        }
+        let not = match self.to_body(s, body, 0, None, false) {
+            // (from another world every place there is as far, `throw_cost`: any of them stands for one's base)
+            Ok(p) if p.to == Some(0) => {
+                let but = if self.to_body(s, body, 0, Some(DVec3::Z), false).is_ok() { "" } else { ", but not to a place you pick there" };
+                return Some(Check::new("Way home", Go::Go, format!("enough fuel to fly to {home}{but}")));
+            }
+            Ok(_) => return Some(Check::new("Way home", Go::Go, format!("enough fuel to fly to {home}, with a stop at the station"))),
+            Err(not) => not,
+        };
+        // (more propellant is more weight to lift: asked again with what it came to, until that carries itself too)
+        let full = (0..30).fold(s.flight.fuel, |kg, _| c.dry * ((self.cost(c, c.dry + kg, body.pos, 0) / (c.thrust / c.flow)).exp() - 1.0).min(1e3));
+        let say = match SHIPS.fuel.iter().rev().find(|f| f.engine == kind) {
+            Some(f) if full <= c.tank => {
+                let n = ((full - s.flight.fuel) / f.kg).ceil().max(1.0);
+                format!("needs {n:.0} more {}{} to fly to {home}", f.item, if n == 1.0 { "" } else { "s" })
+            }
+            _ if not.short == "No fuel at station" => format!("the station has no fuel for the stop on the way to {home}. {}", not.say),
+            _ => format!("the tanks are too small to fly to {home}: build on more, and fill them"),
+        };
+        Some(Check::new("Way home", Go::Care, say))
     }
 
     /// The bodies ship `s`, its `body` standing on `here`, reaches on the propellant it has, how many: there and back, and there alone (a giant
@@ -2841,7 +2913,7 @@ impl Server {
             return false;
         };
         // (what waits outside a ship from another world, before its own blocks stand there)
-        let outside = s.came.filter(|c| c.to == at.body).map(|_| self.outside(self.world.block_centre(at)));
+        let outside = s.came.filter(|c| c.to == at.body).map(|_| (self.outside(self.world.block_centre(at)), self.way_home(&s, &body)));
         // who stands in it stands where they stood in the grid's
         let riders: Vec<(usize, DVec3)> = self.clients.iter().enumerate().filter(|(_, c)| !c.spectator && c.seat.is_none()).map(|(i, c)| (i, body.to_local(c.phys.pos))).filter(|(_, l)| l.cmpge(DVec3::splat(-0.5)).all() && l.cmple(body.dims.as_dvec3() + 2.0).all()).collect();
         let pilot = s.pilot.and_then(|p| self.clients.iter().position(|c| c.player.id == p));
@@ -2937,8 +3009,8 @@ impl Server {
                 self.clients[i].tell(Notice::new(Tone::Good, "ship", format!("Landed on {}", self.world.rows[helm.body as usize].name), ""));
             }
         }
-        if let Some(o) = outside {
-            self.arrived(&mut s, helm.body as usize, Some(&o), "");
+        if let Some((o, back)) = outside {
+            self.arrived(&mut s, helm.body as usize, Some((&o, back)), "");
         }
         true
     }
@@ -2947,7 +3019,10 @@ impl Server {
     fn tell_helm(&self, k: usize) {
         let s = &self.ships[k];
         if let (Some(c), Some(to), true) = (s.cross, s.cross.map(|c| s.to.unwrap_or(c.to)), self.tick.is_multiple_of(TICK_HZ as u64)) {
-            let word = ToClient::Voyage { to, eta: ((c.all - c.gone) / s.hurts.slow()) as f32, pace: s.trip.pace as f32, pods: s.trip.pods };
+            let at = self.world.rigid.get(s.body).map_or(DVec3::ZERO, |b| self.world.to_inertial(b.pos));
+            let far = |b: u16| self.world.pose(b as usize, self.world.time).centre.distance(at);
+            let gone = (far(c.from) / (far(c.from) + far(c.to)).max(1.0)) as f32;
+            let word = ToClient::Voyage { to, eta: ((c.all - c.gone) / s.hurts.slow()) as f32, pace: s.trip.pace as f32, pods: s.trip.pods, way: [c.from, c.to], gone };
             // (those in a small ship that stands on it are on the same way)
             self.hands(k).into_iter().for_each(|i| self.clients[i].link.send(word.clone()));
         }

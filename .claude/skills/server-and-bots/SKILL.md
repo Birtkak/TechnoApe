@@ -14,7 +14,7 @@ description: Run a dedicated technoape-server or script windowless technoape-bot
 | Group | Commands |
 |---|---|
 | Movement | `spawn`, `walk`, `wait`, `quit` |
-| World | `dig`, `place`, `block`, `report`, `map n` (the map shows body `n` of `data/bodies.toml`, counted from 0, so the server works out its air) |
+| World | `dig`, `place`, `block`, `report`, `ping dx dy dz` (shows the others that block), `share dx dy dz <name>` (gives the others a waypoint there), `map n` (the map shows body `n` of `data/bodies.toml`, counted from 0, so the server works out its air) |
 | Inventory | `slots`, `move a b n`, `drop a n`, `take dx dy dz k a n`, `put a dx dy dz k n`, `grab <item> a n` |
 | Hands | `pick dx dy dz` (take a pick-up or cut a plant; ADR 0082), `hold k` (hotbar slot in hand), `strike dx dy dz` (strike it on a block, knapping; ADR 0110) |
 

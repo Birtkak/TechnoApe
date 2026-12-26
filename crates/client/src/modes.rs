@@ -27,6 +27,10 @@ enum Craft {
     /// The camera drone looked through, and the player drone.
     Camera,
     Drone,
+    /// The star telescope looked through: none either.
+    Telescope,
+    /// No craft at all: a spectator, whom F10's sky events make of a player (`creative`: one who played so before).
+    Spectator { creative: bool },
 }
 
 /// Who flies the ship at whose helm `h` is; None where its keys are not these: on the pad, docked, on its way or landing by itself, an airship.
@@ -80,6 +84,9 @@ fn told(on: &On) -> Vec<Row> {
             "{hammer}: home  {place}: leave",
         ]),
         Some(Craft::Drone) => row("Player drone".into(), hud::CYAN, &["{forward} {left} {back} {right}: fly", "{jump}: up  {down}: down", "{sprint}: fast", "{match_speed}: leave it"]),
+        Some(Craft::Telescope) => row("Star telescope".into(), hud::CYAN, &["Wheel: zoom", "{place}: leave"]),
+        // (what ends it is the last line, all that a small window may keep: `short`)
+        Some(Craft::Spectator { creative }) => row("You only watch".into(), hud::CYAN, &["{jump}: up  {down}: down", "Wheel: faster, slower", if creative { "Play on: {chat}, /playmode creative" } else { "Play on: {chat}, /playmode survival" }]),
         None => {}
     }
     if let Some((kind, high)) = on.hammer {
@@ -102,14 +109,14 @@ fn size(rows: &[Row]) -> (f32, f32) {
 }
 
 /// Where a list of `(w, h)` begins on a `screen`: under the minimap's place; clear of the ship's checklist, which ends at `foot` (0: none),
-/// in the corner the minimap leaves (`map`: it shows) or else under it; and beside the gas overlay's legend where that begins (`legend`) higher.
-fn place((w, h): (f32, f32), (sw, sh): (f32, f32), foot: f32, map: bool, legend: Option<f32>) -> (f32, f32) {
+/// in the corner the minimap leaves (`map`: it shows) or else under it. (The overlays' pane stands under this one.)
+fn place((w, h): (f32, f32), (sw, sh): (f32, f32), foot: f32, map: bool) -> (f32, f32) {
     if foot > 0.0 {
         // (the checklist stands with 0.45 of the room left over it, `liftoff::list`)
         let list = foot - (foot - 0.45 * sh) / 0.55;
         return (LEFT, if !map && LEFT + w < sw / 2.0 - crate::minimap::COMPASS && 12.0 + h <= list { 12.0 } else { foot + 8.0 });
     }
-    (if legend.is_some_and(|y| TOP + h > y) { LEFT + hud::GAS_LEGEND_W + 8.0 } else { LEFT }, TOP)
+    (LEFT, TOP)
 }
 
 fn draw(p: &mut Paint, (x, top): (f32, f32), rows: &[Row]) {
@@ -135,7 +142,7 @@ pub(crate) fn bounds(p: &Paint) -> Option<Edges> {
     p.out.iter().map(|r| [(r.xy[0] + 1.0) / 2.0 * p.w, (1.0 - r.xy[3]) / 2.0 * p.h, (r.xy[2] + 1.0) / 2.0 * p.w, (1.0 - r.xy[1]) / 2.0 * p.h]).reduce(|a, b| [a[0].min(b[0]), a[1].min(b[1]), a[2].max(b[2]), a[3].max(b[3])])
 }
 
-fn on(a: Edges, b: Edges) -> bool {
+pub(crate) fn on(a: Edges, b: Edges) -> bool {
     a[0] < b[2] && b[0] < a[2] && a[1] < b[3] && b[1] < a[3]
 }
 
@@ -175,21 +182,28 @@ impl App {
         if self.menu.is_some() || self.f3 || self.typing.is_some() {
             return 0.0;
         }
-        let own = self.drone.is_none() && self.avatar.is_none() && self.helm.is_none() && self.rover_in().is_none();
+        let own = !self.spectator && self.drone.is_none() && self.avatar.is_none() && self.helm.is_none() && self.rover_in().is_none();
         let warp = self.clock.filter(|_| self.lies().is_none()).map_or(1, |c| c.1 as u64);
         let hammer = (self.hammer && own).then_some((self.tool.kind, self.tool.height));
-        let craft = if self.drone.is_some() {
+        let craft = if self.mount.is_some() {
+            Some(Craft::Telescope)
+        } else if self.drone.is_some() {
             Some(Craft::Camera)
         } else if self.avatar.is_some() {
             Some(Craft::Drone)
         } else if let Some((_, seat)) = self.rover_in() {
             Some(if seat > 0 { Craft::Beside } else if self.dives() { Craft::Diver } else { Craft::Rover })
+        } else if self.watched_id().is_some() {
+            // (through another player's eyes: a film, which no key moves)
+            None
+        } else if self.spectator {
+            Some(Craft::Spectator { creative: self.creative })
         } else {
             self.helm.as_ref().and_then(flown)
         };
         let mut rows = named(&On { craft, hammer, warp }, &self.settings);
         let screen = (p.w, p.h);
-        let at = |rows: &[Row]| place(size(rows), screen, self.liftoff.foot.get(), self.minimap().is_some(), self.gas_view.then(|| hud::gas_legend_top(screen.1)));
+        let at = |rows: &[Row]| place(size(rows), screen, self.liftoff.foot.get(), self.minimap().is_some());
         let mut stands = None;
         if craft.is_some() {
             let mut rest = vec![[p.w / 2.0 - 24.0, p.h / 2.0 - 24.0, p.w / 2.0 + 24.0, p.h / 2.0 + 24.0]];
@@ -241,6 +255,8 @@ mod tests {
         assert_eq!(say(Craft::Beside), ["Shift: get out"]);
         assert_eq!(say(Craft::Camera)[4], "H: home  Right click: leave");
         assert_eq!(say(Craft::Drone)[3], "X: leave it");
+        assert_eq!(say(Craft::Telescope), ["Wheel: zoom", "Right click: leave"]);
+        assert_eq!(say(Craft::Spectator { creative: false }), ["Space: up  Shift: down", "Wheel: faster, slower", "Play on: T, /playmode survival"]);
         use crate::ways::tests::helm;
         use engine::ship::{Helm, Leg, Pad};
         assert_eq!(flown(&helm()), Some(Craft::Ship { beside: false, high: false }));
@@ -255,10 +271,10 @@ mod tests {
     #[test]
     fn a_pilots_keys_run_over_nothing() {
         for (.., w, h) in crate::ui_fit::ui_sizes() {
-            for ship in [Craft::ShipByHand, Craft::Ship { beside: false, high: false }, Craft::Rover, Craft::Diver, Craft::Camera, Craft::Drone] {
+            for ship in [Craft::ShipByHand, Craft::Ship { beside: false, high: false }, Craft::Rover, Craft::Diver, Craft::Camera, Craft::Drone, Craft::Telescope, Craft::Spectator { creative: true }] {
                 let rows = named(&On { craft: Some(ship), hammer: None, warp: 100 }, &Settings::default());
                 let (wide, tall) = size(&rows);
-                let (x, y) = place((wide, tall), (w, h), 0.0, false, None);
+                let (x, y) = place((wide, tall), (w, h), 0.0, false);
                 assert!(y >= crate::ways::UNDER_STRIP, "{w} x {h}: on the strip");
                 // (nothing told there is room for all of it, beside the crosshair and what the craft has there itself)
                 let mut rest = vec![[w / 2.0 - 24.0, h / 2.0 - 24.0, w / 2.0 + 24.0, h / 2.0 + 24.0]];
@@ -286,7 +302,7 @@ mod tests {
         }
     }
 
-    /// Whole on every screen; clear of a ship's checklist, the compass and the gas overlay's legend.
+    /// Whole on every screen; clear of a ship's checklist, and the compass.
     #[test]
     fn it_fits_and_runs_over_nothing() {
         let rows = named(&On { craft: None, hammer: Some((Kind::Cylinder, 32)), warp: 10_000 }, &Settings::default());
@@ -295,15 +311,14 @@ mod tests {
                 let all = size(rows);
                 // (the checklist as eight checks have it)
                 let list = ((h - 328.0) * 0.45).max(16.0);
-                for (foot, map, legend) in [(0.0, true, None), (0.0, true, Some(hud::gas_legend_top(h))), (list + 328.0, false, None), (list + 328.0, true, None)] {
-                    let (x, y) = place(all, (w, h), foot, map, legend);
+                for (foot, map) in [(0.0, true), (list + 328.0, false), (list + 328.0, true)] {
+                    let (x, y) = place(all, (w, h), foot, map);
                     let mut p = Paint::new(w, h);
                     draw(&mut p, (x, y), rows);
                     assert!(p.out.iter().filter(|r| r.glyph != 0).all(|r| r.xy.iter().all(|v| (-1.0..=1.0).contains(v))), "{w} x {h}");
                     assert!(foot == 0.0 || y >= foot || y + all.1 <= list, "{w} x {h}: on the checklist, {y}");
                     assert!(!map || y >= 200.0, "{w} x {h}: on the minimap");
                     assert!(y >= 60.0 || x + all.0 <= w / 2.0 - crate::minimap::COMPASS, "{w} x {h}: on the compass");
-                    assert!(legend.is_none_or(|t| y + all.1 <= t || x >= LEFT + hud::GAS_LEGEND_W), "{w} x {h}: on the legend");
                 }
             }
         }

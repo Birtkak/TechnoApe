@@ -42,26 +42,99 @@ fn fast(m: u16) -> bool {
     IDS.contains(&m)
 }
 
-/// Whether the belt in cell `b` runs at `FAST`: a fast conveyor, or a sorter that one feeds, straight, round a corner or through other sorters (the
+/// The furthest a tunnel's way out is from its way in, cells: seven blocks between them.
+pub const REACH: i32 = 8;
+
+/// An end of a belt tunnel ([draft]): whether `m` is its way out; None for any other block.
+pub fn tunnel(m: u16) -> Option<bool> {
+    static IDS: LazyLock<Vec<(u16, bool)>> = LazyLock::new(|| {
+        let of = |n: &str, out: bool| {
+            let base = BLOCKS.id(n);
+            BLOCKS.placeable().filter(move |d| d.upright() == base).map(move |d| (d.id, out)).collect::<Vec<_>>()
+        };
+        [of("belt tunnel", false), of("belt tunnel out", true)].concat()
+    });
+    // (asked of every belt every step: all of them lie in one run of ids)
+    let (first, last) = (IDS[0].0, IDS[IDS.len() - 1].0);
+    if m < first || m > last {
+        return None;
+    }
+    IDS.iter().find(|t| t.0 == m).map(|t| t.1)
+}
+
+/// The other end of the tunnel whose end is in cell `b`, and how many cells off: the first one that runs the same way within `REACH`, with no end like
+/// this one before it. None: it has none, or none stands in `b`.
+pub fn other_end(world: &World, b: Block) -> Option<(Block, i32)> {
+    end_from(&|c| world.block(c), b)
+}
+
+fn end_from(at: &dyn Fn(Block) -> u16, b: Block) -> Option<(Block, i32)> {
+    let m = at(b);
+    let (out, d) = (tunnel(m)?, runs(m)?);
+    let way = if out { -d } else { d };
+    for k in 1..=REACH {
+        let c = Block { pos: b.pos + way * k, ..b };
+        let m = at(c);
+        match tunnel(m) {
+            Some(o) if runs(m) == Some(d) => return (o != out).then_some((c, k)),
+            _ => {}
+        }
+    }
+    None
+}
+
+/// The cell the belt in `b`, running `d`, brings things to, and how many cells its own lanes are long: a tunnel's way in holds what is under the ground
+/// up to its way out. None: a tunnel with no way out.
+pub fn onto(world: &World, b: Block, d: IVec3) -> Option<(Block, i32)> {
+    if tunnel(world.block(b)) == Some(false) {
+        return other_end(world, b);
+    }
+    Some((Block { pos: b.pos + d, ..b }, 1))
+}
+
+/// The block of a tunnel's end that runs along `d`.
+pub fn tunnel_block(out: bool, d: IVec3) -> u16 {
+    let base = BLOCKS.id(if out { "belt tunnel out" } else { "belt tunnel" });
+    BLOCKS.placeable().find(|x| x.upright() == base && turn_step(x.turn as usize) == d).map_or(base, |x| x.id)
+}
+
+/// The end of a tunnel that goes down in cell `b` for a look nearest `look` (`edit::TURNS`): the way out of one that waits for it within reach, the
+/// one behind that look first; else a way in that runs along the look. `at`: what stands in a cell, or is planned there.
+pub fn lay_tunnel(at: &dyn Fn(Block) -> u16, b: Block, look: usize) -> u16 {
+    let waits = |d: &IVec3| {
+        let from = |k: i32| Block { pos: b.pos - *d * k, ..b };
+        let near = (1..=REACH).map(from).find(|c| tunnel(at(*c)).is_some() && runs(at(*c)) == Some(*d));
+        near.is_some_and(|c| tunnel(at(c)) == Some(false) && end_from(at, c).is_none())
+    };
+    let ways = [0, 2, 1, 3].map(|k| turn_step((look + k) % 4));
+    ways.iter().find(|d| waits(d)).map_or_else(|| tunnel_block(false, ways[0]), |d| tunnel_block(true, *d))
+}
+
+/// Whether the belt in cell `b` runs at `FAST`: a fast conveyor, or a sorter or a tunnel that one feeds, straight, round a corner or through others (the
 /// nearest 16 are looked at, so a field of them stays cheap).
 pub fn quick(world: &World, b: Block) -> bool {
     let sorts = |m: u16| BLOCKS.get(m).is_some_and(|d| !d.shows.is_empty());
     let left = |d: IVec3| IVec3::new(-d.y, d.x, 0);
     let m = world.block(b);
-    let Some(d) = runs(m).filter(|_| sorts(m)) else { return fast(m) };
+    let keeps = |m: u16| sorts(m) || tunnel(m).is_some();
+    let Some(d) = runs(m).filter(|_| keeps(m)) else { return fast(m) };
     let mut seen = vec![(b, d)];
     let mut k = 0;
     while let Some(&(b, d)) = seen.get(k) {
         k += 1;
-        for way in [d, left(d), -left(d)] {
-            let c = Block { pos: b.pos - way, ..b };
+        // (a tunnel's ends have only what is behind them, its way out the way in)
+        let end = tunnel(world.block(b));
+        let ways = if end.is_some() { &[d][..] } else { &[d, left(d), -left(d)] };
+        for &way in ways {
+            let from = if end == Some(true) { other_end(world, b).map(|e| e.0) } else { Some(Block { pos: b.pos - way, ..b }) };
+            let Some(c) = from else { continue };
             let m = world.block(c);
-            let Some(r) = runs(m) else { continue };
+            let Some(r) = runs(m).filter(|_| end == Some(true) || tunnel(m) != Some(false)) else { continue };
             if r == way && fast(m) {
                 return true;
             }
             // (a sorter that runs in here, or sends aside into it)
-            if sorts(m) && (r == way || left(r) == way) && seen.len() < 16 && seen.iter().all(|s| s.0 != c) {
+            if keeps(m) && (r == way || sorts(m) && left(r) == way) && seen.len() < 16 && seen.iter().all(|s| s.0 != c) {
                 seen.push((c, r));
             }
         }
@@ -147,7 +220,7 @@ pub fn funnel_block(back: IVec3, fills: bool) -> u16 {
 /// holder clicked, else to one beside it (on a belt also one at the belt's level), the one ahead first; and filling it where the belt runs there.
 pub fn lay_funnel(world: &World, b: Block, look: usize, side: Option<IVec3>) -> u16 {
     let at = |d: IVec3| world.block(Block { pos: b.pos + d, ..b });
-    let under = runs(at(-IVec3::Z));
+    let under = runs(at(-IVec3::Z)).filter(|_| tunnel(at(-IVec3::Z)).is_none());
     let holds = |d: IVec3| {
         let m = at(d);
         holder(m) || stores(m) || crate::multiblocks::formed(m).is_some()
@@ -166,8 +239,13 @@ pub fn along(world: &World, b: Block, step: IVec3, p: DVec3) -> (f64, f64) {
 
 /// The belt that runs in cell `b`: its grid step and its speed now, m/s.
 fn moves(world: &World, b: Block) -> Option<(IVec3, f64)> {
-    let l = *world.turning.get(&b)?;
-    Some((runs(world.block(b))?, pace(l).min(FAST)))
+    let v = speed(world, b)?;
+    Some((runs(world.block(b))?, v))
+}
+
+/// What the belt in cell `b` runs at now, m/s.
+fn speed(world: &World, b: Block) -> Option<f64> {
+    Some(pace(*world.turning.get(&b)?).min(FAST))
 }
 
 /// The world's way along grid step `d` in cell `b`.
@@ -183,7 +261,9 @@ pub fn under(world: &World, p: DVec3, up: DVec3) -> DVec3 {
         return DVec3::ZERO;
     }
     let b = world.block_at(p - up * 0.1);
-    moves(world, b).map_or(DVec3::ZERO, |(d, v)| way(world, b, d) * v)
+    // (who stands on a tunnel's lid stands still)
+    let lid = |d: IVec3| tunnel(world.block(b)).is_some_and(|out| (along(world, b, d, p).0 > IN as f64) != out);
+    moves(world, b).filter(|m| !lid(m.0)).map_or(DVec3::ZERO, |(d, v)| way(world, b, d) * v)
 }
 
 /// The speed of the belt's top where a body touches it at `p`, the ground's normal there `n`: along it, and towards its middle, so what lies on it
@@ -200,6 +280,8 @@ pub fn touched(world: &World, p: DVec3, n: DVec3) -> DVec3 {
     }
     let (s, off) = along(world, b, d, p);
     let ahead = world.block(Block { pos: b.pos + d, ..b });
+    // (a tunnel's way in ends at its lid)
+    let v = if tunnel(world.block(b)) == Some(false) && s > IN as f64 { 0.0 } else { v };
     let v = if s > STOP && (holder(ahead) || crate::rail::ends(ahead).is_some() || BLOCKS.get(ahead).is_some_and(|d| d.name == "chute")) { 0.0 } else { v };
     top * v + way(world, b, IVec3::new(-d.y, d.x, 0)) * (0.5 - off) * v
 }
@@ -209,6 +291,8 @@ pub const GAP: f32 = 0.25;
 /// Where the last belt's items stop, and where a sorter looks at them.
 pub const END: f32 = 0.9;
 pub const GATE: f32 = 0.5;
+/// Where a tunnel's way in takes an item out of sight, and its way out shows it again.
+pub const IN: f32 = 0.55;
 /// A lane's way off the belt's middle, cells.
 const LANE: f32 = 0.2;
 
@@ -217,7 +301,7 @@ const LANE: f32 = 0.2;
 pub struct Item {
     /// What it is, one of it.
     pub stack: Stack,
-    /// How far along its cell, 0..1.
+    /// How far along its cell, 0..1; in a tunnel's way in on to its way out (`onto`).
     pub s: f32,
     /// Where it came on: 0 from behind, 1 from the left side, -1 from the right.
     pub from: i8,
@@ -225,7 +309,7 @@ pub struct Item {
     pub past: bool,
 }
 
-/// An item as told and saved: its place in 256ths, `from` + 1 and 4 if past a sorter, what it is.
+/// An item as told and saved: its place in 256ths, `from` + 1, 4 if past a sorter and 8 times the whole cells of its place, what it is.
 pub type Told = (u8, u8, Stack);
 /// The belts that hold something, their left and right lanes from the front back.
 pub type Lanes = Vec<(Block, [Vec<Told>; 2])>;
@@ -235,10 +319,15 @@ impl Item {
         Item { stack: Stack { n: 1, ..stack }, s, from, past: false }
     }
     pub fn told(&self) -> Told {
-        ((self.s * 256.0).clamp(0.0, 255.0) as u8, (self.from + 1) as u8 | if self.past { 4 } else { 0 }, self.stack)
+        let s = self.at();
+        ((s & 255) as u8, (self.from + 1) as u8 | if self.past { 4 } else { 0 } | (s >> 8 << 3) as u8, self.stack)
+    }
+    /// Its place in 256ths.
+    pub fn at(&self) -> u16 {
+        (self.s * 256.0).clamp(0.0, (REACH * 256 - 1) as f32) as u16
     }
     pub fn of(t: Told) -> Item {
-        Item { stack: Stack { n: 1, ..t.2 }, s: t.0 as f32 / 256.0, from: (t.1 & 3).min(2) as i8 - 1, past: t.1 & 4 != 0 }
+        Item { stack: Stack { n: 1, ..t.2 }, s: (t.1 >> 3) as f32 + t.0 as f32 / 256.0, from: (t.1 & 3).min(2) as i8 - 1, past: t.1 & 4 != 0 }
     }
 }
 
@@ -267,15 +356,21 @@ pub enum Change {
     /// Put on.
     Put(Told),
     /// The one about here taken off.
-    Gone(u8),
+    Gone(u16),
     /// The one about here let past a sorter.
-    Past(u8),
+    Past(u16),
 }
 
 /// How what leaves a belt running `d` comes onto the next one, running `nd` in cell `next`: the side it comes from (`Item::from`), and the one
 /// lane it goes on (None: each keeps its own). A belt joined from the side by another that also has one behind it or across takes it on the
 /// near lane, so two feeders fill a lane each; with none it is a corner. None: head to head, no way on.
 pub fn joins(world: &World, next: Block, nd: IVec3, d: IVec3) -> Option<(i8, Option<usize>)> {
+    // (into a tunnel from behind alone, and into its way out only under the ground)
+    match tunnel(world.block(next)) {
+        Some(true) => return None,
+        Some(false) if nd != d => return None,
+        _ => {}
+    }
     if nd == d {
         return Some((0, None));
     }
@@ -283,7 +378,8 @@ pub fn joins(world: &World, next: Block, nd: IVec3, d: IVec3) -> Option<(i8, Opt
         return None;
     }
     let from = if d == IVec3::new(nd.y, -nd.x, 0) { 1 } else { -1 };
-    let feeds = |c: IVec3, way: IVec3| runs(world.block(Block { pos: c, ..next })) == Some(way);
+    // (a tunnel's way in brings to its way out, not to the cell before it)
+    let feeds = |c: IVec3, way: IVec3| Some(world.block(Block { pos: c, ..next })).is_some_and(|m| runs(m) == Some(way) && tunnel(m) != Some(false));
     let shared = feeds(next.pos - nd, nd) || feeds(next.pos + d, -d);
     Some((from, shared.then_some((from < 0) as usize)))
 }
@@ -297,6 +393,15 @@ pub fn spot(lane: usize, i: &Item) -> (f32, f32) {
     let (f, (sin, cos)) = (i.from as f32, (i.s.clamp(0.0, 1.0) * std::f32::consts::FRAC_PI_2).sin_cos_same());
     let start = 0.5 + off * f;
     (start + (1.0 - start) * sin, off + (0.5 * f - off) * cos)
+}
+
+/// How far under the belt's top an item at `s` on belt `m` rides, cells: down the slope of a tunnel's way in, up that of its way out, 0 on any other.
+/// None: it is out of sight.
+pub fn sunk(m: u16, s: f32) -> Option<f32> {
+    // (what lay in a tunnel is far past a belt put in place of its way in, until that lets it go)
+    let Some(out) = tunnel(m) else { return (s < 1.1).then_some(0.0) };
+    let s = if out { 1.0 - s } else { s };
+    (s <= IN).then_some(s.max(0.0) * 0.95)
 }
 
 impl Belts {
@@ -343,7 +448,7 @@ impl Belts {
     }
 
     /// The item of a lane nearest `s` (256ths): what a client is told of, its own a hair off the server's.
-    fn nearest(&self, b: Block, lane: usize, s: u8) -> Option<usize> {
+    fn nearest(&self, b: Block, lane: usize, s: u16) -> Option<usize> {
         let l = &self.cells.get(&b)?[lane];
         (0..l.len()).min_by(|&x, &y| (l[x].s - s as f32 / 256.0).abs().total_cmp(&(l[y].s - s as f32 / 256.0).abs()))
     }
@@ -385,26 +490,43 @@ impl Belts {
             starts.reverse();
         }
         for mut b in starts {
+            // (one walked over already needs no look: a cell's block is read about once a step, what a big factory's belts cost most)
+            if seen.contains_key(&b) {
+                continue;
+            }
+            let mut m = world.block(b);
             while self.cells.contains_key(&b) && seen.insert(b, ()).is_none() {
-                let Some(d) = runs(world.block(b)) else { break };
-                line.push((b, d));
-                b.pos += d;
+                let Some(d) = runs(m) else { break };
+                let end = if tunnel(m) == Some(false) { other_end(world, b) } else { Some((Block { pos: b.pos + d, ..b }, 1)) };
+                let end = end.map(|(next, long)| (next, world.block(next), long));
+                line.push((b, m, d, end));
+                let Some((next, to, _)) = end else { break };
+                (b, m) = (next, to);
             }
             order.extend(line.drain(..).rev());
         }
         let mut stops = Vec::new();
-        for (b, d) in order {
-            let Some((_, v)) = moves(world, b) else { continue };
+        for (b, m, d, end) in order {
+            let Some(v) = speed(world, b) else { continue };
             let v = v as f32 * dt;
-            let gate = BLOCKS.get(world.block(b)).is_some_and(|m| !m.shows.is_empty());
-            let next = Block { pos: b.pos + d, ..b };
-            let on = runs(world.block(next)).and_then(|nd| joins(world, next, nd, d));
+            let gate = BLOCKS.get(m).is_some_and(|m| !m.shows.is_empty());
+            let (next, to, long) = end.unwrap_or((b, m, 1));
+            let long = long as f32;
+            let on = match end {
+                Some(_) if tunnel(m) == Some(false) => Some((0, None)),
+                // (straight on, by far the most: nothing to look up)
+                Some(_) if tunnel(to).is_none() && runs(to) == Some(d) => Some((0, None)),
+                Some(_) => runs(to).and_then(|nd| joins(world, next, nd, d)),
+                None => None,
+            };
             for lane in 0..2 {
                 let to = on.map(|(from, l)| (from, l.unwrap_or(lane)));
                 let mut most = match to {
-                    Some((_, l)) => self.cells.get(&next).and_then(|c| c[l].last()).map_or(f32::MAX, |i| 1.0 + i.s - GAP),
+                    Some((_, l)) => self.cells.get(&next).and_then(|c| c[l].last()).map_or(f32::MAX, |i| long + i.s - GAP),
                     None => END,
                 };
+                // (a tunnel dug up and made shorter holds things past its way out: those come up one by one, as there is room)
+                let room = most - long;
                 let Some(items) = self.cells.get_mut(&b).map(|c| &mut c[lane]) else { continue };
                 // (the one ahead has been let past the sorter and stands: one behind it, short of the middle, may still go aside)
                 let mut full = false;
@@ -426,9 +548,9 @@ impl Belts {
                     most = i.s - GAP;
                 }
                 // (one at a time: `GAP` is more than any belt moves in a step)
-                if let Some((from, l)) = to.filter(|_| items.first().is_some_and(|i| i.s >= 1.0)) {
+                if let Some((from, l)) = to.filter(|_| room >= 0.0 && items.first().is_some_and(|i| i.s >= long)) {
                     let i = items.remove(0);
-                    self.cells.entry(next).or_default()[l].push(Item { s: i.s - 1.0, from, past: false, ..i });
+                    self.cells.entry(next).or_default()[l].push(Item { s: (i.s - long).min(v).min(room), from, past: false, ..i });
                     stops.iter_mut().filter(|s| s.at == b && s.lane == lane).for_each(|s| s.k -= 1);
                 }
             }
@@ -557,6 +679,132 @@ mod tests {
         let joined = |m: &str, n: &str, d: IVec3| crate::links::linked(id(m), id(n), d);
         assert!(joined("funnel", "conveyor 1", -IVec3::Z) && joined("funnel 2", "chest", -IVec3::X) && !joined("funnel", "chest", -IVec3::X) && !joined("funnel", "stone", IVec3::X));
         assert!(["chest", "silo", "fridge", "request chest"].iter().all(|n| stores(id(n))) && !stores(id("crusher")) && !stores(id("launch gantry")) && !stores(id("fuel loader")));
+    }
+
+    /// Under six blocks and out again ([draft]): every item comes out, in its order and in its lane, as late as over as many belts, and a line that
+    /// stands holds as many; what lies under the ground is told and read back in its place.
+    #[test]
+    fn a_tunnel_carries_a_line_under() {
+        let over: Vec<(i32, i32, &str)> = (0..10).map(|i| (i, 0, "conveyor")).collect();
+        let (mut under, k) = (over.clone(), 7);
+        under.retain(|c| c.0 <= 1 || c.0 >= 1 + k);
+        under[1].2 = "belt tunnel";
+        under[2].2 = "belt tunnel out";
+        under.extend((2..8).map(|i| (i, 0, "conveyor 1")));
+        let kinds = ["copper ingot", "tin ingot", "iron ingot"].map(item);
+        let ride = |row: &[(i32, i32, &str)]| {
+            let (w, at) = belts(row);
+            let (mut b, mut put, mut out, mut last) = (Belts::default(), 0, Vec::new(), 0);
+            for t in 0..600i32 {
+                for s in b.step(&w, 0.05).into_iter().filter(|s| s.at == at(9, 0) && !s.gate) {
+                    out.push(b.take(s.at, s.lane, s.k).unwrap());
+                    last = t;
+                }
+                if put < 40 && b.put(at(0, 0), 0, kinds[put % 3]) {
+                    put += 1;
+                }
+                if t == 100 {
+                    b = Belts::of(b.lanes(|_| true));
+                }
+                for l in b.cells.values().flatten() {
+                    assert!(l.windows(2).all(|p| p[0].s - p[1].s > GAP - 0.02), "{l:?}");
+                }
+            }
+            (out, last, put)
+        };
+        let (a, b) = (ride(&over), ride(&under));
+        assert_eq!((a.0.len(), a.2), (40, 40));
+        assert!(b.0.iter().zip(0..).all(|(s, n)| s.stack.item == kinds[n % 3].stack.item) && b.0.len() == 40, "{:?}", b.0);
+        assert!(a.1.abs_diff(b.1) <= 4, "{} and {}", a.1, b.1);
+        // standing, it is as full as the belts over the ground
+        let full = |row: &[(i32, i32, &str)]| {
+            let (w, at) = belts(row);
+            let mut b = Belts::default();
+            run(&mut b, &w, 60.0, &[(at(0, 0), 0, kinds[0]), (at(0, 0), 1, kinds[0])])
+        };
+        assert!(full(&over).abs_diff(full(&under)) <= 2, "{} and {}", full(&over), full(&under));
+        let far = Item { s: 6.75, ..kinds[0] };
+        assert_eq!((Item::of(far.told()).s, Item::of(kinds[0].told()).s), (6.75, 0.0));
+    }
+
+    /// Its way out set nearer while things lie under the ground: they come up in order, none on another.
+    #[test]
+    fn a_tunnel_made_shorter_keeps_its_order() {
+        let (mut w, at) = belts(&[(0, 0, "belt tunnel"), (8, 0, "belt tunnel out"), (9, 0, "conveyor"), (10, 0, "conveyor")]);
+        let (mut b, kinds) = (Belts::default(), ["copper ingot", "tin ingot", "iron ingot"].map(item));
+        let mut n = 0;
+        for _ in 0..1200 {
+            n += b.put(at(0, 0), 0, kinds[n % 3]) as usize;
+            b.step(&w, 0.05);
+        }
+        assert!(n >= 40, "{n}");
+        w.set_block(at(8, 0), crate::blocks::AIR);
+        for (i, name) in [(2, "belt tunnel out"), (3, "conveyor"), (4, "conveyor"), (5, "conveyor")] {
+            w.set_block(at(i, 0), BLOCKS.id(name));
+            w.turning.insert(at(i, 0), LEVEL1);
+        }
+        let mut out = Vec::new();
+        for _ in 0..1200 {
+            for s in b.step(&w, 0.05).into_iter().filter(|s| s.at == at(5, 0)) {
+                out.push(b.take(s.at, s.lane, s.k).unwrap().stack.item);
+            }
+            for i in 2..6 {
+                let l = b.cells.get(&at(i, 0)).map_or(&[][..], |c| &c[0]);
+                assert!(l.windows(2).all(|p| p[0].s - p[1].s > GAP - 0.01), "{l:?}");
+            }
+        }
+        assert!(out.len() >= 24, "{}", out.len());
+        assert!(out.windows(4).all(|o| o[0] == o[3] && o[0] != o[1]), "{out:?}");
+    }
+
+    /// A tunnel's ends: found over what lies between, not past another end like it or too far, nor one that runs another way; nothing gets in from
+    /// the side or from above the way out, and one with no way out keeps what it has.
+    #[test]
+    fn a_tunnel_finds_its_other_end() {
+        let (w, at) = belts(&[(0, 0, "belt tunnel"), (3, 0, "belt tunnel out 1"), (5, 0, "belt tunnel out"), (6, 0, "belt tunnel out")]);
+        assert_eq!(other_end(&w, at(0, 0)), Some((at(5, 0), 5)));
+        assert_eq!((other_end(&w, at(5, 0)), other_end(&w, at(6, 0)), other_end(&w, at(3, 0))), (Some((at(0, 0), 5)), None, None));
+        let (w, at) = belts(&[(0, 0, "belt tunnel"), (9, 0, "belt tunnel out"), (20, 0, "belt tunnel"), (22, 0, "belt tunnel"), (24, 0, "belt tunnel out")]);
+        assert_eq!([0, 9, 20].map(|i| other_end(&w, at(i, 0))), [None; 3]);
+        assert_eq!(other_end(&w, at(22, 0)).map(|e| e.0), Some(at(24, 0)));
+        let (w, at) = belts(&[(0, 0, "conveyor 1"), (0, 1, "belt tunnel"), (3, 1, "belt tunnel out"), (2, 1, "conveyor"), (3, 0, "conveyor 1"), (9, 0, "conveyor"), (10, 0, "belt tunnel"), (11, 0, "conveyor")]);
+        let (mut b, ore) = (Belts::default(), item("copper ingot"));
+        for (i, j) in [(0, 0), (2, 1), (3, 0), (9, 0)] {
+            b.put(at(i, j), 0, ore);
+        }
+        run(&mut b, &w, 10.0, &[]);
+        assert_eq!([(0, 0), (2, 1), (3, 0), (10, 0)].map(|(i, j)| b.cells.get(&at(i, j)).map_or(0, |c| c[0].len())), [1; 4]);
+        assert!(!b.cells.contains_key(&at(11, 0)));
+        assert_eq!(["belt tunnel", "belt tunnel out", "conveyor"].map(|n| (sunk(BLOCKS.id(n), 0.0).is_some(), sunk(BLOCKS.id(n), 1.0).is_some())), [(true, false), (false, true), (true, true)]);
+    }
+
+    /// Put down, the first end is the way in and the next within reach its way out, whichever way one looks; then a new pair begins.
+    #[test]
+    fn a_tunnel_is_laid_in_two() {
+        let (mut w, at) = belts(&[]);
+        let id = |n: &str| BLOCKS.id(n);
+        let lay_tunnel = |w: &World, b: Block, look: usize| super::lay_tunnel(&|c| w.block(c), b, look);
+        assert_eq!(lay_tunnel(&w, at(0, 0), 0), id("belt tunnel"));
+        w.set_block(at(0, 0), id("belt tunnel"));
+        for look in 0..4 {
+            assert_eq!(lay_tunnel(&w, at(8, 0), look), id("belt tunnel out"));
+        }
+        assert_eq!((lay_tunnel(&w, at(9, 0), 0), lay_tunnel(&w, at(-1, 0), 0), lay_tunnel(&w, at(4, 1), 1)), (id("belt tunnel"), id("belt tunnel"), id("belt tunnel 1")));
+        w.set_block(at(4, 0), id("belt tunnel out"));
+        assert_eq!(lay_tunnel(&w, at(6, 0), 0), id("belt tunnel"), "it has its way out");
+        let item = id("belt tunnel");
+        assert!((0..4).all(|k| BLOCKS.placeable().filter(|d| tunnel(d.id).is_some() && d.turn == k).all(|d| crate::edit::turns_into(item, d.id))));
+        assert_eq!((crate::robots::made_of(id("belt tunnel out 2")), crate::robots::turned(id("belt tunnel out"), 1)), (item, id("belt tunnel out 1")));
+    }
+
+    /// What stands beyond a way in is not fed by it: a belt round the corner there keeps both its lanes, and a sorter there is no faster for it.
+    #[test]
+    fn a_way_in_feeds_only_its_way_out() {
+        let (w, at) = belts(&[(-1, 0, "fast conveyor"), (0, 0, "belt tunnel"), (1, 0, "conveyor"), (1, -1, "conveyor 1"), (4, 0, "belt tunnel out"), (5, 0, "sorter")]);
+        assert_eq!(joins(&w, at(1, 0), IVec3::X, IVec3::Y).map(|j| j.1), Some(None));
+        assert!(quick(&w, at(0, 0)) && quick(&w, at(4, 0)) && quick(&w, at(5, 0)));
+        let (w, at) = belts(&[(-1, 0, "fast conveyor"), (0, 0, "belt tunnel"), (1, 0, "sorter")]);
+        assert!(!quick(&w, at(1, 0)));
     }
 
     /// Two belts that meet head on over a third fill a lane each, so neither starves the other.

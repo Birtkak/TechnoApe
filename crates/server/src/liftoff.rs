@@ -50,6 +50,8 @@ pub(super) struct Launch {
     /// Whether everyone was told of a count since it was gathered (once is enough), and is still to hear if it stops.
     said: bool,
     loud: bool,
+    /// How many blocks of what looks like the ship stay behind, off its launch pad (`Server::left_behind`).
+    pub(super) left: usize,
 }
 
 impl Launch {
@@ -187,8 +189,23 @@ impl Server {
             engines(&s.craft, s.flight.fuel, world.gravity(body.pos).length()),
             fuel(&s.craft, s.flight.fuel),
             balance(&s.craft.trim, s.nose()),
-            reach(self.reaches(s, body, here)),
         ];
+        // (away from home the first thing to know is whether it gets back; "no other world" says no more than that then)
+        let creative = crew.iter().any(|c| c.creative && s.pilot == Some(c.player.id));
+        let back = self.way_home(s, body).filter(|_| !creative);
+        let worlds = self.reaches(s, body, here);
+        if back.is_none() || worlds != (0, 0) {
+            list.push(reach(worlds));
+        }
+        list.extend(back);
+        if s.launch.left > 0 {
+            let n = match s.launch.left {
+                1 => "1 block next to it stands".to_string(),
+                n if n >= ships::LEFT_MOST => format!("{n} blocks or more next to it stand"),
+                n => format!("{n} blocks next to it stand"),
+            };
+            list.insert(1, Check::new("Whole ship", Go::Care, format!("{n} off the launch pad and will stay here. To take them along, get up, lay pads under them and sit down again")));
+        }
         // (a trip with someone aboard who would not live through it is off)
         let bare = crew.iter().any(|c| !c.creative && !items::suit_worn(&c.slots).is_some_and(|(k, w)| c.slots[k].is_some_and(|st| items::suit_left(&w, st.payload).0 > 0.0)));
         let bad = if bare && self.leaves(s, here) { Go::No } else { Go::Care };
@@ -220,7 +237,7 @@ impl Server {
         let moon = self.moon(here);
         if here == 0 && moon != 0 {
             let luna = &world.rows[moon].name;
-            list.push(if crew.iter().any(|c| c.creative && s.pilot == Some(c.player.id)) {
+            list.push(if creative {
                 Check::new(&format!("Map of {luna}"), Go::Go, "not needed in creative")
             } else if self.mapped(moon) {
                 Check::new(&format!("Map of {luna}"), Go::Go, "the probe there made one")

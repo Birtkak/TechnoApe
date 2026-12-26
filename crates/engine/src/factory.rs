@@ -1,9 +1,9 @@
 //! The factory overview (ADR 0592, the map's Factory view): what a planet's machines made and used of each item, per minute, and which of them stand still and
 //! why. The server counts as its machines work (`Count`) and looks the machines over only while someone has the overview open.
-use crate::output::{Graph, Moved, Output};
+use crate::output::{Graph, Moved, Output, POWER};
 use crate::world::Block;
 use serde::{Deserialize, Serialize};
-use std::collections::{HashMap, VecDeque};
+use std::collections::{BTreeMap, HashMap, VecDeque};
 
 /// Why a machine stands still, or works slowly (`Slow`, `Hot`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
@@ -50,6 +50,12 @@ pub enum Why {
     NoAir,
     /// Dust in the air spoils more than half of what it makes (a chip fab out of its clean room).
     Dusty,
+    /// An end of a belt tunnel with no other end in reach.
+    NoEnd,
+    /// A dust storm jams it: it has no roof (`duststorm::jammed`).
+    Jammed,
+    /// Acid rain stopped it (`acidrain`): it waits for a steel plate.
+    Eaten,
 }
 
 impl Why {
@@ -66,7 +72,7 @@ impl Why {
     /// What its signal light shows for this.
     pub fn sign(self) -> Sign {
         match self {
-            Why::NoInput | Why::Full | Why::Held | Why::NoRecipe | Why::NoSun | Why::Slow | Why::Dusty => Sign::Waits,
+            Why::NoInput | Why::Full | Why::Held | Why::NoRecipe | Why::NoSun | Why::Slow | Why::Dusty | Why::Jammed => Sign::Waits,
             _ => Sign::Stuck,
         }
     }
@@ -103,6 +109,9 @@ impl Why {
             (Why::Part, i) => format!("Needs a full {}", i.unwrap_or("one")),
             (Why::NoAir, _) => "Needs air with more oxygen: nothing burns here".into(),
             (Why::Dusty, _) => "Needs clean air: seal it in a room with an air filter".into(),
+            (Why::NoEnd, _) => "Needs its other end: set a second belt tunnel in line with up to 7 blocks between".into(),
+            (Why::Jammed, _) => "Jammed by the dust storm: put a roof over it".into(),
+            (Why::Eaten, _) => "Stopped by acid: right click it with a steel plate in hand".into(),
             (Why::Held, _) => "Waits: a switch tells it to stand still".into(),
         }
     }
@@ -140,6 +149,29 @@ pub struct Rate {
     pub used: f32,
 }
 
+/// The power of a body, all its networks as one: made, used (the cables' loss with it) and asked for, W; its stores' energy and room, J, and what goes
+/// into them, W (out of them, less than 0); and the machines that take the most, at most `USERS` kinds.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct Power {
+    pub made: f32,
+    pub used: f32,
+    pub wants: f32,
+    pub stored: f32,
+    pub capacity: f32,
+    pub charging: f32,
+    /// The machine's block, how many, W.
+    pub users: Vec<(u16, u32, f32)>,
+}
+
+pub const USERS: usize = 5;
+
+impl Power {
+    fn fits(&self) -> bool {
+        let rate = |x: f32| x.is_finite() && x >= 0.0;
+        [self.made, self.used, self.wants, self.stored, self.capacity].into_iter().all(rate) && self.charging.is_finite() && self.users.len() <= USERS && self.users.iter().all(|u| crate::blocks::BLOCKS.get(u.0).is_some() && rate(u.2))
+    }
+}
+
 /// What the overview shows of one body (`ToClient::Factory`).
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct Overview {
@@ -147,8 +179,11 @@ pub struct Overview {
     /// Machines at work, and all of them.
     pub working: u32,
     pub machines: u32,
-    /// What the body's networks draw now, W.
+    /// What the body's networks draw now, W; and all of their power, while that is asked for (`output::POWER`).
     pub drawn: f32,
+    pub power: Option<Power>,
+    /// Something there makes, takes or stores power.
+    pub grid: bool,
     /// The most made or used first, then what was made once and is not now, at most `ROWS`.
     pub rates: Vec<Rate>,
     /// The most machines first, at most `ROWS`.
@@ -175,6 +210,7 @@ impl Overview {
             && self.rates.len() <= ROWS
             && self.stuck.len() <= ROWS
             && rate(self.drawn)
+            && self.power.as_ref().is_none_or(Power::fits)
             && self.rates.iter().all(|r| crate::items::ITEMS.known(r.item) && rate(r.made) && rate(r.used))
             && self.graph.as_ref().is_none_or(Graph::fits)
             && self.stuck.iter().all(|s| item(s.item) && (s.machine == 0 || crate::blocks::BLOCKS.get(s.machine).is_some()))
@@ -198,6 +234,8 @@ type Bucket = HashMap<(u16, u16), Moved>;
 pub struct Count {
     now: Bucket,
     past: VecDeque<Bucket>,
+    /// The energy made and used on each body and not in `long` yet, J.
+    energy: BTreeMap<u16, (f64, f64)>,
     pub long: Output,
 }
 
@@ -209,9 +247,23 @@ impl Count {
         *to = to.saturating_add(n.unsigned_abs().min(u32::MAX as u64) as u32);
     }
 
+    /// So many J were made and used on `body`.
+    pub fn energy(&mut self, body: u16, made: f64, used: f64) {
+        let e = self.energy.entry(body).or_default();
+        (e.0, e.1) = (e.0 + made.max(0.0), e.1 + used.max(0.0));
+    }
+
+    /// The whole kJ of `energy`, as a line of `long` takes them.
+    fn whole(&self) -> Vec<((u16, u16), Moved)> {
+        self.energy.iter().map(|(b, e)| ((*b, POWER), ((e.0 / 1e3) as u32, (e.1 / 1e3) as u32))).filter(|e| e.1 != (0, 0)).collect()
+    }
+
     /// `BUCKET_S` have gone by: the next bucket.
     pub fn turn(&mut self) {
-        self.long.turn(BUCKET_S, self.now.iter().map(|(k, n)| (*k, *n)));
+        let energy = self.whole();
+        self.long.turn(BUCKET_S, self.now.iter().map(|(k, n)| (*k, *n)).chain(energy));
+        // (what is less than one waits for more: a lamp's 40 W is one in five turns)
+        self.energy.values_mut().for_each(|e| (e.0, e.1) = (e.0 % 1e3, e.1 % 1e3));
         self.past.push_back(std::mem::take(&mut self.now));
         if self.past.len() > BUCKETS {
             self.past.pop_front();
@@ -221,7 +273,7 @@ impl Count {
     /// `long` as it is saved: with what the bucket not yet full holds.
     pub fn file(&self) -> Output {
         let mut o = self.long.clone();
-        o.turn(0, self.now.iter().map(|(k, n)| (*k, *n)));
+        o.turn(0, self.now.iter().map(|(k, n)| (*k, *n)).chain(self.whole()));
         o.file()
     }
 
@@ -298,6 +350,27 @@ mod tests {
         }
         assert_eq!(c.rows(0).iter().map(|r| (r.item, r.made + r.used)).collect::<Vec<_>>(), [(8, 0.0), (7, 0.0)], "what stopped is still listed");
         assert!(c.past.iter().all(HashMap::is_empty), "nothing is kept of what is over");
+    }
+
+    /// Power has its own line over time: a small lamp's adds up, no item is called by it, and it is saved with the rest.
+    #[test]
+    fn power_is_counted_over_time() {
+        let mut c = Count::default();
+        c.add(2, 7, 1);
+        for _ in 0..120 {
+            (0..BUCKET_S).for_each(|_| c.energy(2, 5e6, 40.0));
+            c.turn();
+        }
+        let g = c.long.graph(2, POWER);
+        assert_eq!(g.ever, (3_000_000, 24));
+        assert!(g.fits() && g.spans[0].iter().all(|p| p.0 == 50_000), "{:?}", g.spans[0]);
+        assert_eq!(c.rows(2).iter().map(|r| r.item).collect::<Vec<_>>(), [7]);
+        c.energy(2, 3e3, 0.0);
+        let mut o = c.file();
+        o.check(3, Some);
+        assert_eq!(o.graph(2, POWER).ever, (3_000_003, 24));
+        o.check(3, |_| None);
+        assert_eq!((o.graph(2, POWER).ever.0, o.graph(2, 7).ever.0), (3_000_003, 0));
     }
 
     /// One made every two minutes reads half a one a minute, whenever it is looked at.
