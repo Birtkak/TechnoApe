@@ -1110,8 +1110,8 @@ const LOGO_W: f32 = 9.0 * 7.0 * LOGO - 2.0 * LOGO;
 
 /// A start or a world loading: the game's name, what is done (`what`), the stage and a bar with its share that the ape
 /// rides, a line on how the game works, and what it is built with; `quit` a button under the bar: its box (the review of
-/// bugs/2026-11-25_19-56-13). Over whatever is drawn before it (`night`, or the title's world). `secs` turns the lines.
-pub fn loading(p: &mut Paint, what: &str, stage: &str, f: f32, secs: f32, quit: bool) -> [f32; 4] {
+/// bugs/2026-11-25_19-56-13). Over whatever is drawn before it (`night`, or the title's world). 
+pub fn loading(p: &mut Paint, what: &str, stage: &str, f: f32, quit: bool) -> [f32; 4] {
     let (bw, bh) = ((p.w * 0.5).min(720.0).floor(), 14.0);
     let (x, y) = (((p.w - bw) / 2.0).floor(), (p.h * 0.53).floor());
     logo(p, ((p.w - LOGO_W) / 2.0).floor(), y - 212.0, LOGO);
@@ -1128,7 +1128,7 @@ pub fn loading(p: &mut Paint, what: &str, stage: &str, f: f32, secs: f32, quit: 
         cut(p, q[0], q[1], q[2], q[3], [0.05, 0.09, 0.14, 0.9]);
         centred(p, q[1] + (q[3] - LINE) / 2.0 + 4.0, "Quit", [0.85, 0.9, 0.95, 1.0], PX);
     }
-    centred(p, q[1] + q[3] + 42.0, TIPS[(secs / TIP_S) as usize % TIPS.len()], [0.62, 0.74, 0.86, 1.0], PX);
+    centred(p, q[1] + q[3] + 42.0, TIPS[(crate::boot::clock() / TIP_S) as usize % TIPS.len()], [0.62, 0.74, 0.86, 1.0], PX);
     built_with(p, crate::upscale::DLSS_BUILT);
     q
 }
@@ -1146,7 +1146,14 @@ const TIPS: [&str; 8] = [
     "The map shows the whole planet. Turn it, and look at other worlds too.",
 ];
 /// How long each stands, s.
-const TIP_S: f32 = 7.0;
+const TIP_S: f64 = 7.0;
+
+#[test]
+fn every_tip_fits_the_narrowest_screen() {
+    for t in TIPS {
+        assert!(text_width(t) < 1024.0 - 32.0, "{t}");
+    }
+}
 
 /// The loading screen while the graphics card's programs are made (`boot::Making`), `done` of `parts` after `secs`; the Quit button's box. After
 /// an update that takes minutes, the sea's part nearly all of them: the bar goes by the clock (`prepared`), a light runs along it, and
@@ -1154,7 +1161,9 @@ const TIP_S: f32 = 7.0;
 pub fn preparing(p: &mut Paint, done: u32, parts: u32, secs: f32) -> [f32; 4] {
     let s = secs as u32;
     let f = prepared(secs);
-    let q = loading(p, "Preparing the graphics", &format!("{}:{:02}  {done} of {parts} parts", s / 60, s % 60), f, secs, true);
+    // (how many there are is known a moment later)
+    let count = if parts > 0 { format!("  {done} of {parts} parts") } else { String::new() };
+    let q = loading(p, "Preparing the graphics", &format!("{}:{:02}{count}", s / 60, s % 60), f, true);
     // (along the done part, short of the ape)
     let bw = (p.w * 0.5).min(720.0).floor();
     let (x, y, room) = (((p.w - bw) / 2.0).floor(), (p.h * 0.53).floor(), bw * f - 24.0);

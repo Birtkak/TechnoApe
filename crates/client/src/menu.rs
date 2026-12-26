@@ -390,8 +390,8 @@ fn world_name(save: &str) -> &str {
 /// The title's rows, top to bottom.
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub(crate) enum TitleRow {
-    /// The world played last, at once: world k of the list. Not there before the first world.
-    Continue(usize),
+    /// The world played last, at once: world k of the list, none while they are still read. Not there before the first world.
+    Continue(Option<usize>),
     Worlds,
     Online,
     Settings,
@@ -399,9 +399,11 @@ pub(crate) enum TitleRow {
     Quit,
 }
 
-/// Those rows for worlds of these `notes`: an older game's world is not one to go on with.
-pub(crate) fn title_rows(notes: &[String]) -> Vec<TitleRow> {
-    let last = notes.iter().position(|n| !n.starts_with(OLD_WORLD)).map(TitleRow::Continue);
+/// Those rows for worlds of these `notes`: an older game's world is not one to go on with. While they are read (`reading`) Continue
+/// already stands there, so no row moves from under a click when they are.
+pub(crate) fn title_rows(notes: &[String], reading: bool) -> Vec<TitleRow> {
+    let last = notes.iter().position(|n| !n.starts_with(OLD_WORLD));
+    let last = (reading || last.is_some()).then_some(TitleRow::Continue(last));
     last.into_iter().chain([TitleRow::Worlds, TitleRow::Online, TitleRow::Settings, TitleRow::Credits, TitleRow::Quit]).collect()
 }
 
@@ -413,10 +415,11 @@ fn continue_row(name: &str, note: &str) -> String {
 #[test]
 fn the_title_goes_on_with_the_last_world_that_can_be_played() {
     let notes = |v: &[&str]| v.iter().map(|s| s.to_string()).collect::<Vec<_>>();
-    assert_eq!(title_rows(&[])[0], TitleRow::Worlds, "no world yet");
+    assert_eq!(title_rows(&[], false)[0], TitleRow::Worlds, "no world yet");
+    assert_eq!(title_rows(&[], true)[0], TitleRow::Continue(None), "not read yet");
     let old = format!("{OLD_WORLD}, played just now");
-    assert_eq!(title_rows(&notes(&[&old, "seed 5, 8 km, played 2 h ago"]))[0], TitleRow::Continue(1));
-    assert_eq!(title_rows(&notes(&[&old]))[0], TitleRow::Worlds, "only one no longer played");
+    assert_eq!(title_rows(&notes(&[&old, "seed 5, 8 km, played 2 h ago"]), false)[0], TitleRow::Continue(Some(1)));
+    assert_eq!(title_rows(&notes(&[&old]), false)[0], TitleRow::Worlds, "only one no longer played");
     assert_eq!(continue_row("my world", "seed 5, 8 km, played 2 h ago"), "Continue:   my world, played 2 h ago");
     assert_eq!(world_name("saves/my world.sav"), "my world");
 }
@@ -730,7 +733,7 @@ impl App {
     /// The open page's rows' tones for `hud::menu`: a key another action shares red, a heading plain.
     pub(crate) fn menu_tones(&self) -> Vec<u8> {
         if self.menu == Some(Menu::Title) {
-            let rows = title_rows(&self.world_notes);
+            let rows = title_rows(&self.world_notes, self.reading.is_some());
             let first = |k| if k == 0 { hud::ACTION } else { 0 };
             return rows.iter().enumerate().map(|(k, r)| if *r == TitleRow::Online { self.tower.row().1 } else { first(k) }).collect();
         }
@@ -783,9 +786,10 @@ impl App {
         match self.menu {
             None | Some(Menu::Inventory) | Some(Menu::Book) | Some(Menu::Guide) | Some(Menu::Prints) | Some(Menu::Console) => Vec::new(),
             Some(Menu::Title) => {
-                let rows = title_rows(&self.world_notes).into_iter().map(|r| match r {
-                    TitleRow::Continue(k) => continue_row(world_name(&self.worlds[k]), &self.world_notes[k]),
-                    TitleRow::Worlds if self.worlds.is_empty() => "Singleplayer:   make your first world".into(),
+                let rows = title_rows(&self.world_notes, self.reading.is_some()).into_iter().map(|r| match r {
+                    TitleRow::Continue(Some(k)) => continue_row(world_name(&self.worlds[k]), &self.world_notes[k]),
+                    TitleRow::Continue(None) => "Continue:   looking for your worlds".into(),
+                    TitleRow::Worlds if self.worlds.is_empty() && self.reading.is_none() => "Singleplayer:   make your first world".into(),
                     TitleRow::Worlds => "Singleplayer:   your worlds, or a new one".into(),
                     TitleRow::Online => self.tower.row().0,
                     TitleRow::Settings => "Settings".into(),
@@ -1163,9 +1167,10 @@ impl App {
         self.audio.play("ui.click", None, 1.0, 1.0, false);
         match (self.menu, k) {
             (Some(Menu::Globe), k) => self.globe_button(k),
-            (Some(Menu::Title), k) => match title_rows(&self.world_notes).get(k) {
-                Some(TitleRow::Continue(w)) => self.start_again(vec![format!("save={}", self.worlds[*w])]),
-                Some(TitleRow::Worlds) => if self.worlds.is_empty() { self.new_world_page() } else { self.set_menu(Some(Menu::Worlds)) },
+            (Some(Menu::Title), k) => match title_rows(&self.world_notes, self.reading.is_some()).get(k) {
+                Some(TitleRow::Continue(None)) => {}
+                Some(TitleRow::Continue(Some(w))) => self.start_again(vec![format!("save={}", self.worlds[*w])]),
+                Some(TitleRow::Worlds) => if self.worlds.is_empty() && self.reading.is_none() { self.new_world_page() } else { self.set_menu(Some(Menu::Worlds)) },
                 // a connect= run: the title downloads the server's map first when it is not kept (`join_args`)
                 Some(TitleRow::Online) => {
                     let name = self.args.0.get("name").cloned().or_else(|| std::env::var("USERNAME").ok()).unwrap_or("player".into());
@@ -1259,7 +1264,11 @@ impl App {
             (Some(Menu::Remove(k, v)), row) if row == remove_row(v) && !back => {
                 if let Some(save) = self.worlds.get(k).cloned() {
                     match remove_world(&save) {
-                        Ok(to) => self.note(format!("{save} moved to {}", to.display().to_string().replace('\\', "/"))),
+                        Ok(to) => {
+                            self.worlds.remove(k);
+                            self.world_notes.remove(k);
+                            self.note(format!("{save} moved to {}", to.display().to_string().replace('\\', "/")));
+                        }
                         Err(e) => self.note(format!("{save} could not be removed: {e}")),
                     }
                 }
@@ -1657,10 +1666,6 @@ impl App {
     /// Opens a menu page or closes the menu: the pointer is free while it is open.
     pub(crate) fn set_menu(&mut self, m: Option<Menu>) {
         let m = kept_page(self.dead.is_some(), self.reconnect.is_some(), m);
-        if m == Some(Menu::Worlds) {
-            (self.worlds, self.world_notes) = read_worlds();
-            self.reading = None;
-        }
         if m == Some(Menu::Waypoints) && m != self.menu {
             // sorted as the page opens, not while it is open: a row does not move from under the pointer
             let far: Vec<f64> = self.waypoints.iter().map(|p| self.waypoint_far(p).unwrap_or(f64::INFINITY)).collect();

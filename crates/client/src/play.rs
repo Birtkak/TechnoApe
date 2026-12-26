@@ -3633,7 +3633,7 @@ impl App {
         let secs = self.start.elapsed().as_secs_f32();
         hud::night(&mut paint, secs);
         let (what, stage) = if self.home() == Menu::Title { ("Starting the game", String::new()) } else { ("Loading the universe", if missing > 0 { format!("{missing} chunks to go") } else { String::new() }) };
-        hud::loading(&mut paint, what, &stage, f, secs, false);
+        hud::loading(&mut paint, what, &stage, f, false);
         let n = paint.out.len().min(hud::RECTS_MAX);
         let gpu = self.gpu.as_ref().unwrap();
         gpu.write_verts(&gpu.ui_buf, bytemuck::cast_slice(&paint.out[..n]));
@@ -4369,7 +4369,7 @@ impl App {
         if let Some(l) = &self.loading {
             let (stage, f) = l.progress.get();
             paint.rect(0.0, 0.0, lw, lh, [0.0, 0.02, 0.05, 0.55], 0);
-            let quit = hud::loading(&mut paint, l.what, &stage, f, self.start.elapsed().as_secs_f32(), true);
+            let quit = hud::loading(&mut paint, l.what, &stage, f, true);
             self.menu_boxes = vec![quit];
         }
         // the bug report's form over everything, the menus too

@@ -90,7 +90,7 @@ impl Boot<'_> {
         self.quit = show(win, size, self.settings.get(S::UiScale), |p| {
             let secs = self.since.elapsed().as_secs_f32();
             hud::night(p, secs);
-            hud::loading(p, self.what, stage, f, secs, true)
+            hud::loading(p, self.what, stage, f, true)
         });
     }
 }
@@ -112,6 +112,13 @@ static SHOWN: std::sync::OnceLock<std::time::Instant> = std::sync::OnceLock::new
 /// Since when the player sees what the game is built with (`hud::SPLASH_SECONDS`): the first loading screen, else now.
 pub(crate) fn shown() -> std::time::Instant {
     *SHOWN.get_or_init(std::time::Instant::now)
+}
+
+/// Seconds for the loading screens' tips: one clock through every stage of a start, begun at another place each time.
+pub(crate) fn clock() -> f64 {
+    static FROM: std::sync::OnceLock<f64> = std::sync::OnceLock::new();
+    let from = FROM.get_or_init(|| std::time::UNIX_EPOCH.elapsed().map_or(0.0, |d| (d.as_secs() % 3600) as f64));
+    from + shown().elapsed().as_secs_f64()
 }
 
 /// Whether the pointer is in a button's box.
@@ -248,7 +255,7 @@ fn blit(win: &Window, px: &[u32], w: i32, h: i32) {
 fn the_painted_loading_screen_has_its_bar_and_its_text() {
     let (w, h) = (1280, 720);
     let mut p = hud::Paint::new(w as f32, h as f32);
-    let q = hud::loading(&mut p, "Loading the universe", "rivers", 0.5, 0.0, true);
+    let q = hud::loading(&mut p, "Loading the universe", "rivers", 0.5, true);
     let px = paint(&p, w, h);
     // the bar's left half green, its right half not; the Quit button's text has light dots
     let (bw, y) = ((w as f32 * 0.5).min(720.0), (h as f32 * 0.53 + 10.0) as usize);
