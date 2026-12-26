@@ -366,6 +366,7 @@ impl Server {
         match self.does(b) {
             Some(Does::Waits(why @ (Why::Held | Why::Jammed | Why::Eaten), _)) => Some((why, 0)),
             _ if hand_fed(self.world.block(b)).is_some() => self.by_hand(b),
+            Some(Does::Waits(Why::NoShaft, _)) if self.shafts.led(&self.world, b) => Some((Why::Still, 0)),
             Some(Does::Waits(why, item)) => Some((why, item)),
             Some(Does::Works) => None,
             None => self.by_hand(b),
@@ -389,7 +390,10 @@ impl Server {
                 _ if engine::belt::tunnel(m).is_some() => engine::belt::other_end(&self.world, b).is_none().then_some((Why::NoEnd, 0)),
                 // (a boiler's own generator is the boiler's to tell)
                 (Some(Kind::Dynamo { .. }), Some(engine::shaft::Kind::Load { .. })) if engine::multiblocks::of(&self.world, b).is_some() => None,
-                (_, Some(engine::shaft::Kind::Load { .. })) => (!self.shafts.led(&self.world, b)).then_some((Why::NoTurn, 0)),
+                (_, Some(engine::shaft::Kind::Load { .. })) => match self.shafts.led(&self.world, b) {
+                    false => Some((Why::NoTurn, 0)),
+                    true => (self.shaft_speed(b) <= 0.0).then_some((Why::Still, 0)),
+                },
                 (Some(Kind::Panel { .. }), _) => self.elec.sunless(k).then_some((Why::NoSun, 0)),
                 _ => None,
             };

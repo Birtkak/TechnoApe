@@ -234,7 +234,7 @@ pub(crate) fn why(s: &Stuck) -> String {
         (Why::Slow, _) => "slow: too little power".into(),
         (Why::NoShaft, _) => "no shaft or power".into(),
         // (only one looked at says these)
-        (Why::NoTurn | Why::NoMould | Why::More | Why::Wrong | Why::Part | Why::NoAir | Why::NoEnd, _) => s.why.needs(item).to_lowercase(),
+        (Why::NoTurn | Why::NoMould | Why::More | Why::Wrong | Why::Part | Why::NoAir | Why::NoEnd | Why::Still, _) => s.why.needs(item).to_lowercase(),
         (Why::NoWater, _) => "out of water".into(),
         (Why::Cold, _) => "fire too cold for it".into(),
         (Why::NoFuel, _) => "out of fuel".into(),

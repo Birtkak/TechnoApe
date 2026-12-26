@@ -28,6 +28,46 @@ fn turn_with(s: &mut Server, b: &[Block]) {
     s.note_shafts(&parts);
 }
 
+/// A machine on a shaft no engine is on asks for one; joined to an engine that stands still, it says so and no longer asks for a shaft. Once the
+/// engine turns neither is said.
+#[test]
+fn a_joined_machine_says_its_engine_stands_still() {
+    let (mut s, l) = server_with(1);
+    // (a line that is joined, one whose shaft lies across, a gap; a dynamo with a cold boiler)
+    let on = [
+        (0, 0, 0, "portable boiler"),
+        (1, 0, 0, "wooden shaft"),
+        (2, 0, 0, "trip hammer"),
+        (6, 0, 0, "portable boiler"),
+        (7, 0, 0, "wooden shaft 1"),
+        (8, 0, 0, "trip hammer"),
+        (0, 4, 0, "portable boiler"),
+        (2, 4, 0, "trip hammer"),
+        (6, 4, 0, "portable boiler"),
+        (7, 4, 0, "dynamo"),
+    ];
+    let b = machines_at(&mut s, &l[0], &on);
+    turn_with(&mut s, &b);
+    for k in [2, 5, 7] {
+        s.furnaces.insert(key(b[k]), holding(&[(IN, "iron ingot", 5)]));
+    }
+    // (the network is reckoned once a second)
+    wait(&mut s, 2.0);
+    let why = |s: &Server| [2, 5, 7, 9].map(|k| s.stands_still(b[k]).map(|w| w.0));
+    assert_eq!(why(&s), [Some(Why::Still), Some(Why::NoShaft), Some(Why::NoShaft), Some(Why::Still)]);
+    // lit: until steam is up its machines still wait for it
+    for k in [0, 8] {
+        s.furnaces.insert(key(b[k]), Furnace { burn: 100.0, flame: 600.0, heat: 20.0, ..holding(&[(IN, "water bucket", 1), (FUEL, "log", 5)]) });
+    }
+    wait(&mut s, 0.5);
+    assert_eq!(why(&s), [Some(Why::Still), Some(Why::NoShaft), Some(Why::NoShaft), Some(Why::Still)]);
+    for k in [0, 8] {
+        s.furnaces.insert(key(b[k]), Furnace { burn: 100.0, flame: 600.0, heat: 400.0, ..holding(&[(IN, "water bucket", 1), (FUEL, "log", 5)]) });
+    }
+    wait(&mut s, 2.0);
+    assert_eq!(why(&s), [None, Some(Why::NoShaft), Some(Why::NoShaft), None]);
+}
+
 /// What makes power with no shaft of its own never asks for one, and what only a shaft turns never for a cable.
 #[test]
 fn only_what_a_shaft_turns_asks_for_turning() {
