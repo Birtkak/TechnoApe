@@ -61,6 +61,7 @@ mod photo;
 mod pins;
 mod planner;
 mod stores;
+mod tally;
 mod piles;
 mod ragdoll;
 mod rigid;
@@ -1470,6 +1471,8 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, mut window: O
         globe,
         factory: Default::default(),
         stores: Default::default(),
+        tally: None,
+        tally_asked: None,
         alarms: Default::default(),
         waypoint_file,
         waypoints_back: Menu::Pause,

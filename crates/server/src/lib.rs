@@ -115,6 +115,7 @@ mod tide;
 mod weight;
 mod arrival;
 mod stores;
+mod tally;
 mod street;
 pub use replay::*;
 
@@ -575,6 +576,8 @@ struct Client {
     gazes: Option<voyage::Gazes>,
     /// In a space elevator's cabin ([draft], `elevator`), shut and heated: where it got in, and is saved. Not saved itself.
     aboard: Option<DVec3>,
+    /// Where it stood last tick, from the middle of the body it stood on; None while it is not on foot (`tally`).
+    trod: Option<(usize, DVec3)>,
     /// Whether it is where a station or a capsule keeps air, warmth and the sun's rays right ([draft], `station`).
     aired: bool,
     /// Told that the water is near what its suit holds (`engine::depths`).
@@ -1010,6 +1013,8 @@ pub struct Server {
     street: street::Street,
     /// The worlds a ship's crew has reached, by name, and whether on its ground (`arrival`).
     reached: BTreeSet<(String, bool)>,
+    /// What each player did here, by name (`tally`).
+    tallies: BTreeMap<String, engine::tally::Tally>,
 }
 
 #[cfg(test)]

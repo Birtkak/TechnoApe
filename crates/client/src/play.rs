@@ -3798,6 +3798,7 @@ impl App {
         self.globe_frame();
         self.factory_frame();
         self.stores_frame();
+        self.tally_frame();
         self.alarms_frame();
         self.launches_frame();
         // lines=stdin: each line as if typed and sent; a line being typed, the place in lines sent before, and those
@@ -4541,6 +4542,15 @@ impl App {
             }
             if m == Menu::Ape {
                 self.ape_picture(&mut paint, lw, lh);
+            }
+            if m == Menu::Pause {
+                let left = boxes.iter().map(|b| b[0] + b[2]).fold(0.0, f32::max) + 24.0;
+                // (beside the rows, clear of the line over them)
+                let top = boxes.first().map_or(0.0, |b| b[1]);
+                let list = self.tally_sections(lh, top);
+                if !list.is_empty() {
+                    hud::screen_from(&mut paint, &list, left, top, 0);
+                }
             }
             self.waypoint_buttons(&mut paint, &boxes, hover);
             self.menu_boxes = boxes;
