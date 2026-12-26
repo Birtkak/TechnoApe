@@ -456,7 +456,7 @@ Moved out of CLAUDE.md (principle 15) so a feature's keys do not touch the file 
 - The first machines (ADR 0374): a `water wheel` (planks round a hub of sticks, `["PSP", "SPS", "PSP"]`), `wooden
   shaft` (two planks end to end make 2, ADR 0409), `crusher` (`["PCP", "P P", "SSS"]`: planks, a copper ingot, rubble of any rock) and `chute`
   (`["P P", "P P"]` makes 2), all at a workbench. A wheel or a shaft runs along the way you look as you place it; put
-  the wheel in a running river (water in the lower half of its cell) and shafts in line along its axle to a crusher,
+  the wheel in a running river (water in the lower half of its cell; where it is shallower dig the bed a block deeper, the river fills it) and shafts in line along its axle to a crusher,
   which takes a shaft on any of its four sides, its own shaft lining up with it (ADR 0391; stand run `turning=1`, with `belted=log,iron_ingot` things on its belts, draws
   every placed shaft part at work): the line turns (each part drawn turning), faster in a brisker stream,
   slower with more crushers on it, not at all in still water. The crusher's window has In and Out: chalcopyrite,

@@ -96,7 +96,8 @@ fn only_what_a_shaft_turns_asks_for_turning() {
     turn_with(&mut s, &b);
     wait(&mut s, 1.0);
     let why: Vec<_> = b[..5].iter().map(|b| s.stands_still(*b).map(|w| w.0)).collect();
-    assert_eq!(why, [None, None, None, Some(Why::NoTurn), Some(Why::NoTurn)]);
+    // (the pump stands on dry land, where no engine would help it)
+    assert_eq!(why, [None, None, None, Some(Why::NoTurn), Some(Why::NoIntake)]);
     assert!(s.shafts.led(&s.world, b[7]) && !s.shafts.led(&s.world, b[3]), "a boiler leads its own line, bellows alone none");
 }
 
