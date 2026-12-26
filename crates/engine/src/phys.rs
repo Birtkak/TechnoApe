@@ -478,9 +478,12 @@ pub fn box_in(b: &crate::rigid::Rigid, pos: DVec3, up: DVec3) -> bool {
     box_meets(b, pos, up, |c| b.solid(c))
 }
 
-/// Whether the box at `pos`, standing along `up`, reaches a cell of body `b` that `on` picks.
+/// Whether the box at `pos`, standing along `up`, reaches a cell of body `b` that `on` picks. Its sides lie along the body's: turned about it as
+/// the body turns, one who stands close to a ship's wall would have a corner in it half way through a trip, and be lifted out through the roof.
 pub fn box_meets(b: &crate::rigid::Rigid, pos: DVec3, up: DVec3, on: impl Fn(glam::IVec3) -> bool) -> bool {
-    let a = up.any_orthonormal_vector();
+    let (x, y) = (b.rot * DVec3::X, b.rot * DVec3::Y);
+    let along = if x.dot(up).abs() < 0.8 { x } else { y };
+    let a = (along - up * along.dot(up)).normalize_or(up.any_orthonormal_vector());
     let (a, c, e) = (a * (WIDTH * 0.5 - 1e-3), up.cross(a) * (WIDTH * 0.5 - 1e-3), 1e-3);
     (0..5).any(|k| {
         let h = up * (e + (HEIGHT - 2.0 * e) * k as f64 / 4.0);
@@ -522,7 +525,7 @@ pub fn holds(world: &World, p: &Player, b: Block) -> bool {
 }
 
 /// Moves `pos` by `d`, stopping at the first solid block; true when it hit something.
-fn slide(world: &World, pos: &mut DVec3, d: DVec3) -> bool {
+pub(crate) fn slide(world: &World, pos: &mut DVec3, d: DVec3) -> bool {
     if d.length_squared() == 0.0 {
         return false;
     }
@@ -753,9 +756,17 @@ pub fn soaring(world: &World, p: &Player, inp: &Input) -> Option<f64> {
     if p.vel.dot(up) > 0.7 * JUMP && p.vel.length() < JUMP + 1.0 || world.fluid_surface(p.pos + up * 0.05).is_some() {
         return None;
     }
-    let b = world.block_at(p.pos + up);
-    let a = crate::gas::amb(&world.ground(), World::col(b), b.pos.z)?;
-    let rho = a.rho;
+    // (nor on a ladder or a shipyard's frame, nor drawn along by the grapple gun)
+    if on_ladder(world, p.pos) || world.frames.climbs(p.pos, p.fwd, up) && !world.on_ship(p.pos) || hooked(world, p, inp).is_some() {
+        return None;
+    }
+    wing_air(world, p.pos)
+}
+
+/// The air's density at the head of one whose feet are at `feet`, where it is thick enough for wings.
+pub fn wing_air(world: &World, feet: DVec3) -> Option<f64> {
+    let b = world.block_at(feet + up(world, feet));
+    let rho = crate::gas::amb(&world.ground(), World::col(b), b.pos.z)?.rho;
     (rho > THIN).then_some(rho)
 }
 
@@ -2098,6 +2109,27 @@ mod tests {
         w.rigid.spawn(glam::IVec3::splat(3), vec![crate::blocks::BLOCKS.id("stone"); 27], feet + DVec3::new(2.0, 1.0, 0.0), glam::DQuat::IDENTITY, false);
         let near = time(&w);
         eprintln!("blocked: no bodies {:.0} ns, 160 far {:.0} ns, and one near {:.0} ns ({} {} {})", none.0, far.0, near.0, none.1, far.1, near.1);
+    }
+
+    /// Who stands close in a corner of a ship stands free of its walls whichever way the ship turns.
+    #[test]
+    fn a_turning_ships_walls_do_not_reach_who_stands_by_them() {
+        let w = World::new(256, 32, 1);
+        let n = glam::IVec3::new(5, 5, 4);
+        let stone = BLOCKS.id("stone");
+        let wall = |k: i32| k % 5 == 0 || k % 5 == 4 || k / 5 % 5 == 0 || k / 5 % 5 == 4 || k < 25;
+        let cells = (0..100).map(|k| if wall(k) { stone } else { crate::blocks::AIR }).collect();
+        let mut bodies = crate::rigid::Bodies::default();
+        let up = w.bodies[0].spawn;
+        let at = w.bodies[0].centre + up * (w.bodies[0].radius + 100.0);
+        let id = bodies.spawn(n, cells, at, glam::DQuat::IDENTITY, false);
+        let level = glam::DQuat::from_rotation_arc(DVec3::Z, up);
+        for k in 0..720 {
+            let b = bodies.get_mut(id).unwrap();
+            b.rot = level * glam::DQuat::from_rotation_z(k as f64 * 0.5f64.to_radians());
+            let feet = b.to_world(DVec3::new(1.32, 3.68, 1.01));
+            assert!(!box_in(b, feet, b.rot * DVec3::Z), "turned {} degrees", k as f64 * 0.5);
+        }
     }
 
     #[test]

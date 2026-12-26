@@ -90,8 +90,12 @@ fn colour(ore: &str) -> [f32; 3] {
 }
 
 impl Notices {
+    /// A card up, in the place of the one about the same; `Notice::over` only takes that one off.
     pub(crate) fn put(&mut self, n: Notice, now: Instant) {
-        self.cards.retain(|c| now.saturating_duration_since(c.1).as_secs_f32() < c.0.stays());
+        self.cards.retain(|c| now.saturating_duration_since(c.1).as_secs_f32() < c.0.stays() && !(n.is_over() && c.0.about == n.about));
+        if n.is_over() {
+            return;
+        }
         let first = self.cards.iter().position(|c| c.0.about == n.about).map_or(now, |k| self.cards.remove(k).2);
         self.cards.push((n, now, first));
         // (one too many: the oldest goes, of danger's only when there is nothing else)
@@ -245,7 +249,9 @@ fn arrow(p: &mut Paint, mid: (f32, f32), turn: Option<f64>, c: [f32; 4]) {
 impl App {
     /// A card, kept for the opened chat and the log too.
     pub(crate) fn notice(&mut self, n: Notice) {
-        self.kept_line(n.line());
+        if !n.is_over() {
+            self.kept_line(n.line());
+        }
         self.notices.put(n, Instant::now());
     }
 
@@ -340,6 +346,10 @@ mod tests {
         assert_eq!((n.cards.len(), height(&n, t)), (1, one));
         (0..4).for_each(|k| n.put(Notice::new(Tone::Info, k.to_string(), "News", "x"), t));
         assert_eq!(n.cards.len(), MOST);
+        // (what no longer holds is taken off, and nothing is said of a matter without a card)
+        n.put(Notice::over("3"), t);
+        n.put(Notice::over("ship"), t);
+        assert_eq!((n.cards.len(), n.said("3", t)), (MOST - 1, None));
         assert_eq!(height(&n, t + Duration::from_secs(60)), 0.0);
     }
 

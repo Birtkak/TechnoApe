@@ -25,6 +25,11 @@ const SLOW: f64 = 35.0;
 /// The share of a crossing over which it passes from the first world's curve to the goal's.
 const JOIN: (f64, f64) = (0.25, 0.75);
 
+/// Whether a ship `gone` of `all` seconds on its way still is on the first world's curve alone: where it comes in can be changed and it does not jump.
+pub fn leaving(gone: f64, all: f64) -> bool {
+    gone < all * JOIN.0
+}
+
 /// How stretched the curve is that has its low point `r` m from a world's middle and comes `d` m from it at the angle whose cosine is `aim`.
 fn stretch(r: f64, d: f64, aim: f64) -> f64 {
     ((d - r) / (r - d * aim.min(WIDE))).max(0.01)

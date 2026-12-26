@@ -15,6 +15,8 @@ const THROWN_M: f64 = 60.0 / TICK_HZ;
 const WORKS: f32 = 0.2;
 /// Ticks between two answers that put a rover back.
 const PUT_BACK: u64 = 5;
+/// Ticks an animal run into is left alone by the next craft.
+const RUN_DOWN: u64 = 12;
 /// Ticks a rover at rest waits between two looks at the ground under it.
 const LOOK: u64 = 20;
 /// Ticks a second press to get out too deep counts within.
@@ -78,11 +80,13 @@ pub(super) struct Rover {
     left: Vec<String>,
     /// Until which tick a geyser has it in the air.
     thrown: u64,
+    /// How fast it rises, m/s, by its driver's last word that was taken: off the ground no faster than that.
+    rise: f64,
 }
 
 impl Rover {
     pub(super) fn new(id: u32, kind: u8, at: Drive, battery: f64) -> Rover {
-        Rover { id, kind, at, battery, lamp: false, seats: [None; 2], aboard: None, sun: 0.0, plugged: false, allow: 0.0, pace: rover::KINDS[kind as usize].fast, empty: battery <= 0.0, heard: 0, back: 0, put: 0, still: 0, strain: 0.0, creaks: false, leans: 0, rises: false, stick: Stick::default(), caught: 0.0, catches: false, full: 0, asked: 0, names: Default::default(), left: Vec::new(), thrown: 0 }
+        Rover { id, kind, at, battery, lamp: false, seats: [None; 2], aboard: None, sun: 0.0, plugged: false, allow: 0.0, pace: rover::KINDS[kind as usize].fast, empty: battery <= 0.0, heard: 0, back: 0, put: 0, still: 0, strain: 0.0, creaks: false, leans: 0, rises: false, stick: Stick::default(), caught: 0.0, catches: false, full: 0, asked: 0, names: Default::default(), left: Vec::new(), thrown: 0, rise: 0.0 }
     }
 
     pub(super) fn row(&self) -> &'static Kind {
@@ -318,16 +322,26 @@ impl Server {
                 }
                 let thrown = tick < r.thrown && went.length() < THROWN_M * (since + 2) as f64;
                 let far = if thrown { 0.0 } else if boat { side } else if swims { went.length() } else if row.rolls { side.hypot(went.dot(up).max(0.0)) } else { side * (depths::FAST / depths::DRAGS) + went.dot(up).max(0.0) * 50.0 };
-                let held = || thrown || boat && went.dot(up) < WAVE_M || swims || !row.rolls && went.dot(up) < 0.0 || went.dot(up) < 0.05 || [0.3, 1.3, 2.3].iter().any(|d| BLOCKS.solid(self.world.block(self.world.block_at(at.pos - up * *d))));
-                if at.sound() && far <= r.allow && held() && self.world.frame_at(at.pos) == self.world.frame_at(r.at.pos) && (row.clear)(&self.world, r.at.pos, at.pos) {
+                let held = || thrown || boat && went.dot(up) < WAVE_M || swims || !row.rolls && (went.dot(up) < 0.05 || [0.3, 1.3, 2.3].iter().any(|d| BLOCKS.solid(self.world.block(self.world.block_at(at.pos - up * *d)))));
+                // (a hop goes on over a gap, and on a small moon a fast one far: up as fast as it left the ground, and less by its weight)
+                let said = at.vel.dot(up).max(0.0);
+                let hop = if !row.rolls || !at.sound() {
+                    None
+                } else if rover::over_ground(&self.world, &at) {
+                    Some(said.min(rover::leaves_at(phys::pull(&self.world, at.pos).1, at.vel.reject_from(up).length().min(row.fast * 1.2))))
+                } else {
+                    let rise = rover::may_rise(&self.world, r.at.pos, r.rise, 1.0 / TICK_HZ);
+                    (went.dot(up) < 0.01 + 2.0 * r.rise / TICK_HZ).then_some(said.min(rise))
+                };
+                if at.sound() && far <= r.allow && (held() || hop.is_some()) && self.world.frame_at(at.pos) == self.world.frame_at(r.at.pos) && (row.clear)(&self.world, r.at.pos, at.pos) {
                     r.allow -= far;
                     r.battery = (r.battery - if row.rolls || swims { far } else { side }).max(0.0);
-                    r.at = at;
+                    (r.at, r.rise) = (at, hop.unwrap_or(0.0));
                     if at.on && !blown {
                         r.thrown = 0;
                     }
                 } else if tick >= r.back + PUT_BACK {
-                    r.at.vel = DVec3::ZERO;
+                    (r.at.vel, r.rise) = (DVec3::ZERO, 0.0);
                     (r.back, r.put) = (tick, r.put.wrapping_add(1));
                 }
             }
@@ -430,17 +444,61 @@ impl Server {
             let seen = !row.floats || self.clients.iter().any(|c| c.phys.pos.distance(r.at.pos) < AFLOAT_M);
             if !driven && seen && (r.still < REST || self.tick.wrapping_add(r.id as u64).is_multiple_of(LOOK)) {
                 let was = r.at.pos;
+                let own = r.at;
                 let n = if row.floats { 1 } else { 3 };
                 for _ in 0..n {
                     (row.step)(&self.world, &mut r.at, Stick { brake: true, empty: r.empty, ..Default::default() }, dt / n as f64);
                 }
+                engine::bump::halt(&self.world, r.id, r.kind, &own, &mut r.at, dt);
                 r.still = if r.at.pos.distance(was) < 1e-4 { (r.still + 1).min(REST) } else { 0 };
             }
             self.seat_rover(k);
         }
+        self.run_down();
         self.press_rovers(dt);
         self.fill_rovers();
         self.tell_rovers();
+    }
+
+    /// Whom one bumps into this tick (`engine::bump`): the players on their feet or in a chair, the craft, and the animals near either.
+    pub(super) fn note_bumps(&mut self) {
+        use engine::bump::Bump;
+        let riding: HashSet<u32> = self.rover_riders().collect();
+        let mut v: Vec<Bump> = self.clients.iter().filter(|c| !c.spectator && c.falls_told && c.avatar.is_none() && c.vitals.dead.is_none() && !riding.contains(&c.player.id)).map(|c| Bump::player(&self.world, c.player.id, c.phys.pos)).collect();
+        v.extend(self.rovers.list.iter().filter(|r| r.aboard.is_none()).map(|r| Bump::craft(r.id, r.kind, &r.at)));
+        let near: Vec<DVec3> = v.iter().map(|b| b.pos).collect();
+        self.herds.bumps(&self.world, &near, &mut v);
+        self.world.bumps = v;
+    }
+
+    /// Who is in the way of a craft at speed is thrown aside; an animal is hurt too.
+    fn run_down(&mut self) {
+        use engine::bump::{points, thrown, Bump, Who};
+        let hits: Vec<(Who, DVec3, f64, u8)> = self.rovers.list.iter().filter(|r| r.aboard.is_none() && r.seats != [None; 2]).flat_map(|r| {
+            let (b, vel) = (Bump::craft(r.id, r.kind, &r.at), r.at.vel);
+            thrown(&self.world, &b, vel).map(|(w, from, by)| (w, from, by, points(vel.length()))).collect::<Vec<_>>()
+        }).collect();
+        for (who, from, by, n) in hits {
+            match who {
+                Who::Player(id) => {
+                    // (one still flying from the last blow is not hit again)
+                    let c = self.clients.iter_mut().find(|c| c.player.id == id && c.seat.is_none() && c.phys.push.length() < 1.0);
+                    if let Some(c) = c {
+                        phys::knock(&self.world, &mut c.phys, from, by);
+                    }
+                }
+                Who::Animal(id) => {
+                    let clock = self.herds.clock;
+                    if self.herds.wounds.get(&id).is_some_and(|w| clock < w.hit + RUN_DOWN) {
+                        continue;
+                    }
+                    if let engine::herds::Struck::Killed { kind, at, fwd } = self.herds.strike(&self.world, id, n, from, clock) {
+                        self.killed(id, kind, at, fwd);
+                    }
+                }
+                Who::Craft(_) => {}
+            }
+        }
     }
 
     /// Craft k a tick on in a gas planet, carried by its air and moved as its driver last asked, and what it catches there into its crate. (Far from
@@ -456,7 +514,9 @@ impl Server {
             return;
         }
         r.empty = r.battery <= 0.0 || r.empty && r.battery < rover::WAKES * row.range;
+        let was = r.at;
         let far = depths::fly(&self.world, &mut r.at, Stick { empty: r.empty, ..r.stick }, dt).0;
+        engine::bump::halt(&self.world, r.id, r.kind, &was, &mut r.at, dt);
         r.battery = (r.battery - far * depths::GAS_PAYS).max(0.0);
         r.still = 0;
         self.seat_rover(k);

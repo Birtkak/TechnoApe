@@ -269,6 +269,7 @@ impl Server {
                 watch: None,
                 drone: None,
                 avatar: None,
+                remote: None,
                 look: None,
                 look_span: None,
                 told_cable: None,
@@ -349,6 +350,8 @@ impl Server {
                 mirror: None,
                 site_told: None,
                 site_asked: 0,
+                scan: None,
+                scanned: Vec::new(),
                 busy_to: 0,
                 trod: None,
                 stash_to: 0,
@@ -364,7 +367,7 @@ impl Server {
                 sent_furnace: None,
                 chest: None,
                 sent_chest: None,
-                sent_doing: String::new(),
+                sent_doing: Default::default(),
                 cutter: None,
                 heard: self.tick,
                 maps: Vec::new(),
@@ -510,7 +513,7 @@ impl Server {
                         self.say(line);
                     }
                     // (who works through a player drone rides nothing and is put nowhere; its flight is `avatar::steer`'s)
-                    Recv::Msg(ToServer::Move { .. } | ToServer::Cart { .. } | ToServer::Rover(_) | ToServer::Touch { .. } | ToServer::Beam(_) | ToServer::Eat | ToServer::Gesture(_) | ToServer::Creative(_)) if self.clients[i].avatar.is_some() => {}
+                    Recv::Msg(ToServer::Move { .. } | ToServer::Cart { .. } | ToServer::Rover(_) | ToServer::Touch { .. } | ToServer::Beam(_) | ToServer::Eat | ToServer::Meal | ToServer::Gesture(_) | ToServer::Creative(_)) if self.clients[i].avatar.is_some() => {}
                     // a dead player stays where it fell (ADR 0040)
                     Recv::Msg(ToServer::Move { .. }) if self.clients[i].vitals.dead.is_some() => {}
                     Recv::Msg(ToServer::Move { pos, fwd, pitch }) => {
@@ -550,7 +553,7 @@ impl Server {
                     }
                     // (creative too: it would change the mode it leaves to. Kept: Move, for F10 and a teleport; Hand, the
                     // hotbar slot only)
-                    Recv::Msg(ToServer::Dig(_) | ToServer::Strike(_) | ToServer::Seek(..) | ToServer::Craft { .. } | ToServer::Cut { .. } | ToServer::Use(_) | ToServer::Choose { .. } | ToServer::Eat | ToServer::Hit(_) | ToServer::Talk(_) | ToServer::Stash(_) | ToServer::Rows { .. } | ToServer::Cart { .. } | ToServer::Creative(_)) if self.clients[i].spectator => {}
+                    Recv::Msg(ToServer::Dig(_) | ToServer::Strike(_) | ToServer::Seek(..) | ToServer::Craft { .. } | ToServer::Cut { .. } | ToServer::Use(_) | ToServer::Choose { .. } | ToServer::Eat | ToServer::Meal | ToServer::Hit(_) | ToServer::Talk(_) | ToServer::Stash(_) | ToServer::Rows { .. } | ToServer::Cart { .. } | ToServer::Creative(_)) if self.clients[i].spectator => {}
                     Recv::Msg(ToServer::Edit { seq, shape, material, put }) => {
                         // Steps taken before this edit go first, so the edit falls between the same steps as predicted
                         // (ADR 0015, 0019). Ahead of the credit (below 0, to EDIT_FLOOR) steps are held back; a client
@@ -676,6 +679,7 @@ impl Server {
                     Recv::Msg(ToServer::Seek(at, ore)) => self.seek(i, at, &ore),
                     Recv::Msg(ToServer::Cart { id, take }) => self.use_cart(i, id, take),
                     Recv::Msg(ToServer::Eat) => self.eat(i),
+                    Recv::Msg(ToServer::Meal) => self.meal(i),
                     Recv::Msg(ToServer::Hit(id)) => self.hit(i, id),
                     Recv::Msg(ToServer::Talk(id)) => self.talk(i, id),
                     Recv::Msg(ToServer::Tally) => self.tell_tally(i),
@@ -728,6 +732,7 @@ impl Server {
                     Recv::Msg(ToServer::Wrench(at)) => self.wrench(i, at, &mut changed),
                     Recv::Msg(ToServer::Survey(at)) => self.save_finding(i, at),
                     Recv::Msg(ToServer::Appear(l)) => self.take_look(i, l),
+                    Recv::Msg(ToServer::Name(at, text)) => self.name_chest(i, at, &text),
                     Recv::Msg(ToServer::Sign(at, text)) => self.sign_page(i, at, &text),
                     Recv::Msg(ToServer::Mined(at, mined)) => self.mark_mined(i, at, mined),
                     Recv::Msg(ToServer::Close) => self.uncraft(i),
@@ -781,6 +786,7 @@ impl Server {
         let steps = ((self.debt + 1e-9) / phys::DT) as u32;
         self.debt -= steps as f64 * phys::DT;
         STEP_LAPS.set((0.0, 0.0));
+        self.note_bumps();
         for c in &mut self.clients {
             // a dead player's input moves nothing (ADR 0040)
             let dead = c.vitals.dead.is_some();
@@ -806,6 +812,7 @@ impl Server {
                     c.last = inp;
                     let t1 = std::time::Instant::now();
                     live(c, &mut self.world, &self.gas, &before, &inp, sprinted, &mut deaths);
+                    bumped(c, &self.world);
                     STEP_LAPS.set((STEP_LAPS.get().0 + (t1 - t0).as_secs_f32() * 1000.0, STEP_LAPS.get().1 + t1.elapsed().as_secs_f32() * 1000.0));
                 }
                 c.player.pos = c.phys.pos.to_array();
@@ -926,6 +933,7 @@ impl Server {
         self.balloons(&mut changed);
         // nor the spaceships ([draft])
         self.sites();
+        self.scan_ahead();
         self.ships(&mut changed);
         self.cool_airships();
         // the rovers, after the ships some of them are in (ADR 0627)
@@ -1071,6 +1079,7 @@ impl Server {
         self.drones();
         self.note_robots(&changed);
         self.avatars();
+        self.call_back();
         self.note_elevators(&changed);
         self.overlays();
         lap.mark("note_machines");
@@ -1103,6 +1112,7 @@ impl Server {
         let who: Vec<usize> = (0..self.clients.len()).filter(|&i| !self.clients[i].spectator && self.world.frame_at(self.clients[i].phys.pos) == 0).collect();
         let prey: Vec<bool> = who.iter().map(|&i| self.clients[i].falls_told && !self.clients[i].creative && self.clients[i].avatar.is_none() && self.clients[i].vitals.dead.is_none()).collect();
         let bites = self.herds.tick_with(&self.world, &players, &prey, t, steps as f64 * phys::DT);
+        self.herds.shoved(&self.world, steps as f64 * phys::DT);
         for (k, kind, from) in bites {
             let (what, n) = (self.herds.kinds[kind as usize].name.clone(), self.herds.kinds[kind as usize].bite);
             let c = &mut self.clients[who[k]];
@@ -1347,6 +1357,7 @@ impl Server {
         lap.mark("carts");
         // the chests: one broken lays what it held; an open window told what changed (lane C)
         self.chests();
+        self.sweep_labels();
         // the chutes pass items down between chests and furnaces
         self.chutes();
         self.bucket_elevators();
@@ -1985,9 +1996,18 @@ fn queued_step(c: &mut Client, world: &mut World, gas: &engine::gas::Gas, warp: 
     c.last = inp;
     let t1 = std::time::Instant::now();
     live(c, world, gas, &before, &inp, sprinted, deaths);
+    bumped(c, world);
     STEP_LAPS.set((STEP_LAPS.get().0 + (t1 - t0).as_secs_f32() * 1000.0, STEP_LAPS.get().1 + t1.elapsed().as_secs_f32() * 1000.0));
     (c.acked, c.player.pitch) = (seq, inp.pitch);
     true
+}
+
+/// Client c out of whom it walked into, after its step (`bump`): one on its feet, not in a seat, dead or flown as a drone. (After `live`, to which a place
+/// other than the step's own is a wall struck.)
+fn bumped(c: &mut Client, world: &World) {
+    if c.seat.is_none() && c.avatar.is_none() && c.vitals.dead.is_none() {
+        engine::bump::shove(world, &mut c.phys, engine::bump::Who::Player(c.player.id), (engine::bump::APE, phys::HEIGHT), phys::DT);
+    }
 }
 
 /// What a player sinking in a gas planet's air is told, once each (`was`: the planet, and what it was told there last): the cloud, the layer under the clouds or

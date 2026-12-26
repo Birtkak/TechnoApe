@@ -83,6 +83,8 @@ pub(crate) struct App {
     /// Creature kinds by the server's index: model, voice, scale (rows of data/creatures.toml), and the animals this
     /// client sees, each with its previous spot and when that came (lerped over a tick, ADR 0083).
     pub(crate) kinds: Vec<Option<(String, String, f32)>>,
+    /// Which of them swim: nobody bumps into a fish (`note_bumps`).
+    pub(crate) swimmers: Vec<u16>,
     /// Each kind's name and most health (the look-at panel's, bugs/2026-11-26_14-58-51).
     pub(crate) kind_info: Vec<(String, u8)>,
     pub(crate) animals: std::collections::BTreeMap<u32, (engine::net::Animal, DVec3, Instant)>,
@@ -187,6 +189,8 @@ pub(crate) struct App {
     pub(crate) bucket_asked: Vec<(u32, Block, (&'static str, f32))>,
     /// The server has told the slots once: a gain from then on is a pick-up's (`inventory::gained`).
     pub(crate) inv_told: bool,
+    /// What was worn a frame ago (`cries`).
+    pub(crate) dressed: Option<crate::cries::Worn>,
     /// A move was sent from an open window since the slots last came: what they then lack was put away, not used up.
     pub(crate) window_moved: bool,
     /// The place button held with food: it eats on (`eat_repeat`).
@@ -376,7 +380,7 @@ pub(crate) struct App {
     /// The chest used (lane C), while its window is open: its slots as the server last sent them.
     pub(crate) chest: Option<(Block, Vec<engine::items::Slot>)>,
     /// How that holder does, as the server last said (`ToClient::Doing`).
-    pub(crate) doing: Option<(Block, String)>,
+    pub(crate) doing: Option<(Block, String, String)>,
     /// `chest` is a yard's store, opened by the block standing here (`ToClient::Opened`): none stands in its own cell.
     pub(crate) store: Option<glam::DVec3>,
     /// What is open is a chest or a workbench of a ship in flight (ADR 0639): the ship's body and the block, `store` in the body's cells.
@@ -412,6 +416,14 @@ pub(crate) struct App {
     pub(crate) favs_file: Option<String>,
     /// The recipes pinned to the screen (`pins`).
     pub(crate) pins: crate::pins::Pins,
+    /// What came into the pack just now (`pickups`).
+    pub(crate) pickups: crate::pickups::Pickups,
+    /// When the light goes or comes next (`clock`).
+    pub(crate) dusk: crate::clock::Kept,
+    /// The name of the open chest as it is typed, and as it was then (`labels`).
+    pub(crate) naming: Option<(String, String)>,
+    /// What of "What's new" was seen (`news`).
+    pub(crate) news: crate::news::News,
     /// The player's own to-do list (`notes`).
     pub(crate) notes: crate::notes::Notes,
     /// The pack's locked places (`locks`).
@@ -452,6 +464,8 @@ pub(crate) struct App {
     pub(crate) flash: [(Instant, u8); 2],
     /// The clock when food was last eaten (bugs/2026-11-29_08-19-37).
     pub(crate) ate_at: f64,
+    /// The clock when food was last eaten from the pack (`App::meal`).
+    pub(crate) meal_at: f64,
     /// The crumbs of the food at the mouth, how many bites have shed them, and the slot it came from (`crumbs`).
     pub(crate) bitten: Option<(&'static str, u8, usize)>,
     pub(crate) dead: Option<String>,
@@ -514,6 +528,9 @@ pub(crate) struct App {
     /// The fire of what burns its engines ([draft]).
     pub(crate) flames: crate::flame::Flames,
     pub(crate) ambience: crate::ambience::Ambience,
+    /// What falls, drips, floats and twinkles round the eye.
+    pub(crate) living: crate::living::Living,
+    pub(crate) soarers: crate::looks::Soarers,
     /// Each near animal's neck turned after this player, eased (ADR 0269).
     pub(crate) watch: std::collections::HashMap<u32, (f32, glam::DVec3)>,
     /// Each drawn figure's body heading and body frame, by player; it turns round to the look (`watch::follow`).
@@ -683,6 +700,7 @@ pub(crate) struct App {
     pub(crate) sprint_latch: bool,
     /// Walking on by itself, and crouched by one press.
     pub(crate) strides: crate::strides::Strides,
+    pub(crate) keys_shown: crate::modes::Keys,
     pub(crate) focused: bool,
     /// Sound (docs/design/sound.md), and the metres walked since the last footstep.
     pub(crate) audio: audio::Audio,

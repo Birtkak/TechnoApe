@@ -293,6 +293,15 @@ pub fn suit_worn(slots: &[Slot]) -> Option<(usize, Suit)> {
     slots.get(k).copied().flatten().and_then(|s| ITEMS.get(s.item)?.suit).map(|s| (k, s))
 }
 
+/// The food among the ape's own `slots` that fits a body `missing` hunger points under full best: the one that feeds most without waste, else
+/// the one that wastes least; of two alike the smaller stack, so places come free. What can be sown goes last: a farm's seed is not eaten
+/// while there is anything else. The offhand's counts too. None without food.
+pub fn meal(slots: &[Slot], missing: u8) -> Option<usize> {
+    let own = (0..APE_SLOTS).chain([OFFHAND]).filter_map(|k| slots.get(k).copied().flatten().map(|s| (k, s.n, s.item)));
+    let food = own.filter_map(|(k, n, item)| ITEMS.get(item).filter(|d| d.feeds > 0).map(|d| (k, n, d)));
+    food.min_by_key(|&(k, n, d)| (d.crop.is_some(), d.feeds.saturating_sub(missing), std::cmp::Reverse(d.feeds), n, k)).map(|f| f.0)
+}
+
 /// The worn suit's tank filled from the oxygen tank in slot `hand` (its row's `breathes`): what the suit lacks drawn
 /// from what is left in the tank (its payload the grams drawn), and a tank drawn dry is its empty one. Returns the kg
 /// moved and whether the tank emptied; None without a suit worn and short of air, or a tank with some in hand.
@@ -898,7 +907,7 @@ impl Items {
                 "tools"
             } else if d.feeds > 0 {
                 "food"
-            } else if d.wear.is_some() || d.pack > 0 || d.suit.is_some() || d.steam.is_some() || d.breathes.is_some() || d.grapple {
+            } else if d.wear.is_some() || d.pack > 0 || d.suit.is_some() || d.steam.is_some() || d.wings > 0.0 || d.breathes.is_some() || d.grapple {
                 "gear"
             } else {
                 "materials"
@@ -1031,11 +1040,23 @@ fn the_packs_rows_turn_through_the_hotbar() {
     assert_eq!((slots[4], slots[row(0, 4)], slots[row(1, 4)], slots[0]), (was[4], was[row(0, 4)], was[row(1, 4)], was[row(0, 0)]));
 }
 
-/// Whether an ape's slots keep the rules: known items, 1 to stack size; worn slot a pack or nothing; clothes slot its
+/// Whatever says it is worn on the back goes on there, and nothing else does (wings were refused until 2026-12-26).
+#[test]
+fn what_is_worn_on_the_back_fits_there() {
+    for name in ["basket", "steam tank", "steam jetpack", "wings", "raw meat"] {
+        let id = ITEMS.now().named(name).unwrap();
+        let mut slots = ape();
+        slots[WORN] = Some(Stack::new(id, 1));
+        assert_eq!(ape_fits(&slots), name != "raw meat", "{name}");
+        assert_eq!(worn_at(id) == Some(WORN), name != "raw meat", "{name}");
+    }
+}
+
+/// Whether an ape's slots keep the rules: known items, 1 to stack size; worn slot a pack, steam gear, wings or nothing; clothes slot its
 /// part's clothes or nothing (ADR 0298); offhand anything; nothing in unopened rows (grid cells take anything).
 pub fn ape_fits(slots: &[Slot]) -> bool {
     let worn = slots.get(WORN).copied().flatten();
-    slots.len() == SLOTS && stacks_fit(slots) && worn.is_none_or(|s| ITEMS.get(s.item).is_some_and(|d| d.pack > 0 || d.steam.is_some())) && slots[open(slots)..APE_SLOTS].iter().all(Option::is_none)
+    slots.len() == SLOTS && stacks_fit(slots) && worn.is_none_or(|s| ITEMS.get(s.item).is_some_and(|d| d.pack > 0 || d.steam.is_some() || d.wings > 0.0)) && slots[open(slots)..APE_SLOTS].iter().all(Option::is_none)
         && worn_slots().iter().enumerate().all(|(k, &i)| slots[i].is_none_or(|s| ITEMS.get(s.item).is_some_and(|d| d.wear == Some(k as u8))))
 }
 
@@ -1567,6 +1588,28 @@ mod tests {
         }
         let (shovel, log) = (ITEMS.get(ITEMS.named("flint shovel").unwrap()).unwrap().tool.as_ref().unwrap(), BLOCKS.get(BLOCKS.id("log")).unwrap());
         assert_eq!(crate::edit::block_time(log, Some(shovel)), log.hardness, "a shovel digs a log as bare hands");
+    }
+
+    #[test]
+    fn a_meal_wastes_the_least_and_frees_places() {
+        let feeds = |i: &&Def| i.feeds;
+        let foods = || ITEMS.defs.iter().filter(|d| d.feeds > 0 && d.crop.is_none());
+        let (small, big) = (foods().min_by_key(feeds).unwrap(), foods().max_by_key(feeds).unwrap());
+        assert!(small.feeds < big.feeds);
+        let st = |d: &Def, n| Some(Stack::new(d.id, n));
+        let slots = [Some(Stack::new(ITEMS.named("stick").unwrap(), 3)), st(small, 9), st(big, 4), None, st(small, 2)];
+        assert_eq!(meal(&slots, crate::vitals::MAX), Some(2), "very hungry: the filling one");
+        assert_eq!(meal(&slots, big.feeds - 1), Some(4), "the filling one kept, the smaller pile first");
+        assert_eq!(meal(&slots, 1), Some(4), "all of them waste some: the least");
+        assert_eq!(meal(&slots[..1], 20), None);
+        let mut far = vec![None; SLOTS];
+        far[CRAFT_AT] = st(big, 1);
+        assert_eq!(meal(&far, 20), None, "not off the crafting grid");
+        far[OFFHAND] = st(small, 1);
+        assert_eq!(meal(&far, 20), Some(OFFHAND));
+        let seed = ITEMS.defs.iter().find(|d| d.feeds > 0 && d.crop.is_some()).unwrap();
+        assert_eq!(meal(&[st(seed, 1), st(small, 60)], 20), Some(1), "the seed kept");
+        assert_eq!(meal(&[st(seed, 1)], 20), Some(0), "but eaten when there is nothing else");
     }
 
     /// The first foods (ADR 0210): what is found on the ground feeds; a block or a tool does not.

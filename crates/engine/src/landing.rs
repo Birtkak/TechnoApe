@@ -51,19 +51,33 @@ pub fn top(world: &World, p: DVec3) -> Top {
     }
 }
 
+/// What the columns looked at so far make of a footprint: the first liquid among them, else the lowest and the highest.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Seen {
+    wet: Option<Spot>,
+    span: Option<(i32, i32)>,
+}
+
+impl Seen {
+    pub fn add(&mut self, t: Top) {
+        if t.lava || t.water {
+            self.wet = self.wet.or(Some(if t.lava { Spot::Lava } else { Spot::Water }));
+        }
+        let (lo, hi) = self.span.unwrap_or((t.z, t.z));
+        self.span = Some((lo.min(t.z), hi.max(t.z)));
+    }
+
+    pub fn spot(&self) -> Spot {
+        let rise = self.span.map_or(0, |(lo, hi)| hi - lo);
+        self.wet.unwrap_or(if rise > EVEN { Spot::Uneven(rise) } else { Spot::Even })
+    }
+}
+
 /// What `tops`, those under a ship's footprint, are to it.
 pub fn spot(tops: impl IntoIterator<Item = Top>) -> Spot {
-    let (mut lo, mut hi) = (i32::MAX, i32::MIN);
-    for t in tops {
-        if t.lava {
-            return Spot::Lava;
-        }
-        if t.water {
-            return Spot::Water;
-        }
-        (lo, hi) = (lo.min(t.z), hi.max(t.z));
-    }
-    if hi.saturating_sub(lo) > EVEN && hi > lo { Spot::Uneven(hi - lo) } else { Spot::Even }
+    let mut all = Seen::default();
+    tops.into_iter().for_each(|t| all.add(t));
+    all.spot()
 }
 
 #[cfg(test)]

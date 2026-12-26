@@ -705,7 +705,12 @@ pub(crate) fn predict(world: &mut World, me: &mut phys::Player, hunger: &mut f64
             }
             false
         }
-        None => phys::step_at(world, me, &g, phys::DT),
+        None => {
+            let sprinted = phys::step_at(world, me, &g, phys::DT);
+            // (out of whom it walked into, as the server does: `tick::bumped`)
+            engine::bump::shove(world, me, engine::bump::Who::Player(world.bumps_me), (engine::bump::APE, phys::HEIGHT), phys::DT);
+            sprinted
+        }
     };
     if drains > 0.0 {
         *hunger = engine::vitals::drained(*hunger, engine::vitals::rate(&g, sprinted) * drains);
@@ -1341,7 +1346,8 @@ impl App {
         }
         if self.rover_in().is_some() {
             self.rover_out();
-        } else if let Some(h) = self.helm {
+        } else if let Some(h) = self.helm.filter(|h| !h.mate) {
+            // (a copilot gets up by the key held, as from any seat aboard: `Input::down`)
             // (the server takes the same word for sitting down: a second press before its answer would sit down again)
             if self.got_up.is_none_or(|t| t.elapsed().as_secs_f64() > 0.5) {
                 self.got_up = Some(Instant::now());
@@ -1500,6 +1506,12 @@ impl App {
                     }
                 }
             }
+            // a copilot has the picture of the ship on it, whatever is in hand (`shipcheck`; on the ground it stands there anyway)
+            "R" if self.is_mate() && self.menu.is_none() => {
+                if self.helm.as_ref().is_some_and(|h| !crate::shipcheck::stands(h)) {
+                    self.shipcheck.on = !self.shipcheck.on;
+                }
+            }
             // the star telescope under the feet, or up to 3 m under a flyer's, looked through (off-screen films:
             // `say:/place star telescope` first)
             // the look turned to the nearest block of that name in the ship one is in, for films: `aboard:sleeping pod`, then `R`
@@ -1549,14 +1561,16 @@ impl App {
             "getout" => self.get_out(),
             // at a ship's helm (ADR 0608): the map key shows where it can fly (`globe_ui`), and a number picks a body without it; the number
             // again flies by hand
+            // (on its way between two worlds the ship flies itself: the place button goes to a drone at a base, `drone`)
+            "R" if self.helm.is_some() && self.crosses() && self.drone_waits() => self.link.send(ToServer::Drone(engine::drone::Order::Call)),
             "L" | "R" if self.helm.is_some() => {}
             // (flown by hand they pick what the computer holds, `attitude`)
-            "1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "9" if self.steers() => {
+            "1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "9" if self.steers() && self.flies() => {
                 if let Some(h) = engine::attitude::HOLDS.get(a.parse::<usize>().unwrap() - 1) {
                     self.link.send(ToServer::Steer(Some(*h)));
                 }
             }
-            "1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "9" if self.goes_places() => {
+            "1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "9" if self.goes_places() && self.flies() => {
                 let to = a.parse::<u16>().unwrap() - 1;
                 if (to as usize) < self.world.bodies.len() {
                     let again = self.helm.unwrap().to.is_some_and(|t| engine::ship::Goal::of(t).body() == Some(to));
@@ -1770,6 +1784,8 @@ impl App {
             }
             "nudge+" | "nudge-" if self.menu == Some(Menu::Guide) => self.guide_step(if a == "nudge+" { 1 } else { -1 }),
             "esc" if self.menu == Some(Menu::Guide) => self.guide_close(),
+            // a tap of the guide's key at the controls of a craft
+            "keys" => self.keys_shown.tap(),
             // a guide by script (ADR 0239): guide:<name> opens one, guide:next|back|pause|again|close|turn:<deg>|zoom:<x>
             a if a.starts_with("guide:") => self.guide_act(&a[6..]),
             "nudge+" | "nudge-" => self.nudge(a == "nudge-"),
@@ -1850,12 +1866,12 @@ impl App {
                 self.link.send(ToServer::Mirror(self.mirror));
             }
             // at a ship's helm: stand still beside what is looked at (the server finds what)
-            "manual" if self.goes_places() && self.menu.is_none() && !self.texting() => {
+            "manual" if self.goes_places() && self.flies() && self.menu.is_none() && !self.texting() => {
                 let on = self.steers();
                 self.link.send(ToServer::Steer((!on).then(Default::default)));
             }
             "match" if self.avatar.is_some() && self.menu.is_none() && !self.texting() => self.link.send(ToServer::Drone(engine::drone::Order::Leave)),
-            "match" if self.helm.is_some() && self.menu.is_none() && !self.texting() => self.link.send(ToServer::Match),
+            "match" if self.flies() && self.menu.is_none() && !self.texting() => self.link.send(ToServer::Match),
             "ping" => self.ping_due = self.menu.is_none() && !self.texting(),
             "waypoints" => {
                 let on = !self.settings.on(S::Marks);
@@ -1907,6 +1923,8 @@ impl App {
                     self.swung(self.start.elapsed().as_secs_f64(), engine::hand::Swing::Drop);
                 }
             }
+            // the best fitting food of the pack, whatever is in hand (E rolls out in free flight)
+            "meal" if self.menu.is_none() && !self.meal_rolls() => self.meal(),
             // the pack's next row into the hotbar, with Shift the last one
             "row" | "row-" if self.menu.is_none() && self.dead.is_none() && !self.spectator => {
                 self.link.send(ToServer::Rows { back: a == "row-" || self.shift });
@@ -1989,7 +2007,17 @@ impl App {
                 }
             }
             // the item list's search lets the keys go (Enter, Esc)
-            "unfocus" => self.search_on = false,
+            // (or the name of the chest)
+            "unfocus" => {
+                self.chest_named();
+                self.search_on = false;
+            }
+            // the open chest's Name button (`labels`)
+            "name" => {
+                if !self.chest_named() {
+                    self.name_chest();
+                }
+            }
             // the inventory (ADR 0075): its key, a pick in the world, the screen's clicks
             "inventory" => self.toggle_inventory(),
             // the journal's book (draft ADR journal-book): its key; entry:<name> chooses an entry in it (acts=)
@@ -2067,12 +2095,14 @@ impl App {
                     self.inv_tap(false, true);
                 }
             }
+            "esc" if self.menu == Some(Menu::Prints) && self.lay_choosing() => self.lay_back(None),
             "esc" => self.set_menu(match self.menu {
                 None => Some(Menu::Pause),
                 Some(Menu::Inventory) | Some(Menu::Book) | Some(Menu::Prints) | Some(Menu::Guide) | Some(Menu::Sleep) | Some(Menu::Drill) | Some(Menu::Signal) | Some(Menu::Overlays) | Some(Menu::Screen) | Some(Menu::Sign) => None,
                 Some(Menu::Console) => (self.home() == Menu::Title).then_some(Menu::Title),
                 Some(Menu::Pause) | Some(Menu::Confirm) => None,
-                Some(Menu::Page(_) | Menu::Credits | Menu::Ape | Menu::Notes) => Some(self.home()),
+                Some(Menu::Credits) => Some(Menu::News),
+                Some(Menu::Page(_) | Menu::News | Menu::Ape | Menu::Notes) => Some(self.home()),
                 Some(Menu::Title | Menu::Worlds) => Some(Menu::Title),
                 Some(Menu::Remove(..) | Menu::NewWorld) => Some(Menu::Worlds),
                 Some(Menu::Waypoints) => Some(self.waypoints_back),
@@ -2261,6 +2291,7 @@ impl App {
         let sign = self.menu == Some(Menu::Sign);
         let any: fn(char) -> bool = |_| true;
         let number: fn(char) -> bool = |c| c.is_ascii_digit() || c == '.';
+        let plain: fn(char) -> bool = |c| (' '..='~').contains(&c);
         // the chat's line and the form are held to what a person writes (a pasted megabyte would be sent, wrapped
         // every frame and kept for undo)
         let (of, t, max, ok) = if let Some(t) = self.bug.as_mut() {
@@ -2271,6 +2302,8 @@ impl App {
             (4 + *k, t, if sign { engine::signs::WIDTH } else if notes { crate::notes::WIDTH } else if words { 32 } else { 6 }, if sign { crate::signs::takes } else if words { any } else { number })
         } else if let Some(c) = self.cutter.as_mut().filter(|c| c.naming && self.search_on && self.menu == Some(Menu::Inventory)) {
             (9, &mut c.name, engine::cut::NAME, any)
+        } else if let Some(t) = self.naming.as_mut().filter(|_| self.search_on && self.menu == Some(Menu::Inventory)) {
+            (13, &mut t.0, engine::stores::NAME, plain)
         } else if self.search_on && self.menu == Some(Menu::Inventory) {
             (3, &mut self.inv_query, 24, any)
         } else if self.search_on && self.menu == Some(Menu::Book) {
@@ -2573,6 +2606,7 @@ impl App {
             }
             None if self.dead.is_some() => {
                 self.dead = None;
+                self.pickups = Default::default();
                 if self.menu == Some(Menu::Dead) {
                     self.set_menu(None);
                 }
@@ -4280,6 +4314,7 @@ impl App {
         if !title && self.menu.is_none() && !self.f3 {
             // the journal's goal, always in sight (ADR 0410)
             self.goal_draw(&mut paint, season);
+            self.pickups_draw(&mut paint, season);
             // each waypoint where it is now in the camera's frame (it may be on another body, or this one in
             // space), and its up there; those its view lets show from here, unless the marks are switched off
             // (the death's stays: its card and hint send the player after it)
@@ -4301,8 +4336,8 @@ impl App {
                 .collect();
             let colour = |p: &nav::Waypoint| nav::colour(p.colour);
             if let Some(line) = nav::space_line(wd, eye) {
-                // (between two worlds the way says where one is)
-                if !self.crosses() {
+                // (between two worlds the way says where one is, and the pilot's strip does)
+                if !self.crosses() && self.helm.is_none() {
                     label_y = hud::place_tag(&mut paint, &line) + 10.0;
                 }
             } else if on != engine::world::INERTIAL {
@@ -4330,6 +4365,10 @@ impl App {
                 let mut text = self.told.line(self.start.elapsed().as_secs_f64(), &b.name, at, season, felt);
                 text.extend(friend);
                 label_y = hud::compass(&mut paint, heading, &marks, &text) + 10.0;
+                // (at a drone on the ground while the ship flies, the way across stands under the compass, and what ails the ship under that)
+                if self.crosses() && (self.drone.is_some() || self.avatar.is_some()) {
+                    label_y = label_y.max(self.trip_foot().1).max(ails.map_or(0.0, |a: [f32; 4]| a[3] + 10.0));
+                }
                 // the ground's name beside it (its biome, else its kind of ground or province), looked up only when
                 // the column under the feet changes, faded in over 0.4 s when the name does, and out again after `nav::NEW_S`
                 let blk = wd.block_at(self.view_at());
@@ -4366,7 +4405,7 @@ impl App {
             let now = Instant::now();
             for o in self.globe.others.iter().filter(|o| o.id != self.globe.id && Some(o.id) != self.watched_id() && !o.name.is_empty()) {
                 let Some(s) = self.seen.get(&o.id).filter(|s| s.hurt < 255) else { continue };
-                let feet = s.at(now).0;
+                let feet = self.seen_feet(s, now);
                 let head = feet + p.up * (engine::phys::EYE + 0.55);
                 let clip = vp * (head - eye).as_vec3().extend(1.0);
                 // shortcut: only one in the camera's own frame (the review: another frame's place needs its transform);
@@ -4459,7 +4498,7 @@ impl App {
                         let none = Default::default();
                         let inside = self.world.told_inside.as_ref().filter(|n| n.0 == hit && engine::stores::is_chest(self.world.block(hit))).map_or(&none, |n| &n.1);
                         let mut look = |p: &mut hud::Paint, item, x, y, size| self.look_of(p, engine::items::Stack::new(item, 1), x, y, size, season);
-                        hud::looking_in(&mut paint, &l.name, colour, side, pattern, [pt[0].as_ref(), pt[1].as_ref()], picture, &note, label_y, inside, &mut look);
+                        hud::looking_in(&mut paint, &crate::labels::called(&inside.name, &l.name), colour, side, pattern, [pt[0].as_ref(), pt[1].as_ref()], picture, &note, label_y, inside, &mut look);
                     } else if let Some(s) = picture {
                         // a thing whose item shows as no block after all: its own picture in the panel
                         hud::looking_at(&mut paint, &l.name, [0.5; 3], [0.35; 3], 0, [None; 2], Some(s), &note, label_y);
@@ -4538,6 +4577,7 @@ impl App {
             self.gesture_draw(&mut paint);
         }
         self.minimap_draw(&mut paint, p.fwd);
+        self.clock_draw(&mut paint);
         if self.menu == Some(Menu::Globe) {
             self.menu_boxes = self.globe_draw(&mut paint, lw, lh, p.fwd, season);
         } else if self.menu == Some(Menu::Inventory) {
@@ -4620,6 +4660,7 @@ impl App {
                 Menu::Page(_) => unreachable!(),
                 Menu::Confirm => ("Display", "Can you see this? It goes back by itself if you do nothing."),
                 Menu::Lost => ("Connection lost", lost.as_str()),
+                Menu::News => ("What's new", crate::news::HINT),
                 Menu::Credits => ("Credits", "The wheel or the arrow keys scroll. Esc goes back."),
                 Menu::Signal => ("Automatic switch", switched.as_str()),
                 Menu::Overlays => ("Overlays", overlaid.as_str()),

@@ -1,5 +1,5 @@
 //! The small upgrades a player makes for itself ([draft], `engine::boosts`): the journal's Upgrades tab, a card each, and the strip under the goal's
-//! card that names the next one to go for.
+//! card that names one that can be made now.
 use crate::app::App;
 use crate::book::{self, fit, hint_draw, inside, node, Book, Layout, Target, CARD, DONE, LINE_H, TEXT};
 use crate::hud;
@@ -131,30 +131,61 @@ fn draw(b: &Book, l: &Layout, p: &mut hud::Paint, held: &[Slot], (free, may): (b
     hint_draw(p, l, if !name.is_empty() { book::HINT_ITEM } else if over { HINT_MAKE } else if may { HINT } else { HINT_OFF }, &name, pointer);
 }
 
-/// The strip under the goal's card, its top at `y`: the next upgrade to go for and what it takes; None: none is open. Its foot.
-fn strip(b: &Book, p: &mut hud::Paint, y: f32, held: &[Slot], key: &str, look: &mut dyn FnMut(&mut hud::Paint, u16, f32, f32, f32)) -> Option<f32> {
-    let own = b.boosts?;
-    let k = own.goal(|e| b.done.contains(&e), held)?;
-    let step = own.next(k)?;
-    let ready = engine::boosts::affords(held, &step.cost);
-    let (w, h) = (CARD.0, 58.0);
+/// The strip under the goal's card, its top at `y`: an upgrade that can be made now; None: there is none, and the screen stays clear. Its foot.
+fn strip(b: &Book, p: &mut hud::Paint, y: f32, held: &[Slot], key: &str) -> Option<f32> {
+    let (k, _) = b.ready(held)?;
+    let (w, h) = (CARD.0, 32.0);
     let x = p.w - w - 12.0;
-    let c = if ready { DONE } else { hud::CYAN };
     hud::glass(p, x, y, w, h);
-    p.rect(x, y, 3.0, h, c, 0);
-    p.text_px(x + 14.0, y + 7.0, if ready { "READY" } else { "UPGRADE" }, c, TEXT);
+    p.rect(x, y, 3.0, h, DONE, 0);
+    p.text_px(x + 14.0, y + 7.0, "UPGRADE", DONE, TEXT);
     p.text_px(x + 14.0 + wide("UPGRADE "), y + 7.0, &BOOSTS[k as usize].title, [1.0; 4], TEXT);
     if !key.is_empty() {
         let s = format!("[{key}]");
         p.text_px(x + w - 10.0 - wide(&s), y + 7.0, &s, DIM, TEXT);
     }
-    cost(p, step, held, (x + 14.0, y + 7.0 + LINE_H), look);
     Some(y + h + 8.0)
+}
+
+/// Where the journal's key opens the book.
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) enum Opens {
+    Upgrades,
+    Entry(usize),
+    /// As it was left.
+    Left,
+}
+
+impl Book {
+    /// The upgrade that can be made now from what is `held`, and how many of its steps are.
+    fn ready(&self, held: &[Slot]) -> Option<(Kind, u8)> {
+        let own = self.boosts?;
+        let k = own.goal(|e| self.done.contains(&e), held)?;
+        engine::boosts::affords(held, &own.next(k)?.cost).then(|| (k, own.has(k)))
+    }
+
+    /// Where the journal's key opens the book: on the upgrades the first time for each step the strip names (`held`; None while no strip can
+    /// show), else on the goal (ADR 0410), unless a page still to do was left open.
+    pub(crate) fn opens(&mut self, held: Option<&[Slot]>) -> Opens {
+        if let Some(step) = held.and_then(|h| self.ready(h)).filter(|s| !self.told.contains(s)) {
+            self.told.push(step);
+            self.jumped = true;
+            return Opens::Upgrades;
+        }
+        let left = self.sel.filter(|k| !self.done.contains(k));
+        // (the key put it on the upgrades, not the player: back to the page that was left)
+        let back = std::mem::take(&mut self.jumped) && self.on_upgrades();
+        match (left, self.goal()) {
+            (Some(k), _) if back => Opens::Entry(k),
+            (None, Some(g)) => Opens::Entry(g),
+            _ => Opens::Left,
+        }
+    }
 }
 
 impl App {
     /// Whether it can make an upgrade now, as the server has it: alive, itself and no drone (whose pack the client's slots are then).
-    fn may_boost(&self) -> bool {
+    pub(crate) fn may_boost(&self) -> bool {
         !self.spectator && self.avatar.is_none() && self.dead.is_none()
     }
 
@@ -178,12 +209,12 @@ impl App {
     }
 
     /// The strip under the goal's card (`strip`): where what comes under it starts.
-    pub(crate) fn boost_strip(&self, p: &mut hud::Paint, y: f32, season: (f64, f64)) -> f32 {
+    pub(crate) fn boost_strip(&self, p: &mut hud::Paint, y: f32) -> f32 {
         if !self.may_boost() {
             return y;
         }
         let key = self.journal_key().unwrap_or_default();
-        strip(&self.book, p, y, &self.inv, &key, &mut |p, item, x, y, size| self.look_of(p, Stack::new(item, 1), x, y, size, season)).unwrap_or(y)
+        strip(&self.book, p, y, &self.inv, &key).unwrap_or(y)
     }
 }
 
@@ -246,11 +277,46 @@ mod tests {
         }
     }
 
-    /// The strip names an upgrade that is open and gives way when there is none.
+    /// The strip names an upgrade with the journal's key: the first press for a step opens the book on the upgrades, the next on the page left
+    /// open or the goal as ever, until another step can be made.
     #[test]
-    fn the_strip_stands_while_there_is_one_to_go_for() {
-        let foot = |b: &Book| strip(b, &mut hud::Paint::new(1280.0, 720.0), 200.0, &[], "J", &mut |_, _, _, _, _| {});
+    fn a_ready_upgrade_opens_the_book_on_its_tab_once() {
+        let full = |b: &Book| -> Vec<Slot> { KINDS.iter().filter_map(|&k| b.boosts.unwrap().next(k)).flat_map(|s| s.cost.iter().map(|&(i, n)| Some(Stack::new(i, n)))).collect() };
+        // (an entry still to do, its page left open)
+        let page = JOURNAL.index("portable-boiler").unwrap();
+        let mut b = book();
+        b.done.remove(&page);
+        b.select(page);
+        assert_eq!(b.opens(Some(&[])), Opens::Left, "nothing in the pack");
+        let held = full(&b);
+        assert_eq!(b.opens(None), Opens::Left, "no strip, no jump");
+        assert_eq!(b.opens(Some(&held)), Opens::Upgrades);
+        b.turn(Book::upgrades());
+        assert_eq!(b.opens(Some(&held)), Opens::Entry(page), "seen: back to the page");
+        b.select(page);
+        // two that can be made by turns: each opens it once
+        let (k, _) = b.ready(&held).unwrap();
+        let less: Vec<Slot> = held.iter().flatten().filter(|s| !b.boosts.unwrap().next(k).unwrap().cost.iter().any(|c| c.0 == s.item)).map(|s| Some(*s)).collect();
+        assert!(b.ready(&less).is_some_and(|o| o.0 != k));
+        assert_eq!([b.opens(Some(&less)), b.opens(Some(&held))], [Opens::Upgrades, Opens::Left]);
+        // the next step of one made
+        b.boosts = Some(Boosts::read(&[(BOOSTS[k as usize].name.clone(), 1)]));
+        let next: Vec<Slot> = b.boosts.unwrap().next(k).unwrap().cost.iter().map(|&(i, n)| Some(Stack::new(i, n))).collect();
+        assert_eq!(b.opens(Some(&next)), Opens::Upgrades, "the next step");
+        // put on the tab by hand it stays there
+        b.opens(None);
+        b.turn(Book::upgrades());
+        assert_eq!(b.opens(Some(&next)), Opens::Left);
+    }
+
+    /// The strip stands only while an open upgrade can be made from what is held.
+    #[test]
+    fn the_strip_stands_only_when_one_can_be_made() {
+        let all: Vec<Slot> = BOOSTS.iter().flat_map(|b| &b.steps[0].cost).map(|&(i, _)| Some(Stack::new(i, 64))).collect();
+        let foot_of = |b: &Book, held: &[Slot]| strip(b, &mut hud::Paint::new(1280.0, 720.0), 200.0, held, "J");
+        let foot = |b: &Book| foot_of(b, &all);
         assert!(foot(&book()).is_some_and(|y| y > 200.0));
+        assert_eq!(foot_of(&book(), &[]), None, "nothing held");
         let (mut none_done, mut untold) = (book(), book());
         none_done.done.clear();
         untold.boosts = None;

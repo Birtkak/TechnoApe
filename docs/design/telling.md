@@ -17,9 +17,9 @@ Players of a small game cannot look up a guide, so each system says itself what 
 | A tool of the hotbar almost worn out | One card as it comes to its last tenth of uses, twenty at the most | `client::inventory::wearing` |
 | What to do next | The goal card at the right: the journal's next entry, where the thing is made and what it takes | `client::book::card` |
 | What a key has switched on and left on (the build hammer, faster time) | A line at the left under the minimap for as long as it is on, with the key that ends it | `client::modes` |
-| The keys of what one is at the controls of: a ship, as its computer or the pilot's hand flies it now, a rover, a diving craft, a drone, the star telescope | The top of that list; the pilot's strip has only what matters now | `client::modes` |
+| The keys of what one is at the controls of: a ship, as its computer or the pilot's hand flies it now, a rover, a diving craft, a drone, the star telescope | The top of that list: all of them until they have stood there for 20 s, then how one leaves, the rest behind a tap of the guide's key; the pilot's strip has only what matters now | `client::modes` |
 | Which chest an item lies in | Marks in the world and one card after the player asks; none found: a line at the item | `client::stores` |
-| The next small upgrade for the ape itself, and what it takes | A strip under the goal card, and the journal's Upgrades tab | `client::boosts` |
+| A small upgrade for the ape itself that can be made now | A line under the goal card for as long as it can; what each takes in the journal's Upgrades tab | `client::boosts` |
 | What a recipe the player pinned takes, and how much of it is held | The list under the goal card (survival, not at a helm) | `client::pins` |
 | Something far away, or an overview | A view, a row or a card on the map; never a new screen | [`navigation.md`](navigation.md) |
 | How something works | A page of the journal, and a Ponder guide where it has to be built | `data/journal.toml`, [`journal.md`](journal.md) |
@@ -31,9 +31,11 @@ Players of a small game cannot look up a guide, so each system says itself what 
 
 - **Title:** what is the matter, 32 letters at most. **Below it:** what to do, one line of 60 letters at most.
   Leave the second line out when there is nothing to do.
+- No card for what one sees happen, asked for a moment ago, or reads in the pilot's strip (docked, the ship on the ground), and none that comes back every few seconds as a gauge: only what is new and asks for something.
 - Plain words, and no number the player cannot act on (no thrust, no tonnes).
 - `about` is a word for its subject. A new card about the same replaces the old one, so a held key or a retry never piles cards up.
 - `Tone`: `Info`, `Good`, `Care` (refused, or something needs you), `Bad` (danger). Danger stays longest.
+- What a card said no longer holds and one sees so (the trip called off): `Notice::over` takes it off, no second card says it.
 - At most three show at once. All of them can be read back in the opened chat (T).
 - A card shows four lines of 33 letters below its title, and cuts the rest: name two things of a long list, and how many more.
 - Cards and chat stand over what is told in the middle (linking a switch, a blueprint in hand, the mirror) where the screen is too narrow for both.

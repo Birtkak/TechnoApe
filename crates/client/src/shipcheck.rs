@@ -1,7 +1,8 @@
 //! The ship check (ADR 0614; the developer, 2026-12-23; drawn anew 2026-12-26: "super ugly and unclear", then "still a lot of text and clutter"):
 //! while a craft stands on the ground with its pilot at the helm, a picture of it at the right, cut open and seen from its side, made from its own
 //! blocks and models; of one that cannot fly too, what keeps it down framed red. What flies it shows through its walls, framed in a colour, its name beside it in the same colour. Only when a ship's weight
-//! is not over its engines it shows the middle of that too, and one line says which way to move it.
+//! is not over its engines it shows the middle of that too, and one line says which way to move it. A copilot has it under way as well, with what is
+//! broken framed red and how hard the engines burn.
 use crate::app::App;
 use crate::guide::{Cam, Canvas, Looks, Pic};
 use crate::hud::{self, Paint, LINE};
@@ -18,6 +19,7 @@ use std::collections::{BTreeSet, HashSet};
 use std::sync::Arc;
 
 const AMBER: [f32; 4] = [1.0, 0.78, 0.35, 1.0];
+const GREEN: [f32; 4] = [0.45, 0.95, 0.45, 1.0];
 const YELLOW: [f32; 4] = [1.0, 0.92, 0.25, 1.0];
 const DARK: [f32; 4] = [0.05, 0.06, 0.08, 1.0];
 /// What the picture stands on: lighter than a dark hull, darker than a light one.
@@ -34,6 +36,8 @@ const HIGH: f32 = 0.42;
 /// Pixels a metre: no larger than this, and a picture smaller than that is no use.
 const PX_MOST: f32 = 30.0;
 const PX_LEAST: f32 = 1.0;
+/// How high the bar of the engines' burn under a copilot's picture is.
+const GAUGE: f32 = LINE + 16.0;
 /// Room round the craft in its picture, m.
 const ROUND: f32 = 0.6;
 /// The least width of the picture, px.
@@ -400,7 +404,7 @@ pub(crate) fn built(u: &Unfit) -> Rigid {
 }
 
 /// What the panel is made from: made again when one of these changes, for walking a big ship's cells takes milliseconds.
-type Of = ((u32, u32), Option<Shown>, [f64; 3], [f32; 4], u64, u64, u64);
+type Of = ((u32, u32), Option<Shown>, [f64; 3], [f32; 4], u64, u64, u64, Vec<IVec3>);
 
 struct Kept {
     of: Of,
@@ -416,6 +420,8 @@ struct Kept {
 /// The panel as last made and its picture.
 #[derive(Default)]
 pub(crate) struct Drawn {
+    /// A copilot has it under way too (the place button).
+    pub(crate) on: bool,
     kept: RefCell<Option<Kept>>,
     pub(crate) pic: RefCell<Pic>,
 }
@@ -427,15 +433,29 @@ impl Drawn {
     }
 }
 
+/// How hard the engines burn, `burn` percent, as a bar at the right of the screen from `y` on.
+fn throttle(p: &mut Paint, y: f32, burn: u8) {
+    let (name, said) = ("Engines", format!("{burn}%"));
+    let x = p.w - 16.0 - LEAST;
+    hud::glass(p, x, y, LEAST, GAUGE);
+    p.text(x + 12.0, y + 8.0, name, Kind::Engine.colour());
+    p.text(x + LEAST - 12.0 - hud::text_width(&said), y + 8.0, &said, GREEN);
+    let (from, to) = (x + 24.0 + hud::text_width(name), x + LEAST - 24.0 - hud::text_width("100%"));
+    p.rect(from, y + 12.0, to - from, 6.0, DARK, 0);
+    p.rect(from, y + 12.0, (to - from) * (burn as f32 / 100.0).min(1.0), 6.0, Kind::Engine.colour(), 0);
+}
+
 impl App {
     pub(crate) fn shipcheck_draw(&self, p: &mut Paint, season: (f64, f64)) {
         let (mut pic, mut kept) = (self.shipcheck.pic.borrow_mut(), self.shipcheck.kept.borrow_mut());
         pic.place = None;
         let now = std::time::Instant::now();
         let up = self.helm.as_ref().filter(|h| stands(h) && !self.liftoff.leaving(h.body, now) && (h.trim.is_some() || h.bag.is_some()));
+        // (under way for its copilot, who asked for it)
+        let way = self.helm.as_ref().filter(|h| up.is_none() && h.mate && self.shipcheck.on && !stands(h) && !self.liftoff.leaving(h.body, now));
         // (one that cannot fly is no body yet: its blocks came with its list, `Unfit`)
         let unfit = self.liftoff.unfit(now).filter(|_| self.helm.is_none());
-        let shown = match (up, unfit) {
+        let shown = match (up.or(way), unfit) {
             (Some(h), _) => self.world.rigid.get(h.body).map(|b| Look {
                 id: (h.body, 0),
                 craft: b,
@@ -455,16 +475,20 @@ impl App {
             return;
         };
         let ui = self.ui();
-        let under = self.foot_right(p.w, p.h, WIDE);
+        let gauge = way.filter(|h| h.bag.is_none());
+        let under = self.foot_right(p.w, p.h, WIDE) - if gauge.is_some() { GAUGE + 6.0 } else { 0.0 };
+        // (what broke and where it is holed, under way)
+        let hurt: Vec<IVec3> = self.danger.as_ref().filter(|d| way.is_some_and(|h| h.body == d.0.body)).map_or(Vec::new(), |(d, _)| d.faults.iter().map(|f| f.at).chain(d.holes.iter().copied()).map(IVec3::from_array).collect());
         // (its cells are walked for a leak again only when the checklist says something else of its air)
         let paint = crate::gpu::PAINT_GEN.load(std::sync::atomic::Ordering::Relaxed);
-        let of: Of = (id, t, nose.to_array(), [p.w, p.h, under, ui], self.liftoff.air(), paint, self.models.gen);
+        let of: Of = (id, t, nose.to_array(), [p.w, p.h, under, ui], self.liftoff.air(), paint, self.models.gen, hurt);
         // (a door swung, cloth burnt)
         let same = kept.as_ref().filter(|k| k.of.0 == of.0 && (k.of.5, k.of.6) == (of.5, of.6) && k.craft.dims == b.dims && k.craft.cells == b.cells).map(|k| k.craft.clone());
         if same.is_none() || kept.as_ref().is_none_or(|k| k.of != of) {
             let mut own = Paint::new(p.w, p.h);
             let (name, spots) = match wrong {
                 Some(u) => (u.wrong.as_str(), u.at.iter().map(|c| cell(*c)).collect()),
+                None if !of.7.is_empty() => ("Damage", of.7.clone()),
                 None if floats => ("", Vec::new()),
                 None => ("Air leak", engine::leak::find(b).map_or(Vec::new(), |l| l.spots)),
             };
@@ -489,6 +513,9 @@ impl App {
             pic.place = Some((p.out.len() + at, [x / p.w, y / p.h, w / p.w, high / p.h]));
         }
         p.out.extend(&k.rects);
+        if let Some(h) = gauge {
+            throttle(p, k.drawn.as_ref().map_or(TOP, |d| TOP + d.1.stage[3] + 30.0), h.burn);
+        }
     }
 }
 
@@ -668,6 +695,21 @@ mod tests {
             let bare = at(1.6, 1.6, 5.4);
             assert!(light(tank).abs_diff(light(bare)) > 60 && light(at(5.4, 5.4, 1.6)).abs_diff(light(far)) < 60, "{tank:?} {bare:?}: the tank is where it stands");
             assert_eq!(on(Vec2::new(s.lo.x - 0.3, 3.0))[3], 0, "nothing beside it");
+        }
+    }
+
+    /// The bar of the engines' burn stands on every screen, under the picture, and is as long as they burn.
+    #[test]
+    fn a_copilot_sees_how_hard_the_engines_burn() {
+        for (_, _, _, w, h) in crate::ui_fit::ui_sizes() {
+            let long = |burn: u8| {
+                let mut p = Paint::new(w, h);
+                throttle(&mut p, TOP, burn);
+                assert!(p.out.iter().all(|r| r.xy.iter().all(|c| (-1.0..=1.0).contains(c))), "{w} x {h}");
+                assert!(words(&p).contains(&format!("Engines{burn}%")), "{}", words(&p));
+                p.out.iter().filter(|r| r.colour == Kind::Engine.colour() && r.glyph == 0).map(|r| r.xy[2] - r.xy[0]).fold(0.0, f32::max)
+            };
+            assert!(long(0) <= 0.0 && long(100) > 1.9 * long(50) && long(50) > 0.0);
         }
     }
 }

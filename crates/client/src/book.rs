@@ -7,6 +7,7 @@
 //! main path's next or a tracked one, on the HUD as a card (`card`) and where the book opens. The layout is in named rects; the drawing and the clicks read the
 //! same placed parts (`Book::targets`).
 use crate::app::App;
+use crate::boosts::Opens;
 use crate::hud;
 use crate::inventory::{cap, edge, Card};
 use crate::menu::Menu;
@@ -32,6 +33,8 @@ pub(crate) const LINE_H: f32 = hud::LINE;
 const PITCH: f32 = 64.0;
 const NODE: f32 = 44.0;
 const SLOT: f32 = 40.0;
+/// Seconds each of several things that do as well is shown in a recipe's slot.
+const TURN_S: f32 = 1.5;
 const BIG_NODE: f32 = 56.0;
 const HEAD_H: f32 = 66.0;
 /// The strip at the map's foot (what to do next); the page's least width (24 characters a line).
@@ -329,6 +332,7 @@ pub(crate) fn way_card(item: u16) -> Option<Card> {
 }
 
 /// What a recipe takes in one place: any one of `any`, `n` of it a make; `once`: a tool or mould, needed but not used up.
+#[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Take {
     pub any: Vec<u16>,
     pub n: u32,
@@ -389,54 +393,94 @@ fn any_of(ids: &[u16]) -> Option<String> {
     (ids.len() > 3 && alike + 1 >= ids.len()).then(|| format!("any {kind}"))
 }
 
-/// Short recipe from the crafting and furnace rows (stays current); its item icons open recipe/uses pages.
-fn live_recipe(item: u16) -> Option<(Vec<u16>, String)> {
-    let amount = |n: u16, name: &str| if n == 1 { name.to_string() } else { format!("{n} x {name}") };
-    let (grid, work) = way(item);
-    if let Some(r) = grid {
-        let mut groups: Vec<(Vec<u16>, bool, u16)> = Vec::new();
-        for (cell, kept) in r.cells.iter().zip(&r.kept) {
-            let Some(ids) = cell.as_ref().filter(|ids| !ids.is_empty()) else { continue };
-            if let Some(group) = groups.iter_mut().find(|g| g.0 == *ids && g.1 == *kept) {
-                group.2 += 1;
-            } else {
-                groups.push((ids.clone(), *kept, 1));
+/// What the pointer reads on a take: "bronze ingot", "log or oak log", "any knife (not used up)".
+fn take_name(t: &Take) -> String {
+    let name = any_of(&t.any).unwrap_or_else(|| t.any.iter().map(|id| ITEMS.name(*id)).collect::<Vec<_>>().join(" or "));
+    name + if t.once { " (not used up)" } else { "" }
+}
+
+/// Short recipe from the crafting and furnace rows (stays current): what it takes, and one line on where it is made and how many come out.
+/// The things are named under the pointer alone: a second list of them in words was clutter (the developer, 2026-12-26).
+fn live_recipe(item: u16) -> Option<(Vec<Take>, String)> {
+    let first = way_card(item)?;
+    // (with what does as well in it, the one the goal's card asks for first)
+    Some(joined(std::iter::once(first).chain(cards_of(item).filter(|c| *c != first)), item).swap_remove(0))
+}
+
+/// Every recipe that makes `item`, what comes out beside another thing too.
+fn cards_of(item: u16) -> impl Iterator<Item = Card> {
+    let grid = (0..RECIPES.rows.len()).filter(move |&k| RECIPES.rows[k].out.0 == item).map(Card::Craft);
+    grid.chain((0..RECIPES.works.len()).filter(move |&k| RECIPES.works[k].outputs().any(|o| o.0 == item)).map(Card::Work))
+}
+
+/// Recipes for `item` as `live_recipe` says one. Those made in the same place, as hot and as many, that differ only in one thing are one, any
+/// of those things; no more than three, unless one word names them all: the pointer names each.
+fn joined(cards: impl Iterator<Item = Card>, item: u16) -> Vec<(Vec<Take>, String)> {
+    let mut all: Vec<(Vec<Take>, String)> = Vec::new();
+    'next: for card in cards {
+        let (takes, at) = recipe_of(card, item);
+        for (t, _) in all.iter_mut().filter(|(t, a)| *a == at && t.len() == takes.len()) {
+            let other: Vec<usize> = (0..t.len()).filter(|&i| t[i] != takes[i]).collect();
+            let [i] = other[..] else {
+                if other.is_empty() {
+                    continue 'next;
+                }
+                continue;
+            };
+            let mut any = t[i].any.clone();
+            any.extend(takes[i].any.iter().filter(|x| !t[i].any.contains(x)));
+            if t[i].n == takes[i].n && !t[i].once && !takes[i].once && (any.len() <= 3 || any_of(&any).is_some()) {
+                t[i].any = any;
+                continue 'next;
             }
         }
-        // (one picture for "any log", not all of them)
-        let shown = |ids: &[u16]| if any_of(ids).is_some() { 1 } else { ids.len() };
-        let ids = groups.iter().flat_map(|(ids, _, _)| ids[..shown(ids)].iter().copied()).fold(Vec::new(), |mut all, id| { if !all.contains(&id) { all.push(id); } all });
-        let ingredients = groups.into_iter().map(|(ids, kept, n)| {
-            let names = any_of(&ids).unwrap_or_else(|| ids.iter().map(|id| ITEMS.name(*id)).collect::<Vec<_>>().join(" or "));
-            format!("{}{}", amount(n, &names), if kept { " (keep)" } else { "" })
-        }).collect::<Vec<_>>().join(" + ");
-        return Some((ids, format!("{}: {ingredients}{}", if r.assembler { "Assembler only" } else if r.bench() { "Workbench" } else { "Inventory" }, if r.out.1 > 1 { format!(" -> {} x {}", r.out.1, ITEMS.name(item)) } else { String::new() })));
+        all.push((takes, at));
     }
-    let w = work?;
-    let beside = partners(w);
-    let any = |i: (u16, u16)| beside.as_ref().filter(|_| w.with == Some(i)).map_or(vec![i.0], |b| b.0.clone());
-    let mut inputs: Vec<u16> = w.inputs().flat_map(&any).collect();
-    let mut words: Vec<String> = w.inputs().map(|i| amount(i.1, &any(i).iter().map(|id| ITEMS.name(*id)).collect::<Vec<_>>().join(" or "))).collect();
-    if let Some(id) = w.mould {
-        inputs.push(id);
-        words.push(format!("keep {}", ITEMS.name(id)));
-    }
-    let station = if let Some(id) = w.machine {
-        ITEMS.name(id)
-    } else if w.crucible {
-        "campfire crucible"
-    } else {
-        // (a machine is no fire: the fuel works of Titan is cooler than a campfire and cures no rubber; one that burns before an electric
-        // one, which a player may not have yet)
-        let fires: Vec<_> = crate::inventory::fires().iter().map(|&f| &RECIPES.furnaces[f]).collect();
-        let hot = |wire: bool| fires.iter().find(|f| f.powered == wire && f.top >= w.heat);
-        hot(false).or_else(|| hot(true)).map_or("furnace", |f| ITEMS.name(f.block))
+    all
+}
+
+/// One recipe for `item`: what it takes, and where it is made, how many come out and which tool or mould is left.
+fn recipe_of(card: Card, item: u16) -> (Vec<Take>, String) {
+    // (a work's own second thing, not all that do in some work like it: what comes out and how hot differ by it)
+    let takes = match card {
+        Card::Craft(_) => takes_of(card, 1),
+        Card::Work(k) => {
+            let w = &RECIPES.works[k];
+            let of = |(i, n): (u16, u16)| Take { any: vec![i], n: n as u32, once: false };
+            w.inputs().map(of).chain(w.mould.map(|m| Take { any: vec![m], n: 1, once: true })).collect()
+        }
     };
-    let heat = if w.heats() { format!("{} C, ", w.heat as u32) } else { String::new() };
-    let mut text = format!("{station}: {heat}{}", words.join(" + "));
-    let gives = w.outputs().find(|o| o.0 == item).map_or(1, |o| o.1);
-    if gives > 1 { text.push_str(&format!(" -> {gives} x {}", ITEMS.name(item))); }
-    Some((inputs, text))
+    let (mut at, n) = match card {
+        Card::Craft(k) => {
+            let r = &RECIPES.rows[k];
+            let at = if r.assembler { "Assembler" } else if r.bench() { "Workbench" } else { "By hand" };
+            (at.to_string(), r.out.1)
+        }
+        Card::Work(k) => {
+            let w = &RECIPES.works[k];
+            let station = if let Some(id) = w.machine {
+                ITEMS.name(id)
+            } else if w.crucible {
+                "campfire crucible"
+            } else {
+                // (a machine is no fire: the fuel works of Titan is cooler than a campfire and cures no rubber; one that burns before an electric
+                // one, which a player may not have yet)
+                let fires: Vec<_> = crate::inventory::fires().iter().map(|&f| &RECIPES.furnaces[f]).collect();
+                let hot = |wire: bool| fires.iter().find(|f| f.powered == wire && f.top >= w.heat);
+                hot(false).or_else(|| hot(true)).map_or("furnace", |f| ITEMS.name(f.block))
+            };
+            let heat = if w.heats() { format!(", {} \u{b0}C", w.heat as u32) } else { String::new() };
+            (cap(station.trim_end_matches(" interface")) + &heat, w.outputs().find(|o| o.0 == item).map_or(1, |o| o.1))
+        }
+    };
+    if n > 1 {
+        at += &format!(", makes {n}");
+    }
+    // (else a saw beside a log looks spent)
+    for t in takes.iter().filter(|t| t.once) {
+        at += &format!(", {} kept", ITEMS.name(t.any[0]).rsplit(' ').next().unwrap_or_default());
+    }
+    (takes, at)
 }
 
 /// Whether `item` is made (in the grid or a furnace) rather than found.
@@ -450,15 +494,17 @@ fn station(item: u16, age: &str) -> Option<String> {
     station_of(way_card(item)?, ["steam", "electric", "compute", "space", "Terra"].contains(&age))
 }
 
+/// "a bloomery", "an assembler"; a large machine by its name, not its interface block's.
+fn a_thing(name: &str) -> String {
+    let n = name.trim_end_matches(" interface");
+    format!("{} {n}", if n.starts_with(['a', 'e', 'i', 'o', 'u']) { "an" } else { "a" })
+}
+
 /// Where a recipe is made, in words: the coolest station that does it, one that burns with `fire`, else an electric one, where there is such a one.
 pub(crate) fn station_of(card: Card, fire: bool) -> Option<String> {
     use crate::inventory::{cat_of, catalysts, Cat};
     let cat = cat_of(card);
-    let at = |i: &u16| {
-        // (a large machine by its name, not its interface block's)
-        let n = ITEMS.name(*i).trim_end_matches(" interface");
-        format!("{} {n}", if n.starts_with(['a', 'e', 'i', 'o', 'u']) { "an" } else { "a" })
-    };
+    let at = |i: &u16| a_thing(ITEMS.name(*i));
     Some(match cat {
         Cat::Hand => "By hand".into(),
         Cat::Bench => "At a workbench".into(),
@@ -490,10 +536,12 @@ pub(crate) enum Part {
     Label(&'static str),
     /// A row of things, each a slot: a click its recipes, a right click its uses.
     Items(Vec<u16>),
+    /// A row of things with how many of each: what a recipe takes, or what to bring.
+    Takes(Vec<Take>),
     /// A row of entries as nodes: a click goes there.
     Leads(Vec<usize>),
-    /// A guide (ADR 0239) of a thing of the page: a click plays it.
-    Ponder { guide: String, title: String },
+    /// A guide (ADR 0239) of a thing of the page: a click plays it. `title`: its name, where that is not the page's own.
+    Ponder { guide: String, title: Option<String> },
     /// The button that keeps this entry on the HUD as the goal (ADR 0410).
     Track(usize),
     Gap,
@@ -503,7 +551,7 @@ impl Part {
     fn h(&self) -> f32 {
         match self {
             Part::Text(_) | Part::Label(_) => LINE_H,
-            Part::Items(_) => SLOT + 6.0,
+            Part::Items(_) | Part::Takes(_) => SLOT + 6.0,
             Part::Leads(_) => NODE + 6.0,
             Part::Ponder { .. } | Part::Track(_) => 34.0,
             Part::Gap => 8.0,
@@ -519,6 +567,11 @@ pub(crate) fn cell(row: [f32; 4], i: usize, size: f32) -> [f32; 4] {
 /// How many frames of `size` a row `w` wide holds.
 fn per_row(w: f32, size: f32) -> usize {
     (((w + 6.0) / (size + 6.0)).floor() as usize).max(1)
+}
+
+/// The chosen entry's picture in the page's head.
+fn head_node(l: &Layout) -> [f32; 4] {
+    [l.head[0], l.head[1], BIG_NODE, BIG_NODE]
 }
 
 fn ponder_box(row: [f32; 4]) -> [f32; 4] {
@@ -571,6 +624,8 @@ pub(crate) fn wire(a: [f32; 4], b: [f32; 4]) -> Vec<[f32; 4]> {
 #[derive(Default)]
 pub(crate) struct Book {
     pub sel: Option<usize>,
+    /// Which of several things that do as well a recipe's slot shows now, counting up: seen, named and opened are one.
+    pub turn_now: std::cell::Cell<usize>,
     /// The tab shown, by its index in `ages`.
     pub tab: usize,
     /// Map pan and page scroll in px, via `Book::pans` and `Book::placed`, held to what overruns the room.
@@ -599,6 +654,10 @@ pub(crate) struct Book {
     pub boosts: Option<engine::boosts::Boosts>,
     /// The first row of upgrades shown, where they are more than the tab's room (`boosts`).
     pub boosts_from: usize,
+    /// The steps the journal's key has opened the upgrades for, each its kind and how many of it were made (`opens`).
+    pub told: Vec<(engine::boosts::Kind, u8)>,
+    /// The book was opened on the upgrades by that, not by a click.
+    pub jumped: bool,
 }
 
 impl Book {
@@ -858,42 +917,69 @@ impl Book {
             return text("Choose an entry on the map.").collect();
         };
         let (made, found) = things(e);
+        let takes = |items: &[Take]| items.chunks(per_row(l.body[2], SLOT)).map(|c| Part::Takes(c.to_vec())).collect::<Vec<_>>();
         let slots = |items: &[u16]| items.chunks(per_row(l.body[2], SLOT)).map(|c| Part::Items(c.to_vec())).collect::<Vec<_>>();
         // the goal first (ADR 0410): what ticks the entry, any one of them, and the button that tracks it
         let goal = e.age != "recipes" && !made.is_empty();
+        // (the page's head shows the thing already where the entry is the thing itself)
+        let named = |s: &str| {
+            let plain = |s: &str| s.to_lowercase().trim_start_matches("the ").trim_end_matches(" interface").to_string();
+            plain(s) == plain(&e.title) || e.age == "recipes" && e.icon.is_some_and(|i| plain(s) == plain(ITEMS.name(i)))
+        };
+        let is_it = |i: u16| e.icon == Some(i) && named(ITEMS.name(i));
+        let page_of_one = e.age == "recipes";
+        let headed = page_of_one || matches!(made[..], [i] if is_it(i));
         let mut v: Vec<Part> = Vec::new();
         if goal {
-            v.push(Part::Label(if made.len() > 1 { "GOAL: GET ONE OF THESE" } else { "GOAL: GET THIS" }));
-            v.extend(slots(&made));
+            if !headed {
+                v.push(Part::Label(if made.len() > 1 { "GOAL: GET ONE OF THESE" } else { "GOAL: GET THIS" }));
+                v.extend(slots(&made));
+            }
             if !self.done.contains(&k) {
                 v.push(Part::Track(k));
             }
-            v.push(Part::Gap);
+            if !v.is_empty() {
+                v.push(Part::Gap);
+            }
         }
         // a place to go (`at:`) is a goal of words; what to have along is a row of things, each with how many
         if let Some(p) = e.place() {
-            v.push(Part::Label("GOAL: GO THERE"));
-            v.extend(text(&p.goal()));
+            // (unless the title says it)
+            if !p.goal().eq_ignore_ascii_case(&e.title) {
+                v.push(Part::Label("GOAL: GO THERE"));
+                v.extend(text(&p.goal()));
+            }
             if !self.done.contains(&k) {
                 v.push(Part::Track(k));
             }
-            v.push(Part::Gap);
+            if !v.is_empty() {
+                v.push(Part::Gap);
+            }
         }
         if !e.bring.is_empty() {
             v.push(Part::Label("BRING"));
-            v.extend(slots(&e.bring.iter().map(|b| b.0).collect::<Vec<_>>()));
-            v.extend(text(&e.bring.iter().map(|&(i, n)| format!("{n} {}", ITEMS.name(i))).collect::<Vec<_>>().join(", ")));
+            v.extend(takes(&e.bring.iter().map(|&(i, n)| Take { any: vec![i], n: n as u32, once: false }).collect::<Vec<_>>()));
             v.push(Part::Gap);
         }
-        v.push(Part::Label("HOW TO"));
-        v.extend(text(&e.text));
-        if let Some((items, formula)) = made.iter().find_map(|item| live_recipe(*item)) {
-            v.extend([Part::Gap, Part::Label("RECIPE")]);
-            v.extend(slots(&items));
-            v.extend(text(&formula));
+        // (a recipe's own page is every way to make the thing; its words, the same again, are for the search)
+        let recipes = if page_of_one { made.iter().flat_map(|&i| joined(cards_of(i), i).into_iter().map(move |w| (i, w))).collect() } else {
+            v.extend(text(&e.text));
+            made.iter().find_map(|&i| Some((i, live_recipe(i)?))).into_iter().collect::<Vec<_>>()
+        };
+        for (n, (of, (items, at))) in recipes.into_iter().enumerate() {
+            if !v.is_empty() {
+                v.push(Part::Gap);
+            }
+            if n == 0 && !page_of_one {
+                v.push(Part::Label("RECIPE"));
+            }
+            v.extend(takes(&items));
+            // (of a page's several things, or one that is not in its head: which this makes)
+            let which = if page_of_one || e.icon == Some(of) && made.len() == 1 { String::new() } else { format!(": {}", ITEMS.name(of)) };
+            v.extend(text(&(at + &which)));
         }
         for (label, items) in [("THE ITEM", &made), ("LOOK FOR", &found)] {
-            if !items.is_empty() && !(goal && label == "THE ITEM") {
+            if !items.is_empty() && !((goal || headed) && label == "THE ITEM") {
                 v.extend([Part::Gap, Part::Label(label)]);
                 v.extend(slots(items));
             }
@@ -905,7 +991,7 @@ impl Book {
                     v.push(Part::Gap);
                 }
                 seen.push(&g.name);
-                v.push(Part::Ponder { guide: g.name.clone(), title: g.title.clone() });
+                v.push(Part::Ponder { guide: g.name.clone(), title: (!named(&g.title)).then(|| g.title.clone()) });
             }
         }
         let from: Vec<usize> = (0..JOURNAL.entries.len()).filter(|&o| JOURNAL.entries[o].points_at.contains(&k)).collect();
@@ -970,9 +1056,14 @@ impl Book {
         } else {
             v.extend(self.found_rows(l).into_iter().map(|(r, k)| (r, Target::Entry(k))));
         }
+        // (the thing in the page's head, as any slot)
+        if let Some(i) = self.sel.and_then(|k| JOURNAL.entries.get(k)?.icon) {
+            v.push((head_node(l), Target::Item(i)));
+        }
         for (r, part) in self.placed(l, guides).0 {
             match part {
                 Part::Items(items) => v.extend(items.iter().enumerate().map(|(i, &it)| (cell(r, i, SLOT), Target::Item(it)))),
+                Part::Takes(takes) => v.extend(takes.iter().enumerate().map(|(i, t)| (cell(r, i, SLOT), Target::Item(t.any[self.turn_now.get() % t.any.len()])))),
                 Part::Leads(ks) => v.extend(ks.iter().enumerate().map(|(i, &k)| (cell(r, i, NODE), Target::Entry(k)))),
                 Part::Ponder { guide, .. } => v.push((ponder_box(r), Target::Ponder(guide))),
                 Part::Track(k) => v.push((ponder_box(r), Target::Track(k))),
@@ -1056,9 +1147,14 @@ impl App {
             None if self.home() != Menu::Title && self.dead.is_none() => {
                 self.book.drag = None;
                 self.set_menu(Some(Menu::Book));
-                // the book opens on the goal (ADR 0410), unless a page still to do was left open
-                if let Some(g) = self.book.goal().filter(|_| self.book.sel.is_none_or(|k| self.book.done.contains(&k))) {
-                    self.book_go(g);
+                let held = (self.goal_shown() && self.may_boost()).then_some(&self.inv[..]);
+                match self.book.opens(held) {
+                    Opens::Upgrades => {
+                        self.book.find.clear();
+                        self.book.turn(Book::upgrades());
+                    }
+                    Opens::Entry(k) => self.book_go(k),
+                    Opens::Left => {}
                 }
             }
             _ => {}
@@ -1140,6 +1236,7 @@ impl App {
         // drawn on a UI `zoom` times smaller: its rects are in clip space, so they come out that much larger on `p`
         let k = self.book_zoom();
         let mut q = hud::Paint::new(p.w / k, p.h / k);
+        self.book.turn_now.set((self.start.elapsed().as_secs_f32() / TURN_S) as usize);
         draw(&self.book, &self.book_layout(), &mut q, &self.guide.guides, self.book_point(self.pointer), self.start.elapsed().as_secs_f32(), &mut |p, item, x, y, size| self.look_of(p, Stack::new(item, 1), x, y, size, season));
         if self.book.on_upgrades() {
             self.boosts_draw(&mut q, &self.book_layout(), self.book_point(self.pointer), season);
@@ -1152,16 +1249,21 @@ impl App {
     pub(crate) fn goal_draw(&self, p: &mut hud::Paint, season: (f64, f64)) {
         let over = age_over(&self.book, p);
         let mut foot = 124.0;
-        if !self.side_taken && self.spawned && self.dead.is_none() && !self.creative && !self.spectator && self.settings.on(crate::settings::S::Goal) {
+        if self.goal_shown() {
             let held = |i: u16| self.inv.iter().flatten().filter(|s| s.item == i).map(|s| s.n as u32).sum();
             foot = card(&self.book, p, &self.journal_key().unwrap_or_default(), &held, &mut |p, item, x, y, size| self.look_of(p, Stack::new(item, 1), x, y, size, season)).map_or(foot, |r| r[1] + r[3] + 8.0);
-            foot = self.boost_strip(p, foot, season);
+            foot = self.boost_strip(p, foot);
         }
         let foot = self.pins_draw(p, foot, season);
         // (the pop-up reaches under them on a narrow window)
         if !over {
             self.notes_draw(p, foot);
         }
+    }
+
+    /// Whether the goal's card stands on the screen, and with it what is under it.
+    fn goal_shown(&self) -> bool {
+        !self.side_taken && self.spawned && self.dead.is_none() && !self.creative && !self.spectator && self.settings.on(crate::settings::S::Goal)
     }
 
     /// The journal's key as its label.
@@ -1381,7 +1483,7 @@ pub(crate) fn draw(b: &Book, l: &Layout, p: &mut hud::Paint, guides: &Guides, po
     // the page: the chosen entry large in its frame, its title and its group's name in its colour
     if let Some((k, e)) = b.sel.and_then(|k| Some((k, es.get(k)?))) {
         let c = colour(e);
-        node(p, [l.head[0], l.head[1], BIG_NODE, BIG_NODE], rim(e), c, e.icon, false, false, look);
+        node(p, head_node(l), rim(e), c, e.icon, inside(head_node(l), pointer), false, look);
         if b.done.contains(&k) {
             tick(p, [l.head[0], l.head[1], BIG_NODE, BIG_NODE]);
         }
@@ -1414,6 +1516,20 @@ pub(crate) fn draw(b: &Book, l: &Layout, p: &mut hud::Paint, guides: &Guides, po
                     node(p, cell(*r, i, SLOT), SLOT_INK, SLOT_INK, Some(it), over_is(Target::Item(it)), false, look);
                 }
             }
+            Part::Takes(takes) => {
+                for (i, t) in takes.iter().enumerate() {
+                    let bx = cell(*r, i, SLOT);
+                    // (several that do as well: each in its turn)
+                    node(p, bx, SLOT_INK, SLOT_INK, Some(t.any[b.turn_now.get() % t.any.len()]), inside(bx, pointer), false, look);
+                    if t.n > 1 {
+                        let n = t.n.to_string();
+                        let (w, h) = (n.len() as f32 * hud::ADV * TEXT, 8.0 * TEXT);
+                        let (x, y) = (bx[0] + bx[2] - w - 1.0, bx[1] + bx[3] - h - 1.0);
+                        p.rect(x - 2.0, y - 1.0, w + 2.0, h + 1.0, [0.04, 0.06, 0.09, 0.85], 0);
+                        p.text_px(x, y, &n, [1.0; 4], TEXT);
+                    }
+                }
+            }
             Part::Leads(ks) => {
                 for (i, &k) in ks.iter().enumerate() {
                     node(p, cell(*r, i, NODE), rim(&es[k]), colour(&es[k]), es[k].icon, over_is(Target::Entry(k)), false, look);
@@ -1427,7 +1543,7 @@ pub(crate) fn draw(b: &Book, l: &Layout, p: &mut hud::Paint, guides: &Guides, po
                 let lit = over_is(Target::Ponder(guide.clone()));
                 p.rect(bx[0], bx[1], bx[2], bx[3], if lit { [0.22, 0.17, 0.06, 1.0] } else { [0.10, 0.08, 0.04, 1.0] }, 0);
                 edge(p, bx, faint(GOLD, if lit { 1.0 } else { 0.55 }));
-                p.text_px(bx[0] + 10.0, ty(bx, TEXT), &fit(&format!("PONDER: {title}"), l.cols.saturating_sub(2)), GOLD, TEXT);
+                p.text_px(bx[0] + 10.0, ty(bx, TEXT), &fit(&title.as_ref().map_or("PONDER".into(), |t| format!("PONDER: {t}")), l.cols.saturating_sub(2)), GOLD, TEXT);
             }
             Part::Track(k) => {
                 let bx = ponder_box(*r);
@@ -1447,7 +1563,14 @@ pub(crate) fn draw(b: &Book, l: &Layout, p: &mut hud::Paint, guides: &Guides, po
 
     // the hint says what a click on the thing under the pointer does; its name stands beside the pointer
     let (hint, name) = match over.map(|o| &o.1) {
-        Some(Target::Item(i)) => (HINT_ITEM, cap(ITEMS.name(*i))),
+        Some(Target::Item(i)) => {
+            // (a recipe's slot says what else does)
+            let take = placed.iter().filter(|(r, _)| inside(*r, pointer)).find_map(|(r, part)| match part {
+                Part::Takes(ts) => ts.iter().enumerate().find(|(i, _)| inside(cell(*r, *i, SLOT), pointer)).map(|t| take_name(t.1)),
+                _ => None,
+            });
+            (HINT_ITEM, cap(&take.unwrap_or_else(|| ITEMS.name(*i).to_string())))
+        }
         Some(Target::Ponder(_)) => (HINT_PONDER, String::new()),
         Some(Target::Track(_)) => (HINT_TRACK, String::new()),
         // an entry off the main path of a tab that has one says so (ADR 0408)
@@ -1738,7 +1861,7 @@ mod tests {
         let text: Vec<&str> = parts.iter().filter_map(|x| if let Part::Text(t) = x { Some(t.as_str()) } else { None }).collect();
         assert!(text.join(" ").contains("Smelt malachite rubble"), "{text:?}");
         assert!(text.iter().all(|t| t.chars().count() <= l.cols), "wrapped to the page");
-        let items: Vec<u16> = parts.iter().filter_map(|x| if let Part::Items(v) = x { Some(v.clone()) } else { None }).flatten().collect();
+        let items: Vec<u16> = parts.iter().flat_map(|x| match x { Part::Items(v) => v.clone(), Part::Takes(v) => v.iter().map(|t| t.any[0]).collect(), _ => vec![] }).collect();
         assert_eq!(items[0], item("copper ingot"), "what it makes first");
         assert!(items.contains(&item("malachite")) && items.contains(&item("copper nugget")), "what to look for: {items:?}");
         assert_eq!(items.len(), 5, "what it makes, its recipe's nugget, and three things to look for, each once: {items:?}");
@@ -1746,12 +1869,39 @@ mod tests {
         assert_eq!(leads, [&JOURNAL.entries[k("copper")].points_at, &vec![k("crucible")]], "every lead on, and what leads to copper");
         b.select(k("crucible"));
         let parts = b.parts(&l, &gs);
-        assert!(parts.contains(&Part::Ponder { guide: "crucible".into(), title: gs.named("crucible").unwrap().title.clone() }), "{parts:?}");
+        assert!(parts.contains(&Part::Ponder { guide: "crucible".into(), title: None }), "named by the page itself: {parts:?}");
         assert!(parts.contains(&Part::Label("COMES FROM")) && parts.contains(&Part::Leads(vec![k("clay")])), "{parts:?}");
         // a recipe's page: the item it makes, as a slot
         b.select(k("recipe:workbench"));
         assert_eq!(b.tab, ages().iter().position(|a| *a == "recipes").unwrap(), "on the recipes' tab");
-        assert!(b.parts(&l, &gs).contains(&Part::Items(vec![item("workbench")])));
+        let parts = b.parts(&l, &gs);
+        assert!(!parts.contains(&Part::Items(vec![item("workbench")])), "the head shows it: {parts:?}");
+        assert!(matches!(&parts[..], [Part::Takes(_), Part::Text(at)] if at == "By hand"), "and no words that say the recipe again: {parts:?}");
+        // every way there is stands under its own place, heat and number, none left out and none twice
+        for e in JOURNAL.entries.iter().filter(|e| e.age == "recipes") {
+            let out = e.icon.unwrap();
+            let all = joined(cards_of(out), out);
+            let fits = |c: Card| {
+                let (takes, at) = recipe_of(c, out);
+                all.iter().filter(|(t, a)| *a == at && t.len() == takes.len() && t.iter().zip(&takes).all(|(a, b)| a.n == b.n && b.any.iter().all(|i| a.any.contains(i)))).count()
+            };
+            assert!(cards_of(out).count() > 0 && cards_of(out).all(|c| fits(c) == 1), "{}: {all:?}", e.name);
+        }
+        // (what goes beside the sand says how hot and how many: shells make fewer, only soda melts it at 1000)
+        let glass = joined(cards_of(item("glass")), item("glass"));
+        let with = |n: &str| glass.iter().filter(|(t, _)| t[1].any.contains(&item(n))).map(|w| w.1.as_str()).collect::<Vec<_>>();
+        assert_eq!((with("shells"), with("limestone rubble")), (vec!["Bloomery, 1400 \u{b0}C, makes 2"], vec!["Bloomery, 1400 \u{b0}C, makes 3"]));
+        // a tool that stays says so; of several things, the one the recipe makes is named
+        assert!(live_recipe(item("iron pick")).unwrap().1.ends_with(", hammer kept"));
+        b.select(k("shafts"));
+        assert!(b.parts(&l, &gs).iter().any(|x| matches!(x, Part::Text(t) if t.contains("makes 2: wooden shaft"))), "{:?}", b.parts(&l, &gs));
+        // what a recipe takes stands once, as pictures with their numbers; under them only where it is made
+        b.select(entry_of(item("portable boiler")).unwrap());
+        let parts = b.parts(&l, &gs);
+        let takes = parts.iter().position(|x| matches!(x, Part::Takes(_))).unwrap();
+        assert!(matches!(&parts[takes], Part::Takes(t) if t.iter().map(|t| t.n).collect::<Vec<_>>() == [3, 1, 3]), "{parts:?}");
+        assert_eq!(parts[takes + 1], Part::Text("Workbench".into()));
+        assert!(!parts.iter().any(|x| matches!(x, Part::Label(t) if t.starts_with("GOAL"))), "the head is the goal: {parts:?}");
     }
 
     /// Book wrap: between words, blank lines kept, long words split; inventory `wrap` unchanged.
@@ -1773,11 +1923,12 @@ mod tests {
         assert_eq!(b.hit(&l, &gs, mid(flint)), Some(Target::Entry(k("flint"))));
         assert_eq!(b.hit(&l, &gs, (l.field[0] + 3.0, l.field[1] + 3.0)), None, "the bare map");
         b.select(k("crucible"));
+        assert_eq!(b.hit(&l, &gs, mid(head_node(&l))), Some(Target::Item(item("crucible"))));
         let spot = |b: &Book, want: &dyn Fn(&Part) -> bool, size: f32| {
             let (r, _) = b.placed(&l, &gs).0.into_iter().find(|x| want(&x.1)).expect("the part in view");
             mid(if size > 0.0 { cell(r, 0, size) } else { ponder_box(r) })
         };
-        assert_eq!(b.hit(&l, &gs, spot(&b, &|x| matches!(x, Part::Items(_)), SLOT)), Some(Target::Item(item("crucible"))));
+        assert_eq!(b.hit(&l, &gs, spot(&b, &|x| matches!(x, Part::Takes(_)), SLOT)), Some(Target::Item(live_recipe(item("crucible")).unwrap().0[0].any[0])));
         assert_eq!(b.hit(&l, &gs, spot(&b, &|x| matches!(x, Part::Ponder { .. }), 0.0)), Some(Target::Ponder("crucible".into())));
         assert_eq!(b.hit(&l, &gs, spot(&b, &|x| matches!(x, Part::Leads(_)), NODE)), Some(Target::Entry(k("copper"))), "the first it leads to");
     }
@@ -1978,14 +2129,13 @@ mod tests {
     #[test]
     fn a_recipe_line_names_a_fire_or_the_works_own_machine() {
         let line = |n: &str| live_recipe(ITEMS.named(n).unwrap()).unwrap().1;
-        assert_eq!(line("rubber"), "campfire: 120 C, 2 x latex");
-        assert_eq!(line("iron plate"), "trip hammer: iron ingot", "a hammer heats nothing");
-        assert_eq!(line("diesel"), "refinery column: 350 C, crude oil bucket", "what comes out beside another thing");
+        let takes = |n: &str| live_recipe(ITEMS.named(n).unwrap()).unwrap().0.iter().map(|t| (t.n, take_name(t))).collect::<Vec<_>>();
+        assert_eq!((line("rubber").as_str(), takes("rubber")), ("Campfire, 120 \u{b0}C", vec![(2, "latex".to_string())]));
+        assert_eq!((line("iron plate").as_str(), takes("iron plate")), ("Trip hammer", vec![(1, "iron ingot".to_string())]), "a hammer heats nothing");
+        assert_eq!((line("diesel").as_str(), takes("diesel")), ("Refinery column, 350 \u{b0}C", vec![(1, "crude oil bucket".to_string())]), "what comes out beside another thing");
         assert_eq!(station(ITEMS.named("diesel").unwrap(), "steam").as_deref(), Some("In a refinery column"));
         // one of many alike is one word and one picture (the portable boiler took 29 kinds of rubble, each named)
-        let boiler = live_recipe(ITEMS.named("portable boiler").unwrap()).unwrap();
-        assert_eq!(boiler.1, "Workbench: 3 x bronze ingot + bucket + 3 x any plain rock rubble");
-        assert_eq!(boiler.0.len(), 3, "{:?}", boiler.0);
+        assert_eq!(takes("portable boiler"), [(3, "bronze ingot".to_string()), (1, "bucket".to_string()), (3, "any plain rock rubble".to_string())]);
         for (cell, name) in [("oak log", "any log"), ("iron hammer", "any hand hammer"), ("iron knife", "any knife"), ("slate rubble", "any plain rock rubble")] {
             let id = ITEMS.named(cell).unwrap();
             let many: Vec<_> = RECIPES.rows.iter().flat_map(|r| r.cells.iter().flatten()).filter(|c| c.len() > 3 && c.contains(&id)).collect();
@@ -1993,10 +2143,10 @@ mod tests {
         }
         // (and few enough are named one by one)
         assert_eq!(any_of(&[ITEMS.named("oak log").unwrap(), ITEMS.named("log").unwrap()]), None);
-        assert!(line("sulfuric acid").starts_with("chemical reactor: ") && line("sulfuric acid").contains(" C, "));
+        assert!(line("sulfuric acid").starts_with("Chemical reactor, ") && line("sulfuric acid").contains(" \u{b0}C"));
         for w in RECIPES.works.iter().filter(|w| w.machine.is_none() && !w.crucible && RECIPES.making(w.out.0).is_none()) {
             let l = live_recipe(w.out.0).unwrap().1;
-            let at = ITEMS.named(l.split(':').next().unwrap());
+            let at = ITEMS.named(&l.split(',').next().unwrap().to_lowercase());
             assert!(RECIPES.work_making(w.out.0).unwrap().machine.is_some() || at.is_some_and(|m| !RECIPES.machine(m)), "{l}");
         }
     }
@@ -2186,7 +2336,7 @@ mod tests {
         // (and the ore a hammer finds, not the few pebbles that lie far apart)
         for (metal, ore) in [("tin ingot", "cassiterite rubble"), ("lead ingot", "galena rubble"), ("iron ingot", "bog iron")] {
             assert_eq!(needs(item(metal), &|_| 0), vec![(item(ore), 1, 0)], "{metal}");
-            assert!(live_recipe(item(metal)).unwrap().1.ends_with(ore), "{metal}");
+            assert_eq!(live_recipe(item(metal)).unwrap().0.last().unwrap().any[0], item(ore), "{metal}");
         }
         // (but what is held already will do)
         for (n, of) in [(4, "tin pebble"), (2, "tin gravel")] {

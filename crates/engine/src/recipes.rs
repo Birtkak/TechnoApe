@@ -245,11 +245,15 @@ pub struct FurnaceDef {
 #[derive(Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
 #[serde(rename_all = "lowercase")]
 pub enum Stands {
-    /// One of its six sides touches one of the methane lakes its world came with (Titan's): what a bucket poured is no lake.
+    /// One of its six sides touches one of the methane lakes its world came with (Titan's), or such a lake lies beside it, no more than `HOSE` cells
+    /// lower with nothing solid between: a shore stands over its lake. What a bucket poured is no lake.
     Methane,
     /// On a geyser's mouth, whose blow drives it in place of wire (`FurnaceDef::powered` without a row in data/power.toml).
     Geyser,
 }
+
+/// How far down a machine by a methane lake reaches for it, cells.
+const HOSE: i32 = 4;
 
 impl Stands {
     /// How hard the place at block `b` drives such a machine now, 0 to 1 (methane: 1); None: it is no such place.
@@ -259,8 +263,12 @@ impl Stands {
             Stands::Methane => {
                 let kind = crate::fluids::FLUIDS.kind("methane")?;
                 let (level, _) = w.bodies[b.body as usize].lakes.filter(|l| l.1 == kind)?;
-                let wet = |d: &glam::IVec3| ((b.pos.z + d.z) as f64) < level && w.fluid_at(w.block_centre(crate::world::Block { pos: b.pos + *d, ..b })) == Some(kind);
-                crate::pipes::FACES.iter().any(wet).then_some(1.0)
+                let cell = |d: glam::IVec3| crate::world::Block { pos: b.pos + d, ..b };
+                let wet = |d: glam::IVec3| ((b.pos.z + d.z) as f64) < level && w.fluid_at(w.block_centre(cell(d))) == Some(kind);
+                // (over a cube face's edge the cell as that face names it, where what was dug or built is kept)
+                let open = |d: glam::IVec3| !crate::blocks::BLOCKS.solid(w.block(w.block_at(w.block_centre(cell(d)))));
+                let below = |d: &glam::IVec3| (0..=HOSE).map(|k| *d - glam::IVec3::Z * k).take_while(|d| open(*d)).any(wet);
+                (crate::pipes::FACES.iter().any(|d| wet(*d)) || crate::pipes::FACES.iter().filter(|d| d.z == 0).any(below)).then_some(1.0)
             }
             Stands::Geyser => {
                 let body = &w.bodies[b.body as usize];

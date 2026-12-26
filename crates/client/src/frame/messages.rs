@@ -76,7 +76,14 @@ impl App {
                 Recv::Msg(ToClient::Players(ps)) => {
                     // each one's figure sets off from where it is to where this roster puts it (ADR 0209)
                     let now = Instant::now();
-                    self.seen = ps.iter().map(|p| (p.id, crate::looks::Seen::roster(self.seen.get(&p.id).copied(), (DVec3::from_array(p.pos), DVec3::from_array(p.fwd.map(f64::from))), now))).collect();
+                    let seen = ps.iter().map(|p| {
+                        let (was, at) = (self.seen.get(&p.id).copied(), DVec3::from_array(p.pos));
+                        let s = crate::looks::Seen::roster(was, (at, DVec3::from_array(p.fwd.map(f64::from))), now);
+                        // (out of a `Near`'s sight: aboard by this word alone, or who got off there would be drawn in the ship for ever)
+                        let deck = if s.live.is_some() { s.deck } else { crate::voyage::deck_of(&self.world.rigid, was.and_then(|w| w.deck), at) };
+                        (p.id, crate::looks::Seen { deck, ..s })
+                    });
+                    self.seen = seen.collect();
                     (self.players, self.globe.others) = (ps.len(), ps);
                 }
                 // those near, ten times a second, with what they do (ADR 0212)
@@ -88,14 +95,13 @@ impl App {
                         if s.hit == Some(now) && m.id != self.globe.id && self.world.frame_at(self.me.pos) == 0 {
                             self.audio.play("hurt", Some(DVec3::from_array(m.pos)), 1.0, 1.0, false);
                         }
-                        // (aboard this player's ship it is drawn where it is in there: both go hundreds of metres a second between two worlds)
-                        let was = self.seen.get(&m.id).and_then(|s| s.deck);
-                        let deck = self.aboard.filter(|a| a.1.elapsed().as_secs_f64() < 0.3).and_then(|a| Some((a.0, self.world.rigid.get(a.0)?))).and_then(|(id, b)| {
-                            let p = b.to_local(DVec3::from_array(m.pos));
-                            let inside = p.cmpgt(DVec3::splat(-1.0)).all() && p.cmplt(b.dims.as_dvec3() + 1.0).all();
-                            inside.then(|| (id, was.filter(|w| w.0 == id).map_or(p, |w| w.2), p))
-                        });
+                        // (aboard a ship under way it is drawn where it is in there: ship and all go hundreds of metres a second between two worlds)
+                        let deck = crate::voyage::deck_of(&self.world.rigid, self.seen.get(&m.id).and_then(|s| s.deck), DVec3::from_array(m.pos));
                         self.seen.insert(m.id, crate::looks::Seen { deck, ..s });
+                        // (the map, the compass and the names go by the roster's, a second old at worst)
+                        if let Some(o) = self.globe.others.iter_mut().find(|o| o.id == m.id) {
+                            o.pos = m.pos;
+                        }
                     }
                 }
                 Recv::Msg(ToClient::Looks(v)) => self.worn = v.into_iter().collect(),
@@ -103,6 +109,7 @@ impl App {
                     // shortcut: the creatures file is read here, once on join (small); the server's index wins
                     let rows = engine::creatures::rows(&std::fs::read_to_string("data/creatures.toml").unwrap_or_default()).unwrap_or_default();
                     self.kind_info = k.iter().map(|n| (n.clone(), rows.iter().find(|c| &c.name == n).map_or(0, |c| c.health))).collect();
+                    self.swimmers = (0..).zip(&k).filter(|(_, n)| rows.iter().any(|c| &c.name == *n && c.swims)).map(|(i, _)| i).collect();
                     self.kinds = k.iter().map(|n| rows.iter().find(|c| &c.name == n).map(|c| (c.model.clone(), c.voice.clone(), c.scale))).collect();
                 }
                 Recv::Msg(ToClient::Animals { seen, gone }) => {
@@ -113,8 +120,9 @@ impl App {
                     let now = Instant::now();
                     for a in seen {
                         let was = self.animals.get(&a.id).map(|(o, _, _)| *o);
+                        let says = was.map_or(crate::cries::Says::Nothing, |o| crate::cries::says((o.call, o.hurt), (a.call, a.hurt)));
                         // a new call plays its voice where it stands
-                        if was.is_some_and(|o| o.call != a.call) {
+                        if says == crate::cries::Says::Call {
                             if let Some(Some((_, voice, _))) = self.kinds.get(a.kind as usize).filter(|_| self.world.frame_at(self.me.pos) == 0) {
                                 // a hunter's call as it charges is its growl (ADR 0447)
                                 let growl = self.kind_info.get(a.kind as usize).map_or(String::new(), |k| format!("{}.growl", k.0));
@@ -124,12 +132,10 @@ impl App {
                                 }
                             }
                         }
-                        // hurt more (ADR 0229): it flinches and cries out where it stands, a small one higher
-                        if was.is_some_and(|o| a.hurt > o.hurt) {
+                        // hurt more (ADR 0229): it flinches and cries out where it stands
+                        if says == crate::cries::Says::Struck {
                             self.animal_hits.insert(a.id, now);
-                            if let Some(Some((_, _, scale))) = self.kinds.get(a.kind as usize).filter(|_| self.world.frame_at(self.me.pos) == 0) {
-                                self.audio.play("hurt", Some(DVec3::from_array(a.pos)), 1.0, 1.0 / scale.max(0.25).sqrt(), false);
-                            }
+                            self.animal_struck(a.kind, DVec3::from_array(a.pos), false);
                         }
                         let from = self.animal_at(a.id, now).unwrap_or(DVec3::from_array(a.pos));
                         self.animals.insert(a.id, (a, from, now));
@@ -161,6 +167,7 @@ impl App {
                     // the physics' copy too: the player stands on them and aims at them as the server has them
                     if let ToClient::Rigid { full, poses, gone, .. } = &m {
                         self.carry_news(full, poses, gone);
+                        self.carry_friends(poses);
                     }
                     // (as of the moment this frame's eye was worked out at, aboard a ship by its pose then: some ms later the hull is tens of
                     // metres on, at a crossing's speed)
@@ -211,7 +218,11 @@ impl App {
                 Recv::Msg(ToClient::Burns(v)) => self.burns.extend(v.into_iter().map(|(id, b)| (id, b.min(8) as f32 / 8.0))),
                 Recv::Msg(ToClient::LiftOff(t)) => self.told_liftoff(t),
                 Recv::Msg(ToClient::Danger(d)) => self.endangered(d),
-                Recv::Msg(ToClient::Spectator(on)) => (self.spectator, self.flying, self.hammer) = (on, on || self.flying && self.creative, self.hammer && !on),
+                Recv::Msg(ToClient::Spectator(on)) => {
+                    (self.spectator, self.flying, self.hammer) = (on, on || self.flying && self.creative, self.hammer && !on);
+                    // (a watched player's hands stood in the slots, `pov`: none of the real ones is picked up)
+                    self.inv_told = false;
+                }
                 Recv::Msg(ToClient::Inventory { creative, mut slots, water }) => {
                     (self.creative, self.bucket_water) = (creative, water);
                     self.hammer &= creative;
@@ -227,12 +238,17 @@ impl App {
                         // what came in off the ground is heard, in three sizes (bugs/2026-12-12_09-25-39); not what a
                         // window's moves and crafts bring, nor the first slots told
                         let told = std::mem::replace(&mut self.inv_told, true);
-                        let came = if self.menu.is_some() || self.creative || !told { 0 } else { crate::inventory::gained(&self.inv, &slots) };
-                        if came > 0 {
-                            self.audio.play(crate::inventory::pickup_sound(came), None, 1.0, 1.0, true);
+                        let window = std::mem::take(&mut self.window_moved);
+                        let came = if window || self.menu.is_some() || self.creative || !told { Default::default() } else { crate::inventory::gains(&self.inv, &slots) };
+                        // (another body's pack, or creative's: what stood there is of the one before)
+                        if !told || self.creative {
+                            self.pickups = Default::default();
+                        }
+                        if !came.is_empty() {
+                            self.pickups.told(&came, &slots, Instant::now());
+                            self.audio.play(crate::inventory::pickup_sound(came.values().sum()), None, 1.0, 1.0, true);
                         }
                         // (a slot used up in the world is filled from the pack; what a window moves stays as put)
-                        let window = std::mem::take(&mut self.window_moved);
                         let refill = if told && !window && self.menu.is_none() && !self.creative && self.avatar.is_none() && self.settings.on(crate::settings::S::Refill) { crate::inventory::refills(&self.inv, &slots) } else { Vec::new() };
                         // (not of a stack a window moves: a worn one put where a new one lay)
                         let worn = if told && !window && !self.creative { crate::inventory::wearing(&self.inv, &slots) } else { None };
@@ -438,7 +454,7 @@ impl App {
                     self.models.lines = pole_lines(&self.world, &all);
                     self.world.set_spans(all);
                 }
-                Recv::Msg(ToClient::Doing { at, line }) => self.doing = Some((at, line)),
+                Recv::Msg(ToClient::Doing { at, line, name }) => self.doing = Some((at, line, name)),
                 Recv::Msg(ToClient::Chest { at, slots }) => {
                     if self.chest.as_ref().is_some_and(|o| o.0 == at) {
                         self.chest = Some((at, slots));
@@ -567,7 +583,10 @@ impl App {
                 Recv::Msg(ToClient::Avatar(t)) => self.told_avatar(t),
                 Recv::Msg(ToClient::Rovers { seen, gone }) => self.told_rovers(seen, gone),
                 // the flying robots ([draft])
-                Recv::Msg(ToClient::Robots { seen, gone, plans }) => self.robots.told(&self.world, seen, gone, plans),
+                Recv::Msg(ToClient::Robots { seen, gone, plans }) => {
+                    plans.iter().for_each(|(b, m)| self.globe.laid(*b, *m));
+                    self.robots.told(&self.world, seen, gone, plans);
+                }
                 Recv::Msg(ToClient::Turning(v)) => {
                     for (b, pace) in v {
                         if pace > 0 {
@@ -809,7 +828,10 @@ impl App {
                         self.sensed.at = None;
                     }
                 }
-                Recv::Msg(ToClient::Notice(n)) => self.notice(n),
+                Recv::Msg(ToClient::Notice(n)) => {
+                    let n = self.hungry(n);
+                    self.notice(n);
+                }
                 Recv::Msg(ToClient::Chat(text)) => {
                     for line in text.lines() {
                         // (with stderr kept in F1's ring, `chat_line` puts it there already)

@@ -646,12 +646,12 @@ impl Server {
                         }
                     }
                     // An air liquefier draws while a tank has room, as a working machine [draft]; a weather station
-                    // always (its share is whether it reads); an air filter [draft: `cooling`] and a habitat air unit
+                    // always (its share is whether it reads) and a shredder [draft]; an air filter [draft: `cooling`] and a habitat air unit
                     // and a cargo catcher [draft: `luna`] too, a drone's console and dock, an electric or station rail [draft: `carts`]; an oil derrick while it
                     // bores or pumps ADR 0627; a rover charger while a rover near it is not full; a bucket elevator while it has something to lift ADR 0627.
-                    Kind::Use { watts, .. } if crate::instruments::is_liquefier(m) || crate::instruments::is_station(m) || crate::space::is_control(m) || crate::cooling::is_filter(m) || crate::luna::is_habitat(m) || crate::luna::is_catcher(m) || crate::oil::is_derrick(m) || crate::drones::draws(m) || engine::rail::wired(m) || crate::goods::is_elevator(m) || crate::rovers::is_charger(m) => {
+                    Kind::Use { watts, .. } if crate::instruments::is_liquefier(m) || crate::instruments::is_station(m) || crate::space::is_control(m) || crate::cooling::is_filter(m) || crate::luna::is_habitat(m) || crate::luna::is_catcher(m) || crate::oil::is_derrick(m) || crate::drones::draws(m) || engine::rail::wired(m) || crate::goods::is_elevator(m) || crate::rovers::is_charger(m) || engine::belt::shreds(m) => {
                         self.elec.shares.remove(&key(b));
-                        if crate::instruments::is_station(m) || crate::space::is_control(m) || crate::cooling::is_filter(m) || crate::luna::is_habitat(m) || crate::luna::is_catcher(m) || crate::drones::draws(m) || engine::rail::wired(m) || if crate::rovers::is_charger(m) { self.charges_rover(b) } else if crate::goods::is_elevator(m) { self.elevates(b) } else if crate::oil::is_derrick(m) { self.derrick_works(b) } else { self.liquefies(b) } {
+                        if crate::instruments::is_station(m) || crate::space::is_control(m) || crate::cooling::is_filter(m) || crate::luna::is_habitat(m) || crate::luna::is_catcher(m) || crate::drones::draws(m) || engine::rail::wired(m) || engine::belt::shreds(m) || if crate::rovers::is_charger(m) { self.charges_rover(b) } else if crate::goods::is_elevator(m) { self.elevates(b) } else if crate::oil::is_derrick(m) { self.derrick_works(b) } else { self.liquefies(b) } {
                             want += watts * real;
                             uses[node(i)] += watts * real;
                             works.push((key(b), engine::belt::runs(m).is_some()));
@@ -1233,7 +1233,8 @@ impl Server {
         // (a chest: what is in it)
         let m = self.world.block(at);
         if engine::stores::is_chest(m) {
-            let inside = engine::stores::Inside::of(m, self.chests.get(&key(at)).map_or(&[], |s| s));
+            let name = self.labels.cells.get(&key(at)).cloned().unwrap_or_default();
+            let inside = engine::stores::Inside { name, ..engine::stores::Inside::of(m, self.chests.get(&key(at)).map_or(&[], |s| s)) };
             let c = &mut self.clients[i];
             if c.told_inside.as_ref() != Some(&inside) {
                 c.told_inside = Some(inside.clone());
@@ -1449,7 +1450,7 @@ impl Server {
         self.elec.spans.remove(&pair);
         self.give_coils(Some(i), b, 1);
         self.spans_changed();
-        self.clients[i].tell(Notice::new(Tone::Good, "line", "The line is taken down", ""));
+        self.clients[i].tell(Notice::over("line"));
     }
 
     /// Whether `pieces` of a pole line ([draft]) would meet a player's box (not a spectator's) or an animal's.

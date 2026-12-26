@@ -579,6 +579,8 @@ impl Bot {
             })),
                 Recv::Msg(ToClient::SharedPlan { by, item }) => self.notes.push(format!("{{\"bot\":{:?},\"blueprint\":{:?},\"by\":{by:?}}}", self.name, item.name())),
                 Recv::Msg(ToClient::Shared { by, spot }) => self.notes.push(format!("{{\"bot\":{:?},\"shared\":{:?},\"by\":{by:?}}}", self.name, spot.name)),
+                // (one that only takes a card off says nothing)
+                Recv::Msg(ToClient::Notice(n)) if n.is_over() => {}
                 Recv::Msg(ToClient::Notice(n)) => self.notes.push(format!("{{\"bot\":{:?},\"notice\":{:?}}}", self.name, n.line())),
                 Recv::Msg(ToClient::Chat(t)) => self.notes.push(format!("{{\"bot\":{:?},\"chat\":{t:?}}}", self.name)),
                 Recv::Msg(ToClient::Water(v)) => {

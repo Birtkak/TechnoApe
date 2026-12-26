@@ -851,13 +851,13 @@ pub fn looking_in(p: &mut Paint, name: &str, colour: [f32; 3], side: [f32; 3], p
 #[test]
 fn a_chests_goods_stand_in_their_panel() {
     let id = |n: &str| engine::items::ITEMS.named(n).unwrap();
-    let full = engine::stores::Inside { items: vec![(id("flint"), 1728); engine::stores::KINDS], more: 17, free: 3 };
-    let few = engine::stores::Inside { items: vec![(id("flint"), 7)], more: 0, free: 26 };
+    let full = engine::stores::Inside { items: vec![(id("flint"), 1728); engine::stores::KINDS], more: 17, free: 3, name: String::new() };
+    let few = engine::stores::Inside { items: vec![(id("flint"), 7)], more: 0, free: 26, name: String::new() };
     for (.., w, h) in crate::ui_fit::ui_sizes() {
         for inside in [&full, &few] {
             let mut drawn = Vec::new();
             let mut p = Paint::new(w, h);
-            looking_in(&mut p, "chest", [0.5; 3], [0.4; 3], 0, [None; 2], None, &inside.room(), 100.0, inside, &mut |_, _, x, y, s| drawn.push([x, y, x + s, y + s]));
+            looking_in(&mut p, &crate::labels::called(&"W".repeat(engine::stores::NAME), "request chest"), [0.5; 3], [0.4; 3], 0, [None; 2], None, &inside.room(), 100.0, inside, &mut |_, _, x, y, s| drawn.push([x, y, x + s, y + s]));
             assert_eq!(drawn.len(), inside.items.len());
             assert!(drawn.iter().all(|b| b[0] >= 0.0 && b[2] + text_width("1728") <= w), "{w} x {h}");
             for (k, a) in drawn.iter().enumerate() {
@@ -2313,6 +2313,8 @@ pub fn hotbar_hover(w: f32, h: f32, at: (f32, f32), selected: usize, has_offhand
 /// A compact item card placed above a HUD slot, using the same item descriptions as inventory tooltips.
 pub fn item_help(p: &mut Paint, name: &str, lines: &[String], slot: [f32; 4]) {
     let px = SMALL;
+    // (a letter is 16 high: closer rows touched)
+    const ROW: f32 = 20.0;
     let cols = ((p.w - 24.0) / (ADV * px)).floor().max(8.0) as usize;
     let mut body = Vec::new();
     for line in lines.iter().take(2) {
@@ -2320,14 +2322,14 @@ pub fn item_help(p: &mut Paint, name: &str, lines: &[String], slot: [f32; 4]) {
         body.extend(wrap(text, cols).into_iter().take(2 - body.len()).map(|s| ([rgb[0], rgb[1], rgb[2], 1.0], s)));
     }
     let width = name.chars().count().max(body.iter().map(|(_, s)| s.chars().count()).max().unwrap_or(0)) as f32 * ADV * px + 20.0;
-    let height = 14.0 + 16.0 * (1 + body.len()) as f32;
+    let height = 12.0 + ROW * (1 + body.len()) as f32;
     let x = (slot[0] + slot[2] / 2.0 - width / 2.0).clamp(8.0, (p.w - width - 8.0).max(8.0));
     let y = (slot[1] - height - 12.0).max(8.0);
     glass(p, x, y, width, height);
     p.rect(x, y, 2.0, height, CYAN, 0);
     p.text_px(x + 10.0, y + 5.0, name, [0.97, 0.97, 0.97, 1.0], px);
     for (i, (colour, line)) in body.iter().enumerate() {
-        p.text_px(x + 10.0, y + 19.0 + i as f32 * 16.0, line, *colour, px);
+        p.text_px(x + 10.0, y + 5.0 + ROW * (1 + i) as f32, line, *colour, px);
     }
 }
 

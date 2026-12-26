@@ -30,6 +30,8 @@ const LATE: u64 = 3;
 const AGAIN: u64 = TICK_HZ as u64 / 5;
 /// Ticks between tellings of all that is near.
 const TELL: u64 = 2 * TICK_HZ as u64;
+/// Ticks a sorter's way on stands, where its end is not one holder, before what comes is surplus (`no_way_on`).
+const STOOD: u64 = 3 * TICK_HZ as u64;
 /// How far from a player belts are told, m: further than a pile is drawn.
 const TOLD_M: f64 = 80.0;
 
@@ -105,6 +107,8 @@ impl Did {
 enum Holds {
     Chest,
     Furnace,
+    /// A shredder: it has no slots, and what goes in is gone.
+    Shredder,
 }
 
 impl Server {
@@ -136,6 +140,8 @@ impl Server {
             Some(Holds::Furnace)
         } else if self.chest_at(b) {
             Some(Holds::Chest)
+        } else if engine::belt::shreds(m) {
+            Some(Holds::Shredder)
         } else {
             None
         }
@@ -181,6 +187,9 @@ impl Server {
 
     fn fill_by(&mut self, to: Block, s: Stack, home: bool) -> u16 {
         let Some(z) = self.holds(to) else { return s.n };
+        if z == Holds::Shredder {
+            return if self.shred(to, s) { 0 } else { s.n };
+        }
         for left in (1..=s.n).rev() {
             let one = Stack { n: 1, ..s };
             let new = if home { self.put_onto(z, to, self.slots_at(z, to), one) } else { self.put_into(z, to, one) };
@@ -188,9 +197,26 @@ impl Server {
             match z {
                 Holds::Chest => drop(self.chests.insert(key(to), new)),
                 Holds::Furnace => self.furnaces.entry(key(to)).or_default().slots = new,
+                Holds::Shredder => {}
             }
         }
         0
+    }
+
+    /// Stack `s` gone for good in the shredder at `b` ([draft]), counted as used; whether it took it: not without power.
+    fn shred(&mut self, b: Block, s: Stack) -> bool {
+        let turns = self.shredder_turns(b);
+        if turns {
+            *self.matter_out.entry("shredded").or_default() += engine::recipes::mass(s.item) * s.n as f64;
+            *self.item_made.entry(s.item).or_default() -= s.n as i64;
+            self.factory.note(self.tick, key(b), self.world.block(b), &[(s.item, -(s.n as i64))]);
+        }
+        turns
+    }
+
+    /// Whether the shredder at `b` turns: on a fifth of its power or more (as a lamp goes dark), and nothing holds it.
+    fn shredder_turns(&self, b: Block) -> bool {
+        !self.told_to_wait(key(b)) && self.elec.share(key(b)) >= 0.2
     }
 
     /// The first stack the holder at `from` gives that `to` takes (any, with no holder there), at most `most` of it, out of it. (Not an engine's: the
@@ -200,10 +226,11 @@ impl Server {
         self.draw_of(from, most, to, None)
     }
 
-    /// The filled slots of the holder at `from` that a funnel, a chute or a bucket elevator may draw from: a furnace's out slots; none
+    /// The filled slots of the holder at `from` that a funnel, a chute or a bucket elevator may draw from: a furnace's out slots and the containers it
+    /// gave back (`Furnace::given_back`); none
     /// of a space elevator's hold (what is in it goes up); not what a request chest asks for, a fuel loader's fuel, or the last of
     /// a thing on a pod pad.
-    fn may_leave(&self, from: Block) -> Vec<usize> {
+    pub(super) fn may_leave(&self, from: Block) -> Vec<usize> {
         let m = self.world.block(from);
         if engine::tether::is_elevator(m) {
             return Vec::new();
@@ -211,8 +238,11 @@ impl Server {
         let (pad, kept) = (engine::tether::is_pad(m), self.keeps_fuel(from));
         match self.holds(from) {
             Some(Holds::Chest) => self.chests.get(&key(from)).map_or_else(Vec::new, |v| (self.asks(from)..v.len()).filter(|&k| v[k].is_some() && !(pad && Server::pad_keeps(v, k)) && !(kept && crate::loader::fuel_in(&v[k]))).collect()),
-            Some(Holds::Furnace) => self.furnaces.get(&key(from)).map_or_else(Vec::new, |f| furnace::OUTS.iter().copied().filter(|&k| f.slots.get(k).is_some_and(Option::is_some)).collect()),
-            None => Vec::new(),
+            Some(Holds::Furnace) => self.furnaces.get(&key(from)).map_or_else(Vec::new, |f| {
+                let made = furnace::OUTS.into_iter().filter(|&k| f.slots.get(k).is_some_and(Option::is_some));
+                made.chain(RECIPES.furnace(m).into_iter().flat_map(|d| f.given_back(d, &RECIPES))).collect()
+            }),
+            Some(Holds::Shredder) | None => Vec::new(),
         }
     }
 
@@ -226,12 +256,14 @@ impl Server {
         let slots: &[Slot] = match self.holds(from)? {
             Holds::Chest => self.chests.get(&key(from))?,
             Holds::Furnace => &self.furnaces.get(&key(from))?.slots,
+            Holds::Shredder => return None,
         };
         let takes = |s: &Stack| may.is_none_or(|m| s.payload == 0 && m.iter().any(|p| p.0 == s.item && p.1 > 0)) && to.is_none_or(|t| self.holds(t).is_some_and(|z| self.put_into(z, t, Stack { n: 1, ..*s }).is_some()));
         let k = ks.into_iter().find(|&k| slots.get(k).and_then(|s| s.as_ref()).is_some_and(takes))?;
         let slot = match self.holds(from)? {
             Holds::Chest => &mut self.chests.get_mut(&key(from))?[k],
             Holds::Furnace => &mut self.furnaces.get_mut(&key(from))?.slots[k],
+            Holds::Shredder => return None,
         };
         let s = slot.as_mut()?;
         let out = Stack { n: s.n.min(most), ..*s };
@@ -265,6 +297,11 @@ impl Server {
     /// The holder the belt at `b`, running `d`, brings things to, belt after belt; None for a ring, for none there, and where a sorter or a funnel on
     /// the way may send them elsewhere.
     fn belt_end(&self, b: Block, d: glam::IVec3) -> Option<Block> {
+        self.line_end(b, d, 0).map(|e| e.0)
+    }
+
+    /// `belt_end`, and the last belt before it with the lane there that `lane` of the first runs into.
+    fn line_end(&self, b: Block, d: glam::IVec3, mut lane: usize) -> Option<(Block, Block, usize)> {
         let (mut c, mut d) = (b, d);
         for _ in 0..LONG {
             if self.shows(c) > 0 {
@@ -277,14 +314,49 @@ impl Server {
             let Some(n) = self.world.turning.get(&next).and_then(|_| runs(self.world.block(next))) else {
                 let ahead = takes(next, false).or_else(|| self.ahead(c, d).find(|h| self.holds(*h).is_some()));
                 // (a funnel over it and something before it: either may take)
-                return if over.is_some() && ahead.is_some() && over != ahead { None } else { over.or(ahead) };
+                return if over.is_some() && ahead.is_some() && over != ahead { None } else { over.or(ahead) }.map(|h| (h, c, lane));
             };
             if over.is_some() {
                 return None;
             }
+            lane = engine::belt::joins(&self.world, next, n, d).and_then(|o| o.1).unwrap_or(lane);
             (c, d) = (next, n);
         }
         None
+    }
+
+    /// Whether what stands at the middle of the sorter `s.at`, running `d`, has no room further on ([draft]; only then does a shredder get it): the holder
+    /// at the line's end takes no more of what waits there. A line that only stands, for power, for a gap where another joins or at a slower belt, has room. Where
+    /// the end is not one holder (another sorter, a funnel on the way) it is full once nothing has gone on for `STOOD`, its next belt running.
+    fn no_way_on(&mut self, belts: &Belts, s: &engine::belt::Stop, d: glam::IVec3) -> bool {
+        let (now, at) = (self.tick, (s.at, s.lane));
+        let Some((next, _)) = engine::belt::onto(&self.world, s.at, d) else { return false };
+        let runs_on = runs(self.world.block(next));
+        let end = match runs_on {
+            Some(n) => self.line_end(next, n, engine::belt::joins(&self.world, next, n, d).and_then(|o| o.1).unwrap_or(s.lane)),
+            None => self.ahead(s.at, d).find(|h| self.holds(*h).is_some()).map(|h| (h, s.at, s.lane)),
+        };
+        if let Some((end, last, lane)) = end {
+            return belts.cells.get(&last).and_then(|c| c[lane].first()).is_some_and(|i| !self.takes_one(end, i.stack));
+        }
+        let e = self.stood.entry(at).or_insert((now, now));
+        // (the next takes a moment to come up behind one that went aside)
+        if now > e.1 + TICK_HZ as u64 {
+            *e = (now, now);
+        }
+        e.1 = now;
+        now - e.0 >= STOOD && (runs_on.is_none() || engine::belt::speed(&self.world, next).is_some_and(|v| v > 0.0))
+    }
+
+    /// Whether the belt off a sorter's side at `side`, running `d`, ends in a shredder; looked for twice a second.
+    fn to_shredder(&mut self, side: Block, d: glam::IVec3) -> bool {
+        let now = self.tick;
+        if let Some(e) = self.drains.get(&side).filter(|e| now < e.1) {
+            return e.0;
+        }
+        let is = self.belt_end(side, d).is_some_and(|h| engine::belt::shreds(self.world.block(h)));
+        self.drains.insert(side, (is, now + EVERY));
+        is
     }
 
     /// How many of each part the belt from `at` may still bring the assembler or the machine that mixes at `to` from the holders `from`; None where that is none.
@@ -301,6 +373,7 @@ impl Server {
         let stock: Vec<Stack> = from.iter().flatten().filter_map(|c| match self.holds(*c)? {
             Holds::Chest => self.chests.get(&key(*c)).map(|s| s.iter().flatten().copied().collect::<Vec<_>>()),
             Holds::Furnace => self.furnaces.get(&key(*c)).map(|f| furnace::OUTS.iter().filter_map(|&k| f.slots.get(k).copied().flatten()).collect()),
+            Holds::Shredder => None,
         }).flatten().collect();
         match self.furnaces.get(&key(to)) {
             Some(f) => f.wants_brought(def, &RECIPES, &coming, &stock),
@@ -381,24 +454,30 @@ impl Server {
 
     /// An item at a sorter's middle ([draft]): what its filter picks goes off its left side, into a holder there or onto a belt, and waits while that is
     /// full or gone; the rest straight on. With no filter it sends one aside and one on by turns, and where one way is full the other; with nothing
-    /// at its side it is a plain belt.
+    /// at its side it is a plain belt. With no filter and a shredder at its side, or at the end of the belt there ([draft]), all goes on and only
+    /// what has no room further on aside.
     fn sort(&mut self, belts: &mut Belts, did: &mut Did, s: engine::belt::Stop, i: Item, d: glam::IVec3) {
         let left = glam::IVec3::new(-d.y, d.x, 0);
         let side = Block { pos: s.at.pos + left, ..s.at };
         let belt = engine::belt::runs(self.world.block(side)).and_then(|sd| engine::belt::joins(&self.world, side, sd, left));
         let holder = if belt.is_some() { None } else { self.holder_by(side) };
         let filter = self.chests.get(&key(s.at)).and_then(|f| f[0]);
+        // (room for it past the middle, before the one ahead; on a fast belt it is asked for before the middle, and one ahead that moves makes room)
+        let clear = s.k == 0 || belts.cells[&s.at][s.lane][s.k - 1].s >= if s.full { GATE } else { i.s.min(GATE) } + GAP - 1e-3;
+        let surplus = filter.is_none() && match (belt, holder) {
+            (Some(_), _) => engine::belt::runs(self.world.block(side)).is_some_and(|sd| self.to_shredder(side, sd)),
+            (_, h) => h.is_some_and(|h| engine::belt::shreds(self.world.block(h))),
+        };
         let picks = filter.map(|f| ITEMS.alike(f, i.stack));
         let ways: &[bool] = match picks {
             Some(p) => if p { &[true] } else { &[false] },
             None if belt.is_none() && holder.is_none() => &[false],
+            None if surplus => if !clear && s.full && self.no_way_on(belts, &s, d) { &[true] } else { &[false] },
             None => if self.split.contains(&key(s.at)) { &[true, false] } else { &[false, true] },
         };
         for &aside in ways {
             let went = if !aside {
-                // (room for it past the middle, before the one ahead; on a fast belt it is asked for before the middle, and one ahead that moves makes room)
-                let clear = if s.full { GATE } else { i.s.min(GATE) } + GAP - 1e-3;
-                s.k == 0 || belts.cells[&s.at][s.lane][s.k - 1].s >= clear
+                clear
             } else if let Some((from, lane)) = belt {
                 let lane = lane.unwrap_or(s.lane);
                 let at = belts.start(&self.world, side, lane, 0.0, (1.0 / TICK_HZ) as f32);
@@ -412,10 +491,11 @@ impl Server {
             if aside {
                 did.take(belts, s.at, s.lane, s.k);
             } else {
+                self.stood.remove(&(s.at, s.lane));
                 belts.cells.get_mut(&s.at).unwrap()[s.lane][s.k].past = true;
                 did.0.push((s.at, s.lane as u8, Change::Past(i.at())));
             }
-            if picks.is_none() {
+            if picks.is_none() && !surplus {
                 if aside { self.split.remove(&key(s.at)) } else { self.split.insert(key(s.at)) };
             }
             return;
@@ -468,6 +548,8 @@ impl Server {
             return;
         }
         self.full_ends.retain(|_, e| e.1 > self.tick);
+        self.drains.retain(|_, e| e.1 > self.tick);
+        self.stood.retain(|_, e| e.1 + TICK_HZ as u64 >= self.tick);
         // (a tunnel's way out starts at its way in, whatever stands behind it)
         let begins = |m: u16| runs(m).filter(|_| engine::belt::tunnel(m) != Some(true));
         let loader = |at: Block, d: glam::IVec3, from: [Option<Block>; 2], (s, side, lane): (f32, i8, Option<usize>)| {
@@ -667,6 +749,7 @@ impl Server {
         let src: Vec<Slot> = match a {
             Holds::Chest => self.chests.get(&fk).cloned().unwrap_or_default(),
             Holds::Furnace => self.furnace_slots(from),
+            Holds::Shredder => return false,
         };
         for i in self.may_leave(from) {
             let Some(s) = src.get(i).copied().flatten() else { continue };
@@ -679,12 +762,14 @@ impl Server {
                     self.chests.insert(fk, left);
                 }
                 Holds::Furnace => self.furnaces.entry(fk).or_default().slots = left,
+                Holds::Shredder => {}
             }
             match z {
                 Holds::Chest => {
                     self.chests.insert(tk, new);
                 }
                 Holds::Furnace => self.furnaces.entry(tk).or_default().slots = new,
+                Holds::Shredder => drop(self.shred(to, one)),
             }
             return true;
         }
@@ -702,6 +787,7 @@ impl Server {
         let slots = match a {
             Holds::Chest => self.chests.get(&key(from)),
             Holds::Furnace => self.furnaces.get(&key(from)).map(|f| &f.slots),
+            Holds::Shredder => None,
         };
         slots.is_some_and(|v| self.may_leave(from).into_iter().filter_map(|k| v[k]).any(|s| self.put_into(z, to, Stack { n: 1, ..s }).is_some()))
     }
@@ -728,6 +814,7 @@ impl Server {
         match z {
             Holds::Chest => self.chests.get(&key(to)).cloned().unwrap_or_else(|| vec![None; items::CHEST_SLOTS]),
             Holds::Furnace => self.furnace_slots(to),
+            Holds::Shredder => Vec::new(),
         }
     }
 
@@ -780,6 +867,7 @@ impl Server {
                 let all: Vec<usize> = (self.asks(to)..most).collect();
                 merge(&mut slots, &all).then_some(slots)
             }
+            Holds::Shredder => self.shredder_turns(to).then_some(slots),
             Holds::Furnace => {
                 let def = RECIPES.furnace(self.world.block(to))?;
                 let old = slots;

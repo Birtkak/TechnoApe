@@ -13,7 +13,7 @@ pub const DEFAULT_PORT: u16 = 7777;
 /// told `other_version`'s reason and let go. Raise it with every change to a message's layout,
 /// or to what the ground is made of from it (a melt's stages).
 /// (High, so no player id an older server put first in its Welcome, from 1 up, reads as this one.)
-pub const PROTOCOL: u32 = 0x7A_0055;
+pub const PROTOCOL: u32 = 0x7A_0059;
 
 impl ToServer {
     /// This build's first message.
@@ -129,6 +129,8 @@ pub enum ToServer {
     Choose { at: Block, cast: Option<String> },
     /// Eat food in hand (ADR 0210): alive, survival, a `feeds` item, not full. Answered by `Vitals`, `Inventory`.
     Eat,
+    /// Eat from the pack, whatever is in hand: the stack `items::meal` picks. Else as `Eat`.
+    Meal,
     /// Dig on animal `id` (ADR 0211): alive, in `herds::HIT_REACH`, one per `herds::HIT_WAIT_S`. Fist 1, a tool 2 + 2 a
     /// grade (flint 4), wears a use. Killed: its row's `meat` raw.
     Hit(u32),
@@ -237,6 +239,8 @@ pub enum ToServer {
     Ping(PingAt),
     /// This player shares a waypoint with everyone playing ([draft]): passed on as `ToClient::Shared`.
     Share(Spot),
+    /// The chest whose window this player has open is named (`stores::name`), empty: no more.
+    Name(Block, String),
     /// This player gives a blueprint or a book of them to everyone playing ([draft]): passed on as `ToClient::SharedPlan`. Last variant.
     SharePlan(crate::blueprint::Item),
 }
@@ -391,7 +395,8 @@ pub enum ToClient {
     Chest { at: Block, slots: Vec<crate::items::Slot> },
     /// How the holder of this player's open window does ([draft], the server's `doing`): what it needs next, or that it works; empty, nothing to
     /// say. As it opens, and as that changes.
-    Doing { at: Block, line: String },
+    /// `name`: what a player named the chest (`stores::name`), empty: nothing.
+    Doing { at: Block, line: String, name: String },
     /// Furnaces' heat, C in `HEAT_STEP`s, to everyone as it passes a step and every warm one on join; 0: cold again
     /// (forgotten). The furnace glows by it: its light dull red to white-hot (ADR 0276).
     Heats(Vec<(Block, u16)>),
@@ -577,7 +582,7 @@ impl ToClient {
     pub fn told(&self) -> Option<String> {
         match self {
             ToClient::Chat(t) => Some(t.clone()),
-            ToClient::Notice(n) => Some(n.line()),
+            ToClient::Notice(n) => (!n.is_over()).then(|| n.line()),
             _ => None,
         }
     }
@@ -850,7 +855,7 @@ pub fn fits(world: &crate::world::World, m: &ToClient) -> bool {
         ToClient::Marks { death, home } => death.iter().chain(home).all(ok),
         ToClient::Digging { at, .. } => at.as_ref().is_none_or(|(s, _, _)| s.fits(world)),
         ToClient::Furnace { at, .. } => ok(at),
-        ToClient::Doing { at, .. } => chest(at),
+        ToClient::Doing { at, name, .. } => chest(at) && name.len() <= crate::stores::NAME,
         ToClient::Chest { at, slots } => chest(at) && slots.len() == crate::items::CHEST_SLOTS,
         ToClient::Heats(v) => v.iter().all(|(b, _)| ok(b)),
         ToClient::Pipes(v) => v.iter().all(|(b, fill, .., kind)| ok(b) && *fill <= 100 && (*kind as usize) < crate::fluids::FLUIDS.now().rows.len()),
@@ -900,6 +905,7 @@ pub fn fits(world: &crate::world::World, m: &ToClient) -> bool {
         ToClient::Site(t) => match t {
             crate::site::Told::Aim(a) => a.is_none_or(|(b, d)| (b as usize) < world.bodies.len() && glam::DVec3::from_array(d).is_normalized()),
             crate::site::Told::Way(..) => true,
+            crate::site::Told::Scanned(d) => d.iter().all(|x| x.is_finite()),
         },
         ToClient::Places(v) => v.iter().all(|p| (p.body as usize) < world.bodies.len()),
         // a body's grid as `Rigid::cell` reads it: its cells fill its box, each a known block, the box bounded
@@ -1156,6 +1162,7 @@ pub const HELP: &[&str] = &[
     "                       jupiter (a new world's: its cloud",
     "                       tops), or sun; in creative x,y,z:",
     "                       Terra's ground over that direction",
+    "                       or a friend's name: beside them",
     "  /deliver [back]      in the Indigenti's city (New world,",
     "                       Land): the first antimatter comes",
     "                       (back: undone, to see it again)",

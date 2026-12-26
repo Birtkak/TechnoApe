@@ -25,6 +25,8 @@ pub const BATTERY_S: f64 = 900.0;
 pub const CHARGE: f64 = 4.0;
 /// Half its width, m: how near its middle comes to a block.
 pub const HALF: f64 = 0.3;
+/// With less than this left of the way to another world nobody aboard goes to a drone, seconds: they would be back at once.
+pub const LEAST_S: f64 = 40.0;
 /// Seconds it takes to come most of the way to the speed asked for.
 const EASE_S: f64 = 0.2;
 
@@ -40,8 +42,10 @@ pub enum Order {
     /// The console left; the drone hangs where it is.
     Leave,
     /// From the map: the view of the drone that is this `ship::Place` there, by a console close by or a relay satellite; a player drone is worked
-    /// through (`avatar`). Last variant.
+    /// through (`avatar`).
     Look(u64),
+    /// Any drone, for one aboard a ship on its way between two worlds (`server::remote`): the one had last, else the nearest thing to it. Last variant.
+    Call,
 }
 
 /// What the server tells a pilot.

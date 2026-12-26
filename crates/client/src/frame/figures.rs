@@ -262,13 +262,15 @@ impl App {
         let play = self.run == "play";
         let hooks = &self.hooks;
         let within = self.watched_id(); // (watch=: the view is in its head)
+        // (who is on wings, by id: `looks::soars`)
+        let mut soaring: Vec<u32> = Vec::new();
         for o in self.globe.others.iter().filter(|o| play && o.id != me && Some(o.id) != within) {
             // (a dead one lies as its body, ADR 0231)
             let aboard = self.seen.get(&o.id).and_then(|s| self.seen_aboard(s, now));
             let Some(s) = self.seen.get_mut(&o.id).filter(|s| s.hurt < 255) else { continue };
             let (feet, fwd, speed) = s.at(now);
             // (aboard this player's ship: as far as it walked in there, where the ship is drawn)
-            let (feet, speed) = aboard.unwrap_or((feet, speed));
+            let (feet, speed, up) = aboard.unwrap_or_else(|| (feet, speed, self.world.up_at(feet)));
             s.strode += speed * dt;
             let s = *s;
             let body = self.world.frame_at(feet);
@@ -285,6 +287,9 @@ impl App {
             let aloft = s.state & (Mover::GROUND | Mover::FLYING | Mover::SWIMMING) == 0;
             let state = s.state | if aloft && crate::looks::held_up(&self.world, feet) { Mover::GROUND } else { 0 };
             let (clip, t, lean) = crate::looks::clip_at(speed, state, s.strode, clock + o.id as f64 * 0.37);
+            if crate::looks::soars(s.along(self.world.up_at(feet)), state) && aboard.is_none() && hooks.get(&o.id).is_none_or(|h| clock - h.2 >= crate::grapple::TOLD_S) && phys::wing_air(&self.world, feet).is_some() {
+                soaring.push(o.id);
+            }
             let berth = self.rests_aboard(feet);
             let chair = berth.is_some_and(|b| b.is_none()) || crate::looks::sat(&self.world, feet);
             let ((feet, fwd), clip, lean, pitch) = match berth.flatten().or_else(|| crate::looks::lain(&self.world, feet)) {
@@ -298,7 +303,7 @@ impl App {
                 body,
                 at: feet - cam,
                 fwd,
-                up: self.world.up_at(feet),
+                up,
                 clip,
                 t,
                 pass: crate::proxy::holder(&proxies, o.id) as u32,
@@ -353,11 +358,18 @@ impl App {
         for f in figures.iter_mut() {
             let wear = if f.id == me { Some(mine) } else { self.globe.others.iter().find(|o| o.id == f.id).map(|o| o.wear) };
             if let Some(w) = wear {
+                let on = crate::looks::winged(w) && f.lean == 0.0 && f.sits.is_none() && f.rides.is_none() && if f.id == me { self.soarers.own.is_some() } else { soaring.contains(&f.id) };
+                let down = self.soarers.lies(f.id, on, f.id == me, dt_w);
+                if down > 0.0 && (f.lean == 0.0) {
+                    (f.lean, f.pitch) = crate::looks::soar_pose(down, f.pitch, clock + f.id as f64 * 0.37);
+                    f.clip = crate::looks::IDLE;
+                }
                 // (not lain on a bed: the pack would lie in the mattress)
                 f.pack = crate::models::pack_seen(w).filter(|_| f.lean != crate::looks::LIE_LEAN);
                 f.look = self.models.dressed(&f.look, w);
             }
         }
+        self.soarers.keep(|id| figures.iter().any(|f| f.id == id));
         self.models.figures = figures;
         self.models.ropes = self.ropes(&eye);
         // (the cabin this player rides stands under its own feet)
@@ -426,7 +438,7 @@ impl App {
             let (me_id, dead) = (self.globe.id, self.dead.is_some());
             let alive = |o: &&engine::net::Player| !(o.id == me_id && dead) && self.seen.get(&o.id).is_none_or(|s| s.hurt < 255);
             let eased = self.globe.others.iter().filter(alive).cloned().map(|mut o| {
-                if let Some((feet, fwd, _)) = self.seen.get(&o.id).map(|s| s.at(at)) {
+                if let Some((feet, fwd)) = self.seen.get(&o.id).map(|s| (self.seen_feet(s, at), s.at(at).1)) {
                     let fwd = crate::watch::facing(&self.turned, o.id, self.world.frame_at(feet), fwd);
                     (o.pos, o.fwd) = (feet.to_array(), fwd.as_vec3().to_array());
                 }

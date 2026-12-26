@@ -557,6 +557,11 @@ impl Run {
                             // (bedrock: under the soil, as deep as a pit a player digs for it)
                             return (0..6).map(|z| Block { pos: top.pos - IVec3::Z * z, ..top }).find(|&b| is(b)).filter(|_| open(w, c));
                         }
+                        if item == "clay" {
+                            // (under a metre or two of a bed's sand, waded to)
+                            let waded = w.block(c) == 0 && w.water_surface(w.block_centre(Block { pos: c.pos + IVec3::Z, ..c })).is_none();
+                            return (0..3).map(|z| Block { pos: top.pos - IVec3::Z * z, ..top }).find(|&b| is(b)).filter(|_| waded);
+                        }
                         if is(c) { Some(c) } else { (is(top) && w.block(c) == 0 && w.water_surface(w.block_centre(Block { pos: c.pos + IVec3::Z, ..c })).is_none()).then_some(top) }
                     }).ok_or(format!("no {item} within 400 m"))?;
                     self.go(b, 1.0)?;

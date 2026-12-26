@@ -235,6 +235,11 @@ impl Prints {
         }
     }
 
+    /// None kept yet: the window shows every block there is.
+    pub(crate) fn or_blocks(&mut self) {
+        self.ui.blocks |= self.lib.items.is_empty() && self.last.is_none();
+    }
+
     pub(crate) fn load(file: String) -> Prints {
         let (lib, odd) = Library::read(&std::fs::read_to_string(&file).unwrap_or_default());
         Prints { file, lib, odd, ..Default::default() }
@@ -382,6 +387,11 @@ impl Prints {
     }
 }
 
+/// Whether `p` can't be mirrored: a sorter gives to its left alone, and would turn its back on its machine.
+fn lefts(p: &Blueprint) -> bool {
+    p.single().is_none() && p.cells.iter().any(|c| ITEMS.name(robots::made_of(c.block)) == "sorter")
+}
+
 impl Hand {
     fn new(print: Blueprint, told: bool) -> Hand {
         Hand { takes: print.takes(), print, turn: 0, flip: false, lift: 0, page: None, told, drag: None, turned: None, seen: None, look: None }
@@ -465,6 +475,7 @@ impl App {
     pub(crate) fn print_act(&mut self, a: &str) -> bool {
         if a == "prints" {
             match self.menu {
+                Some(Menu::Prints) if self.lay_choosing() => self.lay_back(None),
                 Some(Menu::Prints) => self.set_menu(None),
                 None if self.home() != Menu::Title && self.dead.is_none() => self.prints_open(),
                 _ => {}
@@ -542,7 +553,7 @@ impl App {
 
     /// A key in the world, before the bindings: Ctrl's letters, and those that turn what is in hand. True when it was one.
     pub(crate) fn print_key(&mut self, code: KeyCode, letter: Option<char>) -> bool {
-        if self.run != "play" || self.menu.is_some() || self.texting() || !self.spawned || self.drone.is_some() || self.helm.is_some() || self.rover_in().is_some() || self.photo.is_some() {
+        if self.run != "play" || self.menu.is_some() || self.texting() || !self.spawned || self.helm.is_some() || self.rover_in().is_some() || self.photo.is_some() {
             return false;
         }
         use crate::settings::Act;
@@ -592,6 +603,10 @@ impl App {
             "undo" => self.link.send(ToServer::Plan(Order::Undo)),
             "redo" => self.link.send(ToServer::Plan(Order::Redo)),
             _ => {}
+        }
+        if what == "flip" && self.blue.hand.as_ref().is_some_and(|h| lefts(&h.print)) {
+            self.notice(Notice::new(Tone::Care, "blueprint", "Sorters can't be flipped", "They only give to their left. Turn it instead"));
+            return;
         }
         if let Some(h) = self.blue.hand.as_mut() {
             match what {
@@ -644,6 +659,13 @@ impl App {
         self.blue.last = Some(p.clone());
         self.blue.facts.borrow_mut().clear();
         self.take_print(p, true);
+    }
+
+    /// One made here (`engine::lineup`): in hand, and what the paste key takes, as a copied one is.
+    pub(crate) fn print_made(&mut self, p: Blueprint) {
+        self.blue.last = Some(p.clone());
+        self.blue.facts.borrow_mut().clear();
+        self.take_print(p, false);
     }
 
     fn print_press(&mut self) {
@@ -718,7 +740,8 @@ impl App {
 
     /// The button went down (`press`) or up with a blueprint in hand: it is laid out; a single block's row is, as the button is let go.
     fn print_lay(&mut self, press: bool) {
-        let force = self.shift;
+        // (that key sinks a camera drone)
+        let force = self.shift && self.drone.is_none();
         let Some(to) = self.print_aim() else { return };
         let one = self.blue.hand.as_ref().and_then(|h| h.print.single());
         let Some(m) = one.map(|m| self.print_way(m, to)) else {
@@ -764,9 +787,9 @@ impl App {
         // (a belt tunnel's end finds the other one planned, too)
         if engine::belt::tunnel(m).is_some() {
             let at = |c: Block| self.robots.laid_at(c).unwrap_or_else(|| self.world.block(c));
-            return robots::turned(engine::belt::lay_tunnel(&at, b, edit::look_turn(&self.world, b, self.me.fwd)), turn);
+            return robots::turned(engine::belt::lay_tunnel(&at, b, edit::look_turn(&self.world, b, self.print_fwd())), turn);
         }
-        robots::turned(robots::planned(edit::facing(&self.world, b, robots::made_of(m), self.me.fwd, None)), turn)
+        robots::turned(robots::planned(edit::facing(&self.world, b, robots::made_of(m), self.print_fwd(), None)), turn)
     }
 
     /// The block or ghost looked at, as a ghost in hand; false: the pick is another's (creative's own takes the block itself).
@@ -811,7 +834,17 @@ impl App {
 
     /// Nothing can be placed or dug now: dead, a spectator, at a console, a helm or a wheel, or in photo mode.
     pub(crate) fn hands_away(&self) -> bool {
-        self.dead.is_some() || self.spectator || self.drone.is_some() || self.helm.is_some() || self.photo.is_some() || self.rover_in().is_some()
+        self.drone.is_some() || self.no_prints()
+    }
+
+    /// Nothing can be laid out now: as `hands_away`, but looking through a camera drone one still can.
+    fn no_prints(&self) -> bool {
+        self.dead.is_some() || self.spectator || self.helm.is_some() || self.photo.is_some() || self.rover_in().is_some()
+    }
+
+    /// The way the one who lays out looks, level: the player, or the camera drone they look through.
+    fn print_fwd(&self) -> DVec3 {
+        self.drone.as_ref().map_or(self.me.fwd, |v| v.flight.fwd)
     }
 
     /// The mirror's plane while it can be built with: neither it nor its panel stands before a pilot (the review).
@@ -822,7 +855,7 @@ impl App {
     /// Each frame: where the corners or the one in hand are, the ghost looked at, and the button held on ghosts.
     pub(crate) fn print_frame(&mut self, eye: DVec3, fwd: DVec3) {
         self.print_eye = (eye, fwd);
-        if self.hands_away() {
+        if self.no_prints() {
             (self.blue.hand, self.blue.select, self.blue.aimed, self.blue.fill, self.blue.sweep) = (None, None, None, None, None);
             return;
         }
@@ -847,7 +880,7 @@ impl App {
         } else if self.blue.hand.is_some() {
             self.print_look(now);
         }
-        self.blue.aimed = if self.blue.busy() || self.menu.is_some() { None } else { self.ghost_aimed(eye, fwd) };
+        self.blue.aimed = if self.blue.busy() || self.menu.is_some() || self.drone.is_some() { None } else { self.ghost_aimed(eye, fwd) };
         if self.menu.is_some() || self.texting() {
             (self.blue.fill, self.blue.sweep) = (None, None);
         }
@@ -1005,7 +1038,7 @@ impl App {
             let lift = if h.lift == 0 { String::new() } else { format!("   Height {:+}", h.lift) };
             let note = if blocked > 0 { (format!("{blocked} in the way{lift}"), RED) } else if h.print.single().is_some() { (format!("Ghost{lift}"), DIM) } else { (format!("{} x {} x {}{lift}", d.x, d.y, d.z), DIM) };
             let page = if h.page.is_some() { "Wheel: height   Shift+wheel: next page" } else if h.print.single().is_some() { "Drag: a row   Wheel: height" } else { "Shift+click: over what is there   Wheel: height" };
-            (h.print.name.clone(), note, &h.takes, ["Click: lay out   R: turn   F: flip   Esc: stop", page])
+            (h.print.name.clone(), note, &h.takes, [if lefts(&h.print) { "Click: lay out   R: turn   Esc: stop" } else { "Click: lay out   R: turn   F: flip   Esc: stop" }, page])
         } else if let Some((_, m)) = self.blue.aimed {
             let have = items::count(&self.inv, robots::made_of(m));
             let note = if self.creative || have > 0 { ("Place: build it   Dig: let it go".to_string(), DIM) } else { ("You have none   Dig: let it go".to_string(), AMBER) };
@@ -1140,7 +1173,7 @@ fn picture(p: &mut Paint, f: &Facts, at: [f32; 4]) {
 }
 
 impl App {
-    fn prints_open(&mut self) {
+    pub(crate) fn prints_open(&mut self) {
         (self.blue.hand, self.blue.select) = (None, None);
         self.search_on = false;
         let u = &mut self.blue.ui;
@@ -1157,9 +1190,17 @@ impl App {
     /// Enter in the window's search or a name.
     pub(crate) fn prints_enter(&mut self) {
         if let Some(m) = Some(all_blocks(&self.blue.ui.find)).filter(|_| self.blue.ui.blocks).and_then(|v| v.first().copied()) {
-            self.set_menu(None);
-            self.take_print(Blueprint::one(m), false);
+            self.prints_out(Blueprint::one(m));
         }
+    }
+
+    /// `p` taken out of the window: into the hand, or over the map it was opened from.
+    fn prints_out(&mut self, p: Blueprint) {
+        if self.lay_choosing() {
+            return self.lay_back(Some(p));
+        }
+        self.set_menu(None);
+        self.take_print(p, false);
     }
 
     pub(crate) fn prints_click(&mut self) {
@@ -1170,6 +1211,7 @@ impl App {
         self.blue.ui.name = None;
         let Some(d) = hit else { return };
         self.audio.play("ui.pick", None, 1.0, 1.0, false);
+        let laying = self.lay_choosing();
         let pr = &mut self.blue;
         let sure = std::mem::take(&mut pr.ui.sure);
         let moving = std::mem::take(&mut pr.ui.moving);
@@ -1177,13 +1219,14 @@ impl App {
         match d {
             Do::Tab(b) => (pr.ui.blocks, pr.ui.scroll, self.search_on) = (b, 0, b),
             Do::Find => self.search_on = true,
+            // (there is nothing to pick corners on)
+            Do::Tool(_) if laying => self.blue.ui.note = "Not on the map".into(),
             Do::Tool(t) => {
                 self.set_menu(None);
                 self.act(&format!("bp:{t}"));
             }
             Do::Ghost(m) => {
-                self.set_menu(None);
-                self.take_print(Blueprint::one(m), false);
+                self.prints_out(Blueprint::one(m));
             }
             Do::Row(s) => match (s, pr.ui.sel) {
                 (Sel::Item(k), Some(from)) if moving && matches!(pr.lib.items.get(k), Some(Item::Book(_))) => pr.move_to(from, Some(k)),
@@ -1259,8 +1302,7 @@ impl App {
 
     fn prints_take(&mut self, s: Sel) {
         let Some(p) = self.blue.print(s).cloned() else { return };
-        self.set_menu(None);
-        self.take_print(p, false);
+        self.prints_out(p);
         if let (Sel::Page(k, j), Some(h)) = (s, self.blue.hand.as_mut()) {
             h.page = Some((k, j));
         }

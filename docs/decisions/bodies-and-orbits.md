@@ -1057,6 +1057,20 @@ large window, a telescope that maps the ores ahead) and pods that skip the wait.
   the flags. Block ids 3580 to 3589.
 Claude's defaults, for the developer to judge: every number in `data/voyage.toml` and `[fault]` in `data/dangers.toml`.
 
+### The engines are boosted on the way to another world (ADR 0739, 2026-12-26)
+
+The developer, 2026-12-26: "We still dont really have anything to do during spaceflights untill i guess u got a whole arkship"; of six ideas they chose three, this one as "Balance heat
+and fuel at the helm. Do it well and you arrive much sooner; push too hard and something breaks".
+
+- Jump held at the helm between two worlds heats the engines; the ship goes faster by the square of the heat, up to six times. A bar in the pilot's strip shows the heat and a red end
+  whose edge wanders, so holding a rhythm is not enough. Over 2.5 s in the red with the engines on they stop for 15 s and a coolant pipe bursts (the fault of ADR 0674).
+- Only the way along the crossing goes faster (`trip.boost.pace` in `Server::cross`), not the ship's own time: breath, garden and leaks go by the clock. The last 45 s are at the ship's own speed.
+- It is a wish, never a need: a trip nobody boosts is as it was, and it lets go by itself with nobody at the helm.
+- It never touches what the rest of the way and the landing take, nor the way back from where nothing fills the tanks. The first time it takes what the way back needed elsewhere, a card says so.
+- *Rejected:* a green band to keep a needle in, which asks for the same whatever one dares; here more heat is more speed and more risk.
+- Not saved. Formats: `ship::Helm.boost`.
+Claude's defaults, for the developer to judge: every number in `[boost]` of `data/voyage.toml`.
+
 ### A ship that crashes breaks where it is weakest and leaves a crater (ADR 0640, 2026-12-23)
 
 The developer, 2026-12-23: "I also think a fast crashing spaceship doesnt cause a small impact effect and/or crater" and "The ship should also break on its
@@ -1141,6 +1155,16 @@ The developer: the screen with the sides of your balloon or spacecraft "is super
 - **One picture**, from the side, or from behind when the weight is off to a side, which only that shows (amended by [draft] below).
 - **Airships have it too**, on the ground at the wheel. They get no balance: their weight hangs under the bag wherever it is.
 - No arrows under main engines or side thrusters: the picture shows them.
+
+### A landing is got ready on the way there (ADR 0738, 2026-12-26)
+The developer: "We still dont really have anything to do during spaceflights untill i guess u got a whole arkship"; of six ideas they chose this one (with two others, elsewhere) for any ship.
+- **No screen of its own**: the map's Travel view, which opens on the world ahead while a ship is between two worlds. Its ground can be clicked there though it is not charted.
+- **The scan** (`server::ahead`, `[scan]` in `data/voyage.toml`): the place shown on the map for 6 s; ores of 50 blocks and more within 400 m (at most half the world's radius) are found
+  as a telescope finds them, and that ground is charted. The numbers are Claude's.
+- **The landing spot** can be picked and changed until the ship arrives. Early on its way in is bent to come in over it; later the ship goes round to it once it is there, so it never jumps.
+- **The base** (`client::lay`) is an ordinary blueprint, laid out as ordinary ghosts, only where the ship has scanned (`Server::may_lay`) and not under the ship. The map paints ghosts blue, those of robots too.
+- Left out: a whole base out of nothing for who keeps no blueprints (the window then shows single blocks).
+- Formats: `site::Told::Scanned` on the wire, nothing saved: a pilot's 64 newest places are kept until they leave the server, finds and ghosts stay.
 
 ### Before lift-off only what is wrong is written (ADR 0730, 2026-12-26)
 The developer, of the screen at the helm with the picture above: "Better but still a lot of text and clutter". So:

@@ -2,12 +2,15 @@
 //! `ships::bound_at` flies it there (`Ship::aim`); here that place is moved to the nearest even ground (`engine::site`), and its pilot
 //! is told where it is and what the way there takes.
 use super::*;
+use engine::landing::Spot;
 use engine::site::{self, Search, Told, NEW};
 
 /// The work a tick does looking for even ground, for all ships: by count, so a recorded server finds it on the same tick.
 const WORK: usize = 100 * NEW;
 /// The share of a hop in which it has not begun to turn to where it ends (`Crossing::round`).
 const STILL_UP: f64 = 0.2;
+/// Under this height a ship no longer goes over to a place that is not even either, m.
+const LATE: f64 = 600.0;
 /// The ticks between two answers of what the way to a place takes.
 const ASK: u64 = 4;
 
@@ -61,6 +64,9 @@ impl Server {
         if !raw.is_finite() || !(0.5..2.0).contains(&raw.length()) || self.world.bodies.get(to as usize).is_none_or(|b| b.gas) {
             return;
         }
+        if let Some(k) = self.bound_ahead(i, to) {
+            return if go { self.aim_ahead(i, k, raw.normalize()) } else { self.scans(i, to, dir) };
+        }
         if go {
             return self.bound_at(i, to, raw);
         }
@@ -88,8 +94,12 @@ impl Server {
                 *a = new();
             }
             let Some(look) = a.search.as_mut().filter(|_| self.world.loaded(aim.0 as usize)) else { continue };
-            let Some((d, _)) = look.step(&self.world, WORK / n) else { continue };
+            let Some((d, what)) = look.step(&self.world, WORK / n) else { continue };
             a.search = None;
+            // (looked for again after a load, round the least uneven place there was a less uneven one may lie: not gone over to with the ground near)
+            if what != Spot::Even && s.cross.is_none() && self.world.altitude(b.pos) < LATE {
+                continue;
+            }
             // (once its hop turns it goes where it was going)
             let hop = s.cross.filter(|c| c.from == aim.0 && c.to == aim.0);
             if hop.is_none_or(|c| c.gone < c.all * STILL_UP) {
@@ -101,8 +111,10 @@ impl Server {
                 }
             }
         }
-        for c in &mut self.clients {
-            let aim = self.ships.iter().find(|s| s.pilot == Some(c.player.id)).and_then(|s| s.aim);
+        for i in 0..self.clients.len() {
+            // (a copilot sees where it goes too)
+            let aim = self.at_controls(self.clients[i].player.id).and_then(|k| self.ships[k].aim);
+            let c = &mut self.clients[i];
             if c.site_told != aim {
                 c.site_told = aim;
                 c.link.send(ToClient::Site(Told::Aim(aim.map(|(b, d)| (b, d.to_array())))));

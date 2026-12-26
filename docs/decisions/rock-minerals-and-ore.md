@@ -493,6 +493,14 @@ Locked hashes (`technoape-server report=1 seed=1 planet=6144` `made_hash`):
 - 0063's one exact 192 m crust floor for rock: replaced by 0158 on mantle worlds.
 - 0158's "f283474fb9f15012" as the generation-1 hash: replaced by 37b2d1b1006b66f7 once the cave kinds came (0159).
 
+### Clay lies under the sand of every bed (ADR 0736, 2026-12-26)
+Claude's call, after a bot found no clay it could wade to within 400 m of one start in nine and 268 m out from another (docs/design/ore-budget.md wants it
+under 100 m): from `world::CLAY_BEDS` on the band under a bed of sand or dirt is clay (`Body::bed`), 1 to 4 m down, in the sea's shelf, warm reefs, lakes and
+rivers alike. It amends 0086, which laid clay in slow rivers and deep lakes alone. The beds' tops stay as they were, gravel and rock beds are untouched, and an older
+world keeps its ground (`clay_lies_under_the_sand_of_every_bed`, `same_ground`). The journal and its goal card say to dig in shallow water,
+in words that hold in older worlds too ("often").
+Rejected: clay in the start's score (it moves the start away from copper, and the next shore would still have none).
+
 ### The first malachite lies near a mild start (ADR 0686, 2026-12-25)
 The developer's call ("yeah do 1": the first good copper closer in new worlds, and never a start on cold hills; it amends 0524): from generation 42
 (`world::KIND_START`) the first malachite cap lies 150 to 500 m from the start (`near`, `near_since = 42`), and the start is chosen anew when a world is built
