@@ -17,7 +17,7 @@ const BLUE: [f32; 4] = [0.25, 0.55, 0.95, 1.0];
 const AMBER: [f32; 4] = [1.0, 0.78, 0.35, 1.0];
 const GREY: [f32; 4] = [0.66, 0.71, 0.78, 1.0];
 /// Shown under this height over the ground, m.
-const UNDER: i32 = 300;
+const UNDER: f64 = 300.0;
 /// How far round the ship it shows, columns, and the fewest and most columns to a side.
 const ROUND: i32 = 9;
 const SIDE: (i32, i32) = (33, 61);
@@ -58,8 +58,9 @@ struct View {
     tops: Vec<Option<Top>>,
     foot: Vec<bool>,
     spot: Option<Spot>,
-    /// The ship's lowest layer over the highest ground under it.
-    high: i32,
+    /// How high the ship's foot is over the highest ground under it, m. Not layers: those grow with the height, and over Luna 277 of them were
+    /// 1,235 m.
+    high: f64,
 }
 
 /// The columns ship `b` covers, in its own cells.
@@ -84,7 +85,8 @@ impl Kept {
         let mid = IVec3::new(b.dims.x / 2, b.dims.y / 2, 0);
         let under = |u: i32, v: i32| b.to_world((mid + right * u + ahead * v).as_dvec3() + DVec3::new(0.5, 0.5, 0.0));
         let here = w.block_at(under(0, 0));
-        if here.pos.z - top(w, under(0, 0)).z > UNDER {
+        let over = |z: i32| { let b = &w.bodies[here.body as usize]; b.layer_r(here.pos.z as f64) - b.layer_r(z as f64) };
+        if over(top(w, under(0, 0)).z) > UNDER {
             return None;
         }
         let side = (b.dims.truncate().max_element() + 2 * ROUND).clamp(SIDE.0, SIDE.1) | 1;
@@ -118,7 +120,7 @@ impl Kept {
         let on = || foot.iter().zip(&tops).filter(|f| *f.0).map(|f| *f.1);
         // (said once all of it is seen)
         let spot = on().all(|t| t.is_some()).then(|| spot(on().flatten()));
-        let high = here.pos.z - on().flatten().map(|t| t.z).max().unwrap_or(here.pos.z);
+        let high = over(on().flatten().map(|t| t.z).max().unwrap_or(here.pos.z));
         Some(View { side, tops, foot, spot, high })
     }
 }
@@ -129,16 +131,17 @@ fn ground(t: Top, low: i32) -> [f32; 4] {
     if t.lava { [0.80, 0.25, 0.05, 1.0] } else if t.water { [0.12, 0.28, 0.50, 1.0] } else { [s, s * 0.97, s * 0.86, 1.0] }
 }
 
-/// The panel at the right of the screen; `slide` how fast the ship goes over the ground, m/s.
-fn panel(p: &mut Paint, v: &View, slide: f32) {
-    let w = WIDE.min(p.w * 0.3).min(p.h - 330.0);
+/// The panel at the right of the screen, ended over `foot`; `slide` how fast the ship goes over the ground, m/s.
+fn panel(p: &mut Paint, v: &View, slide: f32, foot: f32) {
+    let words = 3.0 * LINE + 26.0;
+    let w = WIDE.min(p.w * 0.3).min(p.h - 330.0).min(foot - words);
     let px = ((w - 16.0) / v.side as f32).floor();
     if w < LEAST || px < 2.0 {
         return;
     }
     let wide = px * v.side as f32;
-    let (w, h) = (w.floor(), wide + 3.0 * LINE + 26.0);
-    let (x, y) = (p.w - w - 16.0, ((p.h - h) * 0.45).max(16.0).round());
+    let (w, h) = (w.floor(), wide + words);
+    let (x, y) = (p.w - w - 16.0, ((p.h - h) * 0.45).min(foot - h).max(16.0).round());
     let (say, colour) = match v.spot {
         Some(Spot::Even) => ("Even: land here".to_string(), GREEN),
         Some(Spot::Uneven(n)) => (format!("Uneven by {n} m"), RED),
@@ -149,7 +152,7 @@ fn panel(p: &mut Paint, v: &View, slide: f32) {
     p.rect(x, y, w, h, [0.03, 0.04, 0.06, 0.72], 0);
     p.rect(x + w - 3.0, y, 3.0, h, colour, 0);
     p.text(x + 12.0, y + 8.0, "BELOW", AMBER);
-    let high = format!("{} m", v.high.max(0));
+    let high = format!("{:.0} m", v.high.max(0.0));
     p.text(x + w - 12.0 - hud::text_width(&high), y + 8.0, &high, GREY);
     let (x0, y0) = (x + ((w - wide) / 2.0).floor(), y + LINE + 14.0);
     let low = v.foot.iter().zip(&v.tops).filter(|f| *f.0).filter_map(|f| f.1.map(|t| t.z)).min().unwrap_or(0);
@@ -188,7 +191,11 @@ impl App {
             return;
         }
         if let Some(v) = self.landing.0.borrow_mut().view(&self.world, b, self.me.fwd, BUDGET) {
-            panel(p, &v, (h.speed * h.speed - h.climb * h.climb).max(0.0).sqrt());
+            // (the radiation readout lay across its last line)
+            let (dose, rate, storm) = (self.rad.0, self.rad.1, self.rad.2);
+            let panes = engine::items::suit_worn(&self.inv).is_some() as usize + engine::items::steam_worn(&self.inv).is_some() as usize;
+            let foot = if hud::radiates(dose, rate, storm) { hud::radiation_y(p.h, storm.is_some(), panes) - 10.0 } else { p.h };
+            panel(p, &v, (h.speed * h.speed - h.climb * h.climb).max(0.0).sqrt(), foot);
         }
     }
 }
@@ -223,7 +230,7 @@ mod tests {
         let mut k = Kept::default();
         let v = see(&w, &mut k, rot * DVec3::Y);
         assert_eq!((v.side, v.spot, v.foot.iter().filter(|f| **f).count()), (33, Some(Spot::Even), 15));
-        assert!((15..=20).contains(&v.high), "{}", v.high);
+        assert!((15.0..=20.0).contains(&v.high), "{}", v.high);
         let rows = |v: &View| (0..v.side).filter(|r| (0..v.side).any(|c| v.foot[(r * v.side + c) as usize])).count();
         assert_eq!((rows(&v), rows(&see(&w, &mut k, rot * DVec3::X))), (5, 3), "up on it is the way looked");
         w.set_block(at(0, 0, 1), BLOCKS.id("stone"));
@@ -235,11 +242,37 @@ mod tests {
         let mut drawn = 0;
         for (_, _, _, w, h) in crate::ui_fit::ui_sizes() {
             let mut p = Paint::new(w, h);
-            panel(&mut p, &v, 5.0);
+            panel(&mut p, &v, 5.0, h);
             assert!(p.out.iter().all(|r| r.xy.iter().all(|c| (-1.0..=1.0).contains(c)) && r.xy[0] > 0.2), "{w} x {h}");
             drawn += !p.out.is_empty() as usize;
         }
         assert!(drawn > 0);
+        // the radiation readout stands clear of it, a storm's line and a suit's pane under it too (it ran into "Straight down", seen 2026-12-26)
+        for (_, _, _, w, h) in crate::ui_fit::ui_sizes() {
+            for (storm, panes) in [(false, 0), (true, 0), (true, 1)] {
+                let mut p = Paint::new(w, h);
+                let rad = hud::radiation_y(h, storm, panes);
+                panel(&mut p, &v, 5.0, rad - 10.0);
+                let (top, foot) = p.out.iter().fold((h, 0.0f32), |(a, b), r| (a.min((1.0 - r.xy[3]) / 2.0 * h), b.max((1.0 - r.xy[1]) / 2.0 * h)));
+                assert!(top >= 15.0 && foot <= rad - 3.0, "{w} x {h}: {top} to {foot}, the readout at {rad}");
+            }
+        }
+    }
+
+    /// High over a small world the height is told in metres, and the view waits until 300 of them.
+    #[test]
+    fn the_height_over_the_ground_is_in_metres() {
+        let w = World::new(768, 256, 1);
+        let p = w.bodies[0].spawn_point();
+        let up = engine::phys::up(&w, p);
+        let mut all = engine::rigid::Bodies::default();
+        let mut see = |m: f64| {
+            let id = all.spawn(IVec3::ONE, vec![BLOCKS.id("ship hull")], p + up * m, DQuat::from_rotation_arc(DVec3::Z, up), false);
+            Kept::default().view(&w, all.get(id).unwrap(), DVec3::X, Duration::from_secs(9)).map(|v| v.high)
+        };
+        let high = see(280.0).unwrap();
+        assert!((high - 280.0).abs() < 4.0, "{high} m told, 280 m up");
+        assert!(see(320.0).is_none(), "shown from under 300 m");
     }
 
     /// What a look at the ground costs: a column, and a frame that has seen it all.
@@ -259,7 +292,7 @@ mod tests {
             let t = Instant::now();
             let v = k.view(&w, all.get(id).unwrap(), DVec3::X, BUDGET).unwrap();
             let mut p = Paint::new(1280.0, 720.0);
-            panel(&mut p, &v, 0.0);
+            panel(&mut p, &v, 0.0, 720.0);
             let ms = t.elapsed().as_secs_f64() * 1e3;
             (first, worst) = if frames == 0 { (ms, 0.0) } else { (first, worst.max(ms)) };
             frames += 1;

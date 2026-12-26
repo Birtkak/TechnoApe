@@ -2630,13 +2630,18 @@ pub fn radiation_y(h: f32, storm: bool, panes: usize) -> f32 {
     over - 6.0 - LINE * if storm { 2.0 } else { 1.0 }
 }
 
+/// Whether the radiation readout stands there: there is a dose, a rate or a storm to tell of.
+pub fn radiates(dose: f32, rate: f32, storm: Option<(bool, u32)>) -> bool {
+    dose >= 0.05 || rate >= 0.05 || storm.is_some()
+}
+
 /// The radiation readout, up right of the core's sign (`ToClient::Radiation`): the dose, mSv, and the rate, mSv a game
 /// hour, yellow, orange from half the sick dose, red past it; under it a solar storm coming or on, its seconds
 /// counted down from `ago` s since it was told. `panes`: how many of a suit's and a steam pack's panes lie there; `left`: where it begins at the
 /// earliest, past the ball of who flies by hand. Nothing while there is no dose, rate or storm to show.
 #[allow(clippy::too_many_arguments)]
 pub fn radiation(p: &mut Paint, dose: f32, rate: f32, storm: Option<(bool, u32)>, ago: f32, t: f32, panes: usize, left: f32) {
-    if dose < 0.05 && rate < 0.05 && storm.is_none() {
+    if !radiates(dose, rate, storm) {
         return;
     }
     let sick = engine::radiation::RAD.sick_msv as f32;
