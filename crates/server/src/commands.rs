@@ -106,14 +106,21 @@ impl Server {
     }
 
     /// A strike's ejecta thrown, at most `MAX_EJECTA` moving in all; the fast ones fly by gravity alone (`fly_ejecta`).
-    pub(super) fn throw_ejecta(&mut self, thrown: &[engine::impact::Thrown]) {
+    /// Those that were thrown. shortcut: the blocks past the limit are gone, until a strike lays them down round itself.
+    pub(super) fn throw_ejecta(&mut self, mut thrown: Vec<engine::impact::Thrown>) -> Vec<engine::impact::Thrown> {
         let moving = self.world.rigid.list.iter().filter(|b| !b.asleep && b.loose.is_none() && b.cells.len() == 1).count();
-        for t in thrown.iter().take(MAX_EJECTA.saturating_sub(moving)) {
+        let room = MAX_EJECTA.saturating_sub(moving);
+        if thrown.len() > room {
+            // (evenly out of all of them: a dig lists its bowl from one side to the other)
+            thrown = (0..room).map(|k| thrown[k * thrown.len() / room].clone()).collect();
+        }
+        for t in &thrown {
             let id = self.throw_body(t);
             if t.v.length() > REST_V {
                 self.flying.push((id, self.tick));
             }
         }
+        thrown
     }
 
     /// The lava bombs among `rigid`'s bodies, after their step: one `BOMB_COOL_M` from the nearest crater's launch
@@ -327,7 +334,7 @@ impl Server {
         for c in &mut self.clients {
             c.link.send(ToClient::Scars(vec![(hit.body, scar)]));
         }
-        self.throw_ejecta(&thrown);
+        let thrown = self.throw_ejecta(thrown);
         self.events.push(Event::Impact { at: hit, radius: radius as f32, joules: engine::impact::energy(s) as f32 });
         self.loft(hit.body, up, heat.dust, heat.steam_kg - near_steam, s, radius);
         if block.is_none() {
@@ -500,7 +507,7 @@ impl Server {
                 self.world.set_block(b, m);
                 changed.push((b, m));
             }
-            self.throw_ejecta(&thrown);
+            let thrown = self.throw_ejecta(thrown);
             // (the count of what was thrown kept for the chat; later ticks' empty lists left out)
             if throw {
                 self.forming[k].c.thrown = thrown;

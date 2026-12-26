@@ -548,7 +548,7 @@ fn luna_in(p: vec3f, d: vec3f, body: u32) -> vec3f {
     if (tca < 0.0 || d2 > m.w * m.w) { return vec3f(0.0); }
     let hit = p + d * (tca - sqrt(m.w * m.w - d2));
     let lit = max(dot(normalize(hit - m.xyz), normalize(g.sun_pos.xyz - hit)), 0.0);
-    return vec3f(0.65) * 0.5 * lit * moon_gain(mi);
+    return vec3f(0.65) * 0.5 * lit * moon_gain(mi) + molten_disc(mi);
 }
 
 @fragment

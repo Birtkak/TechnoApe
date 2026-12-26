@@ -1447,7 +1447,10 @@ pub enum SystemClick {
     Globe,
 }
 pub fn system_click(dots: &[Dot], focus: usize, x: f64, y: f64, large: f64) -> SystemClick {
-    match pick(dots, x, y) {
+    // (what the focused body's disc hides is not clicked through it)
+    let f = dots[focus];
+    let seen: Vec<Dot> = dots.iter().map(|d| if d.z < f.z && (d.x - f.x).hypot(d.y - f.y) + d.r <= f.r { Dot { r: f64::NEG_INFINITY, ..*d } } else { *d }).collect();
+    match pick(&seen, x, y) {
         Some(k) if k == focus && dots[k].r >= large => SystemClick::Globe,
         Some(k) => SystemClick::Focus(k),
         None => SystemClick::Nothing,
@@ -1980,6 +1983,9 @@ mod tests {
         let small = [Dot { r: 20.0, ..d[0] }, d[1]];
         assert_eq!(system_click(&small, 0, 505.0, 405.0, 40.0), SystemClick::Focus(0));
         assert_eq!(system_click(&d, 0, 10.0, 10.0, 40.0), SystemClick::Nothing);
+        let (globe, moon) = (Dot { x: 500.0, y: 400.0, r: 200.0, z: 0.0 }, Dot { x: 560.0, y: 400.0, r: 5.0, z: -9.0 });
+        assert_eq!(system_click(&[globe, moon], 0, 560.0, 400.0, 40.0), SystemClick::Globe, "a moon behind it is not clicked through it");
+        assert_eq!(system_click(&[globe, Dot { z: 9.0, ..moon }], 0, 560.0, 400.0, 40.0), SystemClick::Focus(1), "one before it is");
     }
 
     /// ADR 0351, the review: a scar that comes while body b's picture is on a worker (the scars sent on joining, as

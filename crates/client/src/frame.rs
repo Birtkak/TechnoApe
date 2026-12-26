@@ -410,8 +410,8 @@ impl App {
         // the moon's light: sunlight by its phase seen from the planet, less what the planet hides of the sun
         let (sp, mp, pp) = (sky_m.sun(wt), sky_m.moon(wt).centre, sky_m.planet(wt).centre);
         let phase = 0.5 * (1.0 + (sp - mp).normalize().dot((pp - mp).normalize()));
-        // (a molten one shines by itself too, whatever its phase)
-        let moon = MOON_LIGHT * (phase * (1.0 - sky_m.covered(wt, mp, pp, sky_m.planet_radius))) as f32 + crate::gpu::MOLTEN_LIGHT * self.world.bodies[self.world.moon].blaze() as f32;
+        // (a molten one shines by itself too, whatever its phase, and fainter as far off as another planet)
+        let moon = MOON_LIGHT * (phase * (1.0 - sky_m.covered(wt, mp, pp, sky_m.planet_radius))) as f32 + crate::gpu::MOLTEN_LIGHT * (self.world.bodies[self.world.moon].blaze() * ((mp - pp).length_squared() / (mp - at).length_squared().max(1.0)).min(1.0)) as f32;
         let sun_deg = self.world.up_at(p.pos).dot(sun_at.normalize()).clamp(-1.0, 1.0).asin().to_degrees();
         self.drawn = Drawn {
             chunks: lists.args.len(),
@@ -1377,7 +1377,11 @@ pub(crate) fn far_lights(world: &World, eye: DVec3, sky_c: Vec3, px: f64, ctrs: 
         // `held` body keeps its point till its disc is 6 to 16 px across (`held_px`), so no frame shows neither.
         let b = engine::sky::point_light(r, dist, home_sun / (c - sun).length(), phase, held_px(px, held.get(i) == Some(&true)), dark);
         // a molten world shines by itself, on its night side too (`gpu::MOLTEN_LIGHT`: three full moons' light in orange)
-        let blaze = world.bodies[i].blaze();
+        // (none from Titan's slush; told also while its middle is hidden, as part of its disc still shows)
+        let blaze = if world.bodies[i].cold_melt() { 0.0 } else { world.bodies[i].blaze() };
+        if let Some(s) = slot {
+            far[s][3] = blaze as f32;
+        }
         let hot = if blaze > 0.0 { engine::sky::point_light(r, dist, (3.0 * blaze).sqrt(), 1.0, held_px(px, held.get(i) == Some(&true)), dark) } else { 0.0 };
         // a dark slotless body needs no occlusion test; the rest test the others in place (no list a body: 1024
         // bodies would copy a million balls a frame)

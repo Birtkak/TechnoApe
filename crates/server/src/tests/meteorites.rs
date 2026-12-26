@@ -412,7 +412,7 @@ fn many_strikes_throw_no_more_blocks_than_the_tick_can_move() {
     let up = phys::up(&s.world, pole);
     let t = engine::impact::Thrown { block: BLOCKS.id("stone"), pos: pole + up * 5.0, v: up * 60.0, w: DVec3::ZERO };
     for _ in 0..3 {
-        s.throw_ejecta(&vec![t.clone(); 100]);
+        s.throw_ejecta(vec![t.clone(); 100]);
     }
     assert_eq!((s.world.rigid.list.len(), s.flying.len()), (160, 160), "bugs/2026-12-25_23-44-35: a tick of 102 ms");
 }
