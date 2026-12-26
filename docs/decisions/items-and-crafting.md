@@ -2962,7 +2962,7 @@ Rejected: a rover built of blocks like a ship (no multiblocks for now, and a shi
 second late at the wheel); wheels with a rigid body's contacts (they catch on every block's edge).
 Open: rovers, players and animals pass through one another; no harm from a crash; its boxes cast no traced shadow.
 
-### [draft] Glass takes any lime: limestone, marble or shells (2026-12-26)
+### Glass takes any lime: limestone, marble or shells (ADR 0715, 2026-12-26)
 A bot played three new worlds and stopped at glass in all three: no limestone showed at the ground within 400 m, and the first circuit needs
 glass. Limestone lies 14 to 470 m from ten starts, but under soil, and nothing tells a player where.
 - **Marble rubble** does what limestone does: 4 sand and 1 of it give 3 glass.
@@ -3196,7 +3196,7 @@ Not the developer's call but Claude's, to be judged: the sweep that upgrades had
 Alternatives rejected: a faster conveyor for all (nothing to work towards); a fast sorter and funnel of their own (12 ids, one more thing to
 swap). Open: belts up a slope (underground belts: the belt tunnel, draft, 2026-12-26).
 
-### A belt tunnel, so that lines cross ([draft], 2026-12-26)
+### A belt tunnel, so that lines cross (ADR 0714, 2026-12-26)
 Not the developer's call but Claude's, to be judged. Two lines could not cross, nor one go under a wall, a pipe or a machine: a big factory's belts went a long way round.
 - **One thing, two ends.** `belt tunnel` goes down as a way in along the look; the next one set within reach of a way in that still lacks its way out is that way out, whichever
   way one looks. Two block ids of four turns (439 to 446); both give the one item back.
