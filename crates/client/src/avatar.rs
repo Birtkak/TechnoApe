@@ -36,6 +36,8 @@ impl App {
         if !same {
             // (another body: other ways of seeing, a menu, a shape or a dig held, let go)
             (self.scope, self.mount, self.looking, self.zoomed, self.held) = (None, None, false, false, None);
+            // (the server lets go of the mirror too)
+            self.mirror = None;
             if self.menu.is_some() {
                 self.set_menu(None);
             }

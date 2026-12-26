@@ -1675,23 +1675,26 @@ impl App {
                 self.note(if self.gas_view { "gas overlay on: oxygen green, CO2 dark red, nitrogen light red, argon purple, steam blue, smoke brown, vacuum grey".into() } else { "gas overlay off".into() });
             }
             // mirror building: through the aimed block, then between it and the next, then off
-            "mirror" if self.menu.is_none() && !self.texting() && self.helm.is_none() => {
+            "mirror" if self.menu.is_none() && !self.texting() && !self.hands_away() => {
+                // (while it is on, its panel says what it does and what the key does next: `blueprint::mirror_words`)
                 let say = match (self.mirror, self.aim) {
-                    (None, None) => "Mirror: look at the block in the middle of what you build",
+                    (None, None) => Some("Mirror: look at the block in the middle of what you build"),
                     (None, Some((hit, _))) => {
                         self.mirror = Some(engine::mirror::Mirror::along(hit, edit::look_turn(&self.world, hit, self.me.fwd)));
-                        "Mirror on: its middle is that block. Again: between two blocks"
+                        None
                     }
                     (Some(m), _) if !m.between => {
                         self.mirror = Some(engine::mirror::Mirror { between: true, ..m });
-                        "Mirror on: its middle is between two blocks. Again: off"
+                        None
                     }
                     _ => {
                         self.mirror = None;
-                        "Mirror off"
+                        Some("Mirror off")
                     }
                 };
-                self.notice(engine::notice::Notice::told(engine::notice::Tone::Info, "mirror", say));
+                if let Some(say) = say {
+                    self.notice(engine::notice::Notice::told(engine::notice::Tone::Info, "mirror", say));
+                }
                 self.link.send(ToServer::Mirror(self.mirror));
             }
             // at a ship's helm: stand still beside what is looked at (the server finds what)
@@ -3691,7 +3694,7 @@ impl App {
         // (nor a ship's pilot, whose hands are on the sticks, [draft])
         // (nor the dead: the outline stood behind the death screen; nor in photo mode)
         self.print_frame(p.pos, p.fwd);
-        let idle = self.blue.busy() || self.photo.is_some() || self.spectator || self.drone.is_some() || self.helm.is_some() || self.dead.is_some() || self.rover_in().is_some();
+        let idle = self.blue.busy() || self.hands_away();
         self.aim = if idle { None } else { edit::aim(&self.world, p.pos, p.fwd, AIM_REACH) };
         // a rigid body in front of the aimed block takes the aim (bugs/2026-11-26_14-51-04); shortcut: no outline of
         // its cell yet, the planet's outline goes instead
@@ -3760,12 +3763,19 @@ impl App {
         let thing = self.aim_thing.filter(|_| self.held.is_none() || still);
         let ghost = ghost.filter(|_| thing.is_none());
         let mut plan = self.build_plan();
+        // a mirror left where nothing in reach can lie in it any more is off, not standing there unseen
+        if self.mirror.is_some_and(|m| m.left(&self.world, self.me.pos)) {
+            self.mirror = None;
+            self.notice(engine::notice::Notice::new(engine::notice::Tone::Info, "mirror", "Mirror off", "You left it behind"));
+            self.link.send(ToServer::Mirror(None));
+        }
         // the mirror's other half of what a place would put down
         if let (Some(m), Some((hit, before)), Some(item)) = (self.mirror, self.aim, self.slot_block(self.slot).filter(|_| !self.hammer)) {
             let side = (hit != before && hit.face == before.face).then(|| before.pos - hit.pos);
             let other = m.shape(&Shape::one(before)).map(|s| Block { pos: s.min, ..before }).filter(|b| self.world.block(*b) == AIR);
             plan.extend(other.map(|b| (b, m.block(self.plan_at(before, item).unwrap_or_else(|| edit::facing(&self.world, before, item, self.me.fwd, side))), engine::multiblocks::Holds::Nothing)));
         }
+        let mirror = self.mirror_shown();
         let prints = self.print_lines();
         let lined = std::mem::replace(&mut self.blue.lined, !prints.is_empty()) || !prints.is_empty();
         let gpu = self.gpu.as_ref().unwrap();
@@ -3779,8 +3789,8 @@ impl App {
             _ => None,
         });
         let slots = crate::gpu::SLOTS_MOVED.load(std::sync::atomic::Ordering::Relaxed);
-        if lined || body.is_some() || line.is_some() || self.ghost_body || self.hammer || ghost != self.ghost_of || thing != self.ghost_thing || pile != self.ghost_pile || slots != self.ghost_slots || plan != self.ghost_plan || self.mirror != self.ghost_mirror {
-            self.ghost_mirror = self.mirror;
+        if lined || body.is_some() || line.is_some() || self.ghost_body || self.hammer || ghost != self.ghost_of || thing != self.ghost_thing || pile != self.ghost_pile || slots != self.ghost_slots || plan != self.ghost_plan || mirror != self.ghost_mirror {
+            self.ghost_mirror = mirror;
             (self.ghost_pile, self.ghost_slots) = (pile, slots);
             let colour = crate::settings::outline_colour(&self.settings);
             let mut verts = match (body, thing) {
@@ -3809,7 +3819,7 @@ impl App {
                     .collect(),
             };
             verts.extend(plan.iter().flat_map(|(b, _, holds)| hud::ghost(&self.world, &Shape::one(*b), plan_colour(*holds))));
-            verts.extend(self.mirror.iter().flat_map(|m| hud::mirror_ghost(&self.world, m)));
+            verts.extend(mirror.iter().flat_map(|m| hud::mirror_ghost(&self.world, m)));
             verts.extend(prints);
             verts.truncate(hud::GHOST_MAX);
             gpu.queue.write_buffer(&gpu.ghost_buf, 0, bytemuck::cast_slice(&verts));
