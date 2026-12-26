@@ -613,6 +613,8 @@ pub(crate) struct App {
     pub(crate) stores: crate::stores::State,
     /// What the player did in this world, as last told, and when it was asked for (`tally`).
     pub(crate) tally: Option<engine::tally::Tally>,
+    /// The world's own rules (`rules`).
+    pub(crate) rules: engine::rules::Rules,
     pub(crate) tally_asked: Option<std::time::Instant>,
     /// The alarms from the factories ([draft], alarms.rs).
     pub(crate) alarms: crate::alarms::State,
