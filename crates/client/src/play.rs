@@ -4403,7 +4403,7 @@ impl App {
             let now = Instant::now();
             for o in self.globe.others.iter().filter(|o| o.id != self.globe.id && Some(o.id) != self.watched_id() && !o.name.is_empty()) {
                 let Some(s) = self.seen.get(&o.id).filter(|s| s.hurt < 255) else { continue };
-                let feet = s.at(now).0;
+                let feet = self.seen_feet(s, now);
                 let head = feet + p.up * (engine::phys::EYE + 0.55);
                 let clip = vp * (head - eye).as_vec3().extend(1.0);
                 // shortcut: only one in the camera's own frame (the review: another frame's place needs its transform);

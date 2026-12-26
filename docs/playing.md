@@ -77,7 +77,10 @@ Moved out of CLAUDE.md (principle 15) so a feature's keys do not touch the file 
   everyone, and again at each ten times that. The watts at its top right open the same page for power: made, used, how long the batteries last, and what takes the most.
   "Plan how many" on an item's page: set how many you want a minute with - and +, and it lists the machines that takes, step by step down to the ore, with how many
   of each you have. It goes by the machines you already use; fuel and power are not in it.
-  Off-screen: `acts="1:say:/start compute,6:factory"`, `globe:mode:factory`; `factory:plan:9` the open item's plan at 60 a minute; `factory:0` clicks the first row,
+  "Lay out" at one of its rows ([draft]) puts the machines you still miss in your hand as a blueprint, in a line with chests, belts and sorters: set it down as
+  ghosts, build them, bring one cable to it and fill the chests at its start. Not for fires, sun
+  furnaces and what wants water to cool it, a vacuum pump or another world's air. It can be turned, not flipped: a sorter only gives to its left.
+  Off-screen: `acts="1:say:/start compute,6:factory"`, `globe:mode:factory`; `factory:plan:9` the open item's plan at 60 a minute, `factory:lay:1` its second row laid out; `factory:0` clicks the first row,
   `factory:item:iron ingot` opens an item and `factory:item:power` the power, `factory:span:1` shows its hour, `factory:rows:8` turns the list.
 - Signal lights ([draft]): every machine has a small light on top. Green: it works. Amber, slowly breathing: it waits (nothing to do, or full; a battery or flywheel: nearly empty). Red, blinking twice: it is stuck
   (no power, a missing part, no water). By night they, your lamps, fires and lit windows are seen from the air and from orbit. `glints=0` on the command line leaves all
@@ -506,7 +509,7 @@ Moved out of CLAUDE.md (principle 15) so a feature's keys do not touch the file 
   column a `pressure gauge`; 7 steel plates and a pipe a `pressure tank`. `basket` (7 plant fibre), `hide pack` (a basket in 7 leather), `frame pack`
   (a hide pack, 6 sticks, 2 leather). Steel tools as iron's.
 - Copper armour (ADR 0402): `copper helmet`, `copper chestplate`, `copper leggings`, `copper boots`, each the leather piece and copper plates at a
-  workbench, worn in the armour's four slots down the ape's right, over the clothes (ADR 0481; the inventory's headings and readings are outlines, its click hints show while the pointer is on the mouse outline at its foot). The set takes a third off bites and falling rock. Iron's and steel's (ADR 0480): `iron helmet`,
+  workbench, worn in the armour's four slots down the ape's right, over the clothes (ADR 0481; the inventory's headings and readings are outlines, its click hints and the keys for an item show while the pointer is on the mouse outline at its foot). The set takes a third off bites and falling rock. Iron's and steel's (ADR 0480): `iron helmet`,
   `iron chestplate`, ... and `steel helmet`, ..., the same grids in iron or steel plate; iron's set takes 45 % off, steel's 55 %, as little warmth. Wolves hunt at night in the colder lands:
   stay within 8 m of a burning campfire or furnace (a torch is too small), or behind a wall, or sprint.
 - Steam on your back (ADR 0402): the `steam tank` (a pressure tank, 4 leather, a gauge, a pipe) and the `steam jetpack` (a steam tank, another

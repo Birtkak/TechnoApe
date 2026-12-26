@@ -21,6 +21,8 @@ const LOW: f32 = 0.15;
 /// Sinking faster than this, m/s, under `NEAR_M` m of height, a pilot flying by hand is told.
 const FAST: f32 = 20.0;
 const NEAR_M: f32 = 400.0;
+/// Its engines are as good as off under this, percent.
+const OFF: u8 = 5;
 /// A burner with fuel for less than this is called almost empty, s.
 const LEFT_S: f32 = 60.0;
 /// The strip's place and width: under the compass, clear of the lift-off's checklist and count (`liftoff.rs`).
@@ -163,6 +165,14 @@ fn advice(h: &Helm, [map, jump, out, turn, use_]: [&str; 5]) -> (String, [f32; 4
         Some(Goal::Host(_)) => return ("Next it docks".into(), GREY),
         Some(_) if h.station.is_some_and(|kg| kg >= 1.0) => return ("Next it docks and fills up".into(), GREY),
         _ => {}
+    }
+    // (the computer lands it: "land now" is no help, and engines that stay off on the way down want their why)
+    if h.landing && h.bag.is_none() && h.pad == Pad::Off {
+        let falls = h.climb < -FAST && h.burn < OFF;
+        if falls && h.fuel <= 0.0 {
+            return ("Tanks empty: it cannot brake".into(), RED);
+        }
+        return (if falls { "It brakes late, to save fuel".into() } else { format!("{map}: pick a world   {out}: get out") }, GREY);
     }
     // (while it can still be done)
     if h.last {
@@ -464,8 +474,13 @@ pub(crate) mod tests {
         assert_eq!(say(Helm { beside: Some(Beside::Ground), ..helm() }), "");
         assert_eq!(say(Helm { climb: -30.0, high: 200.0, fuel: 10.0, ..helm() }), "Falling fast: hold Space");
         assert_eq!(say(Helm { climb: -30.0, high: 200.0, steer: Some(Default::default()), ..helm() }), "Falling fast: press V");
-        assert_eq!(say(Helm { climb: -30.0, high: 200.0, landing: true, ..helm() }), "M: pick a world   Shift: get out", "the computer lands it");
+        assert_eq!(say(Helm { climb: -30.0, high: 200.0, landing: true, burn: 40, ..helm() }), "M: pick a world   Shift: get out", "the computer lands it");
         assert_eq!(say(Helm { fuel: 10.0, ..helm() }), "Low fuel: land");
+        // (it said so while the computer was landing it already)
+        let lands = Helm { landing: true, last: true, fuel: 10.0, climb: -90.0, burn: 60, ..helm() };
+        assert_eq!(say(lands), "M: pick a world   Shift: get out");
+        assert_eq!(say(Helm { burn: 1, ..lands }), "It brakes late, to save fuel");
+        assert_eq!(say(Helm { burn: 0, fuel: 0.0, ..lands }), "Tanks empty: it cannot brake");
         assert_eq!(say(Helm { fuel: 10.0, pad: Pad::Stands, ..helm() }), "Low fuel: fill up");
         assert_eq!(say(Helm { to: Some(1), eta: 90.0, fuel: 10.0, ..helm() }), "M: landing   Shift: get up");
         assert_eq!(say(Helm { to: Some(STATION), eta: 90.0, ..helm() }), "Shift: get up");

@@ -226,7 +226,8 @@ impl Server {
         self.draw_of(from, most, to, None)
     }
 
-    /// The filled slots of the holder at `from` that a funnel, a chute or a bucket elevator may draw from: a furnace's out slots; none
+    /// The filled slots of the holder at `from` that a funnel, a chute or a bucket elevator may draw from: a furnace's out slots and the containers it
+    /// gave back (`Furnace::given_back`); none
     /// of a space elevator's hold (what is in it goes up); not what a request chest asks for, a fuel loader's fuel, or the last of
     /// a thing on a pod pad.
     pub(super) fn may_leave(&self, from: Block) -> Vec<usize> {
@@ -237,7 +238,10 @@ impl Server {
         let (pad, kept) = (engine::tether::is_pad(m), self.keeps_fuel(from));
         match self.holds(from) {
             Some(Holds::Chest) => self.chests.get(&key(from)).map_or_else(Vec::new, |v| (self.asks(from)..v.len()).filter(|&k| v[k].is_some() && !(pad && Server::pad_keeps(v, k)) && !(kept && crate::loader::fuel_in(&v[k]))).collect()),
-            Some(Holds::Furnace) => self.furnaces.get(&key(from)).map_or_else(Vec::new, |f| furnace::OUTS.iter().copied().filter(|&k| f.slots.get(k).is_some_and(Option::is_some)).collect()),
+            Some(Holds::Furnace) => self.furnaces.get(&key(from)).map_or_else(Vec::new, |f| {
+                let made = furnace::OUTS.into_iter().filter(|&k| f.slots.get(k).is_some_and(Option::is_some));
+                made.chain(RECIPES.furnace(m).into_iter().flat_map(|d| f.given_back(d, &RECIPES))).collect()
+            }),
             Some(Holds::Shredder) | None => Vec::new(),
         }
     }

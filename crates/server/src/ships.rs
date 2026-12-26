@@ -34,6 +34,10 @@ const AIMED: f64 = 0.15;
 const SOFT: f64 = 6.0;
 /// The most layers it settles higher than it stands, where the ground is uneven.
 const LIFT: i32 = 3;
+/// Under this share of their thrust the engines of a ship that lands, faster than this, m/s, only trim its way, and show no fire: it is seen to fall. (A
+/// strong engine holds a light ship up on less, over a small moon: that fire shows.)
+const TRIMS: f64 = 0.05;
+const FALLS: f64 = 20.0;
 /// How far over the ground a ship draws its legs and ladders up, and from where it lets them down again, m; and how long before it is there, s.
 const GEAR_UP: f64 = 80.0;
 const GEAR_DOWN: f64 = 50.0;
@@ -2197,7 +2201,7 @@ impl Server {
         if !self.tick.is_multiple_of(BURNS_TOLD) {
             return;
         }
-        let now: BTreeMap<u32, u8> = self.ships.iter().filter(|s| !self.bags.contains_key(&s.body)).map(|s| (s.body, (s.flight.burn * 8.0).ceil().clamp(0.0, 8.0) as u8)).filter(|b| b.1 > 0).collect();
+        let now: BTreeMap<u32, u8> = self.ships.iter().filter(|s| !self.bags.contains_key(&s.body)).map(|s| (s.body, if s.landing && s.flight.burn < TRIMS && s.flight.v.length() > FALLS { 0 } else { (s.flight.burn * 8.0).ceil().clamp(0.0, 8.0) as u8 })).filter(|b| b.1 > 0).collect();
         let all = self.tick.is_multiple_of(BURNS_ALL);
         let mut told: Vec<(u32, u8)> = now.iter().filter(|(k, v)| all || self.burns.get(k) != Some(v)).map(|(k, v)| (*k, *v)).collect();
         told.extend(self.burns.keys().filter(|k| !now.contains_key(k)).map(|k| (*k, 0)));

@@ -157,7 +157,7 @@ pub struct Seen {
     pub to: (DVec3, DVec3),
     pub at: Instant,
     pub span: f64,
-    /// Aboard the ship this player is in: the ship's body, and its feet in the ship's cells, from the last place to the new one.
+    /// Aboard a ship under way: the ship's body, and its feet in the ship's cells, from the last place to the new one.
     pub deck: Option<(u32, DVec3, DVec3)>,
     /// Metres its figure has moved in all: its walk clip's time.
     pub strode: f64,
