@@ -33,13 +33,9 @@ MOVES = {
     "fuel works": dict(move=[turning("rolls", range(2, 10), X, (16, 8, 20), 1.6)], fx=[("steam wisp", (9, 30, 21))]),
     "vent turbine": dict(move=[turning("blades", range(4, 9), Y, (16, 7, 16), 0.8)], fx=[("steam", (16, 32, 16))]),
     "geyser turbine": dict(fx=[("steam", (16, 26, 16))]),
-    "steam plant": dict(fx=[("smoke", (8, 98, 80)), ("steam", (24, 98, 80))], light=((12, 24, -6), "ember glow", 0.8)),
     "helium extractor": dict(fx=[("steam wisp", (16, 27, 16))], light=((16, 14, -2), "ember glow", 0.7)),
     "plastic works": dict(fx=[("exhaust", (29, 29, 25))], light=((16, 12, -2), "ember glow", 0.7)),
     "solar furnace": dict(fx=[("steam wisp", (16, 22, 16))], light=((16, 18, 16), "ember glow", 1.0)),
-    "thorium reactor": dict(light=((16, 17, -6), "lamp", 0.8)),
-    "fusion reactor": dict(light=((16, 17, -6), "blue lamp light", 1.2)),
-    "uranium reactor": dict(light=((16, 16, -8), "blue lamp", 0.8)),
     "isotope column": dict(light=((16, 30, -2), "blue lamp lit", 0.6)),
     "flux mast": dict(length=2.4, events=[(0.3, "sparks", (16, 99.5, 16)), (1.5, "sparks", (16, 99.5, 16)), (1.8, "sparks", (16, 99.5, 16))], light=((16, 99.5, 16), "blue lamp light", 0.8)),
     # those that moved already: what comes off them, at the moment their clip strikes
