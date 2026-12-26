@@ -445,6 +445,8 @@ pub(crate) struct App {
     /// When the heartbeat's loop began (hurt from whole), the red edge's beat timed from it; None while well.
     pub(crate) heart_from: Option<Instant>,
     pub(crate) lack: Vec<usize>,
+    /// Why the machine there took nothing at the last click, and when it was (`Game::refused`): its window's line for `REFUSED_S`.
+    pub(crate) refused: Option<(Block, String, Instant)>,
     /// Units of water in the bucket (ADR 0020).
     pub(crate) bucket_water: u32,
     /// The live air where the player stands, as the server last sent it (W3); None on an older map.
@@ -581,7 +583,7 @@ pub(crate) struct App {
     pub(crate) crouch_eye: f64,
     /// A remote server's connection lost (`connect=`): its tries again, and when it was lost (reconnect.rs).
     pub(crate) reconnect: Option<(crate::reconnect::Reconnect, Instant)>,
-    /// The tries a rejoined run had used before it (`rejoin=`), added to its own for the next.
+    /// The tries the joins before this run counted for (`rejoin=`, `reconnect::REJOIN` each).
     pub(crate) rejoin_used: usize,
     /// The first-hour hint showing (tips.rs): its trigger and since when.
     pub(crate) tip: Option<(usize, Instant)>,
