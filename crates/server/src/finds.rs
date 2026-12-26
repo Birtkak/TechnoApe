@@ -11,6 +11,8 @@ const CLEAR_M: f64 = 100.0;
 /// A meteorite is told this long before it strikes, s; and how long after that its crater is looked into.
 const COMING_S: f64 = 30.0;
 const LANDED_S: u64 = 3;
+/// Its crater opens late on a busy machine: it is given up as lost only after this, s.
+const LOST_S: u64 = 60;
 /// Seconds a kind is tried, before the next kind is; and the places looked at in one of them.
 const TRIES: u32 = 12;
 const LOOKS: u64 = 40;
@@ -48,6 +50,10 @@ impl File {
     pub fn sound(mut self, exists: impl Fn(Block) -> bool) -> File {
         let on = |n: &Now| exists(n.told.at) && n.cells.iter().all(|c| exists(c.0)) && n.prize.iter().all(|c| exists(c.0));
         self.now = self.now.filter(on);
+        // (ticks begin anew at a start, and what flew is not saved: given up soon)
+        if let Some(n) = self.now.as_mut().filter(|n| n.due > 0) {
+            n.due = 1;
+        }
         self.shut.retain(on);
         self
     }
@@ -58,6 +64,8 @@ pub(super) struct Finds {
     pub file: File,
     /// Seconds looked in vain for the one that is due.
     tries: u32,
+    /// The one coming was spared (`find_spared`): it broke up.
+    pub broke: bool,
     /// Whose `/find` asks for one now, and which kind.
     pub asked: Option<(u32, Option<Kind>)>,
     /// Whether the clients were told of one last.
@@ -158,6 +166,7 @@ impl Server {
         self.finds.asked = None;
         self.finds.file.made += 1;
         self.finds.file.last = Some(kind);
+        self.finds.broke = false;
         self.finds.file.now = Some(now);
     }
 
@@ -270,11 +279,17 @@ impl Server {
                 self.finds.file.now = Some(now);
                 return;
             }
-            // (it went by, as somebody built there meanwhile, or the server stopped while it flew)
             let hit = Block { pos: now.told.at.pos - glam::IVec3::Z, ..now.told.at };
-            if BLOCKS.solid(self.world.block(hit)) {
+            let broke = std::mem::take(&mut self.finds.broke);
+            if broke || BLOCKS.solid(self.world.block(hit)) {
+                if !broke && self.tick < now.due + LOST_S * TICK_HZ as u64 {
+                    self.finds.file.now = Some(now);
+                    return;
+                }
+                // (lost: the server stopped while it flew)
+                let why = if broke { "It would have struck too near to somebody" } else { "Nothing of it reached the ground" };
                 for c in self.clients.iter().filter(|c| self.world.frame_at(c.phys.pos) == b) {
-                    c.tell(Notice::new(Tone::Info, "find", "The meteorite broke up", "It would have struck too near to somebody"));
+                    c.tell(Notice::new(Tone::Info, "find", "The meteorite broke up", why));
                 }
                 self.next_find(300);
                 return;
@@ -366,7 +381,9 @@ impl Server {
         let (to, look) = if feet.distance(mid) < 25.0 && !floor.is_empty() {
             (heart, out)
         } else {
-            let to = self.world.air_over_ground(at.body as usize, (mid + out * 7.0 - self.world.bodies[at.body as usize].centre).normalize());
+            // (a meteorite has no way in: the second time one stands at its star iron)
+            let off = if feet.distance(mid) < 25.0 { 2.0 } else { 7.0 };
+            let to = self.world.air_over_ground(at.body as usize, (mid + out * off - self.world.bodies[at.body as usize].centre).normalize());
             (self.world.block_centre(to), -out)
         };
         self.put(i, to, look);
