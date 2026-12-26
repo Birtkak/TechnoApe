@@ -936,7 +936,7 @@ and the client takes it as no news (`Book::news`); that also ends the goal card'
 Alternatives rejected: an item row naming the age it ends (the journal already keeps what each ape has done, saved);
 a new message (the empty first word tells the same with no change on the wire).
 
-### Small upgrades for the ape's own body [draft, 2026-12-26]
+### Small upgrades for the ape's own body (ADR 0733, 2026-12-26)
 The developer chose "a small win every 20 to 30 minutes" (2026-12-26); which upgrades, and their prices, are a proposal. Nine
 kinds, 37 steps (`data/boosts.toml`, `engine::boosts`): dig, walk, reach, pick-up, landing, hunger, breath, healing and how long
 tools last. A step opens with a main entry of the journal and is made once in the journal's Upgrades tab from up to four kinds of thing in the pack,
