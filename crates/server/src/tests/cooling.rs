@@ -292,6 +292,30 @@ fn a_chip_fab_takes_power_at_any_side() {
     assert!(s.furnaces[&key(fab)].work > 0.0 && s.elec.share(key(fab)) > 0.0, "it works, slowly: its air is dusty");
 }
 
+/// [draft] Belts feed a chip fab and take its chips at any cell of its body.
+#[test]
+fn belts_feed_and_empty_a_chip_fab_at_its_body() {
+    let mut s = baked();
+    let at = over_land(&s);
+    let fab = at(0, 0, 0);
+    let belts = [(at(-4, 1, 0), "chest"), (at(-3, 1, 0), "conveyor"), (at(-2, 1, 0), "conveyor"), (at(-1, 1, 0), "conveyor"), (at(4, 2, 0), "conveyor"), (at(5, 2, 0), "conveyor"), (at(6, 2, 0), "chest")];
+    put(&mut s, &[(fab, "chip fab"), (at(3, 3, 0), "electric flywheel")]);
+    put(&mut s, &belts);
+    super::funnels::fit(&mut s, &belts.map(|b| b.0));
+    let mut f = Furnace::default();
+    f.slots[engine::furnace::OUT] = stack("chip", 8);
+    s.furnaces.insert(key(fab), f);
+    let mut from = vec![None; items::CHEST_SLOTS];
+    (from[0], from[1], from[2]) = (stack("silicon wafer", 4), stack("gold nugget", 4), stack("plastic", 4));
+    s.chests.insert(key(at(-4, 1, 0)), from);
+    wait(&mut s, 20.0);
+    let got = &s.furnaces[&key(fab)].slots;
+    let n = |i: &str| got.iter().flatten().filter(|x| ITEMS.name(x.item) == i).map(|x| x.n).sum::<u16>();
+    assert!(["silicon wafer", "gold nugget", "plastic"].iter().all(|i| n(i) >= 2), "{got:?}");
+    let chips = s.chests.get(&key(at(6, 2, 0))).into_iter().flatten().flatten().map(|x| x.n).sum::<u16>();
+    assert_eq!(chips, 8, "{got:?}");
+}
+
 /// A chip fab stands in a 4 x 4 x 4 body; one put where that is not free comes back out; dug at any cell it goes whole. In the open air
 /// few chips are good; shut in a room, more; with the air filters it wants at work, nearly all.
 #[test]

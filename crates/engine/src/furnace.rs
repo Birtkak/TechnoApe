@@ -87,6 +87,11 @@ pub fn empties(w: &Work) -> bool {
     ITEMS.get(w.input.0).and_then(|d| d.full.as_ref()).is_some_and(|f| f.1 == w.out.0)
 }
 
+/// Whether a work takes a full bucket, for which any bucket kind that holds the fluid stands (`is_input`).
+pub fn of_a_bucket(w: &Work) -> bool {
+    ITEMS.get(w.input.0).is_some_and(|d| d.full.is_some())
+}
+
 /// Whether `s` is a work's input `item` ([draft], the review: no batch from a part-full bucket). A full bucket's row (the water
 /// bucket, the crude oil bucket) that a work takes whole (`whole`: not one that `empties` it as it goes) is only a full one (or one a
 /// /give made, whose units are not counted, payload 0); and any bucket kind holding a full bucket of the row's fluid stands for it
@@ -328,10 +333,20 @@ impl Furnace {
         let fit = fit.filter(|w| f.assembles || w.inputs().any(|p| of(&has, p.0) + of(stock, p.0) > 0));
         // (the first of the best)
         let best = fit.min_by_key(|w| w.inputs().filter(|p| of(&has, p.0) + of(stock, p.0) < p.1 as u32).count());
-        if !f.assembles && best.is_none_or(|w| w.with.is_none() || w.leaves.is_some()) {
+        if !f.assembles && best.is_none_or(|w| w.with.is_none() || of_a_bucket(w)) {
             return None;
         }
         Some(best.map_or(Vec::new(), |w| w.inputs().map(|(i, n)| (i, ((n * AHEAD).min(ITEMS.stack(i)) as u32).saturating_sub(of(&has, i)) as u16)).filter(|p| p.1 > 0).collect()))
+    }
+
+    /// The input slots that hold a container a work gave back (`Work::leaves`), which a belt may take with what was made ([draft]): one that feeds no work of
+    /// this machine, since any other may just have been brought.
+    pub fn given_back<'a>(&'a self, f: &'a FurnaceDef, r: &'a Recipes) -> impl Iterator<Item = usize> + 'a {
+        // (of a steel bucket of crude the steel bucket)
+        let bucket = |s: Stack| ITEMS.get(s.item).is_some_and(|d| d.melts.is_some());
+        let left = move |w: &Work, s: Stack| w.leaves.is_some_and(|l| l == s.item || of_a_bucket(w) && bucket(s));
+        let back = move |s: Stack| s.payload == 0 && self.runnable(f, r).any(|w| left(w, s)) && !self.runnable(f, r).any(|w| w.inputs().any(|p| feeds(w, s, p.0)));
+        INS.into_iter().filter(move |&k| self.slots.get(k).copied().flatten().is_some_and(back))
     }
 
     /// Takes `n` of `item` from the input slots that hold it, the first one first (`wants` found it there).
@@ -1401,5 +1416,23 @@ mod tests {
         };
         assert_eq!([made("assembler", 1.0), made("industrial assembler", 0.5), made("industrial assembler", 1.0)], [4, 8, 8], "8 wheels are all 64 blades make");
         assert_eq!(made("industrial assembler", 0.25), 4);
+    }
+
+    /// A belt takes the container a work gave back, of whichever bucket kind it was; not one that may just have been brought for another work.
+    #[test]
+    fn what_is_given_back_may_go() {
+        let back = |m: &str, item: &str, payload: u32| {
+            let mut f = Furnace::default();
+            f.slots[IN2] = Some(Stack { payload: payload as _, ..Stack::new(ITEMS.named(item).unwrap(), 1) });
+            let def = RECIPES.furnace(crate::blocks::BLOCKS.id(m)).unwrap();
+            f.given_back(def, &RECIPES).collect::<Vec<_>>()
+        };
+        for (m, item) in [("electrolyser", "oxygen tank"), ("refinery column", "bucket"), ("refinery column", "steel bucket"), ("chemical reactor", "empty tank")] {
+            assert_eq!(back(m, item, 0), [IN2], "{item} out of the {m}");
+        }
+        for (m, item) in [("electrolyser", "empty tank"), ("chemical reactor", "methane tank"), ("refinery column", "crude oil bucket")] {
+            assert!(back(m, item, 0).is_empty(), "{item} stays in the {m}");
+        }
+        assert!(back("refinery column", "steel bucket", 1000).is_empty(), "a full one");
     }
 }
