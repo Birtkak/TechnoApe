@@ -382,6 +382,8 @@ fn holds(m: u16) -> &'static str {
         "robot station" => "Robots go in here",
         "charging bench" => "Tools and suits to charge",
         "fuel loader" => "Fuel for the ship",
+        "cargo loader" => "Cargo for the ship",
+        "cargo unloader" => "Cargo off the ship",
         "pod pad" => "One of each thing you want",
         "balloon burner" => "Wood, charcoal or coal",
         "hydrogen valve" => "Full hydrogen tanks",
@@ -400,7 +402,7 @@ fn holds(m: u16) -> &'static str {
 
 #[test]
 fn a_window_says_what_goes_in() {
-    for n in ["launch gantry", "landing pad", "robot station", "charging bench", "fuel loader", "pod pad", "balloon burner", "hydrogen valve", "supply chest", "request chest", "storage chest", "cargo catcher", "mass driver", "airship engine", "ship life support", "habitat air unit", "space elevator"] {
+    for n in ["launch gantry", "landing pad", "robot station", "charging bench", "fuel loader", "cargo loader", "cargo unloader", "pod pad", "balloon burner", "hydrogen valve", "supply chest", "request chest", "storage chest", "cargo catcher", "mass driver", "airship engine", "ship life support", "habitat air unit", "space elevator"] {
         let m = BLOCKS.id(n);
         assert_ne!(holds(m), "", "{n}");
         // (turned too, and left of the buttons)
@@ -2720,7 +2722,7 @@ impl App {
         for (a, b, n) in moves {
             self.send_items((Holder::Ape, a as u16), (Holder::Ape, b as u16), n);
         }
-        self.lack = lack;
+        self.lack = missing(&self.inv, r, lack);
         self.recipe_view.close();
     }
 
@@ -2829,7 +2831,9 @@ impl App {
         }
         let docked = l.list.iter().chain(&l.favs).find(|v| inside(v.1, p)).map(|v| v.0);
         // (a slot under the window returned above; one beside it, the outer hotbar, still acts)
-        docked.or_else(|| l.spots.iter().find(|s| inside(s.2, p)).and_then(|s| self.slot_at(s.0, s.1)).map(|s| s.item))
+        // (a red cell of the grid: what goes there, so that a key tells how it is made)
+        let missing = |h: Holder, i: u16| self.lack.iter().find(|c| (h, i as usize) == (Holder::Ape, CRAFT_AT + c.0)).and_then(|c| c.1);
+        docked.or_else(|| l.spots.iter().find(|s| inside(s.2, p)).and_then(|s| self.slot_at(s.0, s.1).map(|t| t.item).or_else(|| missing(s.0, s.1))))
     }
 
     /// The recipe window's keys over an item: its recipes, its uses, its recipe pinned (`pins`), or a favourite made or unmade (kept in its file).
@@ -3067,6 +3071,7 @@ impl App {
             if inside(l.out, p) && self.furnace.is_none() {
                 if let Some(r) = RECIPES.matched(&self.inv, self.bench.is_some()).filter(|_| self.lifted.is_none()) {
                     self.window_moved = true;
+                    self.lack.clear();
                     self.link.send(ToServer::Craft { recipe: r.name.clone(), n: if shift { u16::MAX } else { 1 } });
                     self.audio.play("ui.tick", None, 1.0, 1.0, false);
                 }
@@ -3076,7 +3081,15 @@ impl App {
         let spot = l.spots.iter().find(|s| inside(s.2, p)).map(|s| (s.0, s.1));
         match (self.lifted, spot) {
             (None, Some((h, i))) => {
-                let Some(st) = self.slot_at(h, i) else { return };
+                let Some(st) = self.slot_at(h, i) else {
+                    // a red cell of the grid: its thing's recipe, or uses, as from the list
+                    if let Some(item) = self.hovered_item() {
+                        self.audio.play("ui.tick", None, 1.0, 1.0, false);
+                        self.recipe_view.show(item, right);
+                        self.lack.clear();
+                    }
+                    return;
+                };
                 if shift {
                     if let Some(to) = self.across(h, i, st) {
                         self.put_items((h, i), to, st.n);
@@ -3552,7 +3565,7 @@ impl App {
             let lit = inside(b, pointer) && !(self.recipe_view.open && inside(l.win, pointer));
             let on = (h, i as usize) == (Holder::Ape, self.slot);
             // a grid cell the last Fill found nothing for, while it is still empty: red
-            let lacks = h == Holder::Ape && (i as usize) >= CRAFT_AT && self.lack.contains(&(i as usize - CRAFT_AT)) && self.slot_at(h, i).is_none();
+            let lacks = h == Holder::Ape && (i as usize) >= CRAFT_AT && self.lack.iter().any(|c| c.0 == i as usize - CRAFT_AT) && self.slot_at(h, i).is_none();
             // an inset well: darker than the glass, shade along its top, light along its foot; the lit one glows
             if lit && !lacks {
                 edge(p, [b[0] - 2.0, b[1] - 2.0, b[2] + 4.0, b[3] + 4.0], [CYAN[0], CYAN[1], CYAN[2], 0.22]);
@@ -3589,6 +3602,16 @@ impl App {
                     if lit {
                         hover = Some((h, s, b));
                     }
+                }
+            }
+            // what goes in a red cell, faint: the recipe's window is closed by now
+            if let Some(item) = (lacks && st.is_none()).then(|| self.lack.iter().find(|c| c.0 == i as usize - CRAFT_AT).and_then(|c| c.1)).flatten() {
+                let s = Stack::new(item, 1);
+                self.icon(p, s, b[0] + 6.0, b[1] + 6.0, 40.0, season, false);
+                p.rect(b[0] + 1.0, b[1] + 1.0, b[2] - 2.0, b[3] - 2.0, [RED[0], RED[1], RED[2], 0.4], 0);
+                if lit {
+                    // (Ground: no slot holds it)
+                    hover = Some((Holder::Ground, s, b));
                 }
             }
             if let Some(s) = st.filter(|s| s.n > 0) {
@@ -5051,6 +5074,33 @@ fn a_tooltip_says_a_tools_uses_and_not_what_is_seen() {
     // the item list's and the recipe window's (JEI's) say a tool's uses too (bugs/2026-11-30_20-19-30), and no stack
     assert_eq!(tip(Holder::Ground, Stack::new(axe, 1)).as_deref(), Some("Lasts 100 uses"));
     assert_eq!(tip(Holder::Ground, Stack::new(granite, 1)), None);
+}
+
+/// The cells `fill_plan` found nothing for with what goes there. One that could not be cleared names nothing: its thing may well be held.
+fn missing(slots: &[Slot], r: &Recipe, lack: Vec<usize>) -> Vec<(usize, Option<u16>)> {
+    lack.into_iter().map(|k| (k, wanted(r, k).filter(|_| slots[CRAFT_AT + k].is_none()))).collect()
+}
+
+/// What `r` wants in cell `k` of the 3 x 3 grid it is laid in from the top left: the first thing that does, as its picture has it.
+fn wanted(r: &Recipe, k: usize) -> Option<u16> {
+    (k / 3 < r.h && k % 3 < r.w).then(|| r.cells[k / 3 * r.w + k % 3].as_ref()?.first().copied()).flatten()
+}
+
+#[test]
+fn a_cell_fill_found_nothing_for_names_what_goes_there() {
+    // (nothing in the pack: every cell of the flint axe is red, and tells its own thing)
+    let r = RECIPES.named("flint axe").unwrap();
+    let told = |s: &[Slot], r: &Recipe| -> Vec<(usize, Option<&str>)> {
+        missing(s, r, fill_plan(s, r, true).unwrap().1).into_iter().map(|(k, i)| (k, i.map(|i| ITEMS.name(i)))).collect()
+    };
+    let mut s = vec![None; items::SLOTS];
+    assert_eq!(told(&s, r), [(0, Some("flint")), (1, Some("flint")), (3, Some("flint")), (4, Some("plant fibre")), (7, Some("twig"))]);
+    assert_eq!(told(&s, RECIPES.named("flint shovel").unwrap()), [(0, Some("flint")), (3, Some("plant fibre")), (6, Some("twig"))]);
+    // a cell something else lies in with no room to put it by: red, and no word of what may be held all the same
+    items::usable(&s.clone()).for_each(|k| s[k] = Some(Stack::new(ITEMS.named("flint").unwrap(), 1)));
+    s[CRAFT_AT] = Some(Stack::new(ITEMS.named("iron ingot").unwrap(), 1));
+    assert_eq!(told(&s, r)[0], (0, None));
+    assert_eq!((wanted(r, 2), wanted(r, 8)), (None, None));
 }
 
 /// The red of a grid cell, or a pattern's cell, whose item the slots lack.

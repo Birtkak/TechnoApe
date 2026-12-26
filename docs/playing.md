@@ -75,9 +75,9 @@ Moved out of CLAUDE.md (principle 15) so a feature's keys do not touch the file 
   which machines wait for it; and which machines make it and use it, how much each kind: click one to find the nearest. "Too few make it: build more"
   stands there when all that make it work, all of it is used and others still wait. When all your machines together have made and dug 1 000 things a card says so to
   everyone, and again at each ten times that. The watts at its top right open the same page for power: made, used, how long the batteries last, and what takes the most.
-  "Plan how many" on an item's page: set how many you want a minute with - and +, and it lists the machines that takes, step by step down to the ore, with how many
-  of each you have. It goes by the machines you already use; fuel and power are not in it.
-  "Lay out" at one of its rows ([draft]) puts the machines you still miss in your hand as a blueprint, in a line with chests, belts and sorters: set it down as
+  "Plan how many" on an item's page: set how many you want a minute with - and +, and it lists the materials that takes a minute, step by step down to the ore.
+  It goes by the machines you already use; fuel and power are not in it.
+  "Lay out" at the item or at one of its rows ([draft]) puts the machines you still miss for it in your hand as a blueprint, in a line with chests, belts and sorters: set it down as
   ghosts, build them, bring one cable to it and fill the chests at its start. Not for fires, sun
   furnaces and what wants water to cool it, a vacuum pump or another world's air. It can be turned, not flipped: a sorter only gives to its left.
   Off-screen: `acts="1:say:/start compute,6:factory"`, `globe:mode:factory`; `factory:plan:9` the open item's plan at 60 a minute, `factory:lay:1` its second row laid out; `factory:0` clicks the first row,
@@ -466,6 +466,8 @@ Moved out of CLAUDE.md (principle 15) so a feature's keys do not touch the file 
   stack chutes for a longer drop. A whole line, top to bottom: a chest of rubble, a chute, the crusher (its shaft and
   wheel beside it), a chute, a lit campfire with a crucible and charcoal, a chute, a chest: ingots come out with no
   hand on them. Check: `cargo test -p server machines`, `cargo test -p engine shaft`.
+- A windmill turns on Terra alone (at three of four places, 18 m up): no other world has wind enough at its ground, and one that stands still says why when
+  looked at. Venus's clouds let 2.5 % of the sun through to panels, solar furnaces and rovers, Titan's haze 10 % (`sunlight` in data/bodies.toml).
 - The windmill ([draft], `server::wind`), as Create's, built free-form from general blocks plus three of its own: a `windmill
   bearing` (`["PIP", "ISI", "PIP"]`: planks, iron plates, a wooden shaft; a white nacelle) is a shaft part whose axle runs along the
   way you look as you place it; a `windmill blade` (`["A", "S", "A"]`: two aluminium plates on a steel plate, makes 2) is a slim white
@@ -788,6 +790,12 @@ Moved out of CLAUDE.md (principle 15) so a feature's keys do not touch the file 
   A `fuel loader` against the edge of the launch pad (level with it, or on the ground beside a pad laid flush) fills every tank over that pad by itself, four
   canisters or fusion cells a second. Belts and chutes put only fuel into it and take only the empties out. Over its window stands how full the ship is or what is
   missing. (So it does over a robot station, robot chests, a mass driver, a cargo catcher and an air unit: what each needs next, [draft], 2026-12-26; aboard in flight a life support tells how long its oxygen lasts, a robot station whether it mends the ship.) `/give fuel_loader`. Check: `cargo test -p server tests::ships`.
+  **A cargo run** ([draft], 2026-12-26, `server::cargo`): a ship remembers the last two launch pads it left from. At its helm on the second one the match speed key (X) makes
+  it fly between the two by itself, with nobody aboard; the same key stops it, and flying it down anywhere else does too. Get out: a `cargo unloader` against the edge of the
+  pad empties its chests, a `cargo loader` there fills them (belts feed and empty both; four stacks a second each), it waits for a `fuel loader` with fuel beside the pad, and
+  leaves when it is full, or a minute after the last thing was loaded. It comes down on the very cells it stood on. It does not leave with someone in or on it, with something over it, with something on its
+  other pad, or without fuel for both ways (for one way, if a fuel loader stands at the other pad). What it waits for stands over the loaders' windows, and trouble that lasts a
+  minute is told on a card. It carries what lies in chests, fridges and silos. Not for airships, nor for ships too big to land. Check: `cargo test -p server tests::cargo`.
   A larger engine, 3 x 3 x 3 with its interface at the middle of the bottom: 26 `engine frame`s make the `large ship engine` (7.77 MN). It
   flies whole or not at all: lay pads under all of it. A `ship life support` with an oxygen tank in it keeps a closed cabin fit to breathe; `airlock
   hatch`es close it. `fuel tank`s that touch, on any side and in any shape, are one tank: they look like one, fill as one, by the stack, and one dug out leaves
@@ -1097,6 +1105,8 @@ ordinary and `play` builds have no hooks at all.
 - Finding a friend (2026-12-26): everyone on your world is on the compass, a small figure in the colour of their pings; look their way and their name and distance stand under it. K hides them with the waypoints. On the map they are in the list under their world (Land and Travel), with a card and "Make a waypoint". Off-screen `globe:pick:<name>`.
 - Your worlds (2026-12-26): right click a world under Singleplayer (or an arrow key on its row) for its page: click its name to change it, make a copy to try things in (it starts from
   the last save and is a world of its own), or remove it. Delete still asks to remove it straight away.
+- Backups of your worlds (2026-12-26): the first time a new version of the game opens a world, it is set aside as it was (`saves/<world>.backups/`, the last two and one a day for three days). "Bring back" on the world's page makes
+  a world of its own of one; the world as it is now stays. Not for a server's world, which has its own hourly backup.
 - What's new (2026-12-26), on the title screen: what each update brought, a day at a time, the newest first; the row counts the lines that are new since you last looked, and those are green. The lines are in `data/news.toml`: whoever adds something a player will notice adds one.
 - Eating from the pack (2026-12-26): E eats the food of your pack that fills you best without waste, whatever is in hand; again for more. On a flight without gravity E still rolls. Act `meal`.
 - What you pick up (2026-12-26) shows at the bottom right for 4 s: its picture, how many came in, its name and how many you have now; the same thing again adds up. Not in creative, nor what a window moves. Settings, Accessibility, "Show what you pick up" turns it off.
