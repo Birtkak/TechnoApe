@@ -156,10 +156,10 @@ pub fn scald(t: f64, rho: f64) -> Option<Level> {
 }
 
 /// The harms a worn suit keeps off its wearer once it is breathed from (`suit_step`): all of them, but a pressure over what
-/// its joints hold and, without a cooler running, air that scalds.
+/// its joints hold, which gets in through them, and, then or without a cooler running, air that scalds.
 pub fn suit_keeps(s: &crate::items::Suit, payload: u64, pa: f64, harms: &mut Vec<(Harm, Level)>) {
     let cooled = s.cooler > 0.0 && crate::items::suit_left(s, payload).1 > 0.0;
-    harms.retain(|h| h.0 == Harm::Crush && pa > s.holds || h.0 == Harm::Scald && !cooled);
+    harms.retain(|h| h.0 == Harm::Crush && pa > s.holds || h.0 == Harm::Scald && (!cooled || pa > s.holds));
 }
 
 /// How gas `gas` (`gas::SPECIES` order) at partial pressure `pp` Pa stands; None: no effect. Oxygen under 16 kPa

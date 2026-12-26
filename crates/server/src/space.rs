@@ -31,6 +31,8 @@ const TANKER: usize = 4;
 const LOW: f64 = 0.17;
 /// How far round a probe it surveys, m, and the most ore bodies it tells of.
 const PROBE_M: f64 = 800.0;
+/// How uneven the ground 24 m round a first probe may be, m, for the ores by it to count.
+const LEVEL: f64 = 4.0;
 const PROBE_ORES: usize = 8;
 /// How far mission control looks for its gantries, m.
 pub(super) const CONTROL_M: f64 = 96.0;
@@ -1100,8 +1102,8 @@ impl Server {
         }
     }
 
-    /// Where a first probe comes down on body `i`: of some places on the side that faces what it circles, the levellest of those with the most kinds of
-    /// the body's ores within its look (`PROBE_M`): what it maps is what its players came for.
+    /// Where a first probe comes down on body `i`: of some places on the side that faces what it circles, that are dry and level, the levellest of those with
+    /// the most kinds of the body's ores within its look (`PROBE_M`): what it maps is what its players came for. Where none is level, the levellest.
     pub(super) fn landing_site(&self, i: usize) -> DVec3 {
         let b = &self.world.bodies[i];
         let rough = |d: DVec3| {
@@ -1121,10 +1123,10 @@ impl Server {
             let near = (PROBE_M * 0.75 / b.radius).cos();
             ores.iter().filter(|o| o.1.dot(d) > near).map(|o| o.0).collect::<BTreeSet<u16>>().len()
         };
-        let mut best: Vec<(usize, DVec3)> = places.map(|d| (kinds(d), d)).collect();
-        let most = best.iter().map(|x| x.0).max().unwrap_or(0);
-        best.retain(|x| x.0 == most);
-        let d = best.into_iter().map(|x| (rough(x.1), x.1)).min_by(|a, b| a.0.total_cmp(&b.0)).map_or(DVec3::NEG_X, |x| x.1);
+        let dry = |d: DVec3| self.world.fluid_surface(b.centre + d * (b.height(d) + 0.5)).is_none();
+        // (none, or its ground too rough, counts as no ore)
+        let best = places.filter(|d| dry(*d)).map(|d| (d, rough(d))).map(|(d, r)| (if r <= LEVEL { kinds(d) } else { 0 }, r, d));
+        let d = best.min_by(|a, b| (a.1 > LEVEL).cmp(&(b.1 > LEVEL)).then(b.0.cmp(&a.0)).then(a.1.total_cmp(&b.1))).map_or(DVec3::NEG_X, |x| x.2);
         b.stand_point(d)
     }
 

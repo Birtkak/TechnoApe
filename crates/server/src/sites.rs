@@ -18,15 +18,18 @@ pub(super) struct Site {
     search: Option<Search>,
 }
 
+/// How far beside a probe a ship is sent, m.
+const OFF_PROBE: f64 = 24.0;
+
 /// Where each pilot last set off from on each body, as the way there from its middle in its own frame.
 pub(super) type Left = BTreeMap<(String, u16), DVec3>;
 
 impl Server {
-    /// The ship of client i at `p` sets off: a later trip back to this body on which nobody picks a place ends here.
-    pub(super) fn sets_off(&mut self, i: usize, p: DVec3) {
+    /// The ship flown by player `name` at `p` sets off: a later trip back to this body on which nobody picks a place ends here.
+    pub(super) fn sets_off(&mut self, name: String, p: DVec3) {
         let here = self.world.near(p);
         if let Some(d) = (p - self.world.bodies[here].centre).try_normalize().filter(|_| !self.world.bodies[here].gas) {
-            self.left.insert((self.clients[i].player.name.clone(), here as u16), d);
+            self.left.insert((name, here as u16), d);
         }
     }
 
@@ -34,7 +37,12 @@ impl Server {
     /// beside the probe, where the supply pods come down.
     pub(super) fn known_place(&self, i: usize, to: u16) -> Option<(DVec3, &'static str)> {
         let back = self.left.get(&(self.clients[i].player.name.clone(), to)).map(|d| (*d, "Lands where you left from."));
-        let probe = || self.beacon(to).map(|b| ((self.world.block_centre(b) - self.world.bodies[to as usize].centre).normalize(), "Lands beside the probe."));
+        // (a hull's room off it, so that where nothing round is even the ship does not come down on the probe itself)
+        let probe = || {
+            let b = self.beacon(to)?;
+            let d = self.world.block_centre(b) - self.world.bodies[to as usize].centre;
+            Some(((d + d.normalize().any_orthonormal_vector() * OFF_PROBE).normalize(), "Lands beside the probe."))
+        };
         back.or_else(probe)
     }
 

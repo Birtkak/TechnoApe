@@ -1125,11 +1125,11 @@ came straight down stood level on 48 % of Callisto, 37 % of Rhea, 33 % of Phoebe
 sank to the bed. Even ground lay within 48 m of nearly every one of those places (Hyperion 90 %).
 
 - A way down without a place picked takes the one under it as its `aim`, so `sites` moves it to the nearest even ground, as a picked one. Its pilot sees the place on the map.
-- Naming a world alone (`Fly here`) means the place its pilot last set off from there, told as "Lands where you left from."; the first time on a body with a probe, beside the
+- Naming a world alone (`Fly here`) means the place its pilot last set off from there, told as "Lands where you left from."; the first time on a body with a probe, 24 m beside the
   probe, where the supply pods come down (`Server::known_place`). Before, a trip home ended anywhere on Terra. Only while the trip can also be paid for as if that place had been picked;
   else, and on bodies with neither, where the way in ends. A place picked on the map counts over it. Saved by name (`left`), no format change.
 - `landing::Top` knows every liquid: lava is never even ground, a sea of methane is a sea; a ship floats on whatever liquid it comes down on.
-- The first probe looks for a place with the most kinds of the body's ores within 600 m of it among 256 places on the side facing its planet, then for the levellest of them,
+- The first probe looks for a place with the most kinds of the body's ores within 600 m of it among 256 dry and level ones (4 m) on the side facing its planet, then for the levellest,
   and tells of the nearest body of each ore before a second of any. On Luna it was the levellest place alone, with whatever lay there.
 
 ### Engines count where they stand, mildly, and the pilot sees it on the pad (ADR 0614, 2026-12-23)

@@ -117,7 +117,9 @@ fn a_ship_nobody_gave_a_place_lands_on_even_ground() {
     // a place that is no ground to stand on, with some by it
     let steep = (0..2000).map(|k| DVec3::new((k as f64 * 0.37).cos(), (k as f64 * 0.37).sin(), (k as f64 * 0.61).sin()).normalize()).find(|d| { let (at, what) = look(&s, *d); what == Spot::Even && off(at, *d) > 15.0 }).expect("a slope");
     let ship = s.ships[0].body;
-    let at = b.centre + steep * (b.radius + engine::ship::CLEAR + 1500.0);
+    // (from as high as a trip to a world ends)
+    let high = engine::ship::CLEAR - 500.0;
+    let at = b.centre + steep * (b.radius + high);
     let by = at - std::mem::replace(&mut s.world.rigid.get_mut(ship).unwrap().pos, at);
     s.clients[0].phys.pos += by;
     (s.ships[0].landing, s.ships[0].flight.v, s.ships[0].launch, s.ships[0].flew) = (true, DVec3::ZERO, Default::default(), true);
@@ -149,10 +151,15 @@ fn a_trip_without_a_place_ends_at_ones_base_or_probe() {
     };
     let (aim, said) = go(&mut s, ToServer::Bound(Some(luna)));
     assert_eq!(aim.map(|a| a.0), Some(luna));
-    assert!(aim.unwrap().1.distance(there(&s, probe)) < 1e-9 && said.iter().any(|t| t.contains("beside the probe")), "{said:?}");
-    // (it set off from home, and that is remembered)
+    assert!((aim.unwrap().1.distance(there(&s, probe)) * s.world.bodies[luna as usize].radius - 24.0).abs() < 1.0 && said.iter().any(|t| t.contains("beside the probe")), "{said:?}");
+    // (it sets off from home, and that is remembered)
+    let left = up(&s);
+    assert!(s.known_place(0, 0).is_none());
+    while !s.ships[0].launch.rising() {
+        run(&mut s, 0.5);
+    }
     let home = s.known_place(0, 0).expect("where it set off from").0;
-    assert!(home.angle_between(up(&s)) * s.world.bodies[0].radius < 20.0);
+    assert!(home.angle_between(left) * s.world.bodies[0].radius < 20.0);
     let base = DVec3::new(-0.2, 0.9, 0.3).normalize();
     s.left.insert((s.clients[0].player.name.clone(), luna), base);
     let (aim, said) = go(&mut s, ToServer::Bound(Some(luna)));

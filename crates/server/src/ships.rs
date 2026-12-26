@@ -1076,9 +1076,6 @@ impl Server {
         }
         // (already over the place: it only lands)
         let dir = dir.filter(|d| self.ships[k].launch.stands() || self.ships[k].dock != Dock::Away || to != Some(here as u16) || self.aside(here, p, *d) > BESIDE);
-        if self.ships[k].launch.stands() {
-            self.sets_off(i, p);
-        }
         let known = to.filter(|t| dir.is_none() && *t as usize != here && Goal::of(*t) == Goal::Body(*t)).and_then(|t| self.known_place(i, t));
         let mut s = self.ships[k].clone();
         let line = match to.map(Goal::of) {
@@ -1105,13 +1102,13 @@ impl Server {
             Some(Goal::Body(t)) if (t as usize) < self.world.bodies.len() => {
                 let mut dir = dir;
                 let mut plan = self.world.rigid.get(s.body).map(|b| self.to_body(&s, b, t as usize, dir, self.clients[i].creative));
-                // (the place it knows there, unless what that may cost leaves too little to come home on; what is said is of the trip alone, for an orbit
-                // passes over any place)
+                // (the place it knows there, unless what that may cost leaves too little to come home on)
                 if let (Some(Ok(p)), Some((d, say)), false) = (&mut plan, known, s.craft.orbit) {
                     let there = self.world.rigid.get(s.body).map(|b| self.to_body(&s, b, t as usize, Some(d), self.clients[i].creative));
-                    if there.is_some_and(|q| q.is_ok_and(|q| q.to == p.to && (q.say.is_empty() || !p.say.is_empty()))) {
+                    if let Some(Ok(q)) = there.filter(|q| q.as_ref().is_ok_and(|q| q.to == p.to && (q.say.is_empty() || !p.say.is_empty()))) {
                         dir = Some(d);
-                        p.say = format!("{} {say}", p.say).trim_start().into();
+                        // (what the way there takes, so nobody brings too little for the way back)
+                        p.say = format!("{} {say}", q.say).trim_start().into();
                     }
                 }
                 // (a trip refused leaves the one it is on)
@@ -2179,9 +2176,14 @@ impl Server {
             self.cross(s, body);
             return 0.0;
         }
+        let stood = s.launch.stands();
         if self.count_down(s, body) {
             return 0.0;
         }
+        if let Some(name) = pilot.filter(|_| stood).map(|c| c.player.name.clone()) {
+            self.sets_off(name, body.pos);
+        }
+        let (world, pilot) = (&self.world, s.pilot.and_then(|r| self.clients.iter().find(|c| c.player.id == r)));
         // (an airship comes down when it is left by all)
         let floats = self.bags.contains_key(&s.body);
         if floats {
@@ -2254,7 +2256,9 @@ impl Server {
         // (or picked to land elsewhere on it)
         let aside = s.aim.is_some_and(|a| a.0 as usize == near && high > ship::CLEAR * 0.7 && self.aside(near, p, a.1) > BESIDE);
         let caught = s.auto.is_some_and(|a| matches!(a.leg, Leg::Catch | Leg::Down));
-        if !caught && (up_there.is_some() || s.landing && !floats && !s.craft.orbit && !world.bodies[near].gas && (high > FAR_UP || aside)) {
+        // (nor given any place yet, as after a trip to a world by its name alone, which ends right over wherever it came in)
+        let nowhere = s.aim.is_none_or(|a| a.0 as usize != near) && high > ship::CLEAR * 0.7;
+        if !caught && (up_there.is_some() || s.landing && !floats && !s.craft.orbit && !world.bodies[near].gas && (high > FAR_UP || aside || nowhere)) {
             let off = world.to_inertial(p) - world.pose(near, world.time).centre;
             s.spot = up_there.is_none().then(|| {
                 let from_it = self.berth(s, body).is_some_and(|b| b.at.distance(p) < 2000.0);
@@ -2262,7 +2266,7 @@ impl Server {
             });
             // (where nobody picked a place: the one it comes down on, which `sites` moves to the nearest even ground. Half of all places on the moons
             // are too steep to stand on, and some are lava)
-            s.aim = s.aim.or(s.spot.map(|d| (near as u16, (d - world.bodies[near].centre).normalize())));
+            s.aim = s.aim.filter(|a| a.0 as usize == near).or(s.spot.map(|d| (near as u16, (d - world.bodies[near].centre).normalize())));
             s.cross = Some(Crossing { from: near as u16, to: near as u16, off, gone: 0.0, all: ship::hop(kind_of(&body.cells)) });
             (s.auto, s.ends) = (None, None);
             return 0.0;
