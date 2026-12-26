@@ -61,10 +61,11 @@ impl Server {
         if keeps_air && holds_none(self) {
             return "Needs an oxygen tank with oxygen in it".into();
         }
-        // (an air unit and a catcher work on more than half their power; a station sends robots while it has a charge for one)
+        // (an air unit and a catcher work on more than half their power; a station sends robots while it has a charge for one, and
+        // says itself how much it lacks)
         let share = self.elec.shares_at(k);
         let enough = (keeps_air || luna::is_catcher(m)) && share.is_some_and(|s| s > 0.5) || robots::is_station(m) && self.bots.store(b) >= BATTERY;
-        if let Some((why, item)) = self.stands_still(b).filter(|w| !(enough && matches!(w.0, Why::NoPower | Why::Slow))) {
+        if let Some((why, item)) = self.stands_still(b).filter(|w| !(enough && matches!(w.0, Why::NoPower | Why::Slow) || robots::is_station(m) && w.0 == Why::NoInput)) {
             return why.needs((item != 0).then(|| ITEMS.name(item)));
         }
         match () {
@@ -107,6 +108,9 @@ impl Server {
 
     /// The robots at home in the station at `b`, its store, and the robot chests they serve.
     fn station_line(&mut self, b: Block) -> String {
+        if let Some(l) = self.bots.lack(key(b)) {
+            return if l.item == robots::item_of(robots::Kind::Builder) { "Needs builder robots: blocks are laid out to build".into() } else { format!("Needs {} more {} in its chests", l.n, ITEMS.name(l.item)) };
+        }
         self.robot_nets();
         let home = self.chests.get(&key(b)).map_or(0, |s| robots_in(s));
         let (chests, away) = self.bots.net_at(b).map_or((0, 0), |n| (n.chests.len(), self.away_from(n)));

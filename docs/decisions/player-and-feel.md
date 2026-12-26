@@ -1606,6 +1606,16 @@ not judged by the developer yet.
 - What one machine makes a minute stands in its recipe and in its window (at full power there), so how many are needed can be planned.
 - On the wire: `Overview::parts`, for the round that joins it.
 
+### Robots say what they lack ([draft], 2026-12-26)
+A blueprint of hundreds of blocks stopped half way with no word: the robots lay at home, and only counting chests told that conveyors had run out. Claude's
+choice in the swarm round, not judged by the developer yet.
+- It is a reason like any machine's (`Why::NoInput` with the block), so the Factory view, the panel and the light of the station all have it, and the item's
+  page lists it under what it holds up. No new screen, nothing on the wire.
+- Told by one station a network, the one nearest to most of the blocks that wait, of the thing it lacks most of, and before the chests run out: what is
+  laid out less what the chests and the robots hold. Its window has the number. Counted 2,048 blocks each half second, so the biggest plan takes half a minute.
+- A station with cargo robots alone asks for builder robots when something is laid out in its reach, also what a hand is to fill.
+- Not told: a request chest nobody can fill, as those stand empty by design, and blocks out of every station's reach.
+
 ### A card when the machines have made a thousand things (ADR 0725, 2026-12-26)
 The developer wants to feel the impact of huge factories (2026-12-23), and nothing marked how far one had come. Claude's choice, not judged yet.
 - Everyone gets one card when all machines on all worlds together have made 1 000, 10 000, 100 000 things (what drills dig is in it) and so on to a
