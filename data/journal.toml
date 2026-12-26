@@ -1781,6 +1781,7 @@ text = "Wall in a room, wire a habitat air unit (1,000 W) inside it or in its wa
 known_by = ["have:habitat air unit"]
 group = "space"
 at = [0, 0]
+points_at = ["falling-rocks"]
 
 [[entry]]
 name = "falling-rocks"
