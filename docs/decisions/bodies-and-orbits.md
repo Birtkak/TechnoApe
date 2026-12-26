@@ -824,7 +824,7 @@ windows or delta-v; nobody waits for real hours. Which satellites, and every num
   probe and the gantries' destinations, after the rest; 1 and 2 still read). (Its button is the map's now: player-and-feel.md, "Mission control is a view of the map".)
 - Not done: satellites are not recorded in replays.
 
-### Ships go back and forth by themselves [draft, 2026-12-26]
+### Ships go back and forth by themselves (ADR 0744, 2026-12-26)
 The developer (2026-12-23): late in the game "ships landing and leaving every couple of minutes", and cheap; on 2026-12-26: "SWARM IMPROVE THE GAME". The rest is
 Claude's pick, for the developer to judge (`server::cargo`).
 - **Taught by flying it once.** There is no timetable and no screen: a ship knows the last two launch pads it left from, and one key at the helm (match speed's, which does
