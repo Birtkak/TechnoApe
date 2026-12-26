@@ -740,6 +740,11 @@ pub struct Server {
     /// World clock at the last tick the meteorite falls looked, [draft] (`sky_falls`): a fall whose moment lies between
     /// it and this tick's comes now. None until the first tick.
     fall_t: Option<f64>,
+    /// The world clock at the last tick the showers looked (`showers`), and the player whose `/fall` asks for one now.
+    shower_t: Option<f64>,
+    shower_asker: Option<u32>,
+    /// The showers being sent (`skyfall::Shower`).
+    showering: Vec<skyfall::Shower>,
     /// The falls on their way or forming, by the cell they were foreseen to strike, and the tick they are forgotten:
     /// their numbers are not said to everyone (`quiet_at`); who saw one is told where it fell (`tell_fall`).
     quiet: Vec<(Block, u64)>,

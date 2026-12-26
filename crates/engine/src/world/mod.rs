@@ -221,6 +221,9 @@ pub const IRON_CRATERS: u8 = 42;
 /// The generation of the round begun 2026-12-26: the ground itself is as at `KIND_START` until something asks for it. Who changes new worlds' ground
 /// in that round names a constant of its own, equal to this one, and asks for that, so one that comes too late moves to the next number by itself.
 pub const SWARM_1: u8 = 43;
+/// The generation of more vents on Venus and more moving faults and cracks on the other worlds (`vents::on`, `quakes::Row::more`; the developer, 2026-12-26:
+/// "is environment on alien worlds harsh enough"). They are marked from the start, so an older world keeps what it has.
+pub const HARSH: u8 = SWARM_1;
 /// The block grid's warp of a world of generation `gen` (`Body::warp`): the save and the welcome carry the
 /// generation, so the grid follows from it.
 pub fn grid_warp(gen: u8) -> f64 {

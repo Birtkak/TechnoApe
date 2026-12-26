@@ -497,7 +497,7 @@ struct Probe<'a> {
 /// foot holds its own hollows alone (`Body::with_map` drops any other).
 fn vents_on(b: &Body, face: u8) -> Vec<(f64, f64, f64)> {
     let Some(map) = b.map() else { return Vec::new() };
-    let all = crate::geysers::of_map(map).into_iter().map(|j| j.mouth).chain(crate::vents::of(map).into_iter().map(|v| v.dir));
+    let all = crate::geysers::of_map(map).into_iter().map(|j| j.mouth).chain(crate::vents::of(map, b.gen).into_iter().map(|v| v.dir));
     let feet = b.craters().iter().filter(|c| c.face == face).map(|c| (c.at.0, c.at.1, hollows::VENT.max(c.v.radius as f64 + 4.0)));
     all.map(|d| b.locate(d)).filter(|q| q.0 == face as usize).map(|q| (q.1, q.2, hollows::VENT)).chain(feet).collect()
 }

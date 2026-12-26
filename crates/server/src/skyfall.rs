@@ -3,12 +3,29 @@
 use engine::notice::{Notice, Tone};
 use super::*;
 use engine::meteorites as mf;
+use engine::same::Same;
 
 /// A fall's strike is quiet within this many metres of where it was foreseen (`quiet_at`).
 const QUIET_M: f64 = 32.0;
 /// Flights foreseen for one slot's fall at the most (each some 10 000 steps on the tick thread); a slot whose
 /// first places all miss has none.
 const MAX_FLIGHTS: u32 = 3;
+/// The most meteorites on their way at once that a shower adds to.
+const MOST_COMING: usize = 10;
+
+/// A shower being sent: whose, where they stood, when it was due, and its meteorites still to send. One a tick (`send_one`): each flight is foreseen on the
+/// tick thread, some 8 ms, and five at once would hold it up.
+pub(super) struct Shower {
+    who: u32,
+    body: usize,
+    feet: DVec3,
+    begun: u64,
+    rocks: std::collections::VecDeque<engine::strikes::Rock>,
+    /// How far from `feet` the nearest comes down, and where; and how many are sent.
+    near: Option<(f64, DVec3)>,
+    sent: usize,
+}
+
 /// A level 0 chunk's diagonal, 32 cells a side (`built_near`).
 const CHUNK_REACH: f64 = 56.0;
 
@@ -73,6 +90,121 @@ impl Server {
                     )));
                 }
                 return;
+            }
+        }
+    }
+
+    /// The showers on worlds without air (`engine::strikes`): each walker's own, told as it sets out. Only to who is out under the open sky on
+    /// foot or in a rover, and never to who is away.
+    pub(super) fn showers(&mut self) {
+        let t1 = self.world.time;
+        let t0 = self.shower_t.replace(t1).unwrap_or(t1);
+        let asker = self.shower_asker.take();
+        if self.warp > 1 {
+            return;
+        }
+        self.send_one();
+        for i in 0..self.clients.len() {
+            let c = &self.clients[i];
+            let (id, asked) = (c.player.id, asker == Some(c.player.id));
+            let b = self.world.frame_at(c.phys.pos);
+            let Some(row) = self.world.rows.get(b).filter(|_| self.world.loaded(b)).and_then(|r| engine::strikes::row(&r.name)) else { continue };
+            let Some(k) = row.due(self.seed, id, t0, t1).or(asked.then_some(self.tick)) else { continue };
+            // (`shade` is looked at only for who can be hurt)
+            let out = !c.spectator && !c.creative && c.vitals.dead.is_none() && c.avatar.is_none() && c.aboard.is_none() && !c.aired && !c.in_hull && c.shade[1] > 0.2;
+            let low = (c.phys.pos - self.world.bodies[b].centre).length() - self.world.bodies[b].height((c.phys.pos - self.world.bodies[b].centre).normalize_or_zero()) < 30.0;
+            if (out || asked) && low {
+                let (feet, rocks) = (c.phys.pos, row.shower(self.seed, id, k).into());
+                self.showering.push(Shower { who: id, body: b, feet, begun: self.tick, rocks, near: None, sent: 0 });
+            }
+        }
+    }
+
+    /// The next meteorite of the first shower being sent, if its place is clear (`untouched`); after its last its walker is told.
+    fn send_one(&mut self) {
+        let Some(mut s) = (!self.showering.is_empty()).then(|| self.showering.remove(0)) else { return };
+        if let Some(rock) = s.rocks.pop_front() {
+            if let Some(at) = (self.meteors.len() < MOST_COMING).then(|| self.drop_rock(&s, &rock)).flatten() {
+                s.sent += 1;
+                let far = at.distance(s.feet);
+                if s.near.is_none_or(|n| far < n.0) {
+                    s.near = Some((far, at));
+                }
+            }
+        }
+        if !s.rocks.is_empty() {
+            return self.showering.insert(0, s);
+        }
+        let (Some((_, at)), Some(cl)) = (s.near, self.clients.iter().find(|c| c.player.id == s.who)) else { return };
+        let (warn, feet) = (engine::strikes::STRIKES.warn_s, cl.phys.pos);
+        let title = format!("{} in {warn:.0} s", if s.sent > 1 { "Meteorites" } else { "Meteorite" });
+        let todo = if at.distance(feet) < 30.0 {
+            "Right where you are: get out of the red ring".to_string()
+        } else {
+            format!("{} of you: stay out of the red rings", mf::way(self.world.bodies[s.body].centre, feet, at))
+        };
+        cl.tell(Notice::new(Tone::Bad, "meteorite", title, todo));
+    }
+
+    /// Meteorite `r` of shower `s` sent down, and where it will land; None when that place is not clear.
+    fn drop_rock(&mut self, s: &Shower, r: &engine::strikes::Rock) -> Option<DVec3> {
+        let p = &*engine::strikes::STRIKES;
+        let body = self.world.bodies[s.body].clone();
+        let up = (s.feet - body.centre).normalize();
+        let (north, east) = mf::north_east(up);
+        let (sin, cos) = r.way.sin_cos_same();
+        let dir = (up + (north * cos + east * sin) * (r.far / body.radius)).normalize();
+        let (hit, _) = edit::aim(&self.world, body.centre + dir * (body.height(dir).max(body.radius) + 40.0), -dir, 400.0)?;
+        let at = self.world.block_centre(hit);
+        if hit.body as usize != s.body || self.world.fluid_surface(at + dir).is_some() || !self.untouched(s.body, at, p.clear_m) {
+            return None;
+        }
+        let (n, e) = mf::north_east(dir);
+        let (sin, cos) = r.from.sin_cos_same();
+        let g = self.world.gravity(at).length().max(0.1);
+        let strike = r.strike(g, engine::impact::ground_strength(&self.world, hit), body.radius);
+        let secs = p.warn_s + r.after - (self.tick - s.begun) as f64 / TICK_HZ;
+        let (hit, ..) = self.launch_meteor(hit, n * cos + e * sin, strike, secs).ok()?;
+        let at = self.world.block_centre(hit);
+        // (what it really meets, a hill on its way, is asked again)
+        if !self.untouched(s.body, at, p.clear_m) {
+            self.meteors.pop();
+            self.events.pop();
+            return None;
+        }
+        self.quiet.push((hit, self.tick + ((secs + 90.0) * TICK_HZ) as u64));
+        Some(at)
+    }
+
+    /// Whether nothing built, dug or parked is within `clear` m of `p` on body `b`: any cell not as the world made it counts.
+    fn untouched(&self, b: usize, p: DVec3, clear: f64) -> bool {
+        let at = |face: u8, pos: glam::IVec3| self.world.block_centre(Block { body: b as u16, face, pos });
+        let parked = self.world.rigid.list.iter().filter(|r| r.loose.is_none() && !r.debris).map(|r| r.pos).chain(self.rovers.list.iter().filter(|r| r.seats.iter().all(Option::is_none)).map(|r| r.at.pos));
+        // (a ship's middle, and half a huge one's length)
+        parked.into_iter().all(|q| q.distance(p) > clear + 30.0)
+            && self.world.edits.iter().filter(|(k, _)| k.body as usize == b).all(|(k, m)| {
+                m.keys().next().is_none_or(|q| at(k.face, *q).distance(p) > clear + CHUNK_REACH) || m.keys().all(|q| at(k.face, *q).distance(p) > clear)
+            })
+    }
+
+    /// A meteorite struck a world without air at `mid`, its crater `radius` m in radius: whoever stands near is hurt by what it flings, unless a roof
+    /// keeps it off; in the crater itself nobody lives.
+    pub(super) fn struck_near(&mut self, body: usize, mid: DVec3, radius: f64) {
+        for k in 0..self.clients.len() {
+            let c = &mut self.clients[k];
+            let far = c.phys.pos.distance(mid);
+            let harm = engine::strikes::harm(far, radius);
+            if harm == 0 || c.creative || c.spectator || c.avatar.is_some() || c.aboard.is_some() || c.vitals.dead.is_some() || self.world.frame_at(c.phys.pos) != body || far > radius && c.shade[1] <= 0.2 {
+                continue;
+            }
+            let name = if c.player.name.is_empty() { "?".to_string() } else { c.player.name.clone() };
+            c.inv_dirty = true;
+            let n = if far < radius { harm } else { items::armoured(&c.slots, harm, &mut c.kept) };
+            if c.vitals.hurt(n, || format!("{name} was struck by a meteorite")) {
+                if let Some(line) = c.vitals.dead.clone() {
+                    self.died(&line);
+                    self.say(line);
+                }
             }
         }
     }

@@ -69,6 +69,7 @@ mod sharp;
 mod site;
 mod settings_ui;
 pub mod sprite;
+mod strikes;
 mod sunkeep;
 mod sim;
 mod sys;

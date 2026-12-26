@@ -25,6 +25,9 @@ pub struct Row {
     pub cracks: usize,
     #[serde(default)]
     pub crack_m: f64,
+    /// How many more slips and cracks a world has from generation `world::HARSH` on.
+    #[serde(default)]
+    pub more: [usize; 2],
 }
 
 #[derive(Deserialize)]
@@ -49,7 +52,7 @@ pub fn parse(text: &str) -> Result<Vec<Row>, String> {
         if !(r.strength[0] > 0.0 && r.strength[0] <= r.strength[1] && r.strength[1] <= 1.0) || r.name.is_empty() {
             return bad("strength is the weakest and the strongest, over 0 to 1, and it has a name");
         }
-        if r.slips > 24 || r.cracks > 24 || r.slips > 0 && !(0.5..=6.0).contains(&r.slip_m) || r.cracks > 0 && !(2.0..=12.0).contains(&r.crack_m) {
+        if r.slips + r.more[0] > 24 || r.cracks + r.more[1] > 24 || r.slips == 0 && r.more[0] > 0 || r.cracks == 0 && r.more[1] > 0 || r.slips > 0 && !(0.5..=6.0).contains(&r.slip_m) || r.cracks > 0 && !(2.0..=12.0).contains(&r.crack_m) {
             return bad("at most 24 slips and cracks, 0.5 to 6 m and 2 to 12 m deep");
         }
     }
