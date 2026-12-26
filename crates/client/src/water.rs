@@ -264,16 +264,37 @@ impl WaterMesh {
         world.water.wet(t) || self.falls.contains_key(&t) && !self.far.contains_key(&t) || self.lava.as_ref().is_some_and(|l| l.binary_search(&t).is_ok())
     }
 
-    /// Whether the water of column `c` lies in under a roof: a ceiling over it and over the water two columns off all round, as
-    /// what stands under a bridge or at a hall's mouth has the sky's light yet. A crown's leaves are no roof.
-    fn roofed(&self, world: &World, c: Col) -> bool {
-        let under = |c: Col| {
-            self.surf.get(&c).is_none_or(|s| {
-                let soft = || engine::blocks::BLOCKS.get(world.block(engine::world::Block { body: c.body(), face: c.face(), pos: glam::IVec3::new(c.i(), c.j(), s.4 as i32) })).is_some_and(|d| d.soft);
-                s.4 != f32::MAX && !soft()
-            })
+    /// Whether the water of column `c` lies in under a roof: a ceiling over it, and no open sky one or two columns off on any
+    /// side with no wall between, for what stands under a bridge or at a hall's mouth has the sky's light yet.
+    fn roofed(&self, over: &impl Fn(Col, f32) -> Over, c: Col) -> bool {
+        let Some(level) = self.surf.get(&c).filter(|s| s.4 != f32::MAX).map(|s| s.1) else { return false };
+        let at = |di: i32, dj: i32| if c.i() + di < 0 || c.j() + dj < 0 { Over::Wall } else { over(Col::new(c.body(), c.face(), c.i() + di, c.j() + dj), level) };
+        let lit = |(di, dj): (i32, i32)| match at(di, dj) {
+            Over::Sky => true,
+            Over::Wall => false,
+            Over::Roof => at(2 * di, 2 * dj) == Over::Sky,
         };
-        under(c) && [(-2, 0), (2, 0), (0, -2), (0, 2), (-2, -2), (2, 2), (-2, 2), (2, -2)].iter().all(|(di, dj)| c.i() + di < 0 || c.j() + dj < 0 || under(Col::new(c.body(), c.face(), c.i() + di, c.j() + dj)))
+        over(c, level) == Over::Roof && !(-1..=1).flat_map(|i| (-1..=1).map(move |j| (i, j))).filter(|d| *d != (0, 0)).any(lit)
+    }
+
+    /// What is over column `c` for water beside it that stands at layer `level`. What can be seen through (glass, leaves) is no
+    /// roof.
+    fn over(&self, world: &World, g: &impl engine::liquid::Ground, c: Col, level: f32) -> Over {
+        let sky = |ceil: i32| {
+            let b = engine::world::Block { body: c.body(), face: c.face(), pos: glam::IVec3::new(c.i(), c.j(), ceil) };
+            ceil == OPEN || engine::blocks::BLOCKS.get(world.block(b)).is_some_and(|d| d.see != engine::blocks::See::Opaque)
+        };
+        let of = |ceil: i32| if sky(ceil) { Over::Sky } else { Over::Roof };
+        if let Some(s) = self.surf.get(&c) {
+            return if s.4 == f32::MAX { Over::Sky } else { of(s.4 as i32) };
+        }
+        // dry: the gap the air over the water goes on into
+        let next = |floor: i32, ceil: i32| (floor as f32) <= level + 1.0 && ceil as f32 > level;
+        let ceil = match world.water.column(c) {
+            Some(mut ns) => ns.find(|n| next(n.floor, n.ceil)).map(|n| n.ceil),
+            None => g.gaps(c).iter().find(|n| next(n.0, n.1)).map(|n| n.1),
+        };
+        ceil.map_or(Over::Wall, of)
     }
 
     fn mesh(&self, world: &World, t: Col, memo: &Memo, now: f32) -> Vec<WQuad> {
@@ -289,6 +310,16 @@ impl WaterMesh {
                 lean[Near::at(x, y)] = near.lean(x, y);
             }
         }
+        // (each column's roof asked once a mesh)
+        let roofs = std::cell::RefCell::new(FxMap::default());
+        let over = |c: Col, level: f32| {
+            let known = roofs.borrow().get(&c).copied();
+            known.unwrap_or_else(|| {
+                let o = self.over(world, &g, c, level);
+                roofs.borrow_mut().insert(c, o);
+                o
+            })
+        };
         let mut out = Vec::new();
         for c in tile_cols(t) {
             let (i, j) = (c.i(), c.j());
@@ -298,7 +329,7 @@ impl WaterMesh {
             }
             let Some(w) = near.wet(x, y, 1) else { continue };
             let info = info | if self.falls.contains_key(&t) && world.water.column(c).is_none() { 0 } else { glow(world, &g, c) };
-            let roof = if self.roofed(world, c) { ROOFED } else { 0 };
+            let roof = if self.roofed(&over, c) { ROOFED } else { 0 };
             let quad = |part: i32, kind: u32, prev, cur, slope, flow| WQuad { i: i | (part | roof) << 24, j: col_j(j, slot), info: info | kind << 7, t0: now, prev, cur, slope, flow };
             if near.level(x, y) {
                 out.push(quad(0, 0, [w.0; 4], [w.0; 4], [0; 4], [0; 4]));
@@ -373,6 +404,15 @@ impl WaterMesh {
         }
         out
     }
+}
+
+/// What is over a column (`WaterMesh::over`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Over {
+    Sky,
+    Roof,
+    /// No air at the water's height.
+    Wall,
 }
 
 /// A film's depth, layers: less than the sim spreads (`liquid::MIN`). What is left on a ledge, until it evaporates, is
@@ -947,27 +987,38 @@ mod tests {
     }
 
     /// Water a player dug into in a cave, or built a roof over, mirrored the blue sky with ray tracing off: its quads say that a
-    /// roof is over it. Not those at the rim, nor what lies under a plank bridge.
+    /// roof is over it. Not those at the rim, nor what lies under a plank bridge or glass.
     #[test]
     fn water_in_under_a_roof_says_so() {
-        let mut w = World::new(256, 512, 1);
-        let (c, floor) = on_dry_land(&w);
-        let mut pool = |roof: &dyn Fn(i32, i32) -> bool| {
-            for (x, y) in (0..8).flat_map(|x| (0..8).map(move |y| (x, y))) {
-                let ceil = if roof(x, y) { floor + 4 } else { OPEN };
-                w.water.set_column(&(Col::new(0, 2, c.tile().i() * TILE + x, c.tile().j() * TILE + y), vec![(floor, ceil, U)]));
+        let (stone, glass) = (engine::blocks::BLOCKS.id("granite"), engine::blocks::BLOCKS.id("glass"));
+        // a pool over the whole tile and two columns round it, wet where `wet` says, a wall where it doesn't
+        let dark = |roof: &dyn Fn(i32, i32) -> Option<u16>, wet: &dyn Fn(i32, i32) -> bool| {
+            let mut w = World::new(256, 512, 1);
+            let (c, floor) = on_dry_land(&w);
+            let t = c.tile();
+            for (x, y) in (-2..TILE + 2).flat_map(|x| (-2..TILE + 2).map(move |y| (x, y))) {
+                let c = Col::new(0, 2, t.i() * TILE + x, t.j() * TILE + y);
+                let ceil = roof(x, y).map_or(OPEN, |m| {
+                    w.set_block(engine::world::Block { body: 0, face: 2, pos: glam::IVec3::new(c.i(), c.j(), floor + 4) }, m);
+                    floor + 4
+                });
+                w.water.set_column(&(c, if wet(x, y) { vec![(floor, ceil, U)] } else { vec![(floor + 5, OPEN, 0)] }));
             }
             let mut m = WaterMesh::default();
-            m.update(&w, &[c.tile()], 1.0);
-            let dark: std::collections::BTreeSet<_> = m.all.iter().filter(|q| q.i >> 24 & ROOFED != 0).map(|q| ((q.i & 0xff_ffff) % TILE, q.j % TILE)).collect();
+            m.update(&w, &[t], 1.0);
             assert!(m.all.iter().all(|q| q.i >> 24 & 7 <= 4), "the part is still told");
-            dark
+            let at = |q: &WQuad| ((q.i & 0xff_ffff) - t.i() * TILE, q.j - t.j() * TILE);
+            m.all.iter().filter(|q| q.i >> 24 & ROOFED != 0).map(at).collect::<std::collections::BTreeSet<_>>()
         };
-        assert!(pool(&|_, _| false).is_empty(), "an open pool");
-        assert_eq!(pool(&|_, _| true).len(), 64, "a hall's");
-        assert!(pool(&|x, _| (3..5).contains(&x)).is_empty(), "under a bridge");
-        let half = pool(&|x, _| x < 5);
+        let all = (TILE * TILE) as usize;
+        assert!(dark(&|_, _| None, &|_, _| true).is_empty(), "an open pool");
+        assert_eq!(dark(&|_, _| Some(stone), &|_, _| true).len(), all, "a hall's");
+        assert!(dark(&|_, _| Some(glass), &|_, _| true).is_empty(), "under glass");
+        assert!(dark(&|x, _| (3..5).contains(&x).then_some(stone), &|_, _| true).is_empty(), "under a bridge");
+        let half = dark(&|x, _| (x < 5).then_some(stone), &|_, _| true);
         assert!(half.contains(&(2, 4)) && !half.contains(&(3, 4)) && !half.contains(&(6, 4)), "dark from two in: {half:?}");
+        let house = dark(&|x, _| (x < 5).then_some(stone), &|x, _| x != 4);
+        assert!(house.contains(&(3, 4)) && !house.contains(&(5, 4)), "a wall keeps the sky out: {house:?}");
     }
 
     /// A lake column beside a shore column whose open gap is dry and whose cave under it holds water: the shore stands
