@@ -634,6 +634,11 @@ impl App {
     }
 
     /// The panel beside the globe.
+    /// The map's foot beside the overview: what a click on it does now.
+    pub(crate) fn factory_foot(&self, lw: f32, lh: f32) -> &'static str {
+        foot(&self.factory_layout(lw, lh))
+    }
+
     pub(crate) fn factory_draw(&self, p: &mut Paint, lw: f32, lh: f32, season: (f64, f64)) {
         let (b, o) = (self.globe.body, self.factory_told());
         let body = &self.world.bodies[b];
@@ -643,6 +648,16 @@ impl App {
         let me = self.me.pos;
         let near = self.world.nearest(me) == b;
         draw(p, &l, &body.name, o, &|s| near.then(|| self.world.block_centre(s.at).distance(me)), lit, &mut |p, i, x, y, size| self.look_of(p, Stack::new(i, 1), x, y, size, season));
+    }
+}
+
+/// What the overview's rows do when clicked; with no row to click, how the globe turns.
+fn foot(l: &Layout) -> &'static str {
+    match (l.stuck.is_empty(), l.rates.is_empty()) {
+        (false, false) => "Click a machine to find it, an item to see its graph.",
+        (false, true) => "Click a machine to find it.",
+        (true, false) => "Click an item to see its graph.",
+        (true, true) => "Drag to turn, wheel to come nearer.",
     }
 }
 
@@ -814,6 +829,18 @@ pub(crate) mod tests {
                 assert!(p.out.len() < 1500, "{} rects", p.out.len());
             }
         }
+    }
+
+    /// The map's foot speaks of rows only where there are some to click.
+    #[test]
+    fn the_foot_tells_of_rows_that_are_there() {
+        let told = |o: Option<&Overview>, page: Page| foot(&layout(frame(1280.0, 720.0), o, &page));
+        let turn = "Drag to turn, wheel to come nearer.";
+        assert_eq!(told(None, Page::default()), turn);
+        assert_eq!(told(Some(&Overview::default()), Page::default()), turn, "no machines");
+        assert_eq!(told(Some(&many(1, 0)), Page::default()), "Click a machine to find it.");
+        assert_eq!(told(Some(&many(0, 1)), Page::default()), "Click an item to see its graph.");
+        assert_eq!(told(Some(&full()), Page::default()), "Click a machine to find it, an item to see its graph.");
     }
 
     #[test]

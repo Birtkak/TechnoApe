@@ -1427,7 +1427,7 @@ impl App {
         } else if g.page == View::Factory && !self.alarms.list.is_empty() {
             "Click a red line to go there, right click to let it go."
         } else if self.factory_on() {
-            "Click a row to find the machine."
+            self.factory_foot(lw, lh)
         } else {
             "Drag to turn, wheel to come nearer."
         };
