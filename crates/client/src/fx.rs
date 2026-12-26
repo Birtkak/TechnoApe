@@ -957,6 +957,7 @@ pub struct Fx {
     /// This step's model-look particles, and the lamps of glowing lasting effects (body, world place, light).
     mout: Vec<FxModel>,
     lamps: Vec<(u16, DVec3, [f32; 3])>,
+    along: Vec<(DVec3, DVec3)>,
     /// Seconds stepped: the noise field's clock.
     clock: f32,
     rx: Option<std::sync::mpsc::Receiver<Result<Set, String>>>,
@@ -1079,6 +1080,7 @@ impl Fx {
             scaled: Vec::new(),
             mout: Vec::new(),
             lamps: Vec::new(),
+            along: Vec::new(),
             clock: 0.0,
             rx: None,
             placed: false,
@@ -1323,9 +1325,21 @@ impl Fx {
         self.mout.iter().map(|m| (self.set.rows[m.row as usize].model.as_deref().unwrap_or(""), m))
     }
 
-    /// One more lamp till the next step (a ship's engines').
+    /// One more lamp till the next step.
     pub fn lamp(&mut self, l: (u16, DVec3, [f32; 3])) {
         self.lamps.push(l);
+    }
+
+    /// The same of a fire outside a ship's hull (its engines', the air's it burns in): it shines only the way `dir`, away from the ship. The hull is
+    /// drawn as particles, which stop no shadow ray, so the fire under it lit the cabin through its floor.
+    pub fn lamp_along(&mut self, l: (u16, DVec3, [f32; 3]), dir: DVec3) {
+        self.lamps.push(l);
+        self.along.push((l.1, dir));
+    }
+
+    /// The way the lamp at `at` shines, if not all round.
+    pub fn along(&self, at: DVec3) -> Option<DVec3> {
+        self.along.iter().find(|a| a.0 == at).map(|a| a.1)
     }
 
     /// The lamps of the lasting effects that glow, this step: (body, place in the world, light).
@@ -1726,6 +1740,7 @@ impl Fx {
     /// handle, at its place, its rows' glows added, flickering by the noise of the clock).
     fn emit(&mut self, world: &World, dt: f32) {
         self.lamps.clear();
+        self.along.clear();
         let mut last = None;
         if self.emitters.is_empty() {
             return;

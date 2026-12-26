@@ -602,6 +602,18 @@ fn lamp_light(lp: Lamp, d2: f32) -> vec3f {
     return lp.col.rgb * x * x * 2.0 / (1.0 + 0.1 * d2);
 }
 
+// what of its light a lamp sends to a point (`v`: from there to the lamp): all, or of a fire outside a hull (gpu.rs `lamp_way`: the way
+// it shines, folded into a number under 0) nothing to what is behind it
+fn lamp_side(lp: Lamp, v: vec3f) -> f32 {
+    if (lp.col.w >= 0.0) { return 1.0; }
+    let q = u32(-lp.col.w) - 1u;
+    let e = vec2f(f32(q & 4095u), f32((q >> 12u) & 4095u)) / 4095.0 * 2.0 - 1.0;
+    let z = 1.0 - abs(e.x) - abs(e.y);
+    let t = max(-z, 0.0);
+    let d = normalize(vec3f(e + select(vec2f(t), vec2f(-t), e >= vec2f(0.0)), z));
+    return smoothstep(-1.5, -0.5, -dot(v, d));
+}
+
 // the lamps' light added up, held under LAMP_TOP by a soft knee from LAMP_KNEE on its brightest channel, the colour
 // kept: a burning tree's hundred `fire` cells added up washed the whole screen out yellow-white (each channel
 // clipped in turn by the post pass). A lamp or a campfire passes the knee only within about a metre (3.9 on a face
@@ -845,7 +857,7 @@ fn light_by(p: vec3f, n: vec3f, sn: vec3f, body: u32) -> Light {
         let ndv = shade_dot(n, v);
         if (ndv <= 0.0) { continue; }
         // its direct light here before its shadow, worked out once (ADR 0025, H)
-        var lj = lamp_light(lp, d2) * (ndv * inverseSqrt(d2));
+        var lj = lamp_light(lp, d2) * (ndv * inverseSqrt(d2) * lamp_side(lp, v));
         var wj = dot(lj, vec3f(0.3, 0.5, 0.2));
         if (wj <= 0.0) { continue; }
         // weaker than the short list's weakest (it is sorted, strongest first): straight to `rest`

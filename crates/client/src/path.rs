@@ -249,7 +249,8 @@ pub(crate) fn draw(app: &App, p: &mut Paint, vp: &Mat4, eye: DVec3) {
             p.text(x - hud::text_width(name) / 2.0, y + 24.0 + (w.bodies[b].radius / at.distance(eye)) as f32 * ph, name, WHITE);
         }
     }
-    let Some(path) = h.path.filter(|_| h.eta <= 0.0 || h.leg.is_some()) else { return };
+    // (none at the station's door, where it goes by no engine and no pull: `docking`)
+    let Some(path) = h.path.filter(|_| h.dock == engine::ship::Dock::Away && !app.docks()).filter(|_| h.eta <= 0.0 || h.leg.is_some()) else { return };
     let (Some(t), Some(ship)) = (app.track.filter(|t| t.ship == h.body && t.falls && t.on == me), app.rigid.get(&h.body)) else { return };
     let b = &w.bodies[t.on];
     // (as the ship is drawn: the line begins at it in every frame)

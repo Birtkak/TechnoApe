@@ -804,7 +804,7 @@ impl App {
             let (mid, r) = (mid / n, kind.1);
             if let Some(by) = Burner::of(&self.fx.set, kind.0) {
                 let c = by.colour(0.2, air).map(|x| x * LIT * r * burn * (n as f32).sqrt());
-                self.fx.lamp((bi as u16, mid + down * (2.0 * r).min(near - 0.5).max(0.1) as f64, c));
+                self.fx.lamp_along((bi as u16, mid + down * (2.0 * r).min(near - 0.5).max(0.1) as f64, c), down);
             }
             self.smoking += 1;
             if !puff || !(self.smoking + turn).is_multiple_of(turns) {

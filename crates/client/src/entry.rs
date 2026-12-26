@@ -176,7 +176,7 @@ impl App {
             let fire = hull.fire(heat, s.hot.gone, large, clear(gap));
             self.flames.sheathe(fire, row, s.body.id, pos, to, origin, slot);
             let glow = fx::gradient_at(&row.grad, 0.3).map(|x| x * LIT * r.min(LAMP_M) * 0.5 * heat);
-            lamps.push((bi as u16, pos + to * DVec3::Z * (hull.front + 0.3 * r) as f64, glow));
+            lamps.push(((bi as u16, pos + to * DVec3::Z * (hull.front + 0.3 * r) as f64, glow), to * DVec3::Z));
             // (the smoke of the nearest alone: billows are the dearest thing to draw)
             if puff && smoke.as_ref().is_none_or(|s| off < s.0) {
                 let k = (0.45 * r).clamp(0.6, BILLOW) * (0.5 + 0.5 * heat) * large;
@@ -188,7 +188,7 @@ impl App {
                 smoke = Some((off, ats.collect(), k));
             }
         }
-        lamps.into_iter().for_each(|l| self.fx.lamp(l));
+        lamps.into_iter().for_each(|(l, dir)| self.fx.lamp_along(l, dir));
         if let Some((_, ats, k)) = smoke {
             self.fx.play_scaled_all("entry smoke", &ats, k);
         }
