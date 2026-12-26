@@ -75,6 +75,53 @@ fn pick_block_takes_from_the_hotbar_then_the_pack() {
     assert_eq!(picked(&s, 4, &had_as(turned.id)), Some((4, Some((items::ROWS_AT, 1)))));
 }
 
+/// The card for a tool in the hotbar that comes down to a tenth of its uses (twenty at the most) between `was` and `now`: once, as it passes
+/// that mark, so there is time to make the next. More uses gone at once is another tool in that slot (a drone's hotbar for one's own),
+/// and so it is when the tool that lay there is still held (the pack's rows turned).
+pub(crate) fn wearing(was: &[Slot], now: &[Slot]) -> Option<engine::notice::Notice> {
+    use engine::notice::{Notice, Tone};
+    (0..items::HOTBAR.min(was.len()).min(now.len())).find_map(|k| {
+        let (before, after) = (items::left(was[k])?, items::left(now[k])?);
+        let held = |s: &[Slot], t: Slot| s.iter().filter(|&&x| x == t).count();
+        let item = now[k]?.item;
+        let mark = (items::tool(now[k])?.uses / 10).min(20);
+        let passed = was[k]?.item == item && before > mark && (1..=mark).contains(&after) && before - after < 5 && held(now, was[k]) < held(was, was[k]);
+        passed.then(|| Notice::new(Tone::Care, "wear", "A tool is almost worn out", format!("{}: {after} use{} left, make another", cap(ITEMS.name(item)), if after == 1 { "" } else { "s" })))
+    })
+}
+
+#[test]
+fn a_tool_says_once_that_it_is_almost_worn_out() {
+    let id = |n: &str| ITEMS.named(n).unwrap();
+    let pick = id("copper pick");
+    let uses = items::tool(Some(Stack::new(pick, 1))).unwrap().uses;
+    let at = |left: u16| {
+        let mut s = items::ape();
+        s[2] = Some(Stack { payload: (uses - left) as u64, ..Stack::new(pick, 1) });
+        s
+    };
+    let mark = (uses / 10).min(20);
+    assert!(wearing(&at(uses), &at(mark + 1)).is_none());
+    let said = wearing(&at(mark + 1), &at(mark)).unwrap();
+    assert_eq!(said.todo, format!("Copper pick: {mark} uses left, make another"));
+    assert!(wearing(&at(mark), &at(mark - 1)).is_none(), "once");
+    // put away and taken up again, or swapped for a worn one: nothing wore
+    assert!(wearing(&items::ape(), &at(3)).is_none());
+    let mut other = at(uses);
+    other[2] = Some(Stack::new(id("flint pick"), 1));
+    assert!(wearing(&other, &at(3)).is_none());
+    assert!(wearing(&at(uses), &at(3)).is_none(), "another pick");
+    // the rows turned: the pick that lay there is still held, below
+    let (mut up, mut down) = (at(mark + 1), at(mark));
+    up[items::ROWS_AT] = at(mark)[2];
+    down[items::ROWS_AT] = at(mark + 1)[2];
+    assert!(wearing(&up, &down).is_none(), "turned");
+    // the longest name a tool has fits the card
+    for d in ITEMS.all().filter_map(|i| ITEMS.get(i)).filter(|d| d.tool.is_some()) {
+        assert!(d.name.chars().count() + ": 20 uses left, make another".len() <= 60, "{}", d.name);
+    }
+}
+
 /// The moves (from, to, how many) that fill the hotbar's slots used up between `was` and `now` with the next stack of the same out of
 /// the pack's rows: the last block put down, the last bite eaten, a tool broken (what its last use leaves goes back in its place).
 /// A stack only moved about, all of it still held, fills nothing.

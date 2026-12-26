@@ -234,6 +234,9 @@ impl App {
                         // (a slot used up in the world is filled from the pack; what a window moves stays as put)
                         let window = std::mem::take(&mut self.window_moved);
                         let refill = if told && !window && self.menu.is_none() && !self.creative && self.avatar.is_none() && self.settings.on(crate::settings::S::Refill) { crate::inventory::refills(&self.inv, &slots) } else { Vec::new() };
+                        // (not of a stack a window moves: a worn one put where a new one lay)
+                        let worn = if told && !window && !self.creative { crate::inventory::wearing(&self.inv, &slots) } else { None };
+                        worn.into_iter().for_each(|n| self.notice(n));
                         self.inv = slots;
                         for (from, to, n) in refill {
                             self.send_items((engine::items::Holder::Ape, from as u16), (engine::items::Holder::Ape, to as u16), n);
