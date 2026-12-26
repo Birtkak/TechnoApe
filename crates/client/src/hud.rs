@@ -103,6 +103,29 @@ pub struct Paint {
     pub out: Vec<Rect>,
 }
 
+/// What the HUD's words and panels lie over, whenever in the frame it is drawn (the developer, 2026-12-25: a waypoint's tag
+/// covered the cockpit's text), all of it over the 3D picture. From the back: what is part of the world (signs' writing, satellites,
+/// the way a ship falls), the glows and the dark of sleep over the whole screen, the blocks in the hands, and the marks
+/// on places (waypoints, names, leaks).
+pub struct Under {
+    pub world: Paint,
+    pub glow: Paint,
+    pub hands: Paint,
+    pub marks: Paint,
+}
+
+impl Under {
+    pub fn new(w: f32, h: f32) -> Under {
+        let new = || Paint::new(w, h);
+        Under { world: new(), glow: new(), hands: new(), marks: new() }
+    }
+
+    /// Lays it under the HUD's `rects`.
+    pub fn lay(self, rects: &mut Vec<Rect>) {
+        rects.splice(0..0, [self.world, self.glow, self.hands, self.marks].into_iter().flat_map(|p| p.out));
+    }
+}
+
 /// The rects of the looks drawn in slots (a block's cube is 192 of them, a model's picture one a run), kept by
 /// what they are made from and laid at each slot by moving them: the hotbar drew nine every frame of play and
 /// creative's inventory 63 (`hud_cost`).
@@ -3381,6 +3404,32 @@ pub(crate) mod tests {
         // the first lit is at the top, the second right of it and lower (clip space: y up)
         let q = lit(0.1);
         assert!(q[0].1 > q[1].1 && q[0].0 < q[1].0, "{q:?}");
+    }
+
+    /// The developer, 2026-12-25: a waypoint's tag covered the cockpit's text. Drawn after it, it still lies under it.
+    #[test]
+    fn a_waypoint_lies_under_the_hud_s_words_and_over_the_hands() {
+        let mut under = Under::new(1920.0, 1080.0);
+        let mut words = Paint::new(1920.0, 1080.0);
+        words.text(900.0, 150.0, "M: pick a world", [1.0; 4]);
+        let (n, mut rects) = (words.out.len(), words.out);
+        marker(&mut under.marks, (960.0, 184.0), (960.0, 184.0), [0.0, 1.0, 0.0], 1, "Home", "54738 km");
+        let marks = under.marks.out.len();
+        under.hands.rect(0.0, 0.0, 9.0, 9.0, [0.5; 4], 0);
+        under.world.rect(0.0, 0.0, 9.0, 9.0, [0.25; 4], 0);
+        edge_glow(&mut under.glow, [1.0, 0.0, 0.0], 0.5);
+        let glow = under.glow.out.len();
+        under.lay(&mut rects);
+        assert_eq!(rects.len(), 1 + glow + 1 + marks + n);
+        assert_eq!(rects[0].colour, [0.25; 4], "the world's own first");
+        assert_eq!(rects[1 + glow].colour, [0.5; 4], "the hands over the glow");
+        assert_eq!(rects[rects.len() - n].glyph, glyph('M'), "the words last");
+        // and no tag or name is drawn among the words again
+        let play = include_str!("play.rs");
+        for f in ["hud::marker(", "hud::nametag(", "hud::hole_tag(", "hud::edge_glow(", "self.doze_draw(", "crate::path::draw(self, ", "crate::signals::draw(self, "] {
+            let calls: Vec<&str> = play.split(f).skip(1).collect();
+            assert!(!calls.is_empty() && calls.iter().all(|c| c.starts_with("&mut under.")), "{f} over the HUD's words");
+        }
     }
 
     #[test]
