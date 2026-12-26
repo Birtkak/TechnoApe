@@ -247,7 +247,7 @@ pub(crate) struct App {
     pub(crate) blades_at: std::time::Instant,
     pub(crate) shipcheck: crate::shipcheck::Drawn,
     pub(crate) landing: crate::landing::Landing,
-    /// Whether a panel of the ship flown (its drawing on the pad, the ground under it) stands at the right of the screen, as last drawn: the goal card gives way.
+    /// Whether a panel of the ship flown (its drawing on the pad, the count, the ground under it) stands at the right of the screen, as last drawn: the goal card gives way.
     pub(crate) side_taken: bool,
     /// The plane this player builds on both sides of (ADR 0614), and the one whose lines are drawn.
     pub(crate) mirror: Option<engine::mirror::Mirror>,
@@ -382,6 +382,8 @@ pub(crate) struct App {
     pub(crate) voyage: Option<(u16, f32, Instant, f32, [u8; 2])>,
     /// The bodies that ship crosses between, and how much of the distance was behind it then, 0 to 1.
     pub(crate) crossed: ([u16; 2], f32),
+    /// How far the camera behind the helm has risen over the ship for that way, 0 to 1 (`play::over_ship`).
+    pub(crate) risen: f64,
     /// The seat or bed of a ship in flight this player is in (`ToClient::Berth`), and how dark a sleeper's view is, 0 to 1.
     pub(crate) berth: Option<engine::voyage::Berth>,
     pub(crate) dozed: f32,
