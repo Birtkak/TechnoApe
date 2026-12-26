@@ -1,0 +1,262 @@
+//! Every other world played (the developer, 2026-12-25: "that each planet is visitable, its doable to set up and gather resources"): on its own
+//! made ground a player in the suit its journal page names stays alive by noon and by night, a drill takes its ore, a furnace melts, and the way home is there.
+use super::*;
+use engine::items::{self, Stack, ITEMS};
+use engine::ore::{self, MINERALS};
+use engine::vitals;
+
+/// The worlds of a new solar system round a Terra of `n` columns, each made when it is first gone to, and a player in creative.
+fn sky(n: i32, seed: i32) -> (Server, Link<ToServer, ToClient>) {
+    let (tx, rx) = channel();
+    let w = World::baked_lazy(n, engine::bodies::moon_columns(n), seed, 1.0, engine::world::GENERATION, true);
+    let mut s = Server::with_world(w, 1, rx);
+    let (c, sv) = local();
+    tx.send(sv).unwrap();
+    c.send(ToServer::Input(Input::default()));
+    c.send(ToServer::Chat("/playmode creative".into()));
+    s.tick();
+    (s, c)
+}
+
+/// Its ground made and in, by the loader a server uses.
+fn bring(s: &mut Server, i: usize) {
+    if !s.world.loaded(i) {
+        let b = s.world.loader(i).unwrap()().unwrap();
+        s.world.put(i, b);
+    }
+}
+
+/// The suit its page in the journal asks for (`brings`), else a space suit.
+fn suit_for(world: &str) -> u16 {
+    let own = match world {
+        "Venus" => "hard suit",
+        "Mercury" => "mirror suit",
+        "Io" | "Amalthea" => "belt suit",
+        _ => "space suit",
+    };
+    ITEMS.named(own).unwrap()
+}
+
+/// The ground's lowest free cell where the sun of body `i` stands highest (`noon`) or lowest, on the levellest of some places round it.
+fn place(s: &Server, i: usize, noon: bool) -> Block {
+    let (sun, _) = engine::power::sun_at(&s.world, i, s.world.time);
+    let up = if noon { sun } else { -sun };
+    let mut look = engine::site::Search::new(i, up, 4.0);
+    let (d, _) = look.step(&s.world, usize::MAX).unwrap();
+    s.world.air_over_ground(i, d)
+}
+
+/// The player set down in `b`, well, in `suit`, out of creative; the health it has left after `secs`, and what it died of.
+fn stays(s: &mut Server, c: &Link<ToServer, ToClient>, b: Block, suit: u16, secs: usize) -> (f64, Option<String>) {
+    s.put(0, s.world.block_centre(b) - phys::up(&s.world, s.world.block_centre(b)) * 0.49, DVec3::X);
+    s.clients[0].slots[items::WEAR_AT + 1] = Some(Stack::new(suit, 1));
+    s.clients[0].creative = false;
+    s.clients[0].vitals = vitals::Vitals::default();
+    let mut died = None;
+    for _ in 0..secs * TICK_HZ as usize {
+        c.send(ToServer::Input(Input::default()));
+        s.tick();
+        if let Some(d) = &s.clients[0].vitals.dead {
+            died = Some(format!("{d:?}"));
+            break;
+        }
+    }
+    let left = s.clients[0].vitals.health;
+    s.clients[0].vitals = vitals::Vitals::default();
+    s.clients[0].creative = true;
+    (left as f64, died)
+}
+
+/// The blocks of `put` round `at` (cells from it), wired, its flywheels full.
+fn set_up(s: &mut Server, at: Block, put: &[(i32, i32, i32, &str)]) -> Vec<Block> {
+    let edits: Vec<(Block, u16)> = put.iter().map(|&(x, y, z, n)| (Block { pos: at.pos + glam::IVec3::new(x, y, z), ..at }, BLOCKS.id(n))).collect();
+    for &(b, m) in &edits {
+        s.world.set_block(b, m);
+    }
+    s.note_power(&edits);
+    let wheels: Vec<(Block, f64)> = edits.iter().filter(|e| e.1 == BLOCKS.id("electric flywheel")).map(|e| (e.0, 9.0e6)).collect();
+    s.restore_charges(&wheels);
+    edits.into_iter().map(|e| e.0).collect()
+}
+
+fn in_chest(s: &Server, b: Block) -> Vec<(String, u16)> {
+    s.chests.get(&key(b)).map_or(Vec::new(), |c| c.iter().flatten().map(|t| (ITEMS.name(t.item).to_string(), t.n)).collect())
+}
+
+/// Each world in turn, on a Terra of WORLDS_N columns (1536; 12288 is a new world's) of WORLDS_SEED, those of WORLDS_ONLY alone.
+#[test]
+fn every_world_can_be_lived_and_worked_on() {
+    let ask = |k: &str, or: i32| std::env::var(k).ok().and_then(|v| v.parse().ok()).unwrap_or(or);
+    let only = std::env::var("WORLDS_ONLY").unwrap_or_default();
+    let n = ask("WORLDS_N", 1536);
+    let (mut s, c) = sky(n, ask("WORLDS_SEED", 1));
+    let mut bad = Vec::new();
+    for i in 1..s.world.bodies.len() {
+        let name = s.world.bodies[i].name.clone();
+        if s.world.rows[i].deep.is_some() || s.world.bodies[i].gas || !only.is_empty() && !only.split(',').any(|o| o == name) {
+            continue;
+        }
+        bring(&mut s, i);
+        let mut wrong = |what: String| {
+            println!("  !! {name}: {what}");
+            bad.push(format!("{name}: {what}"));
+        };
+        // five minutes in the open by day, and by night
+        for noon in [true, false] {
+            let at = place(&s, i, noon);
+            let (left, died) = stays(&mut s, &c, at, suit_for(&name), 300);
+            let when = if noon { "noon" } else { "midnight" };
+            println!("{name}, {when}: {left:.0} of {} left {died:?}, {:?} C", vitals::MAX, s.clients[0].felt);
+            if left < vitals::MAX as f64 * 0.5 {
+                wrong(format!("five minutes at {when} in a {} leave {left:.0} of {}, {died:?}", ITEMS.name(suit_for(&name)), vitals::MAX));
+            }
+        }
+        // (at noon Luna's and Mercury's heat stops a machine in the open: set up by night)
+        let at = place(&s, i, false);
+        let up = |b: Block, z: i32| Block { pos: b.pos + glam::IVec3::Z * z, ..b };
+        // a furnace and a lamp on a charged flywheel, over the ground
+        let base = up(at, 6);
+        s.put(0, s.world.block_centre(up(base, 6)), DVec3::X);
+        let on = set_up(&mut s, base, &[(0, 0, 0, "electric flywheel"), (0, 1, 0, "electric furnace"), (0, -1, 0, "electric lamp"), (1, 0, 0, "chest")]);
+        let mut f = engine::furnace::Furnace::default();
+        f.slots[engine::furnace::IN] = Some(Stack::new(ITEMS.named("hematite rubble").unwrap(), 4));
+        s.furnaces.insert(key(on[1]), f);
+        wait(&mut s, 60.0);
+        if s.world.block(on[2]) != BLOCKS.id("electric lamp lit") {
+            wrong("a lamp on a flywheel stays dark".into());
+        }
+        let hot = s.furnaces.get(&key(on[1])).map_or(0.0, |f| f.heat);
+        println!("{name}: furnace {hot:.0} C");
+        if hot < 400.0 {
+            wrong(format!("an electric furnace gets no hotter than {hot:.0} C"));
+        }
+        // its ores: the drill set beside the first cell of a body, headed for it
+        for (k, kind) in MINERALS.kinds.iter().enumerate().filter(|(_, k)| k.body == i) {
+            let b = s.world.bodies[i].clone();
+            let of: Vec<usize> = (0..b.ores.len()).filter(|&o| b.ores[o].kind as usize == k).collect();
+            let Some((o, cell)) = of.iter().find_map(|&o| {
+                let cells = ore::cells(&b, o);
+                let mid = cells.get(cells.len() / 2).copied()?;
+                // (the drill comes from +i: the last cell of its row that way)
+                let edge = cells.iter().filter(|c| (c.y, c.z) == (mid.y, mid.z)).max_by_key(|c| c.x).copied()?;
+                (edge.x + 3 < b.n).then_some((o, edge))
+            }) else {
+                // (a tenth of a world's ground may lack the few places a kind keeps to)
+                if n >= 6144 {
+                    wrong(format!("no {} anywhere ({} bodies)", kind.name, of.len()));
+                }
+                continue;
+            };
+            let ore = Block { body: i as u16, face: b.ores[o].face, pos: cell };
+            let found = BLOCKS.get(s.world.block(ore)).map_or("", |d| d.name.as_str());
+            if found != BLOCKS.get(kind.block).unwrap().name {
+                wrong(format!("{}: its cell holds {found}", kind.name));
+            }
+            s.put(0, s.world.block_centre(ore), DVec3::X);
+            let on = set_up(&mut s, ore, &[(1, 0, 0, "mining drill 2"), (2, 0, 0, "chest"), (1, 1, 0, "electric flywheel")]);
+            wait(&mut s, 40.0);
+            let got = in_chest(&s, on[1]);
+            println!("{name}: {} by a drill in 40 s: {got:?}", kind.name);
+            if got.is_empty() {
+                wrong(format!("a mining drill takes no {}", kind.name));
+            }
+        }
+        c.send(ToServer::Input(Input::default()));
+        drain(&c);
+    }
+    assert!(bad.is_empty(), "{bad:#?}");
+}
+
+/// The first probe on Luna comes down with her ilmenite, her merrillite or her nickel within its look, on ground a base can stand on, on every seed.
+#[test]
+fn a_probe_lands_where_there_is_something_to_map() {
+    for seed in [1, 2, 3] {
+        let (mut s, _c) = sky(1536, seed);
+        let i = s.world.find("Luna").unwrap();
+        bring(&mut s, i);
+        let at = s.landing_site(i);
+        let b = &s.world.bodies[i];
+        let d = (at - b.centre).normalize();
+        let near: std::collections::BTreeSet<&str> = b.ores.iter().filter(|o| o.middle(b).normalize().angle_between(d) * b.radius < 800.0).map(|o| MINERALS.kinds[o.kind as usize].name.as_str()).collect();
+        let (off, spot) = engine::site::Search::new(i, d, 4.0).step(&s.world, usize::MAX).unwrap();
+        println!("seed {seed}: {near:?}, {spot:?} {:.0} m off", off.distance(d) * b.radius);
+        assert!(near.len() >= 2 && spot == engine::landing::Spot::Even, "seed {seed}: {near:?} {spot:?}");
+    }
+}
+
+/// The two ready-made ships, from the ground of a Terra as a new world has it, reach every world between them on their own tanks, and those tanks,
+/// filled there from what was brought along, bring them home: there is no world a ship is stranded on.
+#[test]
+fn every_world_can_be_left_again() {
+    let n = engine::bodies::NEW_TERRA;
+    let mut reached: BTreeMap<String, Vec<String>> = BTreeMap::new();
+    for (kind, item) in [("ship", "propellant canister"), ("fusion-ship", "fusion cell")] {
+        let (tx, rx) = channel();
+        let mut s = Server::with_world(World::with_grid(n, engine::bodies::moon_columns(n), 1, None, None, 0.0, engine::world::GENERATION), 1, rx);
+        let (l, sv) = local();
+        tx.send(sv).unwrap();
+        s.data = concat!(env!("CARGO_MANIFEST_DIR"), "/../../data").into();
+        s.tick();
+        s.clients[0].creative = true;
+        s.clients[0].phys.pos = s.world.block_centre(s.world.air_over_ground(0, s.world.bodies[0].spawn));
+        l.send(ToServer::Chat(format!("/structure {kind}")));
+        wait(&mut s, 1.0);
+        let helm = s.snapshot().edits.iter().find(|e| engine::ship::is_helm(e.1)).expect("its helm").0;
+        let beside = s.world.block_centre(Block { pos: helm.pos - glam::IVec3::X, ..helm });
+        s.put(0, beside - phys::up(&s.world, beside) * 0.49, DVec3::X);
+        l.send(ToServer::Use(helm));
+        s.tick();
+        assert_eq!(s.ships.len(), 1, "{:?}", chats(&drain(&l)));
+        s.ships[0].flight.fuel = s.ships[0].craft.tank;
+        let (ship, body) = (&s.ships[0], s.world.rigid.get(s.ships[0].body).unwrap());
+        let (back, there) = s.reaches(ship, body, 0);
+        let kg = engine::ship::SHIPS.fuel.iter().find(|f| f.item == item).unwrap().kg;
+        for name in back.iter().chain(&there) {
+            let t = s.world.find(name).unwrap();
+            let home = s.way_back(&ship.craft, 0, t);
+            println!("{kind} to {name}: home on {:.0} {item}s, its tanks hold {:.0}{}", home / kg, ship.craft.tank / kg, if there.contains(name) { ", more than it has left" } else { "" });
+            if home <= ship.craft.tank {
+                reached.entry(name.to_string()).or_default().push(kind.into());
+            }
+        }
+    }
+    let lost: Vec<&str> = engine::bodies::BODIES.iter().skip(1).filter(|r| r.deep.is_none() && !r.gas() && !reached.contains_key(&r.name)).map(|r| r.name.as_str()).collect();
+    assert!(lost.is_empty(), "no way there and home: {lost:?}");
+    for near in ["Luna", "Mars", "Mercury"] {
+        assert!(reached[near].contains(&"ship".to_string()), "{near} on the first ship: {:?}", reached[near]);
+    }
+}
+
+/// A ship sent down in the middle of Titan's sea of methane floats on it, as on water: it came to rest on the bed, its crew under the liquid.
+#[test]
+fn a_ship_floats_on_a_sea_of_methane() {
+    let (mut s, c) = sky(1536, 5);
+    s.data = concat!(env!("CARGO_MANIFEST_DIR"), "/../../data").into();
+    let i = s.world.find("Titan").unwrap();
+    bring(&mut s, i);
+    let b = s.world.bodies[i].clone();
+    let deep = |s: &Server, d: DVec3| s.world.fluid_surface(b.centre + d * (b.height(d) + 0.5)).map_or(0.0, |f| f.0 - b.height(d));
+    let ways = |k: usize| { let (z, a) = (1.0 - k as f64 / 10_000.0, k as f64 * 2.399_963); DVec3::new((1.0 - z * z).sqrt() * a.cos(), (1.0 - z * z).sqrt() * a.sin(), z).normalize() };
+    let sea = (0..20_000).map(ways).max_by(|x, y| deep(&s, *x).total_cmp(&deep(&s, *y))).unwrap();
+    assert!(deep(&s, sea) > 6.0, "{:.1} m deep", deep(&s, sea));
+    let shore = place(&s, i, true);
+    s.put(0, s.world.block_centre(shore), DVec3::X);
+    c.send(ToServer::Chat("/structure ship".into()));
+    wait(&mut s, 1.0);
+    let helm = s.snapshot().edits.iter().rfind(|e| engine::ship::is_helm(e.1)).expect("its helm").0;
+    let beside = s.world.block_centre(Block { pos: helm.pos - glam::IVec3::X, ..helm });
+    s.put(0, beside - phys::up(&s.world, beside) * 0.49, DVec3::X);
+    c.send(ToServer::Use(helm));
+    s.tick();
+    assert_eq!(s.ships.len(), 1, "{:?}", chats(&drain(&c)));
+    let id = s.ships[0].body;
+    let at = b.centre + sea * (b.radius + 150.0);
+    let by = at - std::mem::replace(&mut s.world.rigid.get_mut(id).unwrap().pos, at);
+    s.clients[0].phys.pos += by;
+    (s.ships[0].landing, s.ships[0].flight.v, s.ships[0].launch, s.ships[0].flew) = (true, DVec3::ZERO, Default::default(), true);
+    wait(&mut s, 90.0);
+    let top = b.height(sea) + deep(&s, sea);
+    let keel = s.world.rigid.get(id).map(|r| r.pos.distance(b.centre) - r.dims.z as f64 / 2.0);
+    println!("{:.1} m of methane; its keel {:?} m over the surface", deep(&s, sea), keel.map(|k| k - top));
+    assert!(keel.is_none_or(|k| k > top - 2.0) && s.clients[0].phys.pos.distance(b.centre) > top, "sunk");
+}

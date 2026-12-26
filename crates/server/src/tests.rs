@@ -82,6 +82,7 @@ mod blueprints;
 mod route;
 mod swarm;
 mod friends;
+mod worlds;
 
 fn server_with(n: usize) -> (Server, Vec<Link<ToServer, ToClient>>) {
     server_of(n, engine::world::GENERATION)
