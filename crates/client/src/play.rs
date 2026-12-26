@@ -3951,7 +3951,9 @@ impl App {
                 hud::steam(&mut p, left as f32, engine::items::suit_worn(&self.inv).is_some());
             }
             hud::core(&mut p, self.core.0, self.core.1.map_or(f32::MAX, |s| s.elapsed().as_secs_f32()), self.start.elapsed().as_secs_f32());
-            hud::radiation(&mut p, self.rad.0, self.rad.1, self.rad.2, self.rad.3.elapsed().as_secs_f32(), self.start.elapsed().as_secs_f32());
+            hud::core_word(&mut p, self.core.0, self.breath < engine::vitals::MAX);
+            let panes = engine::items::suit_worn(&self.inv).is_some() as usize + engine::items::steam_worn(&self.inv).is_some() as usize;
+            hud::radiation(&mut p, self.rad.0, self.rad.1, self.rad.2, self.rad.3.elapsed().as_secs_f32(), self.start.elapsed().as_secs_f32(), panes);
             rects.extend(p.out);
         }
         // a pick-up held: its progress round the crosshair
@@ -3981,10 +3983,13 @@ impl App {
             // (the opened chat has what the cards said)
             // (and all of it stands over what is told in the middle, where the screen is too narrow for both)
             let told = if self.menu.is_none() && !self.f3 { crate::signals::words(self, &mut paint).or_else(|| self.print_draw(&mut paint, season)) } else { None };
-            let over = crate::notices::clear_of(told, crate::notices::card_right());
+            // (nor over the word beside the core's sign)
+            let word = if self.creative || self.spectator || self.avatar.is_some() { None } else { hud::core_word_at(lw, self.core.0, self.breath < engine::vitals::MAX) };
+            let clear = |right: f32| crate::notices::clear_of(told, right).max(crate::notices::clear_of(word, right));
+            let over = clear(crate::notices::card_right());
             let lift = if self.typing.is_some() { 0.0 } else { self.notices_draw(&mut paint, p.fwd, over) };
             let lift = if lift > 0.0 { lift + hud::chat_over(over).max(0.0) } else { lift };
-            let lift = lift.max(hud::chat_over(crate::notices::clear_of(told, hud::chat_right())));
+            let lift = lift.max(hud::chat_over(clear(hud::chat_right())));
             // (nor does it run under what the tool in hand looks for, on a narrow screen)
             let under = self.seeking().filter(|_| !self.looking && self.scope.is_none()).is_some_and(|(_, set)| sought(lw, set).2 - 8.0 < hud::chat_right());
             let lift = if under { lift.max(hud::chat_over(SOUGHT_UP + 8.0)) } else { lift };
