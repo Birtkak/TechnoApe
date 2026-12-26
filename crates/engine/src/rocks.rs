@@ -5,6 +5,7 @@
 //! Of a ring's ice only what is `LEAST_M` or more in radius: the rest is too thick about a ship to steer through, and stays something it goes through.
 use crate::belts::{self, smooth, Frame, Id, Rock, BELTS, CLASSES, SHAPES};
 use crate::ringrocks;
+use crate::same::Same;
 use crate::world::World;
 use glam::{DQuat, DVec3, I64Vec3, IVec3, Vec3};
 use std::sync::OnceLock;
@@ -57,7 +58,7 @@ impl Shape {
         for n in 0..9 {
             // a crater: a ball taken out of its side, many small and a few wide
             let way = Vec3::new(d(10 + n * 4) - 0.5, d(11 + n * 4) - 0.5, d(12 + n * 4) - 0.5).normalize_or(Vec3::X);
-            let wide = 0.13 + 0.30 * d(13 + n * 4).powi(3);
+            let wide = 0.13 + 0.30 * d(13 + n * 4).powi_same(3);
             // (out along that way to where the rock ends)
             let edge = (0..60).rev().map(|i| way * (i as f32 / 60.0)).find(|p| s.deep(*p) > 0.0).unwrap_or(Vec3::ZERO);
             s.pits.push((edge + way * wide * 0.45, wide));

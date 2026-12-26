@@ -1608,10 +1608,10 @@ mod tests {
         assert_eq!(c("/goto t"), (6, s(&["terra", "tethys", "titan", "titania", "triton"])));
         assert_eq!(c("hello"), (5, vec![]));
         // a block's name is one word for this, spaces and all
-        let (at, v) = c("/give blue l");
+        let (at, v) = c("/give blue la");
         assert_eq!((at, v), (6, vec!["blue lamp".to_string()]));
         assert_eq!(c("/give stone 5").1, Vec::<String>::new());
-        assert_eq!(c("/place blue l"), (7, vec!["blue lamp".to_string()]));
+        assert_eq!(c("/place blue la"), (7, vec!["blue lamp".to_string()]));
         assert_eq!(c("/p"), (1, vec!["playmode".to_string(), "place".to_string(), "players".to_string()]));
         // the completion put in place completes nothing more
         let (at, v) = c("/time set no");
