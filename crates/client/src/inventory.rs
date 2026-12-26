@@ -1618,6 +1618,38 @@ fn a_cold_fire_says_what_lighting_it_still_takes() {
     assert!([&[][..], &["bow drill"], &["tinder"], &["bow drill", "tinder"], &["flint and steel"]].iter().all(|h| with(h).len() <= 32));
 }
 
+/// How long a machine's window says why it took nothing, s.
+const REFUSED_S: f32 = 4.0;
+
+/// The words for a thing `st` that `f`, a `def`, lets not in slot `k`; None where it does. As short as `stuck_text`'s.
+fn refused_text(f: &engine::furnace::Furnace, def: &engine::recipes::FurnaceDef, st: Stack, k: usize) -> Option<String> {
+    use engine::furnace::{Stuck, FUEL, INS};
+    let name = ITEMS.name(st.item);
+    if k == FUEL {
+        return def.fuel(&RECIPES, st.item).is_none().then(|| format!("No fuel: {name}"));
+    }
+    if !INS.contains(&k) {
+        return None;
+    }
+    Some(match f.refuses(def, &RECIPES, st)? {
+        Stuck::Crucible if def.crucible.is_some() => "Put in a crucible first".into(),
+        s @ (Stuck::Crucible | Stuck::Hotter(_) | Stuck::Fuel(_) | Stuck::Part(_)) => stuck_text(&s)?,
+        _ => format!("No use here: {name}"),
+    })
+}
+
+#[test]
+fn a_refused_click_says_why() {
+    use engine::furnace::{Furnace, FUEL, IN, OUT};
+    let says = |d: &str, i: &str, k: usize| refused_text(&Furnace::default(), RECIPES.furnace(BLOCKS.id(d)).unwrap(), Stack::new(ITEMS.named(i).unwrap(), 1), k);
+    assert_eq!(says("campfire", "malachite rubble", IN).as_deref(), Some("Put in a crucible first"));
+    assert_eq!(says("campfire", "bog iron", IN).as_deref(), Some("Needs a bloomery"));
+    assert_eq!(says("blast furnace", "coke", IN).as_deref(), Some("Fuel slot: coke"));
+    assert_eq!(says("trip hammer", "stick", IN).as_deref(), Some("No use here: stick"));
+    assert_eq!(says("bloomery", "iron ingot", FUEL).as_deref(), Some("No fuel: iron ingot"));
+    assert_eq!((says("campfire", "raw meat", IN), says("campfire", "twig", FUEL), says("campfire", "twig", OUT)), (None, None, None));
+}
+
 /// What the server last told of the machine at `b`, the one looked at when its window was opened.
 fn told_why(w: &World, b: Block) -> Option<engine::factory::Why> {
     w.told_needs.filter(|n| n.0 == b).map(|n| n.1)
@@ -3008,6 +3040,8 @@ impl App {
                 if shift {
                     if let Some(to) = self.across(h, i, st) {
                         self.put_items((h, i), to, st.n);
+                    } else if h == Holder::Ape {
+                        self.refuses(st, engine::furnace::IN);
                     }
                     self.inv_sweep = (!right && h != Holder::Grid).then_some((h, i));
                 } else {
@@ -3179,10 +3213,25 @@ impl App {
         to.iter().find(|k| room(k)).or_else(|| to.iter().find(|k| self.inv[**k].is_none())).map(|&k| (Holder::Ape, k as u16))
     }
 
+    /// Whether the open machine lets `st` not in its slot `k`; its window then says why for a while (`refused_text`).
+    fn refuses(&mut self, st: Stack, k: usize) -> bool {
+        let (Some((b, f)), Some(def)) = (self.furnace.as_ref(), self.furnace_def()) else { return false };
+        // (an assembler takes what its recipe asks, which its own lines tell)
+        let Some(t) = refused_text(f, def, st, k).filter(|_| !def.assembles) else { return false };
+        self.refused = Some((*b, t, std::time::Instant::now()));
+        self.audio.play("ui.tick", None, 1.0, 0.7, false);
+        true
+    }
+
     /// Sends a move and shows it at once: the ape's own slots with the server's rule; a pile's change comes
     /// with the server's answer (shortcut: piles are not predicted, they are a tick away).
     /// `send_items` from a click of the inventory's: with the set-down's sound.
     fn put_items(&mut self, from: (Holder, u16), to: (Holder, u16), n: u16) {
+        // (a machine that takes it not says why; the server would refuse the move without a word)
+        if from.0 == Holder::Ape && matches!(to.0, Holder::Furnace(_)) && self.slot_at(from.0, from.1).is_some_and(|st| self.refuses(st, to.1 as usize)) {
+            return;
+        }
+        self.refused = None;
         self.audio.play("ui.put", None, 1.0, 1.0, false);
         self.send_items(from, to, n);
     }
@@ -4264,6 +4313,8 @@ impl App {
             head(p, l.out[0], l.out[1], "Out");
         }
         let want = f.wants(def, &RECIPES);
+        let at = self.furnace.as_ref().map(|f| f.0);
+        let refused = self.refused.as_ref().filter(|r| Some(r.0) == at && r.2.elapsed().as_secs_f32() < REFUSED_S).map(|r| (r.1.clone(), [1.0, 0.55, 0.45, 1.0]));
         // a shaft's machine (the crusher, the sawmill) or one heated by wire: no fuel, its shaft turning or its power on or not
         if def.driven || def.powered {
             // (a solar furnace works while it is hot enough for what is in it)
@@ -4312,6 +4363,7 @@ impl App {
                 }
                 return;
             }
+            let (doing, c) = refused.unwrap_or((doing, c));
             p.text_px(i[0], i[1] + SIZE + 8.0, &doing, c, small);
             // (what it runs on, before anything is in it and while it stands: with work in it the line above asks for it)
             if want.is_none() && !turns && stuck_text(&f.stuck(def, &RECIPES)).is_none() {
@@ -4380,6 +4432,7 @@ impl App {
             None if stuck.is_some() => [1.0, 0.55, 0.45, 1.0],
             None => dim,
         };
+        let (doing, doing_c) = refused.unwrap_or((doing, doing_c));
         p.text_px(i[0], i[1] + SIZE + 8.0, &doing, doing_c, small);
         // the fire beside the fuel: its seconds left, or out
         // (short: the mould slot stands at the row's end)
