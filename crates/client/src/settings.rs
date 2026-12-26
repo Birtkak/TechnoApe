@@ -282,7 +282,7 @@ acts! {
     PasteSets "paste_settings" "Paste them (hold: sweep)" k(KeyCode::KeyO), "setput" "setput-";
     Drop "drop" "Drop one (Sprint: the stack)" k(KeyCode::KeyQ), "drop" "";
     Offhand "offhand" "Swap hand and offhand" k(KeyCode::KeyF), "offhand" "";
-    HotbarRow "hotbar_row" "Next hotbar row (Shift: back)" k(KeyCode::KeyU), "row" "";
+    HotbarRow "hotbar_row" "Next hotbar row (Shift back)" k(KeyCode::KeyU), "row" "";
     Chat "chat" "Chat" k(KeyCode::KeyT), "t" "";
     Command "command" "Command" k(KeyCode::Slash), "/" "";
     Overlay "overlay" "Numbers overlay" k(KeyCode::F3), "f3" "";
