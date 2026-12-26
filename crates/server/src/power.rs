@@ -172,6 +172,11 @@ impl Power {
         self.screens.remove(&k);
     }
 
+    /// The cells of each network; None while they are built again.
+    pub(super) fn nets(&self) -> Option<impl Iterator<Item = &[Block]>> {
+        Some(self.nets.as_ref()?.iter().map(|n| &n.cells[..]))
+    }
+
     /// The share of its power the dynamo at cell k is asked for, 0 to 1 (ADR 0438).
     pub fn asked(&self, k: PileKey) -> f64 {
         self.asked.get(&k).copied().unwrap_or(0.0)

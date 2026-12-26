@@ -251,7 +251,7 @@ pub(crate) fn looked(w: &World, look: edit::Look, live: Option<f64>) -> Looked {
             }
             // (a chest: what is in it)
             if let Some((_, inside)) = w.told_inside.as_ref().filter(|n| n.0 == look_cell(look) && engine::stores::is_chest(m)) {
-                note += &inside.words();
+                note += &inside.room();
             }
             // a dial (ADR 0614): its number in words
             if let Some((k, v)) = engine::dials::of(m).zip(w.told_dials.walls.get(&b)) {
@@ -1727,6 +1727,7 @@ impl App {
             "zoom" => self.zoomed = self.settings.at(S::ZoomMode) == 0 || !self.zoomed,
             "unzoom" => self.zoomed &= self.settings.at(S::ZoomMode) == 1,
             "sprint" => self.sprint_latch = !self.sprint_latch,
+            "autorun" => self.strides.press(self.sprint_latch || self.settings.held(&self.keys, Act::Sprint)),
             // Menu by keys: next and prev move the rows, go presses one (a slider types its number), nudge+ and nudge-
             // change a value; scroll:n moves the rows' window; bind:name gives a waiting key row its key (bind:none
             // clears it); remove: the world under the row, asked first (Delete).
@@ -1854,7 +1855,7 @@ impl App {
             // off-screen films: what the hotbar holds of clothes and gear, put on
             "wear" => {
                 for k in 0..engine::items::HOTBAR {
-                    if let Some(to) = self.inv[k].and_then(|s| engine::items::worn_at(s.item)).filter(|&to| self.inv[to].is_none()) {
+                    if let Some(to) = self.inv[k].and_then(|s| self.worn_in(s.item)).filter(|&to| self.inv[to].is_none()) {
                         self.send_items((engine::items::Holder::Ape, k as u16), (engine::items::Holder::Ape, to as u16), 1);
                     }
                 }
@@ -2037,7 +2038,6 @@ impl App {
             "release" => self.inv_release(),
             "stack" if self.menu == Some(Menu::Inventory) => self.quick_stack(),
             "stash" if self.menu == Some(Menu::Inventory) => self.stash(),
-            "restock" if self.menu == Some(Menu::Inventory) => self.restock(),
             // the cutter by script (ADR 0420): cutter:<button> (Turn Y, Flip X, Craft, ...), cutter:cube:x y z,
             // cutter:row:k, each the pointer put there and clicked; cutter:name:<text>, cutter:look:yaw,pitch
             a if a.starts_with("cutter:") && self.menu == Some(Menu::Inventory) => self.cutter_act(&a[7..]),
@@ -3340,7 +3340,12 @@ impl App {
 
     /// The slot the thing in hand is worn in, if it is worn.
     fn wears_at(&self) -> Option<usize> {
-        self.inv.get(self.slot).copied().flatten().and_then(|s| engine::items::worn_at(s.item))
+        self.inv.get(self.slot).copied().flatten().and_then(|s| self.worn_in(s.item))
+    }
+
+    /// The slot `item` is worn in: through a player drone a pack alone, it has no body to dress.
+    pub(crate) fn worn_in(&self, item: u16) -> Option<usize> {
+        engine::items::worn_at(item).filter(|&k| self.avatar.is_none() || k == engine::items::WORN)
     }
 
     /// Whether the hand holds a food (an item whose row `feeds`, ADR 0210), in survival.
@@ -3938,7 +3943,7 @@ impl App {
         self.aim = if idle { None } else { edit::aim(&self.world, p.pos, p.fwd, self.own().reach()) };
         // a rigid body in front of the aimed block takes the aim (bugs/2026-11-26_14-51-04); shortcut: no outline of
         // its cell yet, the planet's outline goes instead
-        self.aim_body = self.world.rigid.aim(p.pos, p.fwd, self.own().reach()).filter(|b| !idle && self.aim.is_none_or(|(hit, _)| b.1 < (self.world.block_centre(hit) - p.pos).length() - 0.5));
+        self.aim_body = self.aim_bodies(p.pos, p.fwd, self.own().reach()).filter(|b| !idle && self.aim.is_none_or(|(hit, _)| b.1 < (self.world.block_centre(hit) - p.pos).length() - 0.5));
         if self.aim_body.is_some() {
             self.aim = None;
         }
@@ -4037,7 +4042,7 @@ impl App {
             let colour = crate::settings::outline_colour(&self.settings);
             let mut verts = match (body, thing) {
                 _ if line.is_some() => line.map(|(a, b)| hud::line_ghost(&self.world, a, b, colour)).unwrap_or_default(),
-                (Some((b, hit)), _) => hud::body_ghost(&self.world, b, hit, colour),
+                (Some((b, hit)), _) => hud::body_ghost(&self.world, b, self.drawn(b), hit, colour),
                 (None, Some((b, th))) => hud::thing_ghost(&self.world, &gpu.still, b, &th, crate::settings::outline_colour(&self.settings)),
                 (None, None) if pile.is_some() => pile.map(|b| hud::slab(&self.world, b, 0.4, crate::settings::outline_colour(&self.settings))).unwrap_or_default(),
                 // (with the build hammer the aimed block is outlined too: the box of what it would place, before it, read as the block's
@@ -4137,11 +4142,16 @@ impl App {
             let mut p = hud::Paint::new(lw, lh);
             self.liftoff_draw(&mut p);
             let n = p.out.len();
-            self.shipcheck_draw(&mut p);
+            self.shipcheck_draw(&mut p, season);
             self.landing_draw(&mut p);
             // (and the count and the lift-off are told large on that side)
             self.side_taken = p.out.len() > n || self.helm.as_ref().is_some_and(|h| self.liftoff.leaving(h.body, Instant::now()));
+            if let Some(at) = &mut self.shipcheck.pic.get_mut().place {
+                at.0 += rects.len();
+            }
             rects.extend(p.out);
+        } else {
+            self.shipcheck.pic.get_mut().place = None;
         }
         // (where the panel of what ails the ship lies: the keys of a craft keep off it)
         let mut ails = None;
@@ -4254,6 +4264,7 @@ impl App {
             // each waypoint where it is now in the camera's frame (it may be on another body, or this one in
             // space), and its up there; those its view lets show from here, unless the marks are switched off
             // (the death's stays: its card and hint send the player after it)
+            let aboard = self.ship_pings();
             let wd = &self.world;
             let here: Vec<(&nav::Waypoint, DVec3, DVec3)> = nav::drawn(&self.waypoints, self.marks.iter().chain(&self.factory.mark), self.settings.on(S::Marks))
                 .filter(|p| p.body < wd.bodies.len())
@@ -4266,6 +4277,8 @@ impl App {
                     (p, rot * p.rel + off, rot * p.rel.normalize())
                 })
                 .filter(|(p, at, _)| p.shown(on, at.distance(eye)))
+                // (those on a ship go with it, in space too)
+                .chain(aboard.into_iter().map(|(k, at)| (&self.pings[k].mark, at, p.up)))
                 .collect();
             let colour = |p: &nav::Waypoint| nav::colour(p.colour);
             if let Some(line) = nav::space_line(wd, eye) {
@@ -4358,12 +4371,14 @@ impl App {
             here.sort_by(|a, b| ping(b.0).cmp(&ping(a.0)).then(a.1.distance_squared(eye).total_cmp(&b.1.distance_squared(eye))));
             here.truncate(16);
             // (under the looked-at label too, and a ship's strip: the tag stands 34 px over the beam's top)
-            let roof = (label_y + 96.0).max(self.trip_foot().1 + 40.0);
+            // (a chest's two rows of pictures reach lower)
+            let roof = (label_y + if self.world.told_inside.is_some() { 128.0 } else { 96.0 }).max(self.trip_foot().1 + 40.0);
             for (w, at, up) in here {
                 // a beam from where it stands to a height that grows with how far it is, so the tag stays
                 // over the ground between: 3 m up close by, 60 m from 400 m on
                 let far = at.distance(eye);
-                let rise = (far * 0.15).clamp(3.0, 60.0);
+                // (on a ship close to it: its deck is no ground to look over)
+                let rise = (far * 0.15).clamp(if self.on_ship(w) { 0.6 } else { 3.0 }, 60.0);
                 let screen = |d: DVec3| {
                     let clip = vp * d.as_vec3().extend(1.0);
                     (clip.w > 0.01).then(|| ((clip.x / clip.w * 0.5 + 0.5) * lw, (0.5 - clip.y / clip.w * 0.5) * lh))
@@ -4416,7 +4431,11 @@ impl App {
                     if let Some(d) = BLOCKS.get(m) {
                         let (colour, side, pattern) = crate::gpu::shown(d, season);
                         let pt = crate::gpu::painting(d);
-                        hud::looking_at(&mut paint, &l.name, colour, side, pattern, [pt[0].as_ref(), pt[1].as_ref()], picture, &note, label_y);
+                        // (a chest: what is in it, as pictures and numbers; the developer, 2026-12-26)
+                        let none = Default::default();
+                        let inside = self.world.told_inside.as_ref().filter(|n| n.0 == hit && engine::stores::is_chest(self.world.block(hit))).map_or(&none, |n| &n.1);
+                        let mut look = |p: &mut hud::Paint, item, x, y, size| self.look_of(p, engine::items::Stack::new(item, 1), x, y, size, season);
+                        hud::looking_in(&mut paint, &l.name, colour, side, pattern, [pt[0].as_ref(), pt[1].as_ref()], picture, &note, label_y, inside, &mut look);
                     } else if let Some(s) = picture {
                         // a thing whose item shows as no block after all: its own picture in the panel
                         hud::looking_at(&mut paint, &l.name, [0.5; 3], [0.35; 3], 0, [None; 2], Some(s), &note, label_y);
@@ -4683,8 +4702,14 @@ impl App {
         if self.photo.is_some() {
             rects.clear();
             paint = self.photo_layer(p);
+            self.shipcheck.pic.get_mut().place = None;
         } else {
+            let n = rects.len();
             under.lay(&mut rects);
+            // (those laid under come before the ship's drawing)
+            if let Some(at) = &mut self.shipcheck.pic.get_mut().place {
+                at.0 += rects.len() - n;
+            }
         }
         // (a guide's picture goes among the menu's rects, which come after the HUD's)
         match &mut self.guide.pic.get_mut().place {

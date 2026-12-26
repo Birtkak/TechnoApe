@@ -287,7 +287,11 @@ A key (the one left of 1) shows everyone the block looked at, up to 512 m off (`
 pinger's name and the distance, a mark on the compass, a chime, and the pinger's arm pointing. The client says which block
 (`ToServer::Ping`), the server passes it on to all (`ToClient::Ping`, half a second apart at least) and keeps nothing. One a player.
 The waypoints' switch (K) leaves pings on. Key, time and reach are Claude's picks, not judged by the developer yet.
-Open: a ping on a ship in flight stays where the ship was.
+A ping on a ship under way is on the cell of the ship looked at (`PingAt::Ship`, its body and the cell) and goes along with it, between two
+worlds too (2026-12-26: it used to stay behind, and was refused in space). It is gone when the ship lands and is blocks again.
+The look at a ship's blocks, the outline, the marks of leaks and faults and the pings go by where the ship is drawn (`App::aim_bodies`,
+`ship_cell`), up to a tick behind its newest place: 12 m at 250 m/s. Open: a block set at a build's low side within the 12 s numbers its cells
+anew, and the ping stands a cell off.
 
 ### A waypoint is shared by giving a copy (ADR 0718, 2026-12-26)
 "Share with friends" on a waypoint sends it (`ToServer::Share`: name, body, place in the body's frame, colour, icon) and the server passes it to
@@ -979,7 +983,7 @@ Cost: about 0.5 ms of the frame thread while a guide is open at 2560 x 1440 (doc
 - Menus' look: a shade down the left that fades, the page title large in capitals by a cyan bar with a readout under it,
   a numbered list ("01 Singleplayer"), the button under the pointer a solid cyan box in corner brackets with dark text;
   the bug form a dark panel with cyan corner brackets; the title page shows the logo (`hud::logo`: TECHNOAPE at 12 px a
-  dot, white over cyan in the lower three rows with a navy shadow, the O a planet with a tilted orbit and a moon) [0023].
+  dot, white over cyan in the lower three rows with a navy shadow, the O a ringed planet) [0023].
 - Chat: `ToServer::Chat(String)` / `ToClient::Chat(String)`. The server passes a line as `<name> text`, says when a
   player joins or leaves, runs a line starting with `/` as a command answering its sender alone; lines cut to 256
   characters, control characters dropped. The client shows the last ten lines for ten seconds, more while typing. T
@@ -1011,12 +1015,13 @@ Cost: about 0.5 ms of the frame thread while a guide is open at 2560 x 1440 (doc
   [0041].
 - The start is one picture from the double click to the title, the title goes on with the last world, and the game has an icon
   [draft, 2026-12-26; the developer asked for a better start and menu and an icon, the looks are Claude's]: every loading screen is
-  `hud::loading` over `hud::night` (stars, a planet's edge), at the interface's scale: what is done, a bar an ape rides, a line on the
+  `hud::loading` over `hud::night` (stars, a planet's edge), at the interface's scale: what is done, a bar the logo's planet rides, a line on the
   game every 7 s, and at the foot what the game is built with. DLSS's name so stands from the first picture on, and the splash is only
   what is left of its 2.5 s (`boot::shown`). The title's rows and the world list's are cards (`hud::card_boxes`, a label's part
   after `:` the line under it): Continue (the newest save that can still be played; not there without one), Singleplayer, Multiplayer
   with the server's state, Settings, Credits, Quit game; the list has New universe first. The planet stands right of the menu
-  (`menu::title_pose`, field of view 40 whatever the setting). The icon is painted by `tools/icon.py` into `data/icon/`: in the exe
+  (`menu::title_pose`, field of view 40 whatever the setting). The icon is the logo's planet with its ring
+  (the developer's call, over an ape; the moon on it went at their word, in the name too), painted by `tools/icon.py` into `data/icon/`: in the exe
   by `build.rs`, on the window and the taskbar by `icon.rs`.
 - Removing a world: right click or Delete on a world of the Singleplayer list asks first; the row that removes is never
   the one under the pointer that asked. The save moves to `saves/removed/` under the first free name
@@ -1616,6 +1621,18 @@ not judged by the developer yet.
 - A kind's numbers are counted by kind in the same buckets as the item's (`Count::kinds`), so they add up to the number above them.
 - What one machine makes a minute stands in its recipe and in its window (at full power there), so how many are needed can be planned.
 - On the wire: `Overview::parts`, for the round that joins it.
+
+### What to mend first stands on top (ADR 0727, 2026-12-26)
+When a big factory stopped, the Factory view told the reasons by how many machines each had: forty that wait for iron, above the one dry drill that caused
+it. Claude's choice in the swarm round, not judged by the developer yet.
+- Each row is followed from what its machines made last to the rows that wait for that, and on from there; a generator, reactor or steam boiler to the
+  machines without power on its own network; and what gave a generator its last fuel to that generator. A row others wait for is red, says "holds up 34",
+  and stands first; one whose machines all wait on another is orange, under them; then what is only full, then what a switch holds. In a ring of rows that
+  wait on each other all are causes.
+- It goes by items on the whole planet, not by belts: two factories that make the same thing count as one. Following each belt would cost more than all
+  the rest of the view. So a maker is a cause only when at least half of those that make the item stand still: one worn-out drill of fifty is not.
+- What each machine made last is saved (part `lasts`), or a factory that stood still at the save would have no causes after a load. An empty furnace names the
+  ore it last worked, too.
 
 ### Robots say what they lack (ADR 0726, 2026-12-26)
 A blueprint of hundreds of blocks stopped half way with no word: the robots lay at home, and only counting chests told that conveyors had run out. Claude's

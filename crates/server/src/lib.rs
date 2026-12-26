@@ -43,6 +43,7 @@ mod wreck;
 mod stage;
 mod cutter;
 mod factory;
+mod causes;
 mod acidrain;
 mod hurricane;
 mod alarms;
@@ -66,6 +67,7 @@ mod diggers;
 mod doing;
 mod drills;
 mod avatars;
+mod away;
 mod drones;
 mod instruments;
 mod oil;
@@ -613,10 +615,6 @@ struct Client {
     busy_to: u64,
     /// The tick before which it does not put its pack away again (`stash`): its own, or a list asked for would swallow the press.
     stash_to: u64,
-    /// The same for `fetch`.
-    fetch_to: u64,
-    /// The same for `restock`.
-    restock_to: u64,
     /// A dev tool's beam while its use button is held (`ToServer::Beam`, `devtools`). Not saved.
     beam: Option<devtools::Beam>,
     /// The other players' beams it was last told (`ToClient::Beams`) and the tick it was. Not saved.
@@ -1029,6 +1027,8 @@ pub struct Server {
     street: street::Street,
     /// The worlds a ship's crew has reached, by name, and whether on its ground (`arrival`).
     reached: BTreeSet<(String, bool)>,
+    /// What was made while a player is away (`away`).
+    away: away::Away,
     /// What each player did here, by name (`tally`).
     tallies: BTreeMap<String, engine::tally::Tally>,
     /// The upgrades each made for itself, by its name (`boosts`): a client's own are a copy (`Client::boosts`).

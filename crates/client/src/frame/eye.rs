@@ -64,8 +64,14 @@ impl App {
             let rolls = (self.steers() && !flown) as i32 as f32 * (self.settings.held(&self.keys, Act::RollRight) as i32 - self.settings.held(&self.keys, Act::RollLeft) as i32) as f32;
             let k = |a: Act| self.settings.held(&self.keys, a) as i32 as f32;
             let auto = a.get("autowalk", 0) == 1;
+            let keys = crate::strides::Keys { forward: k(Act::Forward) > 0.0, back: k(Act::Back) > 0.0, jump: k(Act::Jump) > 0.0, crouch: k(Act::Down) > 0.0 };
+            // (a seat, a helm, a drone's or a telescope's eye: what the walk keys move there is not to go on by itself)
+            let free = self.dead.is_none() && self.avatar.is_none() && self.seat.is_none() && self.helm.is_none() && self.rover_in().is_none() && self.mount.is_none() && !flown && self.lies().is_none();
+            let on = self.strides.walk(keys, free);
+            let foot = free && !self.flying && self.world.water_surface(self.me.pos + phys::up(&self.world, self.me.pos) * 0.9).is_none();
+            let low = self.strides.crouch(self.settings.at(S::CrouchMode) == 1, keys, foot);
             let mut inp = Input {
-                mv: [if auto || self.act_walk { 1.0 } else { k(Act::Forward) - k(Act::Back) }, k(Act::Right) - k(Act::Left)],
+                mv: [if auto || on || self.act_walk { 1.0 } else { k(Act::Forward) - k(Act::Back) }, k(Act::Right) - k(Act::Left)],
                 // (auto jump, the settings: a ledge one block high in the way of the walk is jumped)
                 jump: auto || self.act_jump || self.settings.held(&self.keys, Act::Jump) || (self.settings.on(S::AutoJump) && !self.flying && phys::ledge_ahead(&self.world, &self.me)),
                 pitch: self.pitch as f32,
@@ -73,11 +79,11 @@ impl App {
                 // (walking, a crouch on land, ADR 0307; in the water it swims down, ADR 0118)
                 // (at a helm the crouch key gets up, `get_out`, and sprint's sinks)
                 // (`crouch=1` holds it the whole run, to film the crouch off-screen)
-                down: self.settings.sinks(&self.keys, self.helm.is_some()) || a.get("crouch", 0) == 1,
+                down: if self.helm.is_some() { self.settings.sinks(&self.keys, true) } else { low } || a.get("crouch", 0) == 1,
                 t: self.world.time,
                 // held; each step's prediction refuses it below the floor as the server will (ADR 0118)
                 // (a press in flight is let go, not kept for the landing)
-                sprint: crate::play::sprinting(self.settings.at(S::SprintMode) == 1, self.settings.held(&self.keys, Act::Sprint), &mut self.sprint_latch, !self.flying && (auto || k(Act::Forward) > k(Act::Back))) && !self.flying,
+                sprint: crate::play::sprinting(self.settings.at(S::SprintMode) == 1, self.settings.held(&self.keys, Act::Sprint), &mut self.sprint_latch, !self.flying && (auto || on || k(Act::Forward) > k(Act::Back))) | self.strides.runs() && !self.flying,
                 ..Default::default()
             };
             // (nobody runs at a helm: there the key sinks the ship)

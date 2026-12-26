@@ -274,6 +274,7 @@ impl Server {
             looks_due: false,
             street: Default::default(),
             reached: Default::default(),
+            away: Default::default(),
             tallies: Default::default(),
             boosts: Default::default(),
         }
@@ -636,6 +637,7 @@ impl Server {
         s.dev_owed = save.dev_heat.1.iter().copied().collect();
         s.restore_alarms(&save.alarms);
         *s.factory.output() = save.output.clone();
+        s.factory.restore_last(save.lasts.clone());
         // (what no body can be, in a broken file, is left out)
         let sound = |t: &TakenIn| (0.0..=vitals::MAX as f64).contains(&t.0.left) && (0.0..=60.0).contains(&t.1.c) && t.2.msv >= 0.0 && t.2.msv.is_finite();
         s.taken_in = save.taken.iter().filter(|t| sound(&t.1) && s.absent.contains_key(&t.0)).cloned().collect();
@@ -766,6 +768,8 @@ impl Server {
             weight: self.weigh_file(),
             alarms: self.alarms_file(),
             output: self.factory.output_file(),
+            // (on a body not in yet nobody can tell: kept)
+            lasts: self.factory.last_file(|k, m| !self.world.loaded(k.0 as usize) || crate::factory::kind(self.world.block(unkey(k))) == m),
             crafts: self.crafts_file(),
             left: self.left_file(),
             ends: self.ends_file(),

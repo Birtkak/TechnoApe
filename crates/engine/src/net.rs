@@ -13,7 +13,7 @@ pub const DEFAULT_PORT: u16 = 7777;
 /// told `other_version`'s reason and let go. Raise it with every change to a message's layout,
 /// or to what the ground is made of from it (a melt's stages).
 /// (High, so no player id an older server put first in its Welcome, from 1 up, reads as this one.)
-pub const PROTOCOL: u32 = 0x7A_0052;
+pub const PROTOCOL: u32 = 0x7A_0053;
 
 impl ToServer {
     /// This build's first message.
@@ -225,18 +225,14 @@ pub enum ToServer {
     Stores(Option<u16>),
     /// Puts what the pack's rows hold away into the chests within `stores::STASH_M` that hold the same ([draft]): answered by a card.
     Stash,
-    /// Fills up the hotbar's stacks out of the chests within `stores::STASH_M` ([draft]).
-    Restock,
-    /// Brings what the pack lacks for one make of this grid recipe out of the chests within `stores::STASH_M` ([draft]): all of it or nothing.
-    Fetch(String),
     /// The pack's next row into the hotbar, the rows going round, or the one before (`back`) ([draft], `items::turn_rows`): alive, no window open.
     Rows { back: bool },
     /// Asks what it did in this world so far ([draft], `tally`): answered by `ToClient::Tally`.
     Tally,
     /// Makes the next step of this upgrade out of what is in the pack (`boosts`): alive, itself and no drone. Answered by `ToClient::Boosts` and a card.
     Boost(crate::boosts::Kind),
-    /// This player shows the others the block it looks at, `PING_M` away at most ([draft]): passed on as `ToClient::Ping`.
-    Ping(Block),
+    /// This player shows the others what it looks at, `PING_M` away at most ([draft]): passed on as `ToClient::Ping`.
+    Ping(PingAt),
     /// This player shares a waypoint with everyone playing ([draft]): passed on as `ToClient::Shared`.
     Share(Spot),
     /// This player gives a blueprint or a book of them to everyone playing ([draft]): passed on as `ToClient::SharedPlan`. Last variant.
@@ -564,8 +560,8 @@ pub enum ToClient {
     Tally(crate::tally::Tally),
     /// The upgrades this player made for itself (`boosts`): once it has its name, and as they change.
     Boosts(crate::boosts::Boosts),
-    /// Player `id`, called `name`, shows everyone the block at `at` ([draft]), its own ping told back to it too.
-    Ping { id: u32, name: String, at: Block },
+    /// Player `id`, called `name`, shows everyone what is at `at` ([draft]), its own ping told back to it too.
+    Ping { id: u32, name: String, at: PingAt },
     /// The player called `by` shares a waypoint ([draft]): it is this player's own from now on.
     Shared { by: String, spot: Spot },
     /// The player called `by` gives this player a blueprint or a book of them ([draft]), to keep. Last variant.
@@ -718,6 +714,13 @@ impl Spot {
         let i = self.body as usize;
         world.bodies.get(i).is_some_and(|b| r.is_finite() && r > 0.0 && r < (1.5 * world.soi(i)).max(4.0 * b.radius)) && self.name.chars().count() <= Spot::NAME && !self.name.chars().any(|c| c.is_control())
     }
+}
+
+/// What a ping shows: a block of a world, or a cell of a body that moves (a ship in flight, `rigid::Rigid::id`), which it goes along with.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+pub enum PingAt {
+    Block(Block),
+    Ship(u32, [i32; 3]),
 }
 
 /// How far off a player can ping a place (`ToServer::Ping`), m, and the least time between two of its pings, s.
@@ -884,7 +887,7 @@ pub fn fits(world: &crate::world::World, m: &ToClient) -> bool {
         ToClient::Stores(t) => t.fits(world.bodies.len()) && !matches!(t, crate::stores::Told::Found(f) if !f.spots.iter().all(|s| ok(&s.0))),
         ToClient::Boosts(b) => b.fits(),
         ToClient::Tally(t) => t.secs.is_finite() && t.walked.is_finite(),
-        ToClient::Ping { at, .. } => ok(at),
+        ToClient::Ping { at: PingAt::Block(b), .. } => ok(b),
         ToClient::Shared { spot, .. } => spot.fits(world),
         ToClient::SharedPlan { item, .. } => item.may_pass().is_ok(),
         ToClient::Aways(v) => v.iter().all(|a| ok(&a.pad) && a.from.as_ref().is_none_or(ok) && a.fits()),

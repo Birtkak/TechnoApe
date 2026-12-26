@@ -339,8 +339,6 @@ impl Server {
                 busy_to: 0,
                 trod: None,
                 stash_to: 0,
-                fetch_to: 0,
-                restock_to: 0,
                 beam: None,
                 beams_sent: (Vec::new(), 0),
                 dev_hot_sent: false,
@@ -464,6 +462,7 @@ impl Server {
                             (c.breath, c.core, c.dose) = self.taken_in.remove(&c.player.name).unwrap_or_default();
                             self.board_again(i);
                             self.ride_again(i);
+                            self.came_back(i);
                         } else if self.world.bodies[0].lava_top().is_some() {
                             // (a new one on a molten planet begins where the dead wake)
                             let p = self.wake_point(&mut changed);
@@ -538,7 +537,7 @@ impl Server {
                     }
                     // (creative too: it would change the mode it leaves to. Kept: Move, for F10 and a teleport; Hand, the
                     // hotbar slot only)
-                    Recv::Msg(ToServer::Dig(_) | ToServer::Strike(_) | ToServer::Seek(..) | ToServer::Craft { .. } | ToServer::Cut { .. } | ToServer::Use(_) | ToServer::Choose { .. } | ToServer::Eat | ToServer::Hit(_) | ToServer::Talk(_) | ToServer::Stash | ToServer::Fetch(_) | ToServer::Restock | ToServer::Rows { .. } | ToServer::Cart { .. } | ToServer::Creative(_)) if self.clients[i].spectator => {}
+                    Recv::Msg(ToServer::Dig(_) | ToServer::Strike(_) | ToServer::Seek(..) | ToServer::Craft { .. } | ToServer::Cut { .. } | ToServer::Use(_) | ToServer::Choose { .. } | ToServer::Eat | ToServer::Hit(_) | ToServer::Talk(_) | ToServer::Stash | ToServer::Rows { .. } | ToServer::Cart { .. } | ToServer::Creative(_)) if self.clients[i].spectator => {}
                     Recv::Msg(ToServer::Edit { seq, shape, material, put }) => {
                         // Steps taken before this edit go first, so the edit falls between the same steps as predicted
                         // (ADR 0015, 0019). Ahead of the credit (below 0, to EDIT_FLOOR) steps are held back; a client
@@ -597,7 +596,10 @@ impl Server {
                     Recv::Msg(ToServer::Respawn) if self.clients[i].vitals.dead.is_some() => {
                         // it wakes at its sleeping place while it is one and the ape fits on it, else at the spawn
                         // (cooled at once while a melt keeps it hot: `wake_point`), and forgets it
-                        let home = self.clients[i].marks.home.filter(|b| vitals::sleeping_place(&self.world, *b));
+                        let claimed = self.clients[i].marks.home;
+                        // (on a world whose ground is not in yet it cannot be looked at: kept for the next time)
+                        let away = claimed.filter(|b| !self.world.loaded(b.body as usize) && !self.loads.failed.contains(&(b.body as usize)));
+                        let home = claimed.filter(|b| away.is_none() && vitals::sleeping_place(&self.world, *b));
                         {
                             let p = match home { Some(b) => vitals::wake_at(&self.world, b), None => self.wake_point(&mut changed) };
                             // what it carried stays where it died, marked until the pile is empty (ADR 0047, 0074,
@@ -624,7 +626,15 @@ impl Server {
                                 self.clients[i].marks.death = laid;
                             }
                             self.clients[i].inv_dirty = true;
-                            self.clients[i].marks.home = home;
+                            let why = match (away, home) {
+                                (Some(b), _) => Some(("You woke at the start", format!("Your bed on {} was still loading. It stays your home.", self.world.bodies[b.body as usize].name))),
+                                (_, None) if claimed.is_some() => Some(("You could not wake at your bed", "It is gone, blocked or unlit. Use a bed to set a new home.".into())),
+                                _ => None,
+                            };
+                            if let Some((title, todo)) = why {
+                                self.clients[i].tell(Notice::new(Tone::Info, "home", title, todo));
+                            }
+                            self.clients[i].marks.home = home.or(away);
                             self.put(i, p, DVec3::X);
                             self.clients[i].vitals = Vitals::default();
                             self.clients[i].breath = vitals::Breath::default();
@@ -651,8 +661,6 @@ impl Server {
                     Recv::Msg(ToServer::Boost(k)) => self.boost(i, k),
                     Recv::Msg(ToServer::Stores(item)) => self.tell_stores(i, item),
                     Recv::Msg(ToServer::Stash) => self.stash(i),
-                    Recv::Msg(ToServer::Restock) => self.restock(i),
-                    Recv::Msg(ToServer::Fetch(recipe)) => self.fetch(i, &recipe),
                     Recv::Msg(ToServer::Rows { back }) => self.turn_rows(i, back),
                     Recv::Msg(ToServer::Body { seq, id, at, material }) => {
                         let ok = self.body_edit(i, id, glam::IVec3::from_array(at), material);
@@ -1354,6 +1362,7 @@ impl Server {
         self.plan_losses();
         self.tell_robots();
         self.count_tallies();
+        self.tell_away();
         let events = std::mem::take(&mut self.events);
         self.send_events(&events);
         lap.mark("send_events");
@@ -1892,6 +1901,7 @@ impl Server {
             let feet = c.phys.pos;
             self.lay(self.world.block_at(feet + phys::up(&self.world, feet) * 0.5), c.slots.into_iter().flatten().collect(), (0, 0));
         } else {
+            self.went_away(&c.player.name);
             self.absent.insert(c.player.name.clone(), saved_in(&c, &self.world));
             self.taken_in.insert(c.player.name.clone(), taken_in(&c));
             self.say(format!("{} left", c.player.name));
