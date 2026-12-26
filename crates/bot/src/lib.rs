@@ -555,7 +555,7 @@ impl Bot {
                 // bots stand clear of bodies for now (ADR 0226)
                 Recv::Msg(ToClient::Rigid { .. }) => {}
                 // a chest's window (lane C): `take`/`put` reach its slots by its cell, as a furnace's
-                Recv::Msg(ToClient::Chest { .. }) => {}
+                Recv::Msg(ToClient::Chest { .. } | ToClient::Doing { .. }) => {}
                 // furnaces' glow (ADR 0276): nothing a bot sees
                 Recv::Msg(ToClient::Heats(_)) => {}
                 // other players' dev tool beams (ADR 0361): nothing a bot sees
@@ -588,7 +588,7 @@ impl Bot {
                 // (a bot draws no sea: ADR 0255)
                 Recv::Msg(ToClient::Waves { .. }) => {}
                 // (nor a map: what it charted is the game's)
-                Recv::Msg(ToClient::Cells(_) | ToClient::Opened { .. } | ToClient::Voyage { .. } | ToClient::Slipway { .. } | ToClient::Charts(_) | ToClient::Satellites(_) | ToClient::Tethers(_) | ToClient::Aways(_) | ToClient::Overlay(_) | ToClient::Stores(_) | ToClient::Tally(_) | ToClient::Signs(_) | ToClient::LiftOff(_) | ToClient::Factory(_) | ToClient::Alarms(_) | ToClient::FarSky { .. } | ToClient::QuietVents(_) | ToClient::Rooms(_) | ToClient::Pots(_) | ToClient::Totals(_) | ToClient::Gas(_)) => {}
+                Recv::Msg(ToClient::Cells(_) | ToClient::Opened { .. } | ToClient::Voyage { .. } | ToClient::Slipway { .. } | ToClient::Charts(_) | ToClient::Satellites(_) | ToClient::Tethers(_) | ToClient::Aways(_) | ToClient::Overlay(_) | ToClient::Stores(_) | ToClient::Inside { .. } | ToClient::Tally(_) | ToClient::Signs(_) | ToClient::LiftOff(_) | ToClient::Factory(_) | ToClient::Alarms(_) | ToClient::FarSky { .. } | ToClient::QuietVents(_) | ToClient::Rooms(_) | ToClient::Pots(_) | ToClient::Totals(_) | ToClient::Gas(_)) => {}
                 // a far tile's coarse copy takes the whole one back (ADR 0250)
                 Recv::Msg(ToClient::FarWater(v)) => {
                     if let Some(w) = self.world.as_mut() {

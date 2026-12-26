@@ -394,3 +394,4 @@ key = [
 [[state]]
 name = "placed"
 clip = "turn"
+sound = "gears.turn"

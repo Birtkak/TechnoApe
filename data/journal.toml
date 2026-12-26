@@ -176,6 +176,7 @@ age = "steam"
 title = "Copper"
 question = "Green stones in the stream bed. Heavy."
 text = "Set your flint pick to Copper: gravel lies in stream beds, green malachite just under the ground. Smelt malachite rubble in a fire that has a crucible: logs are hot enough. Gravel gives nuggets, and 9 make an ingot."
+lies = "Set a flint pick to Copper"
 noticed_by = ["look:block:malachite", "look:block:copper gravel", "have:copper nugget", "have:malachite"]
 known_by = ["have:copper ingot"]
 points_at = ["bucket"]
@@ -251,6 +252,7 @@ age = "steam"
 title = "Tin"
 question = "Dark heavy pebbles in the gravel."
 text = "Set your hammer to Tin. Melt cassiterite rubble or tin gravel in a crucible for tin."
+lies = "Set your hammer to Tin"
 noticed_by = ["look:block:cassiterite", "look:block:tin gravel", "have:tin pebble"]
 known_by = ["have:tin ingot"]
 points_at = ["bronze"]
@@ -480,6 +482,7 @@ age = "steam"
 title = "Lead and solder"
 question = "Heavy grey cubes in the limestone."
 text = "Set a copper hammer to Lead: galena lies 10 to 40 m deep, so take torches. Smelt it in a crucible to get lead. Melt lead with tin to make solder for joining wires."
+lies = "Set your hammer to Lead"
 noticed_by = ["look:block:galena", "have:lead pebble"]
 known_by = ["have:lead ingot", "have:solder"]
 points_at = ["circuit"]
@@ -746,10 +749,22 @@ title = "Electric lamp"
 question = "Light with no flame to feed."
 text = "Connect an electric lamp to a powered network. It uses 60 W and dims when the network is short on power."
 known_by = ["have:electric lamp"]
-points_at = ["electric-flywheel", "lead-acid-battery", "chemical-reactor"]
+points_at = ["electric-flywheel", "lead-acid-battery", "chemical-reactor", "electric-motor"]
 group = "power"
 main = true
 at = [1, 0]
+
+[[entry]]
+name = "electric-motor"
+age = "electric"
+title = "Electric motor"
+question = "Could a wire turn a shaft?"
+text = "A dynamo the other way round: power in, turning out. Drills, lathes and most machines ahead are built round one. Or put it at the end of a line of shafts and cable it in: one turns a crusher, the bellows and a conveyor at once, with no boiler near. It takes 1000 W while there is work."
+known_by = ["have:electric motor"]
+points_at = ["chemical-reactor"]
+group = "power"
+main = true
+at = [1, 1]
 
 [[entry]]
 name = "thick-cable"
@@ -759,7 +774,7 @@ question = "One thin cable cannot feed a whole workshop."
 text = "Use thick cable for up to 18,000 W or bus bars for 72,000 W. Mixed runs are limited by their thinnest section."
 known_by = ["have:thick cable", "have:bus bar"]
 group = "power"
-at = [1, 1]
+at = [1, 2]
 
 [[entry]]
 name = "electric-flywheel"
@@ -1114,7 +1129,7 @@ question = "Where is your power going?"
 text = "Three copper wire make bare wire: cheap, but it leaks in the rain and shorts in water. Hold a multimeter and look at a cable for its flow, loss and leak. Copper refined in an electrolyser (8 ingots and a sulfuric acid at 60 C) makes refined cable, 20 kW and less loss."
 known_by = ["have:multimeter", "have:bare wire", "have:refined copper", "have:refined cable"]
 group = "power"
-at = [1, 2]
+at = [0, 2]
 
 [[entry]]
 name = "windmill"
@@ -1833,7 +1848,7 @@ at = [1, 0]
 age = "Venus"
 title = "Land on Venus"
 question = "The brightest light in the evening sky is all cloud. What is under it?"
-text = "Lava plains under an orange sky, crumpled highlands and flat round volcanoes. The air crushes and cooks: go in a hard suit, watch its battery and be back in the ship within 20 minutes."
+text = "Lava plains under an orange sky, crumpled highlands and flat round volcanoes. The air crushes and cooks: go in a hard suit, watch its battery and be back in the ship within 20 minutes. Machines stand her heat, but want a roof."
 known_by = ["at:Venus"]
 points_at = ["metal-frost", "acid-rain"]
 icon = "venus slab"
@@ -2758,15 +2773,6 @@ question = "Could a furnace run without coal?"
 text = "Bring a cable to it and put the ore in: it heats by wire, without fuel or lighting. It takes 3000 W and does all a bloomery does. Steel still needs the blast furnace."
 known_by = ["have:electric furnace"]
 group = "machines"
-
-[[entry]]
-name = "electric-motor"
-age = "electric"
-title = "Electric motor"
-question = "Could a wire turn a shaft?"
-text = "Put a motor at the end of a line of shafts and cable it in. One turns a crusher, the bellows and a conveyor at once, with no boiler near. It takes 1000 W while there is work."
-known_by = ["have:electric motor"]
-group = "power"
 
 [[entry]]
 name = "switch-and-breaker"

@@ -13,7 +13,7 @@ pub const DEFAULT_PORT: u16 = 7777;
 /// told `other_version`'s reason and let go. Raise it with every change to a message's layout,
 /// or to what the ground is made of from it (a melt's stages).
 /// (High, so no player id an older server put first in its Welcome, from 1 up, reads as this one.)
-pub const PROTOCOL: u32 = 0x7A_0050;
+pub const PROTOCOL: u32 = 0x7A_0051;
 
 impl ToServer {
     /// This build's first message.
@@ -227,6 +227,8 @@ pub enum ToServer {
     Stash,
     /// Brings what the pack lacks for one make of this grid recipe out of the chests within `stores::STASH_M` ([draft]): all of it or nothing.
     Fetch(String),
+    /// The pack's next row into the hotbar, the rows going round, or the one before (`back`) ([draft], `items::turn_rows`): alive, no window open.
+    Rows { back: bool },
     /// Asks what it did in this world so far ([draft], `tally`): answered by `ToClient::Tally`.
     Tally,
     /// This player shows the others the block it looks at, `PING_M` away at most ([draft]): passed on as `ToClient::Ping`.
@@ -385,6 +387,9 @@ pub enum ToClient {
     Rigid { full: Vec<crate::rigid::Rigid>, poses: Vec<(u32, [f64; 3], [f64; 4])>, gone: Vec<u32>, loose: Vec<(u32, crate::rigid::Loose)> },
     /// The chest this player has open (`Use`, lane C): its `items::CHEST_SLOTS`, sent on opening and each change.
     Chest { at: Block, slots: Vec<crate::items::Slot> },
+    /// How the holder of this player's open window does ([draft], the server's `doing`): what it needs next, or that it works; empty, nothing to
+    /// say. As it opens, and as that changes.
+    Doing { at: Block, line: String },
     /// Furnaces' heat, C in `HEAT_STEP`s, to everyone as it passes a step and every warm one on join; 0: cold again
     /// (forgotten). The furnace glows by it: its light dull red to white-hot (ADR 0276).
     Heats(Vec<(Block, u16)>),
@@ -530,6 +535,8 @@ pub enum ToClient {
     /// Why the machine this player looks at (`ToServer::Look`) stands still and the item it is about (0: none), None while it works; to
     /// that player only, as it changes.
     Needs { at: Block, why: Option<(crate::factory::Why, u16)> },
+    /// What the chest this player looks at (`ToServer::Look`) holds ([draft]), to that player only, as it changes: see `stores::Inside`.
+    Inside { at: Block, inside: crate::stores::Inside },
     /// The automatic switch whose page this player opened ([draft], `signal`), and as it changes while they are near.
     Signal(crate::signal::Told),
     /// What stands still because a switch says so, from now (true) or no longer: all on join, then as it changes.
@@ -830,6 +837,7 @@ pub fn fits(world: &crate::world::World, m: &ToClient) -> bool {
         ToClient::Marks { death, home } => death.iter().chain(home).all(ok),
         ToClient::Digging { at, .. } => at.as_ref().is_none_or(|(s, _, _)| s.fits(world)),
         ToClient::Furnace { at, .. } => ok(at),
+        ToClient::Doing { at, .. } => chest(at),
         ToClient::Chest { at, slots } => chest(at) && slots.len() == crate::items::CHEST_SLOTS,
         ToClient::Heats(v) => v.iter().all(|(b, _)| ok(b)),
         ToClient::Pipes(v) => v.iter().all(|(b, fill, .., kind)| ok(b) && *fill <= 100 && (*kind as usize) < crate::fluids::FLUIDS.now().rows.len()),
@@ -837,6 +845,7 @@ pub fn fits(world: &crate::world::World, m: &ToClient) -> bool {
         ToClient::Cable { at, flow, limit, loss, heat, leak } => ok(at) && [flow, limit, loss, leak].iter().all(|x| x.is_finite() && **x >= 0.0) && *heat <= 100,
         ToClient::Unedit(v) | ToClient::Rooms(v) => v.iter().all(ok),
         ToClient::Needs { at, .. } => ok(at),
+        ToClient::Inside { at, inside } => ok(at) && inside.fits(),
         ToClient::Overlay(t) => t.fits() && t.marks.iter().all(|m| ok(&m.1)),
         ToClient::Gauge { at, gauge } => ok(at) && gauge.fits(),
         ToClient::Dials { ships, walls } => ships.iter().all(|s| s.1.is_none_or(|r| r.fits())) && walls.iter().all(|(b, v)| ok(b) && v.is_none_or(|v| v.0.is_finite())),

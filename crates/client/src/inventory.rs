@@ -5,7 +5,7 @@
 //! panel throws it. Every move is one `ToServer::Items`, predicted here with the server's rule (ADR 0074).
 use super::*;
 use engine::items::{self, Holder, Slot, Stack, CRAFT, CRAFT_AT, ITEMS, TABS};
-use engine::recipes::{fill_plan, Recipe, RECIPES};
+use engine::recipes::{fill_most, fill_plan, Recipe, RECIPES};
 
 const SIZE: f32 = 52.0;
 const GAP: f32 = 6.0;
@@ -297,6 +297,30 @@ fn a_machine_with_a_shaft_and_a_wire_names_both() {
     assert_eq!(runs_on(false, true, false, true), "Runs by wire");
     assert_eq!(runs_on(false, false, true, true), "The shaft turns");
     assert_eq!(runs_on(true, false, false, false), "Runs on sunlight");
+}
+
+/// The room over a holder's window for the line that says how it does, two rows of it, and a row's height.
+const DOING_H: f32 = 2.0 * DOING_ROW + 14.0;
+const DOING_ROW: f32 = 20.0;
+
+/// `line` in rows as wide as the window `panel`, and the box they stand in, on top of it.
+fn doing_box(panel: [f32; 4], line: &str) -> (Vec<String>, [f32; 4]) {
+    let rows = hud::wrap(line, ((panel[2] - 24.0) / (hud::ADV * hud::SMALL)) as usize);
+    let h = rows.len() as f32 * DOING_ROW + 10.0;
+    (rows, [panel[0], panel[1] - h - 4.0, panel[2], h])
+}
+
+#[test]
+fn how_a_holder_does_stands_over_its_window_on_every_screen() {
+    let at = Block { body: 0, face: 0, pos: glam::IVec3::ONE };
+    for (w, h) in [(800.0, 600.0), (1280.0, 720.0), (1920.0, 1080.0)] {
+        for open in [items::ROWS_AT, items::APE_SLOTS] {
+            let l = layout(w, h, Screen::Chest(at), (&[], 0), (&[], 0, 8), &[], open, None);
+            let (rows, b) = doing_box(l.panel, "Needs a cargo catcher with power, on another world or a ship over this one");
+            assert!(rows.len() == 2 && b[1] >= 0.0 && b[1] + b[3] <= l.panel[1], "{w} x {h}, {open} slots: {rows:?} {b:?} over {:?}", l.panel);
+            assert!((l.panel[1] + l.panel[3]) * l.k <= h, "{w} x {h}, {open} slots: the window off the screen");
+        }
+    }
 }
 
 /// The heading over what a chest or the like holds: what goes in one that is for something, in the room left of its buttons.
@@ -604,13 +628,15 @@ pub(crate) fn layout(lw: f32, lh: f32, screen: Screen, (grid, scroll): (&[u16], 
     let (dw, dh) = (dock_w(cols), TITLE_H + VROWS as f32 * vstep - VGAP + 8.0 + 30.0 + VPAD);
     // a UI too small for the window (a small window at a large interface scale) draws all of it smaller, so every
     // slot stays on the screen and takes its click
-    l.k = (lw / (pw + 16.0 + dw + fav_w(1))).min(lh / (ph.max(dh) + 16.0)).min(1.0);
+    // (over a holder's window two lines' room for how it does)
+    let band = if matches!(screen, Screen::Chest(_)) { DOING_H } else { 0.0 };
+    l.k = (lw / (pw + 16.0 + dw + fav_w(1))).min(lh / ((ph + band).max(dh) + 16.0)).min(1.0);
     let (lw, lh) = (lw / l.k, lh / l.k);
     // the favourites as wide as the list, or as the room left of the window lets them
     let fcols = (1..=cols).rev().find(|&c| fav_w(c) <= lw - pw - 16.0 - dw).unwrap_or(1);
     let fw = fav_w(fcols);
     // the window in the middle of the room between the favourites and the list
-    let (left, top_y) = ((fw + (lw - dw - fw - pw) / 2.0).floor(), ((lh - ph) / 2.0).max(8.0).floor());
+    let (left, top_y) = ((fw + (lw - dw - fw - pw) / 2.0).floor(), ((lh - ph - band) / 2.0).max(8.0).floor() + band);
     l.panel = [left, top_y, pw, ph];
     if matches!(screen, Screen::Furnace(..)) {
         let w = MAKES.len() as f32 * hud::ADV * CARD_PX + 16.0;
@@ -1782,6 +1808,60 @@ fn a_rows_fill_fills_that_rows_recipe() {
     assert_eq!(RECIPES.matched(&slots, true).map(|r| r.name.as_str()), Some("copper pick"));
 }
 
+/// Shift's Fill: every cell gets as many as the slots make, whole makes only, and a tool that stays is laid once.
+#[test]
+fn shift_fills_for_as_many_as_the_slots_make() {
+    let id = |n: &str| ITEMS.named(n).unwrap();
+    let laid = |s: &mut Vec<Slot>, r: &Recipe| {
+        for (a, b, n) in fill_most(s, r, true).unwrap() {
+            assert!(items::shift(s, a, None, b, n) && items::ape_fits(s), "{a} to {b}, {n}");
+        }
+        (0..r.cells.len()).filter(|c| r.cells[*c].is_some()).map(|c| s[items::CRAFT_AT + c / r.w * 3 + c % r.w].map_or(0, |t| t.n)).collect::<Vec<_>>()
+    };
+    let bench = RECIPES.named("workbench").unwrap();
+    // seven flint and nine logs: three benches, one flint and three logs left
+    let mut s = items::ape();
+    items::give(&mut s, Stack::new(id("flint"), 7));
+    items::give(&mut s, Stack::new(id("log"), 9));
+    assert_eq!(laid(&mut s, bench), [3, 3, 3, 3]);
+    assert_eq!((items::count(&s, id("flint")), items::count(&s, id("log"))), (1, 3));
+    assert_eq!(laid(&mut s, bench), [3, 3, 3, 3], "pressed again: the same");
+    // kinds that do as well: one log and ten birch logs, or three of each, make three benches
+    for (log, birch) in [(1, 10), (3, 3)] {
+        let mut s = items::ape();
+        items::give(&mut s, Stack::new(id("flint"), 6));
+        items::give(&mut s, Stack::new(id("log"), log));
+        items::give(&mut s, Stack::new(id("birch log"), birch));
+        assert_eq!(laid(&mut s, bench), [3, 3, 3, 3], "{log} and {birch}");
+    }
+    // all of it lying in one cell of the grid each, and a stick in the way
+    let mut s = items::ape();
+    s[CRAFT_AT] = Some(Stack::new(id("flint"), 16));
+    s[CRAFT_AT + 3] = Some(Stack::new(id("log"), 20));
+    s[CRAFT_AT + 2] = Some(Stack::new(id("stick"), 3));
+    assert_eq!(laid(&mut s, bench), [8, 8, 8, 8]);
+    assert_eq!((items::count(&s, id("log")), items::count(&s, id("stick"))), (4, 3));
+    // no cell over its stack: flint goes by sixteens
+    let mut s = items::ape();
+    (0..4).for_each(|_| _ = items::give(&mut s, Stack::new(id("flint"), 16)));
+    items::give(&mut s, Stack::new(id("log"), 64));
+    assert_eq!(laid(&mut s, bench), [16, 16, 16, 16]);
+    // a flint short: nothing is laid
+    let mut s = items::ape();
+    items::give(&mut s, Stack::new(id("flint"), 1));
+    items::give(&mut s, Stack::new(id("log"), 9));
+    assert_eq!(fill_most(&s, bench, true), Some(vec![]));
+    // a recipe with a tool that stays: the tool once, the rest filled up
+    let r = RECIPES.rows.iter().find(|r| !r.assembler && r.kept.iter().filter(|k| **k).count() == 1 && r.cells.iter().flatten().count() == 2 && r.cells.iter().zip(&r.kept).any(|(c, k)| !k && c.as_ref().is_some_and(|c| ITEMS.stack(c[0]) > 4))).expect("a recipe with a tool");
+    let mut s = items::ape();
+    for (c, k) in r.cells.iter().zip(&r.kept).filter_map(|(c, k)| c.as_ref().map(|c| (c, k))) {
+        items::give(&mut s, Stack::new(c[0], if *k { 1 } else { 4 }));
+    }
+    let mut n = laid(&mut s, r);
+    n.sort();
+    assert_eq!(n, [1, 4], "{}", r.name);
+}
+
 /// Every way `item` is made: its grid recipes, then the furnace works that give it.
 pub(crate) fn recipes_of(item: u16) -> Vec<Card> {
     let crafts = RECIPES.rows.iter().enumerate().filter(|r| r.1.out.0 == item).map(|r| Card::Craft(r.0));
@@ -2185,6 +2265,7 @@ impl App {
         if RECIPES.furnace(self.world.block(b)).is_some() {
             self.furnace = Some((b, Default::default()));
         } else if BLOCKS.get(self.world.block(b)).is_some_and(|d| d.window.as_deref() == Some("chest")) {
+            self.doing = None;
             self.chest = Some((b, vec![None; items::CHEST_SLOTS]));
         } else if BLOCKS.get(self.world.block(b)).is_some_and(|d| d.window.as_deref() == Some("cutter")) {
             self.cutter = Some(crate::cutter::Cutter::new(b));
@@ -2426,7 +2507,7 @@ impl App {
         }
     }
 
-    /// A row's Fill ("+", JEI's): its recipe laid out in the grid from what the slots hold, one make's worth,
+    /// A row's Fill ("+", JEI's): its recipe laid out in the grid from what the slots hold, one make's worth (with Shift as many as they hold),
     /// through the ordinary moves (`fill_plan`); the cells it found nothing for are drawn red, and the window
     /// closes onto the grid, as JEI's does. Only where a crafting grid is open, a grid recipe that fits it.
     pub(crate) fn fill_card(&mut self, c: Card) {
@@ -2439,7 +2520,10 @@ impl App {
             return;
         }
         let r = &RECIPES.rows[k];
-        let Some((moves, lack)) = fill_plan(&self.inv, r, self.bench.is_some()) else { return };
+        let Some((mut moves, lack)) = fill_plan(&self.inv, r, self.bench.is_some()) else { return };
+        if self.shift {
+            moves = fill_most(&self.inv, r, self.bench.is_some()).unwrap_or(moves);
+        }
         for (a, b, n) in moves {
             self.send_items((Holder::Ape, a as u16), (Holder::Ape, b as u16), n);
         }
@@ -2859,7 +2943,7 @@ impl App {
                 // held until let go: a release here puts as the click did, a drag over more slots spreads
                 self.inv_drag = Some((right, vec![(h, i)]));
             }
-            (Some((fh, fi, n)), None) if !inside(l.panel, p) && !inside(l.dock, p) => {
+            (Some((fh, fi, n)), None) if !inside(l.panel, p) && !inside(l.dock, p) && !self.doing_shown().is_some_and(|d| inside(doing_box(l.panel, d).1, p)) => {
                 let k = if right { 1 } else { n };
                 self.put_items((fh, fi), (Holder::Ground, 0), k);
                 self.lifted = (right && n > 1).then_some((fh, fi, n - 1));
@@ -3371,6 +3455,12 @@ impl App {
         }
     }
 
+    /// The line over the open window of a holder, when there is one.
+    fn doing_shown(&self) -> Option<&str> {
+        let at = self.chest.as_ref()?.0;
+        self.doing.as_ref().filter(|d| d.0 == at && !d.1.is_empty()).map(|d| d.1.as_str())
+    }
+
     /// A window's crafting part: the grid's heading, its arrow and output (what the cells hold now); a furnace's
     /// window instead (`furnace_draw`). A new block window's kind draws its top part here.
     fn top_draw(&self, p: &mut hud::Paint, l: &Layout, season: (f64, f64), pointer: (f32, f32)) {
@@ -3389,7 +3479,16 @@ impl App {
             // (a yard's store has no block of its own where it is kept; it works as a pod pad does)
             let yard = self.store_aboard.is_none() && self.store.is_some() && c.is_some_and(|c| engine::rover::of_rack(c).is_none());
             let m = if yard { BLOCKS.id("pod pad") } else { c.map_or(engine::blocks::AIR, |c| self.store_block(c)) };
-            return head(p, l.craft[0], l.craft[1], holds(m));
+            head(p, l.craft[0], l.craft[1], holds(m));
+            if let Some(line) = self.doing_shown() {
+                let (rows, b) = doing_box(l.panel, line);
+                hud::cut(p, b[0], b[1], b[2], b[3], [0.03, 0.05, 0.08, 0.96]);
+                let ink = if line.starts_with("Needs") { hud::HUNGER } else { [0.8, 0.88, 0.94, 1.0] };
+                for (k, t) in rows.iter().enumerate() {
+                    p.text_px(b[0] + 12.0, b[1] + 6.0 + k as f32 * DOING_ROW, t, ink, small);
+                }
+            }
+            return;
         }
         // (the grid's own size says whether it is the bench's 3 x 3)
         let three = self.bench.is_some();
@@ -3707,7 +3806,7 @@ impl App {
                     tip_of = Some((match (assembler, live) {
                         (true, true) => "Make this in the assembler",
                         (true, false) => "It keeps a tool: only by hand",
-                        (false, true) => "Fill the grid from the pack",
+                        (false, true) => "Fill the grid (Shift: as many as it makes)",
                         (false, false) => "Needs a workbench",
                     }.into(), f));
                 }

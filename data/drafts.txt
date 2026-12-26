@@ -2391,3 +2391,13 @@ data/models/elevator control desk.toml
 data/models/elevator control desk.png
 data/models/sabatier reactor interface.png
 data/models/sabatier reactor.png
+data/models/apple.png
+data/models/orange.png
+data/models/mango.png
+data/models/cherries.png
+data/models/dates.png
+data/models/raspberries.png
+data/models/blueberries.png
+data/models/cranberries.png
+data/models/strawberries.png
+data/models/prickly pears.png

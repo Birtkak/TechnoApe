@@ -575,6 +575,66 @@ pub fn fill_plan(slots: &[Slot], r: &Recipe, three: bool) -> Option<(Vec<(usize,
     Some((moves, lack))
 }
 
+/// Shift's Fill ([draft]): the moves that lay `r` out for as many makes as the usable slots and the grid hold together, a cell's stack at the
+/// most; a cell whose item stays (`kept`) has one. Each cell keeps to one item, the kinds shared out so the most makes come of them. Where not
+/// even two can be laid, `fill_plan`'s own.
+pub fn fill_most(slots: &[Slot], r: &Recipe, three: bool) -> Option<Vec<(usize, usize, u16)>> {
+    let (one, lack) = fill_plan(slots, r, three)?;
+    if !lack.is_empty() {
+        return Some(one);
+    }
+    let whole = |t: &Stack| t.payload == 0 || crate::items::tool(Some(*t)).is_some();
+    let grid = CRAFT_AT..CRAFT_AT + CRAFT;
+    let cells: Vec<(usize, &Vec<u16>, bool)> = (0..r.cells.len()).filter_map(|c| Some((CRAFT_AT + c / r.w * 3 + c % r.w, r.cells[c].as_ref()?, r.kept[c]))).collect();
+    // what there is of each thing a cell takes, in the slots' order
+    let mut have: Vec<(Stack, u32)> = Vec::new();
+    for t in crate::items::usable(slots).chain(grid.clone()).filter_map(|j| slots[j]).filter(|t| whole(t) && cells.iter().any(|c| c.1.contains(&t.item))) {
+        match have.iter_mut().find(|h| (h.0.item, h.0.payload) == (t.item, t.payload)) {
+            Some(h) => h.1 += t.n as u32,
+            None => have.push((t, t.n as u32)),
+        }
+    }
+    let same = |a: &Stack, b: &Stack| (a.item, a.payload) == (b.item, b.payload);
+    let lay = |makes: u16| -> Option<Vec<(usize, usize, u16)>> {
+        // each cell's item: the one in it if there is enough, else the first there is enough of
+        let mut left = have.clone();
+        let mut want: Vec<(usize, Stack)> = Vec::new();
+        for &(k, any, kept) in &cells {
+            let n = if kept { 1 } else { makes };
+            let fits = |h: &(Stack, u32)| any.contains(&h.0.item) && h.1 >= n as u32 && n <= ITEMS.stack(h.0.item);
+            let at = left.iter().position(|h| fits(h) && slots[k].is_some_and(|t| same(&t, &h.0))).or_else(|| left.iter().position(fits))?;
+            left[at].1 -= n as u32;
+            want.push((k, Stack { n, ..left[at].0 }));
+        }
+        let (mut s, mut moves) = (slots.to_vec(), Vec::new());
+        // what the grid has too much of, or in the wrong cell, goes back
+        for k in grid.clone() {
+            let Some(t) = s[k] else { continue };
+            let stays = want.iter().find(|w| w.0 == k && same(&w.1, &t)).map_or(0, |w| w.1.n.min(t.n));
+            if stays < t.n {
+                let n = t.n - stays;
+                let room = |f: Slot| f.is_some_and(|f| same(&f, &t) && f.n + n <= ITEMS.stack(f.item));
+                let j = crate::items::usable(&s).find(|&j| room(s[j])).or_else(|| crate::items::usable(&s).find(|&j| s[j].is_none()))?;
+                crate::items::shift(&mut s, k, None, j, n).then_some(())?;
+                moves.push((k, j, n));
+            }
+        }
+        for (k, w) in want {
+            while let Some(n) = w.n.checked_sub(s[k].map_or(0, |t| t.n)).filter(|n| *n > 0) {
+                let j = crate::items::usable(&s).find(|&j| s[j].is_some_and(|f| same(&f, &w)))?;
+                let n = n.min(s[j].map_or(0, |f| f.n));
+                crate::items::shift(&mut s, j, None, k, n).then_some(())?;
+                moves.push((j, k, n));
+            }
+        }
+        Some(moves)
+    };
+    let most = have.iter().map(|h| ITEMS.stack(h.0.item)).max().unwrap_or(1);
+    // (a recipe of tools that all stay is laid once)
+    let more = cells.iter().any(|c| !c.2).then(|| (2..=most).rev().find_map(lay)).flatten();
+    Some(more.unwrap_or(one))
+}
+
 impl Recipe {
     /// Wider or taller than the inventory's 2 x 2: it needs a workbench.
     pub fn bench(&self) -> bool {

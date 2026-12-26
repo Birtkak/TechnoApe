@@ -1870,6 +1870,27 @@ def podpad(k):
     k.box((0.8, 24, 12), (30, 2, 8), "yellow petal rich", 3)
 
 
+def bulb(state):
+    # a frosted bulb in a brass socket under an iron cage: grey off, amber short of power, warm white lit
+    def draw(k):
+        k.box((7, 0, 7), (18, 3, 18), IRON, 4, top=frame(IRON, 4, 1))
+        k.drum((16, 2.6, 16), (3, 13), "y", DARK, 3, 4)
+        k.drum((16, 5.4, 16), (5, 8), "y", "bronze rich", 4, 4, side=lambda f: [f.rect(0, y, f.w, 1, "bronze rich", 2) for y in (1, 3)])
+        for x, z in ((8, 15), (22, 15), (15, 8), (15, 22)):
+            k.box((x, 3, z), (2, 26, 2), IRON, 3)
+        k.box((8.1, 28.4, 15.1), (16, 2, 2), IRON, 4)
+        k.box((15.1, 28.5, 8.1), (2, 2, 16), IRON, 4)
+        k.part = "body" if state == "off" else "glow"
+        ramp, i = {"off": ("alumina rich", 1), "dim": ("ember rich", 5), "lit": ("lamp", 3)}[state]
+        for y, high, wide, up in ((10.2, 2, 7, 0), (12, 3, 10, 0), (14.8, 8, 12, 1), (22.6, 2, 9, 0), (24.4, 1, 6, 0)):
+            k.drum((16, y, 16), (high, wide), "y", ramp, i + up, 4)
+        k.part = "body"
+        if state != "off":
+            glow = "lamp glow" if state == "lit" else "lamp glow dim"
+            k.tail = f'\n[[point]]\nname = "bulb"\npart = "body"\nat = [4.0, 4.6, 4.0]\n\n[[state]]\nname = "placed"\neffects = [{{ effect = "{glow}", point = "bulb" }}]\n'
+    return draw
+
+
 def desk(lit):
     # a console to walk round: whichever way it was put down, a screen looks at who comes
     def draw(k):
@@ -1902,7 +1923,9 @@ def desk(lit):
                 for y in range(2, f.h - 1, 2):
                     f.rect(w, y, f.rnd.randrange(2, 5), 1, "verdigris rich", 5)
 
+        k.part = "glow" if lit else "body"
         k.box((6.5, 18.6, 6.5), (19, 12, 19), DARK, 2, side=screen)
+        k.part = "body"
         k.box((5.5, 30, 5.5), (21, 2, 21), STEEL, 3, top=frame(STEEL, 3, 1))
         if lit:
             k.tail = '\n[[point]]\nname = "screen"\npart = "body"\nat = [4.0, 6.5, 1.0]\n\n[[state]]\nname = "placed"\nlight = { point = "screen", colour = "blue lamp", strength = 0.3 }\n'
@@ -1911,6 +1934,9 @@ def desk(lit):
 
 
 MODELS = {
+    "electric lamp": ("a frosted bulb, grey, in a brass socket under an iron cage", bulb("off")),
+    "electric lamp dim": ("the same short of power, its bulb amber", bulb("dim")),
+    "electric lamp lit": ("the same lit, its bulb warm white", bulb("lit")),
     "radiator": ("upright copper fins between two water boxes, a pipe's collar on every side", radiator),
     "pod pad": ("a steel box on four posts under a ringed landing plate, a hatch on each side", podpad),
     "elevator desk": ("a console to walk round: keys on its rim, a dark screen on each side", desk(False)),

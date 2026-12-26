@@ -161,15 +161,18 @@ impl Server {
         self.fuelling.loaders = loaders;
     }
 
-    /// What the loader at `b` says to who opens it: how full the ship is, or what is missing.
+    /// What the window of the loader at `b` says (`doing`): how full the ship is, or what is missing.
     pub(super) fn loader_line(&self, b: Block) -> String {
         let by = self.pads_by(b);
         if by.is_empty() {
-            return "Fuel loader: no launch pad beside it. Put it against the edge of one".into();
+            return "Needs a launch pad beside it: put it against the edge of one".into();
         }
         let tanks = self.tanks_over(&by, &mut Vec::new());
         let slots = self.chests.get(&key(b)).cloned().unwrap_or_default();
         let mut lines = Vec::new();
+        // (how, but where a ship with tanks of both kinds would make the line too long)
+        let both = SHIPS.fuel.iter().map(|f| f.engine.as_str()).collect::<BTreeSet<_>>().into_iter().filter(|e| !self.of_kind(&tanks, e).is_empty()).count() > 1;
+        let how = if both { "" } else { " by belt, chute or hand" };
         for f in SHIPS.fuel.iter().enumerate().filter(|(k, f)| SHIPS.fuel[k + 1..].iter().all(|g| g.engine != f.engine)).map(|(_, f)| f) {
             let (has, whole) = level(&self.tanks, &self.of_kind(&tanks, &f.engine));
             if whole <= 0.0 {
@@ -179,13 +182,13 @@ impl Server {
             lines.push(format!("{has:.0} of {whole:.0} kg aboard{}", if has >= whole - 1.0 {
                 ", full".into()
             } else if !slots.iter().flatten().any(|s| fits(&s)) {
-                format!(". Bring {}s by belt, chute or hand", f.item)
+                format!(". Bring {}s{how}", f.item)
             } else if slots.iter().flatten().filter(fits).all(|s| s.n > 1 && SHIPS.fuel_of(s.item).and_then(|g| g.empties(1)).is_some_and(|e| stow(&slots, e).is_none())) {
-                ". No room for the empties: take them out by belt, chute or hand".into()
+                ". No room for the empties: take them out".into()
             } else {
                 ", filling".into()
             }));
         }
-        if lines.is_empty() { "Fuel loader: no fuel tank stands over the launch pad".into() } else { format!("Fuel loader: {}", lines.join("; ")) }
+        if lines.is_empty() { "Needs a ship: no fuel tank stands over the launch pad".into() } else { lines.join("; ") }
     }
 }

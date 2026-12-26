@@ -987,6 +987,50 @@ pub fn usable(slots: &[Slot]) -> impl Iterator<Item = usize> + Clone + use<> {
     (0..HOTBAR.min(slots.len())).chain(ROWS_AT..open(slots).min(slots.len()))
 }
 
+/// Turns the hotbar and the open rows one on ([draft]): the first row comes into the hotbar, each row takes the next one's place and the
+/// hotbar goes to the last (`back`: the other way). A column with a stack that never leaves its slot (`fixed`) stays as it is. Whether anything moved.
+pub fn turn_rows(slots: &mut [Slot], back: bool) -> bool {
+    let was = slots.to_vec();
+    let rows = open(slots).min(APE_SLOTS).min(slots.len()).saturating_sub(ROWS_AT) / HOTBAR;
+    for x in 0..HOTBAR.min(slots.len()) {
+        let column: Vec<usize> = std::iter::once(x).chain((0..rows).map(|r| ROWS_AT + r * HOTBAR + x)).collect();
+        if column.iter().any(|&k| fixed(was[k])) {
+            continue;
+        }
+        let n = column.len();
+        for (k, &to) in column.iter().enumerate() {
+            slots[to] = was[column[if back { k + n - 1 } else { k + 1 } % n]];
+        }
+    }
+    *slots != was
+}
+
+#[test]
+fn the_packs_rows_turn_through_the_hotbar() {
+    let id = |n: &str| ITEMS.named(n).unwrap();
+    let s = |n: &str, k: u16| Some(Stack::new(id(n), k));
+    let row = |r: usize, x: usize| ROWS_AT + r * HOTBAR + x;
+    let mut slots = ape();
+    assert!(!turn_rows(&mut slots, false), "nothing to turn");
+    assert_eq!(open(&slots) - ROWS_AT, 2 * HOTBAR, "a bare ape has two rows");
+    // the same thing twice in a column, one a full stack, changes places like any other
+    (slots[0], slots[row(0, 0)], slots[row(1, 0)]) = (s("torch", 5), s("torch", ITEMS.stack(id("torch"))), s("flint", 3));
+    (slots[4], slots[row(1, 7)]) = (s("log", 2), s("log", 7));
+    let was = slots.clone();
+    assert!(turn_rows(&mut slots, false) && ape_fits(&slots));
+    assert_eq!((slots[0], slots[row(0, 0)], slots[row(1, 0)]), (was[row(0, 0)], was[row(1, 0)], was[0]));
+    assert_eq!((slots[4], slots[row(1, 4)], slots[row(0, 7)]), (None, was[4], was[row(1, 7)]));
+    turn_rows(&mut slots, true);
+    assert_eq!(slots, was, "back again");
+    (0..3).for_each(|_| _ = turn_rows(&mut slots, false));
+    assert_eq!(slots, was, "round once");
+    // the drone's arm keeps its slot, and its column with it
+    slots[4] = Some(Stack::new(id(crate::avatar::ARM), 1));
+    let was = slots.clone();
+    turn_rows(&mut slots, false);
+    assert_eq!((slots[4], slots[row(0, 4)], slots[row(1, 4)], slots[0]), (was[4], was[row(0, 4)], was[row(1, 4)], was[row(0, 0)]));
+}
+
 /// Whether an ape's slots keep the rules: known items, 1 to stack size; worn slot a pack or nothing; clothes slot its
 /// part's clothes or nothing (ADR 0298); offhand anything; nothing in unopened rows (grid cells take anything).
 pub fn ape_fits(slots: &[Slot]) -> bool {
