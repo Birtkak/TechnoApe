@@ -86,3 +86,17 @@ fn what_moves_by_its_light_carries_one() {
         assert!(!crate::lights::carries(BLOCKS.id(n)), "{n}");
     }
 }
+
+/// A flywheel that a generator fills turns from amber to green as it charges.
+#[test]
+fn a_flywheel_turns_green_as_it_charges() {
+    let (mut s, l) = server_with(1);
+    let b = machines_at(&mut s, &l[0], &[(0, 0, 0, "dev generator"), (1, 0, 0, "thick cable"), (2, 0, 0, "electric flywheel")]);
+    s.elec.stored.insert(key(b[2]), 0.0);
+    let shows = |s: &Server| s.lights.all().into_iter().find(|x| x.0 == b[2]).and_then(|x| x.1);
+    wait(&mut s, 3.0);
+    assert_eq!(shows(&s), Some(Sign::Waits), "empty");
+    let need = 0.12 * 9.0e6 / 10_000.0;
+    wait(&mut s, need + 10.0);
+    assert_eq!(shows(&s), Some(Sign::Works), "{} J in it", s.elec.stored[&key(b[2])]);
+}
