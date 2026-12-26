@@ -1442,7 +1442,8 @@ impl Server {
         let topped = |left: f64| if creative { s.craft.tank } else { s.craft.tank.min(left.max(0.0) + self.store_of(s, kind)) };
         let reaches = |fuel: f64, from: DVec3| ship::reach(&s.craft, fuel) >= self.cost(&s.craft, s.craft.dry + fuel, from, t) + throw(from);
         // what the autopilot will ask for the way back, against what a trip of `need` m/s begun at `mass` leaves, a little on the safe side
-        let want = self.way_back(&s.craft, here, t);
+        // (home fills its tanks itself: nobody has to come back from there)
+        let want = if t == 0 { 0.0 } else { self.way_back(&s.craft, here, t) };
         let leaves = |mass: f64, need: f64| mass * (-need / 1.2 / ve).exp() - s.craft.dry;
         // (over a giant nothing can be filled: no way back is no trip)
         let stuck = |fuel: f64| Not::new("Too little fuel", if want <= s.craft.tank && fuel < s.craft.tank * 0.98 { "No way back. Fill the tanks." } else { "No way back: too few tanks." });
@@ -2321,11 +2322,17 @@ impl Server {
         let (pull, out) = (world.gravity(p), world.up_at(p));
         let up = if pull.dot(out) > -0.5 * pull.length() { out } else { phys::up(world, p) };
         let r = body.shape().radius;
-        let stick = pilot.map(|c| {
+        let jump = pilot.is_some_and(|c| c.last.jump);
+        s.launch.still_held(jump);
+        let mut stick = pilot.map(|c| {
             let i = &c.last;
             let look = gaze(c, up);
             Stick { fwd: i.mv[0] as f64, right: i.mv[1] as f64, rise: i.jump as i32 as f64 - i.down as i32 as f64, look, hold: None, burn: None }
         });
+        // (held on since the lift-off, jump is no hand on the stick: the trip went by hand from `CLEAR_M` up, unasked)
+        if let Some(k) = stick.as_mut().filter(|_| s.launch.keeps && s.to.is_some()) {
+            k.rise = k.rise.min(0.0);
+        }
         // (docked, only jump or down casts off: a foot on the stick must not leave the station with its tanks half full)
         let moved = stick.is_some_and(|k| s.dock == Dock::Away && (k.fwd != 0.0 || k.right != 0.0) || k.rise != 0.0);
         // a hand on the stick takes over from the autopilot (not while the goal catches it: it would fly on for good)

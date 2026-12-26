@@ -47,6 +47,8 @@ pub(super) struct Launch {
     list: Vec<Check>,
     /// Whether the pilot held jump the tick before.
     jumped: bool,
+    /// Whether the pilot has held jump on since it climbed off the pad.
+    pub(super) keeps: bool,
     /// Whether everyone was told of a count since it was gathered (once is enough), and is still to hear if it stops.
     said: bool,
     loud: bool,
@@ -71,6 +73,10 @@ impl Launch {
     }
     pub(super) fn rising(&self) -> bool {
         matches!(self.phase, Phase::Rising { .. })
+    }
+    /// Told each tick whether the pilot holds `jump`.
+    pub(super) fn still_held(&mut self, jump: bool) {
+        self.keeps = jump && (self.keeps || self.rising());
     }
 }
 

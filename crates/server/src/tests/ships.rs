@@ -1056,6 +1056,7 @@ fn there_and_back(world: &str, build: impl Fn(&mut Server, &Link<ToServer, ToCli
         assert!(s.ships[0].to.is_some() && lines.iter().any(|t| t.starts_with(&s.world.rows[to].name)), "told to take {more}, {lines:?}");
         more = lines.iter().find_map(|t| t.split("bring ").nth(1)?.split(' ').next()?.parse::<f64>().ok()).unwrap_or(0.0);
         assert!(more > 0.0 || !lines.iter().any(|t| t.contains("One way")), "{lines:?}");
+        assert!(to != 0 || !lines.iter().any(|t| t.contains("One way")), "nobody needs a way back from home: {lines:?}");
         let mut t = 0.0;
         while !s.ships.is_empty() && t < 1800.0 {
             run(&mut s, 1.0);
@@ -2537,7 +2538,7 @@ fn who_steps_out_near_another_ship_stays_with_their_own() {
 }
 
 /// A ship on Terra with full tanks and good air, client 0 at its helm; and which world Luna is.
-fn ship_for_luna() -> (Server, Link<ToServer, ToClient>, usize) {
+pub(super) fn ship_for_luna() -> (Server, Link<ToServer, ToClient>, usize) {
     let (s, mut l, luna) = ship_for_luna_of(1);
     (s, l.remove(0), luna)
 }
