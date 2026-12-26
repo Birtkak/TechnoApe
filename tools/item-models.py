@@ -904,25 +904,24 @@ def catch(cooked):
 
 
 def pelt(k):
-    """A hide laid out: four legs and a neck, thick brown hair, a paler stripe where the back was."""
-    def f(x, y, z):
-        a, b = abs(x - 16), z - 16
-        w = 6.6 + 0.7 * c.n(1, 0, z / 2.5) + max(0, abs(b) - 4) * 0.2
-        body = a < w and abs(b) < 8.5
-        legs = a < 12.5 and abs(abs(b) - 5 - (a - 5) * 0.45) < 2.3
-        neck = a < 2.6 and -12.5 < b < 0 or a < 3.6 and -12.5 < b < -10
-        tail = a < 1.2 and 0 < b < 11.5
-        if body or legs or neck or tail:
-            v = c.n(x / 1.5, 0, z / 3.5)
-            return ("ape fur brown rich", 3) if a < 1.4 and b > -9 else ("ape fur brown rich", 5 + (v > 0.3) - (v < -0.3))
+    """A raw hide rolled up, the dark hair outside and the pale skin wound inside, a flap of it hanging open, two cords round it."""
+    c, mid = Carve(k), (9, 17)
 
-    c = Carve(k)
-    c.fill((3, 0, 3), (29, 1, 29), f)
-    for x, y, z in list(c.cell):
-        inside = all((x + a, 0, z + b) in c.cell for a, b in ((1, 0), (-1, 0), (0, 1), (0, -1)))
-        if inside:
-            c.cell[x, 1, z] = c.cell[x, y, z]
-        c.cell[x, 0, z] = ("fat rich", 4)  # the skin's side, seen as a pale rim
+    def roll(x, y, z):
+        d = math.hypot(y - mid[0], z - mid[1])
+        long = 12 + 0.9 * c.n(9, y / 3, z / 3)
+        if d < 8.2 + 0.7 * c.n(x / 3, y / 3, z / 3) and abs(x - 16) < long:
+            if abs(x - 16) < long - 2:
+                return ("ape fur brown rich", 3)
+            turn = (d - math.atan2(y - mid[0], z - mid[1]) / math.tau * 3) % 3
+            return ("fat rich", 4) if turn < 1.5 and d < 6.8 else ("ape fur brown rich", 2)
+
+    c.fill((3, 0, 6), (29, 18, 28), roll)
+    c.fill((5, 0, 3), (27, 2, 12), lambda x, y, z: ("fat rich", 4) if z > 4 + 1.4 * c.n(x / 2.5, 0, 3) and abs(x - 16) < 9.6 + c.n(0, 5, z / 2) else None)
+    c.fill((5, 0, 3), (27, 1, 12), lambda x, y, z: ("ape fur brown rich", 2) if (math.floor(x), 1, math.floor(z)) in c.cell else None)
+    c.grain(1.5, 1.6)
+    for x in (9, 21):
+        c.fill((x, 0, 6), (x + 2, 19, 28), lambda a, y, z: ("cord rich", 5) if 7.4 < math.hypot(y - mid[0], z - mid[1]) < 9 else None)
     c.put()
 
 
@@ -2217,7 +2216,7 @@ MODELS = {
     "wild pumpkin": ("a small ribbed pumpkin among leaves on stalks", wild_pumpkin, 1),
     "raw fish": ("a green-backed fish on its side", catch(False), "0.32"),
     "cooked fish": ("a fish on its side, browned, with grill marks", catch(True), "0.32"),
-    "hide": ("a hide laid out, four legs and a neck, a pale stripe down its back", pelt, "0.42"),
+    "hide": ("a raw hide rolled up, dark hair outside, pale skin inside, two cords round it", pelt, "0.36"),
     "leather": ("three tanned skins folded and tied with a cord", leather, "0.25"),
     "line coil": ("a wooden reel of copper wire", coil, "0.2"),
     "cut gear": ("a toothed steel wheel with a hub and a keyed bore", gear, "0.21"),
