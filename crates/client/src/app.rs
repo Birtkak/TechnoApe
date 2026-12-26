@@ -432,6 +432,7 @@ pub(crate) struct App {
     pub(crate) pins: crate::pins::Pins,
     /// What came into the pack just now (`pickups`).
     pub(crate) pickups: crate::pickups::Pickups,
+    pub(crate) unbuilt: crate::unbuilt::Unbuilt,
     /// When the light goes or comes next (`clock`).
     pub(crate) dusk: crate::clock::Kept,
     /// The name of the open chest as it is typed, and as it was then (`labels`).
