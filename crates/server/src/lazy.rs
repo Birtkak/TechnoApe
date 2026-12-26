@@ -1,5 +1,5 @@
 //! Server: bodies loaded on approach (step 6b). A body past the home's moon (Mars) is a stub until a player is in
-//! its frame, a /goto is bound for it, a client asks for its map, or the save has a block on it that runs by itself (`runs`:
+//! its frame, a dead one's bed is on it, a /goto is bound for it, a client asks for its map, or the save has a block on it that runs by itself (`runs`:
 //! a factory there works on with nobody near, [draft]): then its ground is built on a thread of its
 //! own (never the tick, never the global pool) and put in at the start of the tick it is done, a tick the
 //! recording keeps (`Ev::Body`) so a replay puts it in at the same one. The server never lets one go again.
@@ -130,13 +130,15 @@ impl Server {
                 }
             }
         }
-        // wanted: a player in its frame, something that runs on it, a ship on its way there, a /goto or a map bound for it
+        // wanted: a player in its frame, something that runs on it, a dead one's bed, a ship on its way there, a /goto or a map bound for it
         let world = &self.world;
         let want: Vec<usize> = (0..world.bodies.len())
             .filter(|&i| !world.loaded(i))
             .filter(|&i| {
                 self.clients.iter().any(|c| world.frame_at(c.phys.pos) == i)
                     || self.loads.bases.contains(&i)
+                    // (a dead ape's bed: in by the time it wakes there, most times)
+                    || self.clients.iter().any(|c| c.vitals.dead.is_some() && c.marks.home.is_some_and(|b| b.body as usize == i))
                     // (from its start: the trip takes longer than a map nobody has made yet)
                     || self.ships.iter().any(|s| s.cross.as_ref().is_some_and(|c| c.to as usize == i))
                     || self.loads.gotos.iter().any(|(_, to, _)| engine::bodies::find(to) == Some(i))
