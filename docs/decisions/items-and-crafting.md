@@ -3421,7 +3421,7 @@ The developer's calls, on a list of what a played and calculated run to the fusi
   of work without the flights, not 40 to 62.
 Kept: Luna's night of eight to nine hours. Replaces: 0700's five times the work, 0577's spool counts, 0521's 240 s.
 
-### A shredder for what nobody wants ([draft], 2026-12-26)
+### A shredder for what nobody wants (ADR 0734, 2026-12-26)
 The developer asked for more fixes. A column gives naphtha and diesel together, an electrolyser titanium and iron: with one chest full the machine stood still, and the only way out was to carry it off by hand.
 - **A shredder destroys what a belt, a funnel or a chute brings it**, while it has power (500 W). Nothing goes in by hand, and it pulls nothing out of a chest, so nothing is lost by a wrong click. A switch stops it, as any machine.
 - **At the left of a sorter that is set to nothing it gets only the surplus**: the holder at the line's end must refuse what waits there. A line that stands for power, for a gap or at a slower belt loses nothing. Where the end is not one holder (a second sorter), it counts as full after 3 s with nothing going on. The chest at the end fills first, and there is no new setting to learn. A sorter set to an item sends it all of that.
