@@ -664,3 +664,33 @@ fn a_key_held_on_is_no_boost() {
     run(&mut s, 5.0);
     assert!(s.ships[0].trip.boost.over() && (s.ships[0].cross.unwrap().gone - c.gone - 5.0).abs() < 0.2);
 }
+
+/// Two in a narrow cabin all the way to Luna and down: who stands close to the wall is not lifted out through the roof as the ship turns, and
+/// the pilot gets up beside the cockpit, not on top of it with their head in the hull; both breathe the cabin's air after landing.
+#[test]
+fn a_crew_in_a_narrow_cabin_lands_alive() {
+    let (mut s, l, _tx) = crossing(&["ann", "bob"], 300.0);
+    let id = s.ships[0].body;
+    let at = |s: &Server| s.world.rigid.get(id).map(|b| b.to_local(s.clients[1].phys.pos));
+    let stood = at(&s).unwrap();
+    let mut down = 0;
+    for t in 0..20 * 420 {
+        for l in &l {
+            l.send(ToServer::Input(Input::default()));
+            drain(l);
+        }
+        s.tick();
+        if let Some(p) = at(&s) {
+            assert!(p.distance(stood) < 0.3, "tick {t}: from {stood} to {p}");
+        }
+        down += s.ships.is_empty() as u32;
+        if down > 20 * 30 {
+            break;
+        }
+    }
+    assert!(down > 20 * 30, "landed");
+    for c in &s.clients {
+        assert!(c.seat.is_none() && !phys::blocked(&s.world, c.phys.pos), "{} stands free", c.player.name);
+        assert!(c.vitals.dead.is_none() && c.vitals.health == engine::vitals::MAX, "{}: {}", c.player.name, c.vitals.health);
+    }
+}

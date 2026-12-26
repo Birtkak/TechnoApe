@@ -401,6 +401,9 @@ pub(super) fn breathes(body: &Rigid, cells: &HashSet<IVec3>, p: DVec3) -> bool {
     cells.contains(&c) || body.solid(c) && SIDES.iter().any(|d| cells.contains(&(c + *d)))
 }
 
+/// Who gets up on the ground is stood at most so many blocks off, each way.
+const WALKS: i32 = 3;
+
 pub(super) const SIDES: [IVec3; 6] = [IVec3::X, IVec3::Y, IVec3::Z, IVec3::NEG_X, IVec3::NEG_Y, IVec3::NEG_Z];
 
 /// How long a ship of the blocks `cells` crosses from body `a` to `b`, s: its slowest engine's. `huge`: it is too big to land
@@ -984,7 +987,26 @@ impl Server {
         let drifts = |s: &Ship| s.cross.is_none() && s.auto.is_none() && s.to.is_none() && !s.landing;
         let leaves = sails.is_none_or(|k| drifts(&self.ships[k]) && (self.waits(k) || self.coasts(k)));
         let beside = || open.iter().find(|p| leaves && floor(p) && near(p)).or_else(|| open.iter().find(|p| leaves && near(p))).copied();
-        let inside = inside.copied().or_else(out).or_else(over).or_else(beside);
+        // (landed, or a chair in a house: the nearest place to stand on the way there, not one through a wall)
+        let walk = || {
+            if self.world.rigid.deck(mid).is_some() {
+                return None;
+            }
+            let from = self.world.block_at(mid);
+            let (mut seen, mut todo) = (HashSet::from([from]), VecDeque::from([from]));
+            while let Some(c) = todo.pop_front() {
+                // (its floor by its own up, and a little higher where the ground curves)
+                let (mid, up) = (self.world.block_centre(c), phys::up(&self.world, self.world.block_centre(c)));
+                let stand = (0..4).map(|h| mid + up * (0.05 * h as f64 - 0.49)).find(|p| !phys::blocked(&self.world, *p));
+                if let Some(p) = stand.filter(|p| c != from && phys::blocked(&self.world, *p - up * 0.6)) {
+                    return Some(p);
+                }
+                let near = |n: &Block| (n.pos - from.pos).abs().max_element() <= WALKS && !BLOCKS.solid(self.world.block(*n));
+                todo.extend(engine::pipes::FACES.iter().filter_map(|d| step(&self.world, c, *d)).filter(|n| near(n) && seen.insert(*n)));
+            }
+            None
+        };
+        let inside = walk().or_else(|| inside.copied()).or_else(out).or_else(over).or_else(beside);
         if inside.is_none() && rides && self.clients[i].vitals.dead.is_none() && sails.is_some() {
             self.clients[i].tell(Notice::new(Tone::Care, "ship", "No room to get up", "Clear a block beside the seat"));
             return false;
