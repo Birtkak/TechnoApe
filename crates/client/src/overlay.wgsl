@@ -75,6 +75,26 @@ fn ghost_fs(i: GhostOut) -> @location(0) vec4f {
     return i.colour;
 }
 
+// The overlays' marks: solid as they are told, but one that needs someone (all solid from the client) beats, a second and a half a beat.
+fn mark_colour(c: vec4f) -> vec4f {
+    if (c.a > 0.99) {
+        return vec4f(c.rgb, 0.55 + 0.3 * sin(g.sun.w * 4.2));
+    }
+    return c;
+}
+
+@fragment
+fn mark_fs(i: GhostOut) -> @location(0) vec4f {
+    return mark_colour(i.colour);
+}
+
+// behind a wall or under the ground
+@fragment
+fn mark_far_fs(i: GhostOut) -> @location(0) vec4f {
+    let c = mark_colour(i.colour);
+    return vec4f(c.rgb, c.a * 0.3);
+}
+
 // The 2D layer: rectangles in clip space, each solid or one digit of a 3 x 5 pixel font.
 struct Rect {
     @location(0) xy: vec4f,    // x0, y0, x1, y1 in clip space

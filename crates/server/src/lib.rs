@@ -44,6 +44,7 @@ mod cutter;
 mod factory;
 mod alarms;
 mod lights;
+mod overlay;
 mod farm;
 mod roles;
 mod furnaces;
@@ -429,6 +430,8 @@ struct Client {
     told_gauge: Option<engine::cooling::Gauge>,
     /// Why the machine it looks at stands still, as last sent (`ToClient::Needs`).
     told_needs: Option<(engine::factory::Why, u16)>,
+    /// The overlays it has on ([draft], `overlay`).
+    shown: overlay::Shown,
     /// The screen whose panel it has open ([draft], `ToClient::Screen`).
     screen: Option<Block>,
     /// The factory overview it has open (ADR 0592, `ToServer::Factory`): on which body, None the nearest, and the item its graph is of; and the tick it was last told.
@@ -803,6 +806,8 @@ pub struct Server {
     alarms: alarms::Alarms,
     /// What the lights on the machines show (`lights`).
     lights: lights::Lights,
+    /// Where the belts' first items were a tick ago, while someone watches belts (`overlay`).
+    belt_heads: engine::world::FxMap<Block, overlay::Heads>,
     /// The kg that left the items since the start (or the load), by what took it (lane C's matter, `matter`):
     /// "fire" a furnace's burnt fuel and its melts' slag, "worn" a tool's wear, "chips" knapping, "eaten" food.
     matter_out: BTreeMap<&'static str, f64>,

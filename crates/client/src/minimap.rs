@@ -17,7 +17,7 @@ pub const WINDOW: [f64; 4] = [EDGE as f64, EDGE as f64, SIDE as f64, SIDE as f64
 /// Half the compass's width (`hud::compass`), which it stays clear of.
 pub(crate) const COMPASS: f32 = 280.0;
 
-/// Whether a screen has room for it beside the compass, and over the gas legend at the left's middle (`hud::gas_legend`).
+/// Whether a screen has room for it beside the compass, and over the overlays' pane under it (`App::overlay_pane`).
 fn fits(lw: f32, lh: f32) -> bool {
     EDGE + SIDE + EDGE <= lw / 2.0 - COMPASS && lh >= 600.0
 }

@@ -44,6 +44,7 @@ impl App {
                     // the map works out every edited column again, wherever it is (the server sends every edit)
                     for &(b, _) in &v {
                         self.globe.touch(b);
+                        self.overlays.edited(b);
                     }
                     for &(b, was, m) in &a.heard {
                         self.heard(b, was, m, false);
@@ -528,7 +529,11 @@ impl App {
                     }
                 }
                 // (the air over lava the near gas warmed, ADR 0257)
-                Recv::Msg(ToClient::WarmAir(v)) => self.world.warm_air = v.into_iter().collect(),
+                Recv::Msg(ToClient::WarmAir(v)) => {
+                    self.world.warm_air = v.into_iter().collect();
+                    self.gas_dirty |= self.overlays.shows(engine::overlay::Layer::Heat);
+                }
+                Recv::Msg(ToClient::Overlay(t)) => self.overlays.told(t),
                 Recv::Msg(ToClient::Rooms(v)) => self.world.rooms = v.into_iter().collect(),
                 Recv::Msg(ToClient::DevHot(v)) => self.world.dev_hot = v.into_iter().collect(),
                 // shafts and what they drive set turning or standing (the first machines): drawn working while they turn
@@ -758,6 +763,7 @@ impl App {
                         self.world.put_edit(b, None);
                         self.streamer.touch_block(&self.world, b);
                         self.globe.touch(b);
+                        self.overlays.edited(b);
                     }
                 }
                 Recv::Msg(ToClient::Welcome { .. } | ToClient::Map { .. }) => {}
