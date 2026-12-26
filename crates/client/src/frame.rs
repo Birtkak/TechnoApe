@@ -525,10 +525,10 @@ impl App {
         // (so far off neither shows, and the map need not be read)
         if let Some(b) = lakes.filter(|&b| body_dist[b] < 20_000.0) {
             let (body, t) = (&self.world.bodies[b], self.world.time);
-            if let (Some(s), Some(m)) = (body.swell(), body.map()) {
+            if let Some(s) = body.swell().filter(|_| body.map().is_some()) {
                 self.sea.swell(b, s);
                 let slot = of_slot.iter().position(|&s| s as usize == b).unwrap();
-                swell = [(engine::swell::MOST * engine::swell::strength(m.seed as u64, t)) as f32, body.radius as f32, slot as f32, t.rem_euclid(3600.0) as f32];
+                swell = [(engine::swell::MOST * self.world.sea_runs(b)) as f32, body.radius as f32, slot as f32, t.rem_euclid(3600.0) as f32];
             }
             for (k, v) in self.world.valleys(b).iter().enumerate() {
                 let rise = self.world.flood_now(b, k).map_or(0.0, |f| f.rise(t));

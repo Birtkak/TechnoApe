@@ -15,7 +15,10 @@ fn on_titan() -> (Server, L, usize) {
     let map = titan::bake(&Order { stages: &[Stage::Crust, Stage::Impacts, Stage::Volcanism, Stage::Erosion, Stage::Climate], seed: 1, n: 4864, age: 0.05, high: 0.03, version: titan::CRUST.version });
     let mut w = World::new(256, 64, 7);
     let mut b = engine::world::Body::new(w.bodies[1].centre, 4864, 1).with_map(std::sync::Arc::new(map));
-    (b.interior.surface_g, b.air) = (1.35, true);
+    // (matter and an orbit, or the pull there is no number: some fall and walk on her)
+    b.interior = w.bodies[0].interior.clone();
+    (b.interior.surface_g, b.interior.radius, b.air) = (1.35, b.radius, true);
+    (b.orbit, b.period) = (1.0e6, 1.0e5);
     let spawn = DVec3::from_array(b.map().unwrap().spawn);
     *w.body_mut(1) = b;
     let (tx, rx) = channel();
@@ -175,4 +178,112 @@ fn a_boat_sails_the_methane_sea() {
     assert!(now.pos.distance(d.pos) < 0.5 && now.pos.distance(from.pos) > 15.0);
     // it is saved as a boat
     assert_eq!(s.crafts_file().into_iter().map(|c| c.1).collect::<Vec<_>>(), [boat::ITEM]);
+}
+
+/// A hurricane is told ahead to who is in its way; it takes along who walks, jumps or sails in it, not who stands, crouches, brakes or has a roof; no wind blows in
+/// its eye nor out of its reach.
+#[test]
+fn a_hurricane_pushes_who_is_out_in_it() {
+    use engine::duststorm::Storm;
+    use engine::hurricane::{self, HURRICANES};
+    use engine::phys::{self, Input, Player};
+    let (mut s, l, t) = on_titan();
+    s.world.rows[t].name = "Titan".into();
+    let row = &HURRICANES[0];
+    let body = s.world.bodies[t].clone();
+    let rest = body.layer_r(body.lakes.unwrap().0);
+    // the first by either pole, its middle time, and round it at the hardest wind a flat dry place and one far out at sea
+    let on = |w: &World, clock: f64, p: usize| hurricane::all(w, t, clock)[p].filter(|n| matches!(n.storm, Storm::On { thick, .. } if thick == 1.0));
+    let round = |eye: DVec3| {
+        let (a, b) = eye.any_orthonormal_pair();
+        let (r, m) = (row.reach_m * 0.27 / body.radius, body.radius);
+        (0..720).map(move |k| k as f64 / 720.0 * std::f64::consts::TAU).map(move |k| (eye + (a * k.cos() + b * k.sin()) * r).normalize()).map(move |d| (d, m))
+    };
+    let mut found = None;
+    for k in 0..400 {
+        let clock = 60.0 + k as f64 * 100.0;
+        for p in [0, 1] {
+            let Some(n) = on(&s.world, clock, p) else { continue };
+            let flat = |d: DVec3| {
+                let (a, b) = d.any_orthonormal_pair();
+                let h = body.height(d);
+                h > rest + 2.0 && (0..16).all(|k| (body.height((d + (a * (k as f64 * 0.4).cos() + b * (k as f64 * 0.4).sin()) * 12.0 / body.radius).normalize()) - h).abs() < 0.8)
+            };
+            let dry = round(n.eye).map(|d| d.0).find(|d| flat(*d));
+            let sea = round(n.eye).map(|d| d.0).find(|d| body.height(*d) < rest - 25.0);
+            if let (Some(dry), Some(sea)) = (dry, sea) {
+                found = found.or(Some((clock, p, n.eye, dry, sea)));
+            }
+        }
+    }
+    let (clock, p, eye, dry, sea) = found.expect("a hurricane over a coast");
+    // told: ahead, as it comes and as it goes
+    let begins = (0..400).map(|k| clock - k as f64).find(|&c| matches!(hurricane::all(&s.world, t, c)[p].unwrap().storm, Storm::Warn(_))).unwrap();
+    s.clients[0].spectator = true;
+    drain(&l);
+    let ahead = hurricane::all(&s.world, t, begins)[p].unwrap().eye;
+    at(&mut s, t, ahead, Some(begins - 30.0), 3);
+    assert!(chat(&l).iter().any(|c| c.contains("Hurricane in")), "told ahead");
+    // (and so is who is out of its reach where it begins, but in its way)
+    let way = (1..=300).map(|k| hurricane::all(&s.world, t, begins + k as f64)[p]).filter_map(|n| n.filter(|n| matches!(n.storm, Storm::On { .. }))).last().unwrap().eye;
+    let far = (ahead + (way - ahead) * ((row.reach_m + 200.0) / ((way - ahead).length() * body.radius))).normalize();
+    assert_eq!((hurricane::comes(&s.world, body.centre + far * body.radius, begins - 100.0, 0.0), hurricane::comes(&s.world, body.centre - eye * body.radius, begins, 0.0)), (None, None));
+    let soon = (0..300).map(|k| begins - 100.0 + k as f64).find(|c| hurricane::comes(&s.world, body.centre + far * body.radius, *c, 0.0).is_some()).expect("it comes this way");
+    assert!((60.0..=row.warn_s).contains(&hurricane::comes(&s.world, body.centre + far * body.radius, soon, 0.0).unwrap()), "told in time");
+    at(&mut s, t, eye, Some(clock), 3);
+    assert!(chat(&l).iter().any(|c| c.contains("Stand still or crouch")));
+    // one who goes out of it is not told it is over
+    at(&mut s, t, -eye, None, 3);
+    assert!(chat(&l).iter().all(|c| !c.contains("is past")));
+    at(&mut s, t, eye, Some(clock), 3);
+    let over = (0..400).map(|k| clock + k as f64).find(|&c| hurricane::all(&s.world, t, c)[p].is_none()).unwrap();
+    at(&mut s, t, eye, Some(over + 1.0), 3);
+    assert!(chat(&l).iter().any(|c| c.contains("is past")));
+    // the wind
+    let w = &mut s.world;
+    w.time = clock;
+    let (c, high) = (body.centre, |d: DVec3| body.centre + d * (body.height(d).max(rest) + 1.0));
+    assert!(hurricane::wind(w, high(eye)).length() < 0.1, "its eye is still");
+    assert_eq!(hurricane::wind(w, high(-eye)), DVec3::ZERO);
+    let wind = hurricane::wind(w, high(dry));
+    assert!((8.0..=row.wind).contains(&wind.length()), "{wind}");
+    // on foot, a quarter of a second of each (no step of the ground in the way): how far the wind took them
+    let blown = |w: &World, inp: Input, up_by: f64| {
+        let start = w.block_centre(w.air_over_ground(t, dry)) + dry * (up_by - 0.45);
+        let mut p = Player { on_ground: up_by == 0.0, ..Player::at(start, dry.any_orthonormal_vector()) };
+        (0..20).for_each(|_| drop(phys::step(w, &mut p, &Input { mv: [0.0; 2], ..inp }, 1.0 / 60.0)));
+        let was = p.pos;
+        (0..15).for_each(|_| drop(phys::step(w, &mut p, &inp, 1.0 / 60.0)));
+        (p.pos - was).dot(wind.normalize())
+    };
+    let side = |z: f32| Input { mv: [z, 0.0], fwd: wind.normalize().as_vec3().to_array(), ..Default::default() };
+    let still = blown(w, side(0.0), 0.0);
+    let (with, against) = (blown(w, side(1.0), 0.0), blown(w, side(-1.0), 0.0));
+    let falls = blown(w, side(0.0), 9.0);
+    let crouched = blown(w, Input { down: true, ..side(1.0) }, 0.0);
+    let calm = { w.time = over + 1.0; let far = blown(w, Input { down: true, ..side(1.0) }, 0.0); w.time = clock; far };
+    assert!((crouched - calm).abs() < 0.05, "a crouch holds: {crouched:.2} for {calm:.2} m");
+    println!("still {still:.2}, with it {with:.2}, against it {against:.2}, falling {falls:.2} m");
+    assert!(still.abs() < 0.1, "who stands holds on");
+    assert!(with + against > 0.5 && against < -0.3, "a walk is pushed, and can be made against it");
+    assert!(falls > 0.5);
+    let feet = w.air_over_ground(t, dry);
+    w.set_block(Block { pos: feet.pos + IVec3::Z * 12, ..feet }, BLOCKS.id("glass"));
+    assert_eq!(hurricane::felt(w, w.block_centre(feet)), DVec3::ZERO, "under a roof");
+    // a boat drifts, one with its brake held does not; the sea runs at its most
+    assert_eq!(w.sea_runs(t), 1.0);
+    let drift = |w: &mut World, st: Stick| {
+        w.time = clock;
+        let mut d = boat::put(w, c + sea * (rest + w.heave(t, sea) - 0.2), sea.any_orthonormal_vector()).expect("room at sea");
+        let was = d.pos;
+        for _ in 0..600 {
+            w.time += 1.0 / 60.0;
+            boat::step(w, &mut d, st, 1.0 / 60.0);
+        }
+        assert!(d.sound() && d.vel.reject_from(sea).length() < boat::FAST);
+        (d.pos - was).reject_from(sea).length()
+    };
+    let (free, braked) = (drift(w, Stick::default()), drift(w, Stick { brake: true, ..Default::default() }));
+    println!("a boat drifts {free:.1} m in 10 s, braked {braked:.1}");
+    assert!(free > 15.0 && braked < 1.0);
 }
