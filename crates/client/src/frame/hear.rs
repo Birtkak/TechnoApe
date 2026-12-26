@@ -333,6 +333,7 @@ impl App {
         let cave = if title || cf != 0 { 0.0 } else { self.ambience.cave * air };
         self.audio.hold("cave", cave);
         if let Some(at) = self.ambience.drip(cave, dt, p.pos, p.up, p.fwd, &solid) {
+            let at = self.drop_seen(at);
             self.audio.play("cave.drip", Some(at), 1.0, 1.0, false);
         }
         // Birds by day, crickets on warm nights (ADR 0268); none for the dead, spectators or underwater heads.
@@ -349,7 +350,11 @@ impl App {
         if let Some(at) = self.ambience.bird(birds, dt, p.pos, p.up, p.fwd) {
             self.audio.play("bird", Some(at), 1.0, 1.0, false);
         }
-        self.audio.hold("crickets", crate::ambience::crickets(day, here.temp, here.rain, life, air, room));
+        let crickets = crate::ambience::crickets(day, here.temp, here.rain, life, air, room);
+        self.audio.hold("crickets", crickets);
+        if !title {
+            self.living(dt, p, crate::living::Mood { life, blow: blow as f64, night: 2.0 * crickets });
+        }
         let owls = crate::ambience::owls(day, here.temp, here.rain, life, air, room);
         if let Some(at) = self.ambience.far(Far::Owl, owls, dt, p.pos, p.up, p.fwd, (25.0, 60.0), 6.0) {
             self.audio.play("owl", Some(at), 1.0, 1.0, false);

@@ -510,6 +510,8 @@ pub(crate) struct App {
     /// The fire of what burns its engines ([draft]).
     pub(crate) flames: crate::flame::Flames,
     pub(crate) ambience: crate::ambience::Ambience,
+    /// What falls, drips, floats and twinkles round the eye.
+    pub(crate) living: crate::living::Living,
     /// Each near animal's neck turned after this player, eased (ADR 0269).
     pub(crate) watch: std::collections::HashMap<u32, (f32, glam::DVec3)>,
     /// Each drawn figure's body heading and body frame, by player; it turns round to the look (`watch::follow`).

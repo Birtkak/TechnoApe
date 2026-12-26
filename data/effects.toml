@@ -649,10 +649,11 @@ face = "puff"
 gradient = [[0.0, "dirt light"], [1.0, "dirt"]]
 noise = { strength = 0.4, scale = 0.5, speed = 0.5 }
 
-# water from a ceiling, a drop now and then that splashes where it lands
+# The still places come alive (crates/client/src/living.rs plays these round the eye): a drop from a cave's roof
+# that splashes where it lands
 [[effect]]
 name = "drip"
-rate = 0.7
+count = 1
 start = "point"
 ground = "die"
 life = [3.0, 3.0]
@@ -662,12 +663,12 @@ face = "flight"
 gradient = [[0.0, "blue lamp light"], [1.0, "blue lamp"]]
 then = "splash"
 
-# a twinkle of light in a box: ore, a polished face, frost
+# a twinkle on a crystal that a lamp shines on
 [[effect]]
 name = "glint"
-rate = 1.5
+count = 1
 start = "box"
-box = [1.0, 1.0, 1.0]
+box = [0.35, 0.35, 0.35]
 gravity = 0.0
 life = [0.3, 0.5]
 size = [0.03, 0.06]
@@ -677,23 +678,99 @@ gradient = [[0.0, "lamp light"], [1.0, "lamp"]]
 glow = 6.0
 spin = 3.0
 
-# leaves falling from a canopy, turning as they go and lying where they land
+# a leaf falling from a canopy, turning as it goes and lying where it lands; in autumn, and a petal in spring
 [[effect]]
 name = "leaves"
-rate = 1.5
+count = 1
 start = "box"
-box = [2.0, 0.2, 2.0]
+box = [0.8, 0.1, 0.8]
 gravity = 0.08
 drag = 1.2
+wind = 0.4
 ground = "stop"
-life = [4.0, 6.0]
-size = [0.8, 1.2]
-shrink = 0.2
+life = [11.0, 16.0]
+size = [0.35, 0.5]
+shrink = 0.08
 look = "model"
 model = "leaf"
 face = "tumble"
 spin = 3.0
 noise = { strength = 1.0, scale = 1.0, speed = 0.5 }
+
+[[effect]]
+name = "leaves autumn"
+count = 1
+start = "box"
+box = [0.8, 0.1, 0.8]
+gravity = 0.08
+drag = 1.2
+wind = 0.4
+ground = "stop"
+life = [11.0, 16.0]
+size = [0.35, 0.5]
+shrink = 0.08
+look = "model"
+model = "leaf autumn"
+face = "tumble"
+spin = 3.0
+noise = { strength = 1.0, scale = 1.0, speed = 0.5 }
+
+[[effect]]
+name = "petals"
+count = 1
+start = "box"
+box = [0.8, 0.1, 0.8]
+gravity = 0.08
+drag = 1.2
+wind = 0.4
+ground = "stop"
+life = [11.0, 16.0]
+size = [0.2, 0.3]
+shrink = 0.08
+look = "model"
+model = "petal"
+face = "tumble"
+spin = 3.0
+noise = { strength = 1.0, scale = 1.0, speed = 0.5 }
+
+# a spore rising from glowing fungus
+[[effect]]
+name = "spores"
+count = 1
+start = "box"
+box = [0.6, 0.1, 0.6]
+speed = [0.0, 0.05]
+up = 0.12
+gravity = 0.0
+drag = 0.4
+rise = 0.03
+wind = 0.0
+ground = "stop"
+life = [5.0, 9.0]
+size = [0.02, 0.035]
+size_curve = [[0.0, 0.0], [0.2, 1.0], [0.7, 1.0], [1.0, 0.0]]
+noise = { strength = 0.12, scale = 1.5, speed = 0.2 }
+glow = 1.6
+look = "square"
+gradient = [[0.0, "foxfire light"], [0.5, "foxfire lit"], [1.0, "foxfire r4"]]
+
+# a firefly over the grass on a warm night: it goes about and lights up twice
+[[effect]]
+name = "firefly"
+count = 1
+start = "point"
+speed = [0.1, 0.4]
+gravity = 0.0
+drag = 0.3
+wind = 0.0
+ground = "stop"
+life = [5.0, 8.0]
+size = [0.06, 0.08]
+size_curve = [[0.0, 0.0], [0.1, 1.0], [0.3, 1.0], [0.4, 0.0], [0.55, 0.0], [0.65, 1.0], [0.88, 1.0], [1.0, 0.0]]
+noise = { strength = 0.7, scale = 2.0, speed = 0.3 }
+glow = 2.0
+look = "square"
+gradient = [[0.0, "broadleaf leaves r7"], [1.0, "broadleaf leaves r6"]]
 
 # the weather (ADR 0076, crates/client/src/weather.rs `Fall`): drops started over the camera at their fall's
 # speed and the wind's, landing on the floor of the column they are over (a roof stops them), a little splash
