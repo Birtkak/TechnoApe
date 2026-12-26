@@ -1082,7 +1082,7 @@ fn a_huge_ship_reaches_jupiter_on_methane() {
     assert_eq!(why(plan(&s, moon)), Ok("40 min".into()));
     // a small one on the same engines does not
     s.ships[0].craft.orbit = false;
-    assert_eq!(why(plan(&s, moon)), Err(("Too far".into(), "Only a huge ship from the yard gets there.".into())));
+    assert_eq!(why(plan(&s, moon)), Err(("Too far".into(), "Only a huge ship gets there.".into())));
     let saturn = s.world.rows.iter().position(|r| r.name == "Saturn").unwrap();
     assert_eq!(why(plan(&s, saturn)), Err(("Too far".into(), "Needs better engines.".into())));
     s.ships[0].craft.orbit = true;
@@ -1280,9 +1280,10 @@ fn a_stander_builds_beside_themselves() {
     assert!(s.body_edit(0, id, edge - IVec3::Y, hull), "{:?}", chat(&l));
 }
 
-/// A small ship that crosses to Jupiter on methane, as the journal says one too heavy to land does: one small engine under more tanks than it could lift off the ground with.
+/// What crosses to Jupiter on methane is a ship of `Far::blocks` at least, however heavy (the developer, 2026-12-25: a few tanks on one small engine
+/// did); the way home asks nothing of its size, so one that lost a wall out there is not stranded.
 #[test]
-fn a_small_heavy_ship_of_the_yard_reaches_jupiter() {
+fn it_takes_a_ship_of_some_size_to_reach_jupiter() {
     let (mut s, l, _, id) = in_orbit();
     s.clients[0].aired = true;
     let o = IVec3::new(27, 10, 4);
@@ -1307,6 +1308,23 @@ fn a_small_heavy_ship_of_the_yard_reaches_jupiter() {
     assert!(s.ships[0].craft.orbit, "too heavy to land");
     s.clients[0].creative = false;
     let moon = s.world.rows.iter().position(|r| r.name == "Callisto").unwrap();
-    let plan = s.to_body(&s.ships[0], s.world.rigid.get(s.ships[0].body).unwrap(), moon, None, false);
-    assert_eq!(plan.map(|p| p.short).map_err(|n| n.say), Err("Bring 2 more methane tanks.".into()));
+    let plan = |s: &Server, t: usize| s.to_body(&s.ships[0], s.world.rigid.get(s.ships[0].body).unwrap(), t, None, false).map(|p| p.short).map_err(|n| n.say);
+    let blocks = |s: &Server| s.world.rigid.get(s.ships[0].body).unwrap().cells.iter().filter(|m| **m != AIR).count();
+    let (least, had) = (ship::far("chemical", "Terra", "Callisto").unwrap().blocks, blocks(&s));
+    assert!(had < least);
+    assert_eq!(plan(&s, moon), Err(format!("Takes {least} blocks, this ship has {had}.")));
+    let name = |n: &str| s.world.rows.iter().position(|r| r.name == n).unwrap();
+    let (cells, mars) = (s.world.rigid.get(s.ships[0].body).unwrap().cells.clone(), name("Mars"));
+    let way = |a: usize, b: usize| crate::ships::trip(&s.world, &cells, a, b, true).is_some();
+    let on = |t: usize| crate::ships::crossing(&s.world, &cells, 0, t, true);
+    assert!(on(moon).unwrap() > on(mars).unwrap(), "one that lost blocks on its way out goes on, in the time it takes");
+    assert!(!way(0, moon) && way(moon, 0) && way(moon, name("Io")) && way(0, mars), "home from there it goes");
+    // plates on its side make it one
+    let id = s.ships[0].body;
+    let b = s.world.rigid.get_mut(id).unwrap();
+    let side = IVec3::new(o.x + 5, o.y, 0);
+    (0..least as i32 - had as i32).for_each(|k| drop(b.set_cell(side + IVec3::new(k / 50, k % 5, o.z + 1 + k / 5 % 10), BLOCKS.id("ship hull"))));
+    assert_eq!(blocks(&s), least);
+    let said = plan(&s, moon).unwrap_err();
+    assert!(said.starts_with("Bring ") && said.ends_with(" more methane tanks."), "{said}");
 }

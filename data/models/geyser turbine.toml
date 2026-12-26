@@ -62,6 +62,7 @@ uv = [0, 134]
 [[state]]
 name = "working"
 effects = [{ effect = "steam", point = "work 1" }]
+sound = "turbine.spin"
 
 [[point]]
 name = "work 1"

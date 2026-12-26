@@ -304,7 +304,7 @@ impl App {
     /// The list's rows of world `b` in this view: its gantries and what flies from or to it.
     pub(crate) fn launches_things(&self, b: usize) -> Vec<Row> {
         let Some(o) = self.launches() else { return Vec::new() };
-        let row = |pick, name: String, note, c, icon, at| Row { pick, name, note, icon: Some((c, icon)), depth: 1, at };
+        let row = |pick, name: String, note, c, icon, at| Row { pick, name, tint: None, note, icon: Some((c, icon)), depth: 1, at };
         let gantries = o.gantries.iter().filter(|g| g.at.body as usize == b).map(|g| row(Pick::Gantry(g.at), format!("Gantry {}", g.n), note(g), GANTRY, 0, self.launches_spot(g.at).map(|s| s.1)));
         let flights = o.flights.iter().filter(|f| f.to as usize == b || f.from.body as usize == b).map(|f| row(Pick::Flight(f.from, f.lands.to_bits()), flies(f).to_string(), (ways::clock(self.left(f)), GREY), POD, 2, None));
         let pads = o.pads.iter().filter(|p| p.at.body as usize == b).map(|p| row(Pick::Pad(p.at), format!("Landing pad {}", p.n), pad_note(p), PAD, 0, self.launches_spot(p.at).map(|s| s.1)));
@@ -336,7 +336,7 @@ impl App {
         Some(goals.into_iter().map(|to| {
             let b = to.to as usize;
             let note = if to.to == g.to { ("now".into(), hud::CYAN) } else { (ways::clock(to.secs), GREY) };
-            Row { pick: Pick::World(b), name: far_name(&self.world, b), note, icon: None, depth: 0, at: None }
+            Row { pick: Pick::World(b), name: far_name(&self.world, b), tint: None, note, icon: None, depth: 0, at: None }
         }).collect())
     }
 

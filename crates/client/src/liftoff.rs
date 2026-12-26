@@ -111,6 +111,14 @@ impl LiftOff {
         }
     }
 
+    /// What the list says of the cabin's air, as a number that changes with it.
+    pub(crate) fn air(&self) -> u64 {
+        use std::hash::{Hash, Hasher};
+        let mut h = std::hash::DefaultHasher::new();
+        self.list.iter().flat_map(|l| &l.0).find(|c| c.name == "Life support").map(|c| &c.say).hash(&mut h);
+        h.finish()
+    }
+
     /// The list is put away as its pilot gets up.
     pub(crate) fn left_helm(&mut self) {
         self.list = None;
@@ -325,7 +333,7 @@ impl App {
 
     pub(crate) fn liftoff_draw(&self, p: &mut Paint) {
         let key = |k: &str| crate::guide::keyed(k, &self.settings);
-        self.liftoff.draw(p, Instant::now(), self.helm.as_ref().map(|h| h.body), &key("{jump} starts the countdown. {map}: pick a world"), &key("{down}"));
+        self.liftoff.draw(p, Instant::now(), self.helm.as_ref().map(|h| h.body), &key("{jump} starts the countdown. {map}: pick a world"), &key("{sprint}"));
     }
 }
 
@@ -397,7 +405,7 @@ mod tests {
         let v: Vec<Check> = [Go::Go, Go::Care, Go::Go].iter().map(|g| Check::new("Life support", *g, "the cabin leaks: shut its hatches or mend its walls, or go in a suit with air for the trip")).collect();
         let right = |counting: bool, v: &[Check]| {
             let mut p = Paint::new(1280.0, 720.0);
-            list(&mut p, v, counting, "Space starts the countdown", "Shift");
+            list(&mut p, v, counting, "Space starts the countdown", "Ctrl");
             (p.out.iter().map(|r| (r.xy[2] + 1.0) / 2.0 * 1280.0).fold(0.0, f32::max), p.out.len())
         };
         let (all, few) = (right(false, &v), right(true, &v));
