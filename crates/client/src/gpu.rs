@@ -1484,9 +1484,10 @@ pub(crate) struct Gpu {
     /// The 3D gas overlay's boxes (ADR 0337): the ghost's shader as filled triangles, and their buffer.
     pub(crate) gas_pipeline: wgpu::RenderPipeline,
     pub(crate) gas_buf: std::cell::RefCell<wgpu::Buffer>,
-    /// The overlays' marks ([draft], `overlays`): behind what stands before them, then in sight; and their buffer.
-    pub(crate) mark_pipelines: [wgpu::RenderPipeline; 2],
-    pub(crate) mark_buf: std::cell::RefCell<wgpu::Buffer>,
+    /// The overlays' marks ([draft], `overlays`): behind what stands before them, then in sight, the solid ones and the shells (which hide
+    /// nothing); and the buffers of both.
+    pub(crate) mark_pipelines: [wgpu::RenderPipeline; 3],
+    pub(crate) mark_bufs: [std::cell::RefCell<wgpu::Buffer>; 2],
     pub(crate) ui_pipeline: wgpu::RenderPipeline,
     pub(crate) ui_buf: std::cell::RefCell<wgpu::Buffer>,
     /// The globe map's view, pictures and seen-masks (ADR 0077, `globe::off`).
@@ -2736,7 +2737,7 @@ impl Gpu {
             wgpu::PrimitiveTopology::TriangleList,
         );
         // (depth is reversed: less is farther)
-        let mark_pipelines = [("mark_far_fs", false, wgpu::CompareFunction::Less), ("mark_fs", true, Greater)].map(|(fs, writes, compare)| {
+        let mark_pipelines = [("mark_far_fs", false, wgpu::CompareFunction::Less), ("mark_fs", true, Greater), ("mark_fs", false, Greater)].map(|(fs, writes, compare)| {
             let layout = wgpu::VertexBufferLayout { array_stride: 20, step_mode: wgpu::VertexStepMode::Vertex, attributes: &ghost_attrs };
             over_at("marks", "ghost_vs", fs, layout, wgpu::PrimitiveTopology::TriangleList, writes, compare)
         });
@@ -2750,7 +2751,7 @@ impl Gpu {
         );
         let ghost_buf = buf("ghost", (hud::GHOST_MAX * 20) as u64, U::VERTEX | U::COPY_DST);
         let gas_buf = std::cell::RefCell::new(buf("gas", 1 << 16, U::VERTEX | U::COPY_DST));
-        let mark_buf = std::cell::RefCell::new(buf("marks", 1 << 16, U::VERTEX | U::COPY_DST));
+        let mark_bufs = ["marks", "mark shells"].map(|n| std::cell::RefCell::new(buf(n, 1 << 16, U::VERTEX | U::COPY_DST)));
         let ui_buf = std::cell::RefCell::new(buf("ui", 1 << 20, U::VERTEX | U::COPY_DST));
         let depth = depth_view(&device);
         // a timestamp between passes needs both features; without them no GPU times
@@ -2886,7 +2887,7 @@ impl Gpu {
             gas_pipeline,
             gas_buf,
             mark_pipelines,
-            mark_buf,
+            mark_bufs,
             ui_pipeline,
             ui_buf,
             globe_buf,

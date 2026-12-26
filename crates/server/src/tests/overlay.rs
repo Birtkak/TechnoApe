@@ -88,6 +88,53 @@ fn the_network_looked_at_is_told_and_a_cable_over_its_limit_is_red() {
     assert!(line.used > 3600.0 && line.made == 0.0 && line.stored.is_some_and(|c| c > 0.0) && !line.short, "{line:?}");
 }
 
+/// A machine that has its power and waits on something else (a vacuum pump still emptying its chamber) is not one without power, nor is its network short.
+#[test]
+fn a_machine_waiting_on_its_vacuum_has_its_power() {
+    let (mut s, l) = server_with(1);
+    let b = machines_at(&mut s, &l[0], &[(0, 0, 0, "electric flywheel"), (1, 0, 0, "copper cable"), (2, 0, 0, "vacuum pump")]);
+    let mut f = Furnace::default();
+    f.slots[IN] = Some(Stack::new(ITEMS.named("open tube").unwrap(), 4));
+    s.furnaces.insert(key(b[2]), f);
+    s.elec.stored.insert(key(b[0]), 1e6);
+    l[0].send(ToServer::Overlays(Layer::Power.bit()));
+    l[0].send(ToServer::Look(Some(b[1])));
+    wait(&mut s, 2.0);
+    let v = told(&l[0]);
+    let mut now = HashMap::new();
+    marks(&mut now, &v);
+    assert_eq!(now[&(Layer::Power, b[2])].tone, Tone::Good);
+    assert!(!v.last().unwrap().line.expect("the network looked at").short);
+}
+
+/// While cable is laid, and the networks are worked out anew each time, what was told stands: nothing goes dark, on nobody's turn to be told.
+#[test]
+fn building_does_not_blank_the_power_overlay() {
+    let (mut s, l) = server_with(3);
+    let b = machines_at(&mut s, &l[0], &[(0, 0, 0, "electric flywheel"), (1, 0, 0, "copper cable"), (2, 0, 0, "electric lamp")]);
+    s.elec.stored.insert(key(b[0]), 9e6);
+    let at = s.clients[0].phys.pos;
+    for (i, l) in l.iter().enumerate() {
+        s.clients[i].phys.pos = at;
+        l.send(ToServer::Overlays(Layer::Power.bit()));
+    }
+    wait(&mut s, 3.0);
+    let mut now = HashMap::new();
+    marks(&mut now, &told(&l[0]));
+    assert_eq!(now[&(Layer::Power, b[1])].tone, Tone::Good);
+    l.iter().for_each(|l| _ = told(l));
+    for k in 0..45 {
+        let e = (Block { pos: b[0].pos + glam::IVec3::new(k % 9, 8 + k / 9, 0), ..b[0] }, BLOCKS.id("copper cable"));
+        s.world.set_block(e.0, e.1);
+        s.note_power(&[e]);
+        s.tick();
+    }
+    for l in &l {
+        let dark: Vec<_> = told(l).into_iter().flat_map(|t| t.marks).filter(|m| b.contains(&m.1) && m.2.is_none_or(|m| m.tone == Tone::Idle)).collect();
+        assert!(dark.is_empty(), "{dark:?}");
+    }
+}
+
 /// Belts: empty, carrying, standing full, without power. A full belt that moves is not one that stands.
 #[test]
 fn the_belt_overlay_tells_a_moving_belt_from_a_standing_one() {

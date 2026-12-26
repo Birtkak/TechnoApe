@@ -162,7 +162,7 @@ Moved out of CLAUDE.md (principle 15) so a feature's keys do not touch the file 
   `nvngx_dlss.dll` beside the exe; with TAA at 100 % it runs at full size; it takes no scale under 50 %. `tools/playtest.sh` and `tools/deploy.sh` build it in
   where `~/Tools` holds `dlss-sdk` (github.com/NVIDIA/DLSS at v310.9.1), `vulkan-sdk` (LunarG's, installed with `copy_only=1`) and
   `llvm` (`bin/libclang.dll` and `lib/clang`), and leave it out elsewhere (`tools/dlss.sh`). On Display, VSync is off,
-  on, fast or adaptive, and Low latency lets one frame wait for the screen, not two. Credits, on the title and the pause menu, names
+  on, fast or adaptive, and Low latency lets one frame wait for the screen, not two. Credits, on the title, names
   who made the game and NVIDIA DLSS (a DLSS build only) and AMD FSR 3 with their notices; Esc or Back goes back. Started without
   arguments, the game shows a splash (logo, Powered by, those names) for 2.5 s before the title; any key or click ends it;
   `splash=1` shows it in any title run. Block textures' row is followed by Bump mapping (off by default): each texel of a block's painting tilted by its brightness, so low light catches the texels and the faces gain depth, the texels as crisp as before (the look pass, 2026-11-29); any run's `bump=k` sets its strength to k / 2 (2 the setting's, 0 off). Then Ray tracing (on by default): off casts no ray at

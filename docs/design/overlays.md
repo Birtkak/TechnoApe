@@ -8,7 +8,7 @@ walk and build, several at once if you like, until you switch it off there.
 
 | Overlay | What it draws | Who works it out |
 |---|---|---|
-| Power | Cables, pole lines and wired belts by how near their limit they are, machines by whether they get their power, what makes it, batteries by how full. Look at a cable or a machine: the pane says what its network makes, uses and has stored | The server |
+| Power | Cables, pole lines and wired belts by how near their limit they are, machines by whether they get their power, what makes it, batteries by how full. Look at a cable, or a machine that uses or makes power: the pane says what its network makes, uses and has stored | The server |
 | Turning shafts | What turns, what drives it, machines turned too slowly | The server |
 | Pipes | What is in each pipe and tank, in the liquid's own colour, how full a tank is, and pipes about to burst | The server |
 | Belts | An arrow the way each belt runs: moving, standing full, without power, empty | The server |
@@ -30,7 +30,7 @@ walk and build, several at once if you like, until you switch it off there.
 
 - The server looks at one player's marks once a second, only for a player who asked, within 48 m, 6,000 marks at most (the nearest), and sends only
   what changed. A level has eight steps, so a steady factory is told of once.
-- The client keeps each cell's boxes at a place of their own in one buffer, makes at most 250 cells anew a frame, and writes only those. Numbers:
+- The client keeps each cell's boxes at a place of their own in one buffer, makes changed cells anew for a millisecond a frame at most, and writes only those. Numbers:
   [`../perf-debt.md`](../perf-debt.md).
 
 ## A new one

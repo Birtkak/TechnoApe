@@ -3835,7 +3835,7 @@ impl App {
             gpu.write_verts(&gpu.gas_buf, bytemuck::cast_slice(&verts));
             (self.gas_n, self.gas_dirty) = (verts.len() as u32, false);
         }
-        self.overlays.step(&self.world, self.glints.signs(), self.me.pos, gpu);
+        self.overlays.step(&self.world, self.glints.signs(), self.view_at(), gpu);
         let season = crate::gpu::season_here(&self.world, self.view_at());
         // the hotbar's nine slots as they lie (ADR 0074), each drawn as the inventory draws it (ADR 0114)
         // (and the offhand's after them, drawn apart at its left, ADR 0321)

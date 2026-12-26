@@ -1,7 +1,7 @@
 //! The overlays a player chose to see over the world ([draft], `engine::overlay`, docs/design/overlays.md): the page to choose them on (F7), the marks
 //! drawn on the cables, shafts, pipes, belts and machines, seen through walls but fainter there, and the pane at the left that says what is shown, what
 //! the colours mean and how to turn it off. They stay on until switched off.
-//! Each cell's boxes keep a place of their own in one buffer and only a cell that changed is made again, so many a frame (`A_FRAME`): a big factory
+//! Each cell's boxes keep a place of their own in one buffer and only a cell that changed is made again, for a millisecond a frame at most (`A_FRAME`): a big factory
 //! costs the frame thread nothing while it runs on.
 use crate::app::App;
 use crate::hud::{self, GhostVert, Paint};
@@ -20,8 +20,8 @@ use std::time::Instant;
 /// Vertices of a box, the unit the buffer is given out in; the most of them.
 const BOX: usize = 36;
 const BOXES: usize = 24_000;
-/// Cells made anew a frame at most: some 0.2 ms.
-const A_FRAME: usize = 250;
+/// How long a frame makes changed cells anew, s: what is left waits for the next.
+const A_FRAME: f64 = 0.001;
 /// How often the machines' lights and the pole lines are looked over, s: no message says that the player walked up to one.
 const SWEEP_S: f32 = 1.0;
 
@@ -40,15 +40,84 @@ pub(crate) struct Overlays {
     /// The poles' lines near, by the worse of their two ends.
     spans: FxMap<(Block, Block), Mark>,
     line: Option<Line>,
-    /// Each drawn thing's places in `verts`, `BOX` vertices each; the places free again; what is still to be made anew.
+    /// What is drawn: the solid runs, fills and arrows, then the see-through shells round machines, which hide nothing.
+    solid: Pool,
+    shells: Pool,
+    /// What is still to be made anew.
+    todo: VecDeque<Thing>,
+    queued: FxMap<Thing, ()>,
+    swept: Option<Instant>,
+}
+
+/// Boxes that keep their places in a buffer, `BOX` vertices each, so that only what changed is written.
+#[derive(Default)]
+struct Pool {
     places: FxMap<Thing, Vec<u32>>,
     free: Vec<u32>,
     verts: Vec<GhostVert>,
-    todo: VecDeque<Thing>,
-    queued: FxMap<Thing, ()>,
     /// The places written since the buffer was.
     dirty: Vec<u32>,
-    swept: Option<Instant>,
+}
+
+impl Pool {
+    /// Thing `t` is drawn as `v`, whole boxes, from now on; none: no more.
+    fn set(&mut self, t: Thing, v: &[GhostVert]) {
+        let mut places = self.places.remove(&t).unwrap_or_default();
+        // (places it needs no more: empty, and another's)
+        for p in places.drain((v.len() / BOX).min(places.len())..) {
+            self.verts[p as usize * BOX..][..BOX].fill(hud::NO_VERT);
+            self.dirty.push(p);
+            self.free.push(p);
+        }
+        // (room for all at once: a list this long moved as it grows is a frame of 12 ms)
+        self.verts.reserve_exact(BOXES * BOX - self.verts.len());
+        for (k, part) in v.chunks_exact(BOX).enumerate() {
+            if k == places.len() {
+                let new = self.free.pop().or_else(|| {
+                    let p = self.verts.len() / BOX;
+                    (p < BOXES).then(|| self.verts.resize(self.verts.len() + BOX, hud::NO_VERT))?;
+                    Some(p as u32)
+                });
+                let Some(p) = new else { break };
+                places.push(p);
+            }
+            self.verts[places[k] as usize * BOX..][..BOX].copy_from_slice(part);
+            self.dirty.push(places[k]);
+        }
+        if !places.is_empty() {
+            self.places.insert(t, places);
+        }
+    }
+
+    /// Writes what changed to `at` on the card.
+    fn write(&mut self, gpu: &crate::gpu::Gpu, at: &std::cell::RefCell<wgpu::Buffer>) {
+        if self.dirty.is_empty() {
+            return;
+        }
+        let bytes: &[u8] = bytemuck::cast_slice(&self.verts);
+        if bytes.len() as u64 > at.borrow().size() {
+            // (at its largest at once, for the same reason)
+            let usage = wgpu::BufferUsages::VERTEX | wgpu::BufferUsages::COPY_DST;
+            let size = (BOXES * BOX * size_of::<GhostVert>()) as u64;
+            *at.borrow_mut() = gpu.device.create_buffer(&wgpu::BufferDescriptor { label: Some("marks"), size, usage, mapped_at_creation: false });
+            gpu.queue.write_buffer(&at.borrow(), 0, bytes);
+        } else {
+            let buf = at.borrow();
+            let one = BOX * size_of::<GhostVert>();
+            // (neighbours in one go)
+            self.dirty.sort_unstable();
+            self.dirty.dedup();
+            for run in self.dirty.chunk_by(|a, b| a + 1 == *b) {
+                let (a, z) = (run[0] as usize * one, (run[run.len() - 1] as usize + 1) * one);
+                gpu.queue.write_buffer(&buf, a as u64, &bytes[a..z]);
+            }
+        }
+        self.dirty.clear();
+    }
+
+    fn count(&self) -> u32 {
+        if self.places.is_empty() { 0 } else { self.verts.len() as u32 }
+    }
 }
 
 /// An overlay's name, what it shows (the page's line under the title), and its colour on the page.
@@ -193,23 +262,25 @@ const SHELL: u8 = 85;
 const INSIDE: u8 = 170;
 const BEATS: u8 = 255;
 
-/// The boxes of overlay `l`'s mark in cell `b`: vertices, whole `BOX`es of them.
-fn shape(world: &World, l: Layer, b: Block, mark: Mark, marks: &FxMap<(Layer, Block), Mark>) -> Vec<GhostVert> {
+/// The boxes of overlay `l`'s mark in cell `b`: vertices, whole `BOX`es of them, the solid ones and its shell.
+fn shape(world: &World, l: Layer, b: Block, mark: Mark, marks: &FxMap<(Layer, Block), Mark>) -> [Vec<GhostVert>; 2] {
     let m = world.block(b);
     let bent = Bent::new(world, b);
     let [r, g, bl] = rgb(mark.tone);
     let coat = |a: u8| [r, g, bl, if mark.tone == Tone::Bad { BEATS } else { a }];
     let full = mark.level as f32 / FULL as f32;
-    let mut out = Vec::new();
+    let (mut out, mut shell) = (Vec::new(), Vec::new());
     if l == Layer::Belts {
         // an arrow the way it runs, over what lies on it (a belt fills its cell to the top)
-        let Some(d) = engine::belt::runs(m) else { return out };
+        let Some(d) = engine::belt::runs(m) else { return [out, shell] };
         let (d, side) = (d.as_vec3(), IVec3::new(-d.y, d.x, 0).as_vec3());
         let mid = Vec3::new(0.5, 0.5, 1.28);
         let p = |along: f32, across: f32| bent.vert(mid + d * along + side * across, coat(RUN));
         let wing = |s: f32| [p(0.36, 0.0), p(-0.06, 0.34 * s), p(-0.3, 0.34 * s), p(0.36, 0.0), p(-0.3, 0.34 * s), p(0.1, 0.0)];
         out.extend(wing(1.0));
         out.extend(wing(-1.0));
+        // (from low down an arrow is a line: the belt is tinted too)
+        bent.cuboid(Vec3::splat(-0.02), Vec3::splat(1.02), coat(SHELL), &mut shell);
     } else if runs(l, m) {
         // (a cable is as thick as its load, so the run that carries most stands out)
         let w = match l {
@@ -249,10 +320,10 @@ fn shape(world: &World, l: Layer, b: Block, mark: Mark, marks: &FxMap<(Layer, Bl
             let top = Vec3::new(hi.x - 0.08, hi.y - 0.08, lo.z + (hi.z - lo.z) * full);
             bent.cuboid(lo + Vec3::new(0.08, 0.08, 0.0), top, [r, g, bl, INSIDE], &mut out);
         }
-        bent.cuboid(lo - grow, hi + grow, coat(SHELL), &mut out);
+        bent.cuboid(lo - grow, hi + grow, coat(SHELL), &mut shell);
     }
     out.resize(out.len().next_multiple_of(BOX), hud::NO_VERT);
-    out
+    [out, shell]
 }
 
 /// A pole line's boxes: thicker than the line, along its sag.
@@ -389,67 +460,47 @@ impl Overlays {
 
     /// Makes some of what changed anew.
     fn make(&mut self, world: &World) {
-        for _ in 0..A_FRAME {
+        let began = Instant::now();
+        while began.elapsed().as_secs_f64() < A_FRAME {
             let Some(t) = self.todo.pop_front() else { return };
             self.queued.remove(&t);
             let v = match t {
                 Thing::Cell(l, b) => self.marks.get(&(l, b)).map(|m| shape(world, l, b, *m, &self.marks)),
-                Thing::Span(a, b) => self.spans.get(&(a, b)).map(|m| wire(world, a, b, *m)),
+                Thing::Span(a, b) => self.spans.get(&(a, b)).map(|m| [wire(world, a, b, *m), Vec::new()]),
             }
             .unwrap_or_default();
-            let mut places = self.places.remove(&t).unwrap_or_default();
-            // (places it needs no more: empty, and another's)
-            for p in places.drain((v.len() / BOX).min(places.len())..) {
-                self.verts[p as usize * BOX..][..BOX].fill(hud::NO_VERT);
-                self.dirty.push(p);
-                self.free.push(p);
-            }
-            for (k, part) in v.chunks_exact(BOX).enumerate() {
-                if k == places.len() {
-                    let new = self.free.pop().or_else(|| {
-                        let p = self.verts.len() / BOX;
-                        (p < BOXES).then(|| self.verts.resize(self.verts.len() + BOX, hud::NO_VERT))?;
-                        Some(p as u32)
-                    });
-                    let Some(p) = new else { break };
-                    places.push(p);
+            self.solid.set(t, &v[0]);
+            self.shells.set(t, &v[1]);
+        }
+    }
+
+    /// The block at `b` changed: what is drawn there and beside it is made again, though it may do as well as before (a belt turned, a cable whose mark
+    /// came before the cable).
+    pub(crate) fn edited(&mut self, b: Block) {
+        if self.marks.is_empty() {
+            return;
+        }
+        for l in LAYERS {
+            for d in engine::pipes::FACES.into_iter().chain([IVec3::ZERO]) {
+                let n = Block { pos: b.pos + d, ..b };
+                if self.marks.contains_key(&(l, n)) {
+                    self.ask(Thing::Cell(l, n));
                 }
-                self.verts[places[k] as usize * BOX..][..BOX].copy_from_slice(part);
-                self.dirty.push(places[k]);
-            }
-            if !places.is_empty() {
-                self.places.insert(t, places);
             }
         }
     }
 
-    /// A frame's step, the player at `pos`; how many vertices there are to draw, of `buf` on the card, written where they changed.
+    /// A frame's step, seen from `pos`: what changed is made, and written to the card.
     pub(crate) fn step(&mut self, world: &World, signs: &HashMap<Block, Sign>, pos: DVec3, gpu: &crate::gpu::Gpu) {
         self.sweep(world, signs, pos);
         self.make(world);
-        if self.dirty.is_empty() {
-            return;
-        }
-        let bytes: &[u8] = bytemuck::cast_slice(&self.verts);
-        if bytes.len() as u64 > gpu.mark_buf.borrow().size() {
-            gpu.write_verts(&gpu.mark_buf, bytes);
-        } else {
-            let buf = gpu.mark_buf.borrow();
-            let one = BOX * size_of::<GhostVert>();
-            // (neighbours in one go)
-            self.dirty.sort_unstable();
-            self.dirty.dedup();
-            for run in self.dirty.chunk_by(|a, b| a + 1 == *b) {
-                let (a, z) = (run[0] as usize * one, (run[run.len() - 1] as usize + 1) * one);
-                gpu.queue.write_buffer(&buf, a as u64, &bytes[a..z]);
-            }
-        }
-        self.dirty.clear();
+        self.solid.write(gpu, &gpu.mark_bufs[0]);
+        self.shells.write(gpu, &gpu.mark_bufs[1]);
     }
 
-    /// The vertices to draw; none while nothing is on.
-    pub(crate) fn count(&self) -> u32 {
-        if self.places.is_empty() { 0 } else { self.verts.len() as u32 }
+    /// The vertices to draw, of the solid marks and of the shells; none while nothing is on.
+    pub(crate) fn count(&self) -> [u32; 2] {
+        [self.solid.count(), self.shells.count()]
     }
 }
 
@@ -466,8 +517,13 @@ fn watts(n: f32) -> String {
 /// The network looked at, in words: two short lines.
 fn network(l: &Line) -> [String; 2] {
     let made = if l.made > 0.0 { format!("Makes {}, uses {}", watts(l.made), watts(l.used)) } else { format!("Makes nothing, uses {}", watts(l.used)) };
-    let left = l.stored.map_or("No batteries".to_string(), |s| format!("Batteries {:.0} %", s * 100.0));
-    [made, if l.short { format!("{left}. Short of power") } else { left }]
+    let left = match (l.stored, l.short) {
+        (Some(s), false) => format!("Batteries {:.0} %", s * 100.0),
+        (Some(s), true) => format!("Power is short. {:.0} % stored", s * 100.0),
+        (None, false) => "No batteries".into(),
+        (None, true) => "Power is short. No batteries".into(),
+    };
+    [made, left]
 }
 
 const ROW: f32 = 22.0;
@@ -590,7 +646,7 @@ impl App {
         let foot = format!("{}: change or turn off", self.overlay_key());
         // (too many for the room over the cards: the names of all still, the colours of the first)
         let room = ((h - TOP - FOOT.max(cards + 8.0) - 12.0) / ROW).max(5.0) as usize - 1;
-        for k in (0..said.len()).rev() {
+        for k in (1..said.len()).rev() {
             if said.iter().map(Vec::len).sum::<usize>() > room {
                 said[k].truncate(1);
             }
@@ -614,7 +670,7 @@ impl App {
                         swatch(x + 10.0, *c);
                     }
                     p.text(x + 30.0, ry, name, ink);
-                    p.text(x + 270.0, ry, value, [1.0; 4]);
+                    p.text(x + 270f32.min(WIDE - 10.0 - hud::text_width(value)), ry, value, [1.0; 4]);
                 }
             }
         }
@@ -641,8 +697,13 @@ mod tests {
     fn good(l: Layer, b: Block) -> (Layer, Block, Option<Mark>) {
         (l, b, Some(Mark::new(Tone::Good, 0.5)))
     }
+    fn make(o: &mut Overlays, w: &World) {
+        while !o.todo.is_empty() {
+            o.make(w);
+        }
+    }
     fn drawn(o: &Overlays) -> usize {
-        o.verts.chunks_exact(BOX).filter(|c| c.iter().any(|v| v.colour != [0; 4])).count()
+        [&o.solid, &o.shells].iter().flat_map(|p| p.verts.chunks_exact(BOX)).filter(|c| c.iter().any(|v| v.colour != [0; 4])).count()
     }
 
     /// A row of cable is one box a cell, joined into one line; a cell that goes takes its box along and its place is used again; an overlay switched off
@@ -657,26 +718,26 @@ mod tests {
         o.switch(Layer::Power);
         let row = || (0..3).map(|x| good(Layer::Power, step(at, x))).collect::<Vec<_>>();
         o.told(Told { marks: row(), line: None });
-        o.make(&w);
+        make(&mut o, &w);
         assert_eq!(drawn(&o), 3);
         // the middle one reaches both ends of its cell
         let long = |o: &Overlays, x: i32| {
-            let c = &o.verts[o.places[&Thing::Cell(Layer::Power, step(at, x))][0] as usize * BOX..][..BOX];
+            let c = &o.solid.verts[o.solid.places[&Thing::Cell(Layer::Power, step(at, x))][0] as usize * BOX..][..BOX];
             c.iter().map(|v| Vec3::from(v.pos).distance(Vec3::from(c[0].pos))).fold(0.0, f32::max)
         };
         assert!(long(&o, 1) > 0.85 && long(&o, 0) < 0.85, "{} {}", long(&o, 1), long(&o, 0));
-        let size = o.verts.len();
+        let size = o.solid.verts.len();
         o.told(Told { marks: vec![(Layer::Power, step(at, 1), None)], line: None });
-        o.make(&w);
+        make(&mut o, &w);
         assert_eq!(drawn(&o), 2);
         assert!(long(&o, 0) < 0.45, "the end let go of it: {}", long(&o, 0));
         o.told(Told { marks: vec![good(Layer::Power, step(at, 1))], line: None });
-        o.make(&w);
-        assert_eq!((drawn(&o), o.verts.len()), (3, size), "its place used again");
+        make(&mut o, &w);
+        assert_eq!((drawn(&o), o.solid.verts.len()), (3, size), "its place used again");
         o.switch(Layer::Power);
         o.told(Told { marks: row(), line: Some(Line { made: 1.0, used: 1.0, stored: None, short: false }) });
-        o.make(&w);
-        assert_eq!((drawn(&o), o.count(), o.line), (0, 0, None));
+        make(&mut o, &w);
+        assert_eq!((drawn(&o), o.count(), o.line), (0, [0; 2], None));
     }
 
     /// Two overlays show the same machine apart; one switched off leaves the other's.
@@ -689,15 +750,34 @@ mod tests {
         o.switch(Layer::Machines);
         o.told(Told { marks: vec![good(Layer::Power, at)], line: None });
         o.sweep(&w, &HashMap::from([(at, Sign::Stuck)]), w.block_centre(at));
-        o.make(&w);
+        make(&mut o, &w);
         assert_eq!(drawn(&o), 2);
-        assert!(o.verts.iter().any(|v| v.colour[3] == BEATS), "one stuck beats");
+        assert!(o.shells.verts.iter().any(|v| v.colour[3] == BEATS), "one stuck beats");
         o.switch(Layer::Power);
-        o.make(&w);
+        make(&mut o, &w);
         assert_eq!((drawn(&o), o.marks.len()), (1, 1));
         o.clear();
-        o.make(&w);
-        assert!(!o.any() && o.count() == 0);
+        make(&mut o, &w);
+        assert!(!o.any() && o.count() == [0; 2]);
+    }
+
+    /// A belt turned is drawn turned, though it does as well as it did and no word comes of it.
+    #[test]
+    fn a_belt_laid_anew_turns_its_arrow() {
+        let (mut w, at) = air();
+        let belts: Vec<u16> = (1..4096).filter(|m| engine::belt::runs(*m).is_some()).collect();
+        let other = *belts.iter().find(|m| engine::belt::runs(**m) != engine::belt::runs(belts[0])).unwrap();
+        w.set_block(at, belts[0]);
+        let mut o = Overlays::default();
+        o.switch(Layer::Belts);
+        o.told(Told { marks: vec![good(Layer::Belts, at)], line: None });
+        make(&mut o, &w);
+        let was = o.solid.verts.clone();
+        w.set_block(at, other);
+        o.edited(at);
+        make(&mut o, &w);
+        assert_ne!(bytemuck::cast_slice::<_, u8>(&was), bytemuck::cast_slice::<_, u8>(&o.solid.verts));
+        assert_eq!(drawn(&o), 2, "its arrow and its tint");
     }
 
     /// The words of every overlay fit the pane, and each colour named is one of its own.
@@ -736,6 +816,6 @@ mod tests {
             o.make(&w);
             ms.push(t.elapsed().as_secs_f64() * 1e3);
         }
-        println!("{} frames, {:.2} ms the worst, {} boxes", ms.len(), ms.iter().fold(0.0, |a: f64, b| a.max(*b)), o.verts.len() / BOX);
+        println!("{} frames, {:.1} ms in all, {:.2} ms the worst, {} boxes", ms.len(), ms.iter().sum::<f64>(), ms.iter().fold(0.0, |a: f64, b| a.max(*b)), (o.solid.verts.len() + o.shells.verts.len()) / BOX);
     }
 }

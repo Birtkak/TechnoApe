@@ -46,64 +46,63 @@ impl Server {
             self.belt_heads.clear();
             return;
         }
+        // (each player's second begins at a tick of its own, so that all of them do not fall on one)
         let now = self.tick;
-        let told = |c: &Client| c.shown.bits != 0 && (now.is_multiple_of(hz) || c.shown.due && now >= c.shown.at + ANSWER);
+        let turn = |i: usize, at: u64| (at + 7 * i as u64).is_multiple_of(hz);
+        let told = |i: usize, c: &Client| c.shown.bits != 0 && (turn(i, now) || c.shown.due && now >= c.shown.at + ANSWER);
+        let told: Vec<usize> = self.clients.iter().enumerate().filter(|(i, c)| told(*i, c)).map(|c| c.0).collect();
         // (which belts stand: where their first items were a tick ago; a full belt looks the same a second apart)
-        if self.clients.iter().any(|c| c.shown.on(Layer::Belts) && (c.shown.due || (now + 1).is_multiple_of(hz))) {
-            let heads = self.heads();
-            if self.clients.iter().any(told) {
-                self.tell_overlays(told);
-            }
-            self.belt_heads = heads;
-        } else if self.clients.iter().any(told) {
-            self.tell_overlays(told);
+        let next: Vec<Eye> = (self.clients.iter().enumerate())
+            .filter(|(i, c)| c.shown.on(Layer::Belts) && (c.shown.due || turn(*i, now + 1)))
+            .map(|(_, c)| Eye::new(&self.world, c))
+            .collect();
+        let heads = (!next.is_empty()).then(|| self.heads(&next));
+        told.into_iter().for_each(|i| self.tell_overlays(i));
+        if let Some(h) = heads {
+            self.belt_heads = h;
         }
     }
 
-    /// Where the first items are of every belt near a player who watches belts.
-    fn heads(&self) -> FxMap<Block, Heads> {
-        let eyes: Vec<_> = self.clients.iter().filter(|c| c.shown.on(Layer::Belts)).map(|c| Eye::new(&self.world, c)).collect();
+    /// Where the first items are of every belt near one of `eyes`.
+    fn heads(&self, eyes: &[Eye]) -> FxMap<Block, Heads> {
         (self.world.belts.cells.iter())
             .filter(|(b, _)| eyes.iter().any(|e| e.far(&self.world, **b).is_some()))
             .map(|(b, l)| (*b, head(l)))
             .collect()
     }
 
-    fn tell_overlays(&mut self, told: impl Fn(&Client) -> bool) {
-        for i in 0..self.clients.len() {
-            if !told(&self.clients[i]) {
-                continue;
+    /// Client i is told what changed on its overlays.
+    fn tell_overlays(&mut self, i: usize) {
+        let c = &self.clients[i];
+        let eye = Eye::new(&self.world, c);
+        let far = |b: Block| eye.far(&self.world, b);
+        let mut all: Vec<(f64, (Layer, Block), Mark)> = Vec::new();
+        for l in LAYERS.into_iter().filter(|l| c.shown.on(*l)) {
+            let mut put = |d: f64, b: Block, m: Mark| all.push((d, (l, b), m));
+            match l {
+                Layer::Power => self.power_marks(&far, &c.shown.marks, &mut put),
+                Layer::Shafts => self.shaft_marks(&far, &mut put),
+                Layer::Pipes => self.pipe_marks(&far, &mut put),
+                Layer::Belts => self.belt_marks(&far, &mut put),
+                Layer::Machines | Layer::Gases | Layer::Heat => {}
             }
-            let c = &self.clients[i];
-            let eye = Eye::new(&self.world, c);
-            let far = |b: Block| eye.far(&self.world, b);
-            let mut all: Vec<(f64, (Layer, Block), Mark)> = Vec::new();
-            for l in LAYERS.into_iter().filter(|l| c.shown.on(*l)) {
-                let mut put = |d: f64, b: Block, m: Mark| all.push((d, (l, b), m));
-                match l {
-                    Layer::Power => self.power_marks(&far, &mut put),
-                    Layer::Shafts => self.shaft_marks(&far, &mut put),
-                    Layer::Pipes => self.pipe_marks(&far, &mut put),
-                    Layer::Belts => self.belt_marks(&far, &mut put),
-                    Layer::Machines | Layer::Gases | Layer::Heat => {}
-                }
-            }
-            if all.len() > MOST {
-                all.select_nth_unstable_by(MOST, |a, b| a.0.total_cmp(&b.0));
-                all.truncate(MOST);
-            }
-            let line = c.look.filter(|_| c.shown.on(Layer::Power)).and_then(|b| self.power_line(b));
-            let now: FxMap<(Layer, Block), Mark> = all.into_iter().map(|a| (a.1, a.2)).collect();
-            let c = &mut self.clients[i];
-            let was = std::mem::replace(&mut c.shown.marks, now);
-            let now = &c.shown.marks;
-            let gone = was.keys().filter(|k| !now.contains_key(k)).map(|k| (k.0, k.1, None));
-            let marks: Vec<_> = gone.chain(now.iter().filter(|(k, m)| was.get(k) != Some(m)).map(|(k, m)| (k.0, k.1, Some(*m)))).collect();
-            (c.shown.due, c.shown.at) = (false, self.tick);
-            if !marks.is_empty() || line != c.shown.line {
-                c.shown.line = line;
-                c.link.send(ToClient::Overlay(Told { marks, line }));
-            }
+        }
+        if all.len() > MOST {
+            all.select_nth_unstable_by(MOST, |a, b| a.0.total_cmp(&b.0));
+            all.truncate(MOST);
+        }
+        // (while the networks are built anew, the figures told stand)
+        let line = c.look.filter(|_| c.shown.on(Layer::Power)).and_then(|b| self.power_line(b).or(c.shown.line.filter(|_| !self.nets_solved())));
+        let now: FxMap<(Layer, Block), Mark> = all.into_iter().map(|a| (a.1, a.2)).collect();
+        let c = &mut self.clients[i];
+        let was = std::mem::replace(&mut c.shown.marks, now);
+        let now = &c.shown.marks;
+        let gone = was.keys().filter(|k| !now.contains_key(k)).map(|k| (k.0, k.1, None));
+        let marks: Vec<_> = gone.chain(now.iter().filter(|(k, m)| was.get(k) != Some(m)).map(|(k, m)| (k.0, k.1, Some(*m)))).collect();
+        (c.shown.due, c.shown.at) = (false, self.tick);
+        if !marks.is_empty() || line != c.shown.line {
+            c.shown.line = line;
+            c.link.send(ToClient::Overlay(Told { marks, line }));
         }
     }
 

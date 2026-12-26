@@ -716,7 +716,7 @@ impl App {
             Some(Menu::Overlays) => self.overlay_rows().into_iter().map(|r| r.0).collect(),
             Some(Menu::Screen) => vec!["Back".into()],
             Some(Menu::Globe) => self.globe_items(),
-            Some(Menu::Pause) => vec!["Back to game".into(), "Settings".into(), "Waypoints".into(), "Overlays".into(), "Credits".into(), "Main menu".into(), "Quit game".into()],
+            Some(Menu::Pause) => vec!["Back to game".into(), "Settings".into(), "Waypoints".into(), "Overlays".into(), "Main menu".into(), "Quit game".into()],
             Some(Menu::Waypoints) => {
                 let rows: Vec<_> = self.waypoints.iter().map(|p| (p.name.clone(), self.waypoint_far(p).map_or("?".into(), nav::far_text), self.world.bodies.get(p.body).map_or("?".into(), |b| b.name.clone()))).collect();
                 ["New waypoint here".to_string()].into_iter().chain(nav::list_rows(&rows, way_cols(self.ui_size().0))).chain(["Back".into()]).collect()
@@ -1035,10 +1035,10 @@ impl App {
             }
             // the settings open straight on their first page (2026-12-18)
             (Some(Menu::Title), 2) | (Some(Menu::Pause), 1) => self.set_menu(Some(Menu::Page(0))),
-            (Some(Menu::Title), 3) | (Some(Menu::Pause), 4) => self.set_menu(Some(Menu::Credits)),
+            (Some(Menu::Title), 3) => self.set_menu(Some(Menu::Credits)),
             (Some(Menu::Credits), k) if k == credits(crate::upscale::DLSS_BUILT).len() => self.set_menu(Some(self.home())),
             (Some(Menu::Credits), _) => {}
-            (Some(Menu::Title), 4) | (Some(Menu::Pause), 6) => self.finish(),
+            (Some(Menu::Title), 4) | (Some(Menu::Pause), 5) => self.finish(),
             (Some(Menu::Pause), 2) => {
                 self.waypoints_back = Menu::Pause;
                 self.set_menu(Some(Menu::Waypoints));
@@ -1175,7 +1175,7 @@ impl App {
             (Some(Menu::Lost), _) => self.start_again(TITLE_ARGS[2..].iter().map(|s| s.to_string()).collect()),
             (Some(Menu::Dead), 1) => self.start_again(TITLE_ARGS[2..].iter().map(|s| s.to_string()).collect()),
             (Some(Menu::Pause), 3) => self.set_menu(Some(Menu::Overlays)),
-            (Some(Menu::Pause), 5) => self.start_again(TITLE_ARGS[2..].iter().map(|s| s.to_string()).collect()),
+            (Some(Menu::Pause), 4) => self.start_again(TITLE_ARGS[2..].iter().map(|s| s.to_string()).collect()),
             (Some(Menu::Confirm), 0) => {
                 self.revert = None;
                 self.save_settings();

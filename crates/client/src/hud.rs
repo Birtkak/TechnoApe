@@ -15,7 +15,7 @@ pub struct GhostVert {
 }
 
 /// A vertex of nothing: three of them draw no triangle.
-pub(crate) const NO_VERT: GhostVert = GhostVert { pos: [0.0; 3], body: 0, colour: [0; 4] };
+pub(crate) const NO_VERT: GhostVert = GhostVert { colour: [0; 4], pos: [0.0; 3], body: 0 };
 
 #[repr(C)]
 #[derive(Clone, Copy, bytemuck::Pod, bytemuck::Zeroable)]

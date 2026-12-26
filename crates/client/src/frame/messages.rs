@@ -44,6 +44,7 @@ impl App {
                     // the map works out every edited column again, wherever it is (the server sends every edit)
                     for &(b, _) in &v {
                         self.globe.touch(b);
+                        self.overlays.edited(b);
                     }
                     for &(b, was, m) in &a.heard {
                         self.heard(b, was, m, false);
@@ -748,6 +749,7 @@ impl App {
                         self.world.put_edit(b, None);
                         self.streamer.touch_block(&self.world, b);
                         self.globe.touch(b);
+                        self.overlays.edited(b);
                     }
                 }
                 Recv::Msg(ToClient::Welcome { .. } | ToClient::Map { .. }) => {}
