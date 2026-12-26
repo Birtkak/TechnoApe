@@ -749,10 +749,22 @@ title = "Electric lamp"
 question = "Light with no flame to feed."
 text = "Connect an electric lamp to a powered network. It uses 60 W and dims when the network is short on power."
 known_by = ["have:electric lamp"]
-points_at = ["electric-flywheel", "lead-acid-battery", "chemical-reactor"]
+points_at = ["electric-flywheel", "lead-acid-battery", "chemical-reactor", "electric-motor"]
 group = "power"
 main = true
 at = [1, 0]
+
+[[entry]]
+name = "electric-motor"
+age = "electric"
+title = "Electric motor"
+question = "Could a wire turn a shaft?"
+text = "A dynamo the other way round: power in, turning out. Drills, lathes and most machines ahead are built round one. Or put it at the end of a line of shafts and cable it in: one turns a crusher, the bellows and a conveyor at once, with no boiler near. It takes 1000 W while there is work."
+known_by = ["have:electric motor"]
+points_at = ["chemical-reactor"]
+group = "power"
+main = true
+at = [1, 1]
 
 [[entry]]
 name = "thick-cable"
@@ -762,7 +774,7 @@ question = "One thin cable cannot feed a whole workshop."
 text = "Use thick cable for up to 18,000 W or bus bars for 72,000 W. Mixed runs are limited by their thinnest section."
 known_by = ["have:thick cable", "have:bus bar"]
 group = "power"
-at = [1, 1]
+at = [1, 2]
 
 [[entry]]
 name = "electric-flywheel"
@@ -1117,7 +1129,7 @@ question = "Where is your power going?"
 text = "Three copper wire make bare wire: cheap, but it leaks in the rain and shorts in water. Hold a multimeter and look at a cable for its flow, loss and leak. Copper refined in an electrolyser (8 ingots and a sulfuric acid at 60 C) makes refined cable, 20 kW and less loss."
 known_by = ["have:multimeter", "have:bare wire", "have:refined copper", "have:refined cable"]
 group = "power"
-at = [1, 2]
+at = [0, 2]
 
 [[entry]]
 name = "windmill"
@@ -2761,15 +2773,6 @@ question = "Could a furnace run without coal?"
 text = "Bring a cable to it and put the ore in: it heats by wire, without fuel or lighting. It takes 3000 W and does all a bloomery does. Steel still needs the blast furnace."
 known_by = ["have:electric furnace"]
 group = "machines"
-
-[[entry]]
-name = "electric-motor"
-age = "electric"
-title = "Electric motor"
-question = "Could a wire turn a shaft?"
-text = "Put a motor at the end of a line of shafts and cable it in. One turns a crusher, the bellows and a conveyor at once, with no boiler near. It takes 1000 W while there is work."
-known_by = ["have:electric motor"]
-group = "power"
 
 [[entry]]
 name = "switch-and-breaker"
