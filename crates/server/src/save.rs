@@ -270,6 +270,9 @@ pub struct Save<P = [u8; 4], H = DevHeat> {
     /// What is broken aboard the ships in flight (`server::dangers`), by name.
     #[serde(skip)]
     pub faults: crate::dangers::FaultsFile,
+    /// The machines acid rain can stop, whose each is and whether it did (`server::acidrain`), by name.
+    #[serde(skip)]
+    pub acid: Vec<(Block, String, bool)>,
     /// How the crossings of ships under way begin and end (`server::autopilot`), by name.
     #[serde(skip)]
     pub ends: Vec<(u32, engine::transfer::Ends)>,
@@ -291,6 +294,9 @@ pub struct Save<P = [u8; 4], H = DevHeat> {
     /// The worlds a ship's crew has reached and whether it stood on the ground there (`arrival`), by name: none in a save of before 2026-12-26, where the journals say it.
     #[serde(skip)]
     pub reached: std::collections::BTreeSet<(String, bool)>,
+    /// What each player did, by name (`engine::tally`).
+    #[serde(skip)]
+    pub tallies: std::collections::BTreeMap<String, engine::tally::Tally>,
 }
 
 /// The heat each cube of rock has lost to wells, J, by its corner's key, and each air liquefier's tanks (nitrogen, oxygen, argon), units.
@@ -373,8 +379,8 @@ pub fn registry() -> Vec<(u16, String)> {
 impl<P, H> Save<P, H> {
     /// This save with `pieces` and `dev_heat` in place of its own (another version's layout).
     fn with<Q, D>(self, pieces: Q, dev_heat: D) -> Save<Q, D> {
-        let Save { version, seed, bodies, pieces: _, blocks, edits, players, water, made, removed, sea_extra, tick, air, reaches, rain, held, gen, dev_heat: _, heat, booked, kinds, chambers, crust, snow, ground, gens, looks, rigid, land, scars, carts, melts, pipes, steam, charge, cable_heat, pipe_heat, works, balloons, spans, cooling, pipe_kinds, belts, ships, robots, elevators, holes, airships, old_ends, yards, quiet, cranes, rovers, carried, aims, weight, alarms, marks, crafts, faults, ends, left, out, taken, street, output, reached } = self;
-        Save { version, seed, bodies, pieces, blocks, edits, players, water, made, removed, sea_extra, tick, air, reaches, rain, held, gen, dev_heat, heat, booked, kinds, chambers, crust, snow, ground, gens, looks, rigid, land, scars, carts, melts, pipes, steam, charge, cable_heat, pipe_heat, works, balloons, spans, cooling, pipe_kinds, belts, ships, robots, elevators, holes, airships, old_ends, yards, quiet, cranes, rovers, carried, aims, weight, alarms, marks, crafts, faults, ends, left, out, taken, street, output, reached }
+        let Save { version, seed, bodies, pieces: _, blocks, edits, players, water, made, removed, sea_extra, tick, air, reaches, rain, held, gen, dev_heat: _, heat, booked, kinds, chambers, crust, snow, ground, gens, looks, rigid, land, scars, carts, melts, pipes, steam, charge, cable_heat, pipe_heat, works, balloons, spans, cooling, pipe_kinds, belts, ships, robots, elevators, holes, airships, old_ends, yards, quiet, cranes, rovers, carried, aims, weight, alarms, marks, crafts, faults, acid, ends, left, out, taken, street, output, reached, tallies } = self;
+        Save { version, seed, bodies, pieces, blocks, edits, players, water, made, removed, sea_extra, tick, air, reaches, rain, held, gen, dev_heat, heat, booked, kinds, chambers, crust, snow, ground, gens, looks, rigid, land, scars, carts, melts, pipes, steam, charge, cable_heat, pipe_heat, works, balloons, spans, cooling, pipe_kinds, belts, ships, robots, elevators, holes, airships, old_ends, yards, quiet, cranes, rovers, carried, aims, weight, alarms, marks, crafts, faults, acid, ends, left, out, taken, street, output, reached, tallies }
     }
 }
 
@@ -740,6 +746,7 @@ impl Save {
         // (the alarms' machines are a memory only: one that is not there is forgotten)
         s.alarms.0.retain(|m| on(&m.0));
         s.alarms.1.retain(on);
+        s.acid.retain(|m| on(&m.0));
         let mut named = s.edits.iter().map(|e| &e.0).chain(s.held.piles.iter().map(|p| &p.0)).chain(s.held.furnaces.iter().map(|f| &f.0)).chain(s.held.taken.iter().map(|t| &t.0)).chain(s.belts.iter().map(|b| &b.0)).chain(s.old_ends.iter().map(|b| &b.0)).chain(s.weight.1.iter().map(|b| &b.0)).chain(s.players.iter().flat_map(|p| p.marks.death.iter().chain(p.marks.home.iter())));
         if let Some(b) = named.find(|b| !on(b)) {
             return Err(format!("the save names cell {} {} {} of face {} of body {}, which is not there", b.pos.x, b.pos.y, b.pos.z, b.face, b.body));
@@ -965,6 +972,7 @@ impl<P, H> Save<P, H> {
             part("blueprints", &self.marks),
             part("crafts", &self.crafts),
             part("faults", &self.faults),
+            part("acid", &self.acid),
             part("ends", &self.ends),
             part("left", &self.left),
             part("out", &self.out),
@@ -972,6 +980,7 @@ impl<P, H> Save<P, H> {
             part("street", &self.street),
             part("output", &self.output),
             part("reached", &self.reached),
+            part("tallies", &self.tallies),
         ]
         .into_iter()
         .flatten()
@@ -993,6 +1002,7 @@ impl Save {
                 "blueprints" => read(b, &mut self.marks),
                 "crafts" => read(b, &mut self.crafts),
                 "faults" => read(b, &mut self.faults),
+                "acid" => read(b, &mut self.acid),
                 "ends" => read(b, &mut self.ends),
                 "left" => read(b, &mut self.left),
                 "out" => read(b, &mut self.out),
@@ -1000,6 +1010,7 @@ impl Save {
                 "street" => read(b, &mut self.street),
                 "output" => read(b, &mut self.output),
                 "reached" => read(b, &mut self.reached),
+                "tallies" => read(b, &mut self.tallies),
                 _ => Err("no part this build knows".into()),
             };
             if let Err(e) = got {

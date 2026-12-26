@@ -99,6 +99,40 @@ fn an_idle_vacuum_pump_says_what_it_needs() {
     assert_eq!(why(&s, 2), Some((Why::NoInput, item("open tube"))));
 }
 
+/// A body's power as one: two networks apart are added up, what takes the most stands first, and the energy goes into the line over time, which
+/// is sent only to who asks for it.
+#[test]
+fn the_overview_tells_a_bodys_power() {
+    use engine::output::POWER;
+    let (mut s, l) = server_with(1);
+    let on = [(0, 0, 0, "electric flywheel"), (1, 0, 0, "electric heater"), (0, 0, 1, "electric heater"), (8, 0, 0, "electric flywheel"), (9, 0, 0, "electric heater"), (14, 0, 0, "electric heater"), (18, 0, 0, "crusher")];
+    let b = machines_at(&mut s, &l[0], &on);
+    let of = |n: &str| match engine::power::MACHINES.of(BLOCKS.id(n)).unwrap().kind {
+        engine::power::Kind::Use { watts, .. } => watts as f32,
+        engine::power::Kind::Store { capacity, .. } => capacity as f32,
+        _ => 0.0,
+    };
+    let (heater, room) = (of("electric heater"), of("electric flywheel"));
+    // (a crusher for a shaft, with work and no cable: it asks for no power)
+    s.furnaces.insert(key(b[6]), holding(&[(IN, "chalcopyrite rubble", 6)]));
+    l[0].send(ToServer::Factory { open: true, body: Some(b[0].body), item: Some(POWER) });
+    wait(&mut s, 12.0);
+    let o = told(&l[0]).unwrap();
+    let p = o.power.clone().expect("asked for");
+    assert!(o.fits() && (p.used - 3.0 * heater).abs() < heater * 0.1, "{p:?}");
+    assert!((p.wants - 4.0 * heater).abs() < heater * 0.1, "the one with no network asks too: {p:?}");
+    assert_eq!((p.made, p.capacity, p.users.len(), p.users[0].0, p.users[0].1), (0.0, 2.0 * room, 1, BLOCKS.id("electric heater"), 3));
+    assert!((p.charging + p.used).abs() < heater * 0.2 && p.stored < p.capacity && o.grid, "out of the flywheels: {p:?}");
+    let g = o.graph.unwrap();
+    let kj = p.used as f64 / 1e3 * 10.0;
+    assert!(g.item == POWER && g.ever.0 == 0 && (g.ever.1 as f64) > kj * 0.8 && (g.ever.1 as f64) < kj * 1.3, "{} of some {kj} kJ", g.ever.1);
+    assert!(o.rates.is_empty(), "power is no item");
+    l[0].send(ToServer::Factory { open: true, body: Some(b[0].body), item: None });
+    wait(&mut s, 2.0);
+    let o = told(&l[0]).unwrap();
+    assert!(o.power.is_none() && o.graph.is_none() && o.drawn > 0.0);
+}
+
 /// Each machine says why it stands still, with the thing it waits for; the same reasons go to the player in rows.
 #[test]
 fn a_machine_tells_why_it_stands_still() {

@@ -38,7 +38,7 @@ fn a_card_is_short() {
 /// Nothing but answers to commands, who comes and goes, deaths, sleep and strikes set off by hand is written to the chat.
 #[test]
 fn the_chat_is_for_players_and_commands() {
-    let may = ["boilers.rs", "commands.rs", "lazy.rs", "lib.rs", "lightning.rs", "piles.rs", "roles.rs", "skyfall.rs", "tick.rs"];
+    let may = ["acidrain.rs", "boilers.rs", "commands.rs", "lazy.rs", "lib.rs", "lightning.rs", "piles.rs", "roles.rs", "skyfall.rs", "tick.rs"];
     let talks: Vec<String> = sources().into_iter().filter(|(f, t)| !may.contains(&f.as_str()) && (t.contains("ToClient::Chat(") || t.contains("self.say("))).map(|s| s.0).collect();
     assert!(talks.is_empty(), "{talks:?} write to the chat: send a card (docs/design/telling.md)");
 }

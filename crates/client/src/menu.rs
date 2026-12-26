@@ -525,6 +525,8 @@ pub(crate) enum Menu {
     Signal,
     /// What to see over the world: an overlay a row ([draft], `overlays`).
     Overlays,
+    /// What a sign says, line by line (`signs`).
+    Sign,
     /// A screen's panel ([draft]): its network's power, drawn by `hud::screen`; Back.
     Screen,
     /// A remote server's connection lost (reconnect.rs): tried again on its own; the one button goes to the title.
@@ -558,9 +560,9 @@ pub(crate) fn credits(dlss: bool) -> Vec<(&'static str, u8)> {
     rows
 }
 
-/// The sleep panel's Sleep: what `/sleep <hours>` sends, for the slider's hours.
-pub(crate) fn sleep_line(s: &Settings) -> String {
-    format!("/sleep {}", s.get(S::SleepHours) as u32)
+/// The sleep panel's Sleep: what `/sleep <hours>` sends.
+pub(crate) fn sleep_line(hours: u32) -> String {
+    format!("/sleep {hours}")
 }
 
 /// Window sizes the settings offer, those that fit the monitor.
@@ -839,12 +841,13 @@ impl App {
             }
             Some(Menu::Remove(k, v)) => remove_rows(self.worlds.get(k).map_or("", |p| world_name(p)), v),
             Some(Menu::Dead) => vec!["Respawn".into(), "Main menu".into()],
-            Some(Menu::Sleep) => vec![s.row_text(S::SleepHours), "Sleep".into(), "Back".into()],
+            Some(Menu::Sleep) => std::iter::once(s.row_text(S::SleepHours)).chain(self.sleep_buttons().into_iter().map(|b| b.0)).collect(),
             Some(Menu::Lost) => vec!["Main menu".into()],
             Some(Menu::Drill) => self.drill_rows().into_iter().map(|r| r.0).collect(),
             Some(Menu::Signal) => self.signal_rows().into_iter().map(|r| r.0).collect(),
             Some(Menu::Overlays) => self.overlay_rows().into_iter().map(|r| r.0).collect(),
             Some(Menu::Screen) => vec!["Back".into()],
+            Some(Menu::Sign) => self.signs.page.as_ref().map_or(vec!["Back".into()], |(_, l)| crate::signs::rows(l, self.edit.as_ref().map(|e| (e.0, self.field.label(&e.1))))),
             Some(Menu::Globe) => self.globe_items(),
             Some(Menu::Pause) => vec!["Back to game".into(), "Settings".into(), "Waypoints".into(), "Overlays".into(), "Main menu".into(), "Quit game".into()],
             Some(Menu::Waypoints) => {
@@ -1262,6 +1265,7 @@ impl App {
             (Some(Menu::Signal), k) => self.signal_press(k, back),
             (Some(Menu::Overlays), k) => self.overlay_press(k),
             (Some(Menu::Screen), _) => self.set_menu(None),
+            (Some(Menu::Sign), k) => self.sign_press(k),
             (Some(Menu::Drill), 0) => {
                 if let Some((at, _, _, saved @ false)) = &mut self.drill {
                     *saved = true;
@@ -1319,11 +1323,11 @@ impl App {
             (Some(Menu::Pause), 0) => self.set_menu(None),
             // the server answers a respawn with full health, which closes this page (`vitals_in`)
             (Some(Menu::Dead), 0) => self.link.send(ToServer::Respawn),
-            // the sleep panel: Sleep sends the command (it stays), Back or anything else closes it
+            // the sleep panel (`sleep`): a button with hours sends the command, Back closes it
             (Some(Menu::Sleep), 0) => {}
             (Some(Menu::Sleep), k) => {
-                if k == 1 {
-                    self.link.send(ToServer::Chat(sleep_line(&self.settings)));
+                if let Some(h) = self.sleep_buttons().get(k - 1).and_then(|b| b.1) {
+                    self.link.send(ToServer::Chat(sleep_line(h)));
                     self.save_settings();
                 }
                 self.set_menu(None);

@@ -239,8 +239,13 @@ pub fn along(world: &World, b: Block, step: IVec3, p: DVec3) -> (f64, f64) {
 
 /// The belt that runs in cell `b`: its grid step and its speed now, m/s.
 fn moves(world: &World, b: Block) -> Option<(IVec3, f64)> {
-    let l = *world.turning.get(&b)?;
-    Some((runs(world.block(b))?, pace(l).min(FAST)))
+    let v = speed(world, b)?;
+    Some((runs(world.block(b))?, v))
+}
+
+/// What the belt in cell `b` runs at now, m/s.
+fn speed(world: &World, b: Block) -> Option<f64> {
+    Some(pace(*world.turning.get(&b)?).min(FAST))
 }
 
 /// The world's way along grid step `d` in cell `b`.
@@ -485,25 +490,33 @@ impl Belts {
             starts.reverse();
         }
         for mut b in starts {
+            // (one walked over already needs no look: a cell's block is read about once a step, what a big factory's belts cost most)
+            if seen.contains_key(&b) {
+                continue;
+            }
+            let mut m = world.block(b);
             while self.cells.contains_key(&b) && seen.insert(b, ()).is_none() {
-                let Some(d) = runs(world.block(b)) else { break };
-                line.push((b, d));
-                let Some((next, _)) = onto(world, b, d) else { break };
-                b = next;
+                let Some(d) = runs(m) else { break };
+                let end = if tunnel(m) == Some(false) { other_end(world, b) } else { Some((Block { pos: b.pos + d, ..b }, 1)) };
+                let end = end.map(|(next, long)| (next, world.block(next), long));
+                line.push((b, m, d, end));
+                let Some((next, to, _)) = end else { break };
+                (b, m) = (next, to);
             }
             order.extend(line.drain(..).rev());
         }
         let mut stops = Vec::new();
-        for (b, d) in order {
-            let Some((_, v)) = moves(world, b) else { continue };
+        for (b, m, d, end) in order {
+            let Some(v) = speed(world, b) else { continue };
             let v = v as f32 * dt;
-            let gate = BLOCKS.get(world.block(b)).is_some_and(|m| !m.shows.is_empty());
-            let end = onto(world, b, d);
-            let (next, long) = end.unwrap_or((b, 1));
+            let gate = BLOCKS.get(m).is_some_and(|m| !m.shows.is_empty());
+            let (next, to, long) = end.unwrap_or((b, m, 1));
             let long = long as f32;
             let on = match end {
-                Some(_) if tunnel(world.block(b)) == Some(false) => Some((0, None)),
-                Some(_) => runs(world.block(next)).and_then(|nd| joins(world, next, nd, d)),
+                Some(_) if tunnel(m) == Some(false) => Some((0, None)),
+                // (straight on, by far the most: nothing to look up)
+                Some(_) if tunnel(to).is_none() && runs(to) == Some(d) => Some((0, None)),
+                Some(_) => runs(to).and_then(|nd| joins(world, next, nd, d)),
                 None => None,
             };
             for lane in 0..2 {

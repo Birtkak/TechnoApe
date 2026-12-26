@@ -17,6 +17,9 @@ const LAMP: [f32; 3] = [2.2, 2.0, 1.65];
 const BEAM: [f32; 3] = [12.5, 14.0, 13.5];
 /// How far its motors are heard, m.
 const HEARD: f64 = 40.0;
+/// The sound of a boat under way, and how far off it is gone, m.
+pub(crate) const BOAT: &str = "boat.run";
+pub(crate) const BOAT_M: f32 = 60.0;
 
 /// A rover near.
 pub(crate) struct Near {
@@ -178,7 +181,9 @@ impl App {
         let still = self.menu.is_some() || self.typing.is_some();
         let empty = self.rovers.near.get(&id).is_some_and(|n| n.seen.empty);
         let row = self.rovers.near.get(&id).map_or(&r::KINDS[0], row);
-        let stick = if still { Stick::default() } else { Stick { go: k(Act::Forward) - k(Act::Back) + self.act_walk as i32 as f64, left: k(Act::Left) - k(Act::Right) + self.rovers.film, rise: k(Act::Jump) + self.act_jump as i32 as f64 - self.settings.sinks(&self.keys, true) as i32 as f64, brake: self.settings.held(&self.keys, Act::Jump) || self.act_jump, empty } };
+        // (in a menu a boat holds its brake while a hurricane would take it along)
+        let blown = still && row.floats && self.rovers.near.get(&id).and_then(|n| self.rover_at(n)).is_some_and(|d| engine::hurricane::wind(&self.world, d.pos) != DVec3::ZERO);
+        let stick = if still { Stick { brake: blown, ..Stick::default() } } else { Stick { go: k(Act::Forward) - k(Act::Back) + self.act_walk as i32 as f64, left: k(Act::Left) - k(Act::Right) + self.rovers.film, rise: k(Act::Jump) + self.act_jump as i32 as f64 - self.settings.sinks(&self.keys, true) as i32 as f64, brake: self.settings.held(&self.keys, Act::Jump) || self.act_jump, empty } };
         if let Some(n) = self.rovers.near.get(&id).filter(|n| flown(&self.world, &n.seen) && n.seen.seats[0] == Some(self.globe.id)) {
             self.rovers.mine = None;
             let lamp = self.rovers.lamp.unwrap_or(n.seen.lamp);
@@ -448,11 +453,28 @@ impl App {
     pub(crate) fn rover_hum(&self, ear: DVec3, air: f32) -> f32 {
         let mine = self.rover_in().map(|m| m.0);
         let one = |n: &Near| {
+            if row(n).floats && row(n).hold.is_none() {
+                return 0.0; // (a boat: `boats_heard`)
+            }
             let far = (1.0 - n.last.distance(ear) / HEARD).max(0.0) as f32;
             let pace = (n.speed.abs() / row(n).fast).min(1.0) as f32;
             pace.sqrt() * far * far * if mine == Some(n.seen.id) { air.max(0.5) } else { air }
         };
         self.rovers.near.values().map(one).fold(0.0, f32::max)
+    }
+
+    /// The share of its full speed that the boat this player sits in makes; 0 in none.
+    pub(crate) fn boat_pace(&self) -> f32 {
+        let mine = self.rover_in().and_then(|m| self.rovers.near.get(&m.0));
+        mine.filter(|n| row(n).floats && row(n).hold.is_none()).map_or(0.0, |n| (n.speed.abs() / row(n).fast).min(1.0) as f32)
+    }
+
+    /// The boats under way round `ear`: the water along each hull and its motor, louder the faster it goes.
+    pub(crate) fn boats_heard(&self, ear: DVec3, hall: &mut crate::models::Hall) {
+        for n in self.rovers.near.values().filter(|n| row(n).floats && row(n).hold.is_none()) {
+            let pace = (n.speed.abs() / row(n).fast).min(1.0) as f32;
+            hall.add_at(BOAT, n.last - ear, BOAT_M, pace);
+        }
     }
 }
 

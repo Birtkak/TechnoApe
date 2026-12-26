@@ -561,9 +561,14 @@ const SCREEN_FOOT: f32 = 76.0;
 /// says how many of its rows are left out. Where not all of them fit it says so under them; gives the furthest `first` worth
 /// scrolling to, the one that still shows the last section.
 pub fn screen(p: &mut Paint, list: &[Section], left: f32, first: usize) -> usize {
+    let top = (p.h * 0.1).floor();
+    screen_from(p, list, left, top, first)
+}
+
+/// `screen`, its first section at `top`.
+pub fn screen_from(p: &mut Paint, list: &[Section], left: f32, top: f32, first: usize) -> usize {
     let glyph = ADV * PX;
     let line = 10.0 * PX + 2.0;
-    let top = (p.h * 0.1).floor();
     let room = p.h - SCREEN_FOOT - top;
     let list: Vec<Section> = list
         .iter()
@@ -615,14 +620,17 @@ pub fn screen(p: &mut Paint, list: &[Section], left: f32, first: usize) -> usize
     most
 }
 
-/// W as a screen shows it: watts under 10 kW, kilowatts over.
+/// W as a screen shows it: watts under 10 kW, kilowatts over, megawatts from 10 MW.
 pub fn watts(w: f32) -> String {
-    if w.abs() >= 10_000.0 { format!("{:.1} kW", w / 1000.0) } else { format!("{:.0} W", w) }
+    if w.abs() >= 1e7 { format!("{:.1} MW", w / 1e6) } else if w.abs() >= 10_000.0 { format!("{:.1} kW", w / 1000.0) } else { format!("{:.0} W", w) }
+}
+
+pub fn joules(j: f32) -> String {
+    if j >= 1e9 { format!("{:.1} GJ", j / 1e9) } else if j >= 1e6 { format!("{:.1} MJ", j / 1e6) } else { format!("{:.0} kJ", j / 1e3) }
 }
 
 /// A network's reading as a screen's sections ([draft]): now, stored, the biggest users and sources, and its history of made and drawn.
 pub fn screen_sections(r: &engine::power::Reading) -> Vec<Section> {
-    let joules = |j: f32| if j >= 1e6 { format!("{:.1} MJ", j / 1e6) } else { format!("{:.0} kJ", j / 1e3) };
     let span = |s: f32| if s >= 3600.0 { format!("{} h {:02} min", (s / 3600.0) as u32, (s % 3600.0 / 60.0) as u32) } else { format!("{} min", (s / 60.0).ceil() as u32) };
     let balance = r.made - r.drawn;
     let till = if r.capacity <= 0.0 {
@@ -734,6 +742,12 @@ fn section_size(s: &Section, px: f32) -> (f32, f32, f32) {
     let rows_w = s.rows.iter().map(|r| label_w + chars(&r.1)).fold(chars(s.title), f32::max);
     let graph = s.graph.as_ref().map_or((0.0, 0.0), |g| (g.0.len() as f32 * BAR, GRAPH_H + 10.0));
     (rows_w.max(graph.0) + 20.0, (s.rows.len() + 1) as f32 * line + graph.1 + 10.0, label_w)
+}
+
+/// How many rows a section can have in a screen from `top` on in a window `h` high, with `under` below it.
+pub fn rows_left(h: f32, top: f32, under: &Section) -> usize {
+    let room = h - SCREEN_FOOT - top - (section_size(under, PX).1 + 8.0) - 10.0;
+    ((room / (10.0 * PX + 2.0)) as usize).saturating_sub(1)
 }
 
 /// A column of sections: its width and its height with the gaps between them.

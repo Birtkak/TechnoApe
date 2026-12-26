@@ -1721,10 +1721,19 @@ def flywheel(k):
         k.box((16 + 12.6 * math.cos(r) - 1, 23.2, 16 + 12.6 * math.sin(r) - 1), (2, 1, 2), STEEL, 6)
     # the motor that spins it up and draws it down again, and its two terminals
     k.drum((16, 23.4, 16), (6, 14), "y", COPPER, 2, 4, side=lambda f: f.louvres(0, 1, f.w, f.h - 2, COPPER, 2, 2))
-    k.drum((16, 29, 16), (2, 10), "y", DARK, 3, 4)
     for x, ramp in ((7, "red petal rich"), (22, "coal lump rich")):
         k.box((x, 23.3, 2.8), (3, 4, 3), "alumina rich", 4)
         k.box((x + 0.6, 27, 3.3), (2, 2, 2), ramp, 3)
+    # a post at the back that its signal light sits on (`glints::perch`: the highest level top that stands still)
+    k.box((14, 23.4, 26), (4, 9, 4), DARK, 3, every=frame(DARK, 4, 1))
+    # the end of the shaft, that turns while there is charge in it: a hub with four bronze vanes
+    k.part = "shaft"
+    k.hinge["shaft"] = (16, 30, 16)
+    k.drum((16, 29, 16), (2, 6), "y", DARK, 4, 4)
+    for q in range(4):
+        r = math.radians(90 * q)
+        k.box((16 + 4 * math.sin(r) - 1, 29.2 + q * 0.05, 16 + 4 * math.cos(r) - 2.5), (2, 1, 5), "bronze rich", 5, turn=[0.0, 90.0 * q, 0.0])
+    k.tail = spin("shaft", "y", 0.8) + work("dynamo.hum", clip="spin")
 
 
 def lean(name, axis, most=60, secs=4.0):

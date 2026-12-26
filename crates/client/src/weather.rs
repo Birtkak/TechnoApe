@@ -475,8 +475,17 @@ impl Fall {
 
     /// This frame's drops of methane on the world of lakes the eye is on, `hard` of a shower's most (`engine::methane::rain`):
     /// few, great and slow.
-    pub fn methane(&mut self, fx: &mut crate::fx::Fx, world: &engine::world::World, eye: DVec3, hard: f64, level: usize, dt: f32) {
-        let here = engine::weather::Here { temp: 1.0, rain: 6.0 * hard as f32, cover: 1.0, wind: [0.0, 0.0], fog: 0.0 };
+    pub fn methane(&mut self, fx: &mut crate::fx::Fx, world: &engine::world::World, eye: DVec3, hard: f64, wind: DVec3, level: usize, dt: f32) {
+        // (a hurricane's drops slant, not so far that they come from behind the next hill)
+        let (up, wind) = ((eye - world.bodies[world.frame_at(eye)].centre).normalize(), wind.clamp_length_max(5.0));
+        let east = DVec3::Z.cross(up).try_normalize().unwrap_or(DVec3::X);
+        let here = engine::weather::Here { temp: 1.0, rain: 6.0 * hard as f32, cover: 1.0, wind: [wind.dot(east) as f32, wind.dot(up.cross(east)) as f32], fog: 0.0 };
+        self.fall_on(world.frame_at(eye), fx, world, eye, &here, level, dt);
+    }
+
+    /// This frame's drops of acid on the world the eye is on, `hard` of its rain's most (`engine::acidrain::hard`).
+    pub fn acid(&mut self, fx: &mut crate::fx::Fx, world: &engine::world::World, eye: DVec3, hard: f64, level: usize, dt: f32) {
+        let here = engine::weather::Here { temp: 40.0, rain: 7.0 * hard as f32, cover: 1.0, wind: [0.0, 0.0], fog: 0.0 };
         self.fall_on(world.frame_at(eye), fx, world, eye, &here, level, dt);
     }
 
@@ -514,7 +523,7 @@ impl Fall {
             // a hailstone in place of a drop here and there, falling faster
             let stone = hail > 0.0 && self.rnd() < 0.3 * hail;
             let speed = if stone { 14.0 } else { speed };
-            let (row, sea_row) = if snow { ("snow", "snow.sea") } else if lake.is_some() { ("methane.rain", "methane.rain.sea") } else if stone { ("hail", "hail.sea") } else { ("rain", "rain.sea") };
+            let (row, sea_row) = if snow { ("snow", "snow.sea") } else if lake.is_some() { ("methane.rain", "methane.rain.sea") } else if bi != 0 { ("acid.rain", "acid.rain") } else if stone { ("hail", "hail.sea") } else { ("rain", "rain.sea") };
             // started upwind of where it lands by as far as the wind carries it in its fall
             let land = rel + (s * a.cos() + t * a.sin()) * r;
             // none starts over the clouds, fewer inside them (ADR 0108)

@@ -293,6 +293,8 @@ impl Server {
                 glow: 0.0,
                 crust: None,
                 vent: None,
+                acid: (0, 0),
+                gale: 0,
                 valley: None,
                 sent_rad: None,
                 belt: 0.0,
@@ -331,6 +333,7 @@ impl Server {
                 site_told: None,
                 site_asked: 0,
                 busy_to: 0,
+                trod: None,
                 stash_to: 0,
                 beam: None,
                 beams_sent: (Vec::new(), 0),
@@ -637,10 +640,14 @@ impl Server {
                     Recv::Msg(ToServer::Eat) => self.eat(i),
                     Recv::Msg(ToServer::Hit(id)) => self.hit(i, id),
                     Recv::Msg(ToServer::Talk(id)) => self.talk(i, id),
+                    Recv::Msg(ToServer::Tally) => self.tell_tally(i),
                     Recv::Msg(ToServer::Stores(item)) => self.tell_stores(i, item),
                     Recv::Msg(ToServer::Stash) => self.stash(i),
                     Recv::Msg(ToServer::Body { seq, id, at, material }) => {
                         let ok = self.body_edit(i, id, glam::IVec3::from_array(at), material);
+                        if ok {
+                            self.tallied(i, |t| if material == AIR { t.dug += 1 } else { t.placed += 1 });
+                        }
                         self.clients[i].done.push((seq, ok));
                         self.clients[i].swing = self.clients[i].swing.wrapping_add(ok as u8);
                         self.clients[i].inv_dirty = true;
@@ -679,6 +686,7 @@ impl Server {
                     Recv::Msg(ToServer::Steer(h)) => self.steer(i, h),
                     Recv::Msg(ToServer::Wrench(at)) => self.wrench(i, at, &mut changed),
                     Recv::Msg(ToServer::Survey(at)) => self.save_finding(i, at),
+                    Recv::Msg(ToServer::Sign(at, text)) => self.sign_page(i, at, &text),
                     Recv::Msg(ToServer::Mined(at, mined)) => self.mark_mined(i, at, mined),
                     Recv::Msg(ToServer::Close) => self.uncraft(i),
                     Recv::Msg(ToServer::Launches { open, at }) => self.see_launches(i, open, at.filter(|b| self.exists(*b))),
@@ -819,6 +827,8 @@ impl Server {
         // now; later ones fly off.
         self.sky_falls();
         self.showers();
+        self.acid_rain();
+        self.hurricanes();
         let dt = 1.0 / TICK_HZ;
         let mut struck = Vec::new();
         let world = &self.world;
@@ -980,6 +990,8 @@ impl Server {
         // the machines put down, then the networks a second on: a lamp lit or put out is an edit of this tick
         self.note_power(&changed);
         self.alarms.changed(&changed);
+        self.note_acid(&changed);
+        self.note_placed();
         self.power(&mut changed);
         self.cooling();
         self.habitats();
@@ -1339,6 +1351,7 @@ impl Server {
         lap.mark("water");
         self.plan_losses();
         self.tell_robots();
+        self.count_tallies();
         let events = std::mem::take(&mut self.events);
         self.send_events(&events);
         lap.mark("send_events");
@@ -1851,6 +1864,10 @@ impl Server {
                 continue;
             }
             let Some((to, fwd)) = phys::carried(&self.world, b, c.phys.pos, feet, look, c.phys.fwd) else { continue };
+            // (carried is not walked: `tally`)
+            if let Some(t) = &mut c.trod {
+                t.1 += to - c.phys.pos;
+            }
             (c.phys.pos, c.phys.fwd) = (to, fwd);
             c.player.pos = to.to_array();
             moved.push(i);

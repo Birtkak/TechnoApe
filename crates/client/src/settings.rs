@@ -278,6 +278,8 @@ acts! {
     Prints "blueprints" "Blueprints" k(KeyCode::KeyL), "prints" "";
     Inventory "inventory" "Inventory" k(KeyCode::Tab), "inventory" "";
     Pick "pick" "Pick block, or its ghost" [Some(Bind::Mouse(3)), None], "pick" "";
+    CopySets "copy_settings" "Copy a machine's settings" k(KeyCode::KeyI), "sets" "";
+    PasteSets "paste_settings" "Paste them (hold: sweep)" k(KeyCode::KeyO), "setput" "setput-";
     Drop "drop" "Drop one (Sprint: the stack)" k(KeyCode::KeyQ), "drop" "";
     Offhand "offhand" "Swap hand and offhand" k(KeyCode::KeyF), "offhand" "";
     Chat "chat" "Chat" k(KeyCode::KeyT), "t" "";
@@ -351,7 +353,7 @@ pub enum Row {
 /// The keys page's groups, in order (bugs/2026-11-11_13-13-42); every action is in one.
 const KEY_GROUPS: &[(&str, &[Act])] = &[
     ("Moving", &[Act::Forward, Act::Back, Act::Left, Act::Right, Act::Jump, Act::Sprint, Act::Down, Act::RollLeft, Act::RollRight, Act::Match, Act::Manual, Act::Emotes]),
-    ("Hands and tools", &[Act::Dig, Act::Place, Act::Hammer, Act::Shape, Act::Mirror, Act::Prints, Act::Inventory, Act::Pick, Act::Drop, Act::Offhand]),
+    ("Hands and tools", &[Act::Dig, Act::Place, Act::Hammer, Act::Shape, Act::Mirror, Act::Prints, Act::Inventory, Act::Pick, Act::CopySets, Act::PasteSets, Act::Drop, Act::Offhand]),
     ("Hotbar", &[Act::Slot1, Act::Slot2, Act::Slot3, Act::Slot4, Act::Slot5, Act::Slot6, Act::Slot7, Act::Slot8, Act::Slot9]),
     ("Looking and finding", &[Act::Zoom, Act::Ping, Act::Marks, Act::Map, Act::Factory, Act::Journal, Act::Guide, Act::Overlay, Act::Overlays, Act::Person, Act::Shot, Act::Photo]),
     ("Recipes (in the inventory)", &[Act::Recipes, Act::Uses, Act::Favourite, Act::Pin, Act::Find, Act::Sort]),
@@ -863,12 +865,12 @@ mod tests {
     #[test]
     fn the_sleep_panel_s_slider_is_whole_hours_and_sends_the_command() {
         let mut s = Settings::default();
-        assert_eq!((s.get(S::SleepHours), crate::menu::sleep_line(&s)), (8.0, "/sleep 8".to_string()));
+        assert_eq!((s.get(S::SleepHours), crate::menu::sleep_line(s.get(S::SleepHours) as u32)), (8.0, "/sleep 8".to_string()));
         assert_eq!(s.slider(S::SleepHours).map(|v| v.1), Some("8 h".into()));
         s.slide(S::SleepHours, 1.0);
-        assert_eq!(crate::menu::sleep_line(&s), "/sleep 24");
+        assert_eq!(crate::menu::sleep_line(s.get(S::SleepHours) as u32), "/sleep 24");
         s.slide(S::SleepHours, 0.0);
-        assert_eq!(crate::menu::sleep_line(&s), "/sleep 1");
+        assert_eq!(crate::menu::sleep_line(s.get(S::SleepHours) as u32), "/sleep 1");
         s.slide(S::SleepHours, 0.5);
         assert_eq!(s.get(S::SleepHours).fract(), 0.0, "whole hours");
         assert_eq!(Settings::parse(&s.text()).get(S::SleepHours), s.get(S::SleepHours), "kept in the file");

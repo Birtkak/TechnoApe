@@ -720,7 +720,7 @@ age = "electric"
 title = "Rubber"
 question = "Bare wire bites. What keeps the power in?"
 text = "Rubber trees stand tall and straight in the rain forest. Strike one with a knife for latex. Cure 2 latex in a fire to make rubber for copper cable."
-lies = "In the rain forest: walk to warm, wet land"
+lies = "In the warm rain forest"
 known_by = ["have:rubber", "have:latex"]
 points_at = ["copper-cable"]
 group = "power"
@@ -1835,10 +1835,21 @@ title = "Land on Venus"
 question = "The brightest light in the evening sky is all cloud. What is under it?"
 text = "Lava plains under an orange sky, crumpled highlands and flat round volcanoes. The air crushes and cooks: go in a hard suit, watch its battery and be back in the ship within 20 minutes."
 known_by = ["at:Venus"]
-points_at = ["metal-frost"]
+points_at = ["metal-frost", "acid-rain"]
 icon = "venus slab"
 bring = [["hard suit", 1]]
 group = "space"
+
+[[entry]]
+name = "acid-rain"
+age = "Venus"
+title = "Acid rain"
+question = "Her clouds are sulfuric acid. What happens when one lets go?"
+text = "Once in about half an hour of play it rains acid for two and a half minutes. You are told 90 seconds ahead. Out in it you lose health, whatever you wear, so get under a roof of blocks or glass. It stops machines without a roof, at most three in one rain, only your own and near you: right click one with a steel plate in hand to mend it. A solar furnace and a reactor stand it. Nothing happens to your base while you are away."
+known_by = ["at:Venus"]
+icon = "steel plate"
+group = "space"
+at = [1, 1]
 
 [[entry]]
 name = "metal-frost"
@@ -2605,9 +2616,20 @@ question = "A flat valley by the river looks a fine place to build. Why is it so
 text = "Every river valley floods about once in two hours. First a storm gathers over it for five minutes, then the river rises up to six blocks, stands for a few minutes and drains away. Machines, belts and wires under it are washed loose and float; walls and floors stay. Blue dots on the map show how far each valley floods. Build outside them, or high above the river."
 icon = "bucket"
 known_by = ["at:Titan"]
-points_at = ["ice-volcano"]
+points_at = ["ice-volcano", "hurricane"]
 group = "space"
 at = [0, 2]
+
+[[entry]]
+name = "hurricane"
+age = "Titan"
+title = "Hurricanes of methane"
+question = "Where do her seas get their storms?"
+text = "About once an hour a hurricane goes round each pole, where the seas lie, for five minutes. If you are in its way you are told two minutes ahead. Its wind pushes you as you walk, more as you jump and most on wings, and it takes a boat along; the sea runs as high as it can. It breaks nothing. Under the sea you feel none of it. Wait it out under a roof, or stand still or crouch to hold on. Hold the brake to keep a boat where it is. In the middle, in its eye, there is no wind at all."
+icon = "boat"
+known_by = ["at:Titan"]
+group = "space"
+at = [1, 2]
 
 [[entry]]
 name = "ice-volcano"
