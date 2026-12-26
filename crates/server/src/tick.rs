@@ -357,6 +357,8 @@ impl Server {
                 busy_to: 0,
                 trod: None,
                 stash_to: 0,
+                bin: None,
+                bin_told: Some(None),
                 beam: None,
                 beams_sent: (Vec::new(), 0),
                 dev_hot_sent: false,
@@ -555,6 +557,7 @@ impl Server {
                     Recv::Msg(ToServer::Edit { seq, .. } | ToServer::Items { seq, .. } | ToServer::Take { seq, .. } | ToServer::Bucket { seq, .. }) if self.clients[i].spectator => {
                         self.clients[i].done.push((seq, false));
                         self.clients[i].inv_dirty = true;
+                        self.clients[i].bin_told = None;
                     }
                     // (creative too: it would change the mode it leaves to. Kept: Move, for F10 and a teleport; Hand, the
                     // hotbar slot only)
@@ -594,7 +597,7 @@ impl Server {
                         self.clients[i].inv_dirty = true;
                         // (and the open chest's or furnace's)
                         if !ok {
-                            (self.clients[i].sent_chest, self.clients[i].sent_furnace) = (None, None);
+                            (self.clients[i].sent_chest, self.clients[i].sent_furnace, self.clients[i].bin_told) = (None, None, None);
                         }
                     }
                     Recv::Msg(ToServer::Take { seq, at }) => {
@@ -1647,6 +1650,10 @@ impl Server {
             }
             for (seq, ok) in c.done.drain(..) {
                 c.link.send(ToClient::Done { seq, ok });
+            }
+            if c.bin_told != Some(c.bin) {
+                c.bin_told = Some(c.bin);
+                c.link.send(ToClient::Bin(c.bin));
             }
             if std::mem::take(&mut c.inv_dirty) {
                 c.link.send(ToClient::Inventory { creative: c.creative, slots: c.slots.clone(), water: c.water });

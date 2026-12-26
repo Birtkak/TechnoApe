@@ -629,6 +629,9 @@ struct Client {
     busy_to: u64,
     /// The tick before which it does not put its pack away again (`stash`): its own, or a list asked for would swallow the press.
     stash_to: u64,
+    /// What lies in its bin (`Holder::Bin`), and what it was last told of that. Not saved.
+    bin: Slot,
+    bin_told: Option<Slot>,
     /// A dev tool's beam while its use button is held (`ToServer::Beam`, `devtools`). Not saved.
     beam: Option<devtools::Beam>,
     /// The other players' beams it was last told (`ToClient::Beams`) and the tick it was. Not saved.

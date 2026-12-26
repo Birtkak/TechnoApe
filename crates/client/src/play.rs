@@ -2117,6 +2117,7 @@ impl App {
             "press" | "rpress" if self.menu == Some(Menu::Inventory) => self.inv_click(a == "rpress", false),
             "release" => self.inv_release(),
             "stack" if self.menu == Some(Menu::Inventory) => self.quick_stack(),
+            "bin" if self.menu == Some(Menu::Inventory) => self.bin_key(),
             "lock" if self.menu == Some(Menu::Inventory) => self.lock_key(),
             "stash" if self.menu == Some(Menu::Inventory) => self.stash(),
             // the cutter by script (ADR 0420): cutter:<button> (Turn Y, Flip X, Craft, ...), cutter:cube:x y z,

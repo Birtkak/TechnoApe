@@ -181,13 +181,14 @@ fn act(b: &mut Bot, s: &Server, me: usize) {
         // items (ADR 0074): moves, splits, throws, piles and creative's grid at random, some onto full or wrong
         // slots, some from piles out of reach, some of no item; the items' ledger must hold through all of them
         let pick = |rng: &mut Rng| -> (Holder, u16) {
-            match rng.next() % 8 {
+            match rng.next() % 9 {
                 0..=3 => (Holder::Ape, (rng.next() % 40) as u16),
                 4 | 5 if !s.piles.is_empty() => (Holder::Pile(crate::unkey(*s.piles.keys().nth((rng.next() % s.piles.len() as u64) as usize).unwrap())), (rng.next() % 5) as u16),
                 6 => {
                     let all: Vec<u16> = ITEMS.all().collect();
                     (Holder::Grid, if rng.f() < 0.9 { all[(rng.next() % all.len() as u64) as usize] } else { 0x7fff })
                 }
+                7 => (Holder::Bin, 0),
                 _ => (Holder::Ground, 0),
             }
         };

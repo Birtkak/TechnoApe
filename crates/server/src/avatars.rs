@@ -279,7 +279,8 @@ impl Server {
         self.put(i, at, look);
         self.avatars.insert(k, Some(me));
         let c = &mut self.clients[i];
-        (c.slots, c.water, c.creative, c.inv_dirty) = (slots, water, false, true);
+        // (a bin goes with no one: it would carry things from one world to another)
+        (c.slots, c.water, c.creative, c.inv_dirty, c.bin) = (slots, water, false, true, None);
         (c.vitals, c.marks) = (Vitals::default(), Default::default());
         c.avatar = Some(Worn { pad, console, beside, posts, aboard, helm, mate, body });
         self.tell_avatar(i);
@@ -324,7 +325,7 @@ impl Server {
         let p = if on.is_none() && phys::blocked(&self.world, p) { phys::open_ground(&self.world, p).unwrap_or(p) } else { p };
         self.put(i, p, DVec3::from_array(sv.fwd.map(f64::from)));
         let c = &mut self.clients[i];
-        (c.slots, c.water, c.creative, c.vitals, c.marks, c.inv_dirty) = (sv.slots, sv.water, sv.creative, sv.vitals, sv.marks, true);
+        (c.slots, c.water, c.creative, c.vitals, c.marks, c.inv_dirty, c.bin) = (sv.slots, sv.water, sv.creative, sv.vitals, sv.marks, true, None);
         (c.breath, c.core, c.air, c.dose) = a.body;
         if !a.helm.is_some_and(|id| self.helm_again(i, id)) && !a.mate.is_some_and(|m| self.mate_again(i, m)) {
             self.board_again(i);

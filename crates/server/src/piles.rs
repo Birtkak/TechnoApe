@@ -1392,20 +1392,21 @@ impl Server {
             Holder::Pile(b) => s.piles.get(&key(b)).map(|p| p.slots.clone()),
             Holder::Furnace(b) => Some(s.furnace_held(i, b).slots),
             Holder::Chest(b) => Some(s.chest_slots(i, b)),
+            Holder::Bin => Some(vec![s.clients[i].bin]),
             _ => None,
         };
         let (fi, ti) = (from.1 as usize, to.1 as usize);
         // The holders as they will be (`b` only if another holder than `a`), what creative made and what is thrown.
         let (mut a, mut b): (Option<Vec<Slot>>, Option<Vec<Slot>>) = (slots_of(self, from.0), None);
         let mut made: Vec<(u16, i64)> = Vec::new();
-        let mut thrown = None;
+        let (mut thrown, mut moved) = (None, None);
         // the water of what creative does away with, booked once the move is let through
         let mut poured = 0;
         match (from.0, to.0) {
             (Holder::Grid, _) if !ITEMS.known(from.1) || n == 0 || n > ITEMS.stack(from.1) => return false,
             // a piece only as an entry of the table names it, never the bare row (ADR 0420)
             (Holder::Grid, _) if BLOCKS.get(from.1).is_some_and(|d| d.name == engine::cut::ROW) && self.world.cuts.get(from.1).is_none() => return false,
-            (Holder::Grid, Holder::Grid) => return false,
+            (Holder::Grid, Holder::Grid | Holder::Bin) => return false,
             (Holder::Grid, Holder::Ground) => {
                 thrown = Some(Stack::new(from.1, n));
                 made.push((from.1, n as i64));
@@ -1438,6 +1439,15 @@ impl Server {
                     thrown = Some(Stack { n, ..st });
                 }
             }
+            // into the bin: onto the same as far as a stack goes, else in the place of what lay there
+            (f, Holder::Bin) if f != Holder::Bin => {
+                let Some(s) = a.as_mut().and_then(|a| a.get_mut(fi)) else { return false };
+                let Some(st) = s.filter(|st| ti == 0 && n > 0 && n <= st.n && !items::fixed(Some(*st))) else { return false };
+                *s = Some(Stack { n: st.n - n, ..st }).filter(|o| o.n > 0);
+                let had = self.clients[i].bin.filter(|b| b.item == st.item && b.payload == st.payload).map_or(0, |b| b.n);
+                moved = Some(Stack { n, ..st });
+                b = Some(vec![Some(Stack { n: had.saturating_add(n).min(ITEMS.stack(st.item)), ..st })]);
+            }
             (f, t) if f == t => {
                 if !items::shift(a.as_mut().unwrap(), fi, None, ti, n) {
                     return false;
@@ -1445,7 +1455,12 @@ impl Server {
             }
             (_, t) => {
                 let Some(mut tb) = slots_of(self, t) else { return false };
+                let was = a.as_ref().and_then(|a| a.get(fi).copied().flatten());
                 if !items::shift(a.as_mut().unwrap(), fi, Some(&mut tb), ti, n) {
+                    return false;
+                }
+                // (out of the bin, nothing goes in for it: a swap would throw that away)
+                if from.0 == Holder::Bin && a.as_ref().unwrap()[fi].is_some_and(|s| was.is_none_or(|w| (w.item, w.payload) != (s.item, s.payload))) {
                     return false;
                 }
                 b = Some(tb);
@@ -1490,6 +1505,21 @@ impl Server {
                     self.set_furnace(i, fb, f);
                 }
                 Holder::Chest(cb) => self.set_chest_slots(i, cb, s),
+                // what goes in counts as gone at once, whatever becomes of it there; what is taken back, as made again
+                Holder::Bin if to.0 == h => {
+                    let st = moved.expect("it left a slot");
+                    *self.item_made.entry(st.item).or_default() -= st.n as i64;
+                    self.removed += water_in(&st);
+                    self.clients[i].bin = s[0];
+                }
+                // (`was` less what stays)
+                Holder::Bin => {
+                    let was = std::mem::replace(&mut self.clients[i].bin, s[0]);
+                    for (st, d) in [(was, 1), (s[0], -1)].into_iter().filter_map(|(s, d)| Some((s?, d))) {
+                        *self.item_made.entry(st.item).or_default() += d * st.n as i64;
+                        self.removed -= d * water_in(&st);
+                    }
+                }
                 _ => {}
             }
         }

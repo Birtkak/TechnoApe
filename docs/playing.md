@@ -1152,6 +1152,8 @@ ordinary and `play` builds have no hooks at all.
 - The `+` of a recipe (2026-12-26) lays it out from your pack; with Shift it lays the recipe out for as many as your pack makes, so Shift and a click on the result makes them all.
 - Stack nearby (2026-12-26): the button beside Sort in the inventory puts what the pack's rows hold into the chests within 16 m that hold the same already, the nearest first;
   a card says what went. The hotbar stays; request chests, machines and chests aboard a flying ship get nothing. Off-screen `stash`.
+- Bin (2026-12-26): the slot with a bin at the right of the inventory, level with the hotbar. Put a stack in, or press Delete over one, and it is out of your pack; take it out again if you didn't mean it. It is gone
+  for good when something else goes in, when you leave, or as you go into or out of a drone. Off-screen `bin` after `point_slot:<slot>`.
 - Lock a place (2026-12-26): `L` over a place in your pack's rows locks it (a small padlock), L again frees it. Sort, a chest's Stack and Stack nearby leave what lies in it alone, and Sort
   leaves an empty one empty; by hand you still take and put as you like. The lock is the place's, not the item's: U moves the rows past it. Kept in `locked.txt` beside the settings, for every world and for your drone's pack too (act `lock`).
 - Pick block in survival (2026-12-26): the middle mouse button on a block takes the same block in hand: from the hotbar, else out of the pack into an empty hotbar slot (none empty:

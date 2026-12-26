@@ -97,6 +97,8 @@ pub enum Holder {
     Ground,
     Furnace(Block),
     Chest(Block),
+    /// The player's bin ([draft]), one slot: what lies in it is gone as something else goes in, or as the player leaves.
+    Bin,
 }
 
 #[derive(Deserialize)]

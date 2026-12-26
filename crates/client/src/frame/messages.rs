@@ -529,6 +529,7 @@ impl App {
                     }
                 }
                 Recv::Msg(ToClient::Rules(r)) => self.rules = r,
+                Recv::Msg(ToClient::Bin(s)) => self.bin = s,
                 Recv::Msg(ToClient::Tally(t)) => self.tally = Some(t),
                 Recv::Msg(ToClient::Factory(o)) => self.factory.told = Some(o),
                 Recv::Msg(ToClient::Signs(v)) => {

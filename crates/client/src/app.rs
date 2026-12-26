@@ -444,6 +444,8 @@ pub(crate) struct App {
     pub(crate) notes: crate::notes::Notes,
     /// The pack's locked places (`locks`).
     pub(crate) locks: crate::locks::Locks,
+    /// What lies in the bin (`Holder::Bin`).
+    pub(crate) bin: engine::items::Slot,
     /// The favourites file's lines that name no item (an item renamed, or from a newer game), written back as read.
     pub(crate) favs_unknown: Vec<String>,
     /// The item list's search field has the keys (JEI's: a click on it; a click elsewhere, Enter or Esc let go).
