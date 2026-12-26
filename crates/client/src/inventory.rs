@@ -2780,6 +2780,7 @@ impl App {
 
     pub(crate) fn send_items(&mut self, from: (Holder, u16), to: (Holder, u16), n: u16) {
         let n = goes(to, n);
+        self.window_moved |= self.menu.is_some();
         // its own seq: one `Done` clears one move (a shared one cleared two, and the second snapped back a tick)
         let seq = self.pred.fresh();
         self.items_pending.push(seq);

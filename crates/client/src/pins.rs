@@ -17,6 +17,8 @@ const MAKES: u32 = 99;
 /// A pin's row of pictures and counts, where there is no room for a line a thing.
 const ROW_H: f32 = 28.0;
 const PAD: f32 = 8.0;
+/// Half the hotbar's pane.
+const HOTBAR_HALF: f32 = 268.0;
 const DIM: [f32; 4] = [0.76, 0.81, 0.88, 1.0];
 
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -59,6 +61,8 @@ pub(crate) struct Pins {
     pub file: Option<String>,
     /// Lines of the file that name no recipe (renamed, or a newer game's), written back as read.
     pub unknown: Vec<String>,
+    /// The slots as the server told them last; none: the next are only where counting starts from (a join, another body).
+    pub told: Option<Vec<Slot>>,
 }
 
 impl Pins {
@@ -178,6 +182,11 @@ pub(crate) fn draw(pins: &Pins, p: &mut hud::Paint, y: f32, foot: f32, held: &dy
     Some([x, y, w, h])
 }
 
+/// Where the room for the pins ends: over the screen's foot, or over the hotbar and its bars on a screen too narrow for both.
+fn foot(w: f32, h: f32) -> f32 {
+    if w >= 2.0 * (HOTBAR_HALF + CARD.0 + 12.0) { h - 24.0 } else { h - 160.0 }
+}
+
 impl App {
     /// The pin key over an item: its recipe, the one its own page shows.
     pub(crate) fn pin_item(&mut self, item: u16, more: bool) {
@@ -188,6 +197,8 @@ impl App {
 
     pub(crate) fn pin_card(&mut self, c: Card, more: bool) {
         self.pins.press(c, more);
+        // (what is held now is where its count starts)
+        self.pins.told.get_or_insert_with(|| self.inv.clone());
         self.pins_save();
     }
 
@@ -197,28 +208,33 @@ impl App {
         }
     }
 
-    /// The slots the server told are about to stand in place of `self.inv`: what came in counts for the pins.
-    pub(crate) fn pins_came(&mut self, now: &[Slot]) {
-        let before = self.pins.list.clone();
-        let made = self.pins.came(&self.inv, now);
+    /// The server told the slots: what came in since it last did counts for the pins.
+    pub(crate) fn pins_told(&mut self, now: &[Slot]) {
+        if self.pins.list.is_empty() || self.creative {
+            self.pins.told = None;
+            return;
+        }
+        let Some(was) = self.pins.told.replace(now.to_vec()) else { return };
+        let before = self.pins.text();
+        let made = self.pins.came(&was, now);
         for q in &made {
             let (item, _) = gives(q.card);
             self.notices.put(Notice::new(Tone::Good, format!("pin:{item}"), "Pinned recipe done", format!("{} x {}", q.wants(), ITEMS.name(item))), std::time::Instant::now());
         }
-        if before != self.pins.list {
+        // (the file holds whole makes: nothing is written for a part of one)
+        if before != self.pins.text() {
             self.pins_save();
         }
     }
 
-    /// The pinned recipes under the goal's card, whose foot is `under`; survival's, as creative takes nothing.
+    /// The pinned recipes under the goal's card, whose foot is `under`; survival's, as creative takes nothing, and not at a helm,
+    /// where the ship's own drawings stand there.
     pub(crate) fn pins_draw(&self, p: &mut hud::Paint, under: f32, season: (f64, f64)) {
-        if !self.spawned || self.dead.is_some() || self.creative || self.spectator {
+        if !self.spawned || self.dead.is_some() || self.creative || self.spectator || self.helm.is_some() {
             return;
         }
         let held = |i: u16| self.inv.iter().flatten().filter(|s| s.item == i).map(|s| s.n as u32).sum();
-        // (the hotbar and what stands over it are in the middle: the room ends over the foot)
-        let foot = p.h - 24.0;
-        draw(&self.pins, p, under, foot, &held, &mut |p, item, x, y, size| self.look_of(p, Stack::new(item, 1), x, y, size, season));
+        draw(&self.pins, p, under, foot(p.w, p.h), &held, &mut |p, item, x, y, size| self.look_of(p, Stack::new(item, 1), x, y, size, season));
     }
 }
 
@@ -293,13 +309,16 @@ mod tests {
         p.list[0].makes = MAKES;
         for (_, _, _, lw, lh) in crate::ui_fit::ui_sizes() {
             let mut q = hud::Paint::new(lw, lh);
-            let (top, foot) = (260.0, lh - 24.0);
+            let (top, foot) = (260.0, foot(lw, lh));
             let mut pictures = 0;
             let Some([x, y, w, h]) = draw(&p, &mut q, top, foot, &|_| 1234, &mut |_, _, _, _, _| pictures += 1) else {
                 assert!(foot - top < 100.0, "{lw}x{lh}: nothing shown with room");
                 continue;
             };
             assert!(x >= 0.0 && x + w <= lw && y >= top && y + h <= foot + 0.01, "{lw}x{lh}: {:?}", [x, y, w, h]);
+            let bar = crate::hud::layer(lw, lh, &std::array::from_fn::<_, 9, _>(|_| None), 0, false, None, None, &mut |_, _, _, _, _| {});
+            let clear = |r: &hud::Rect| (r.xy[2] + 1.0) / 2.0 * lw <= x || (1.0 - r.xy[3]) / 2.0 * lh >= y + h;
+            assert!(bar.iter().all(clear), "{lw}x{lh}: over the hotbar");
             for r in q.out.iter().filter(|r| r.glyph != 0) {
                 let (l, t) = ((r.xy[0] + 1.0) / 2.0 * lw, (1.0 - r.xy[3]) / 2.0 * lh);
                 let (e, b) = ((r.xy[2] + 1.0) / 2.0 * lw, (1.0 - r.xy[1]) / 2.0 * lh);
