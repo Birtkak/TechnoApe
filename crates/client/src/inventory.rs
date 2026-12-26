@@ -1605,11 +1605,11 @@ fn a_fuel_too_cold_names_one_that_does() {
 /// A cold fire's words for how it is lit, by what the player `has`: a bow drill needs tinder too, which the window alone would not say.
 fn light_with(has: &dyn Fn(&str) -> bool) -> &'static str {
     match (has("flint and steel"), has("bow drill"), has(items::TINDER)) {
-        (true, ..) => "Light it with flint and steel",
-        (_, true, true) => "Light it with the bow drill",
-        (_, true, false) => "Needs tinder: 2 plant fibre",
-        (_, false, true) => "Needs a bow drill to light it",
-        _ => "Needs a bow drill and tinder",
+        (true, ..) => "Needs ignition: flint and steel",
+        (_, true, true) => "Needs ignition: use the drill",
+        (_, true, false) => "Needs ignition: 2 fibre (tinder)",
+        (_, false, true) => "Needs ignition: a bow drill",
+        _ => "Needs ignition: drill and tinder",
     }
 }
 
@@ -1617,8 +1617,8 @@ fn light_with(has: &dyn Fn(&str) -> bool) -> &'static str {
 fn a_cold_fire_says_what_lighting_it_still_takes() {
     let with = |h: &[&str]| light_with(&|n| h.contains(&n));
     assert!(with(&["bow drill"]).contains("tinder") && !with(&["bow drill", "tinder"]).contains("tinder"));
-    assert!(with(&[]).contains("bow drill") && with(&[]).contains("tinder") && with(&["flint and steel"]).contains("flint and steel"));
-    assert!([&[][..], &["bow drill"], &["tinder"], &["bow drill", "tinder"], &["flint and steel"]].iter().all(|h| with(h).len() <= 32));
+    assert!(with(&[]).contains("drill") && with(&[]).contains("tinder") && with(&["flint and steel"]).contains("flint and steel"));
+    assert!([&[][..], &["bow drill"], &["tinder"], &["bow drill", "tinder"], &["flint and steel"]].iter().all(|h| with(h).len() <= 32 && with(h).starts_with("Needs ignition")));
 }
 
 /// How long a machine's window says why it took nothing, s.

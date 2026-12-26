@@ -265,7 +265,7 @@ pub(crate) fn why(s: &Stuck) -> String {
         (Why::NoWater, _) => "out of water".into(),
         (Why::Cold, _) => "fire too cold for it".into(),
         (Why::NoFuel, _) => "out of fuel".into(),
-        (Why::NotLit, _) => "needs lighting".into(),
+        (Why::NotLit, _) => "needs ignition".into(),
         (Why::NoInput, Some(i)) => format!("waits for {i}"),
         (Why::NoInput, None) => "nothing to work on".into(),
         (Why::Full, Some(i)) => format!("full of {i}"),

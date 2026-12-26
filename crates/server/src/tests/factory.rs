@@ -153,7 +153,7 @@ fn a_first_fire_tells_the_next_step() {
     put(&mut s, 0, holding(&[(IN, "hematite rubble", 5), (FUEL, "log", 5)]));
     assert_eq!(says(&s, 0).as_deref(), Some("Needs a hotter fire: burn charcoal"));
     put(&mut s, 0, holding(&[(IN, "hematite rubble", 5), (FUEL, "charcoal", 5)]));
-    assert_eq!(says(&s, 0).as_deref(), Some("Needs lighting: use a bow drill on it"));
+    assert_eq!(says(&s, 0).as_deref(), Some("Needs ignition: use a bow drill on it"));
     // (a log still burns: the charcoal under it comes next)
     put(&mut s, 0, Furnace { burn: 100.0, flame: 1150.0, heat: 900.0, ..holding(&[(IN, "hematite rubble", 5), (FUEL, "charcoal", 5)]) });
     assert_eq!(says(&s, 0), None);

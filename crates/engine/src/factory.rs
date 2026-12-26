@@ -114,7 +114,7 @@ impl Why {
             (Why::Slow, _) => "Needs more power: a second generator or thicker cable".into(),
             (Why::NoShaft, _) => "Needs a shaft in line from an engine or a cable with power".into(),
             (Why::NoFuel, _) => "Needs fuel".into(),
-            (Why::NotLit, _) => "Needs lighting: use a bow drill on it".into(),
+            (Why::NotLit, _) => "Needs ignition: use a bow drill on it".into(),
             (Why::NoWater, _) => "Needs water: bring a pipe".into(),
             (Why::Cold, Some(i)) => format!("Needs a hotter fire: burn {i}"),
             (Why::Cold, None) => "Needs a hotter fire: drive bellows beside it".into(),
