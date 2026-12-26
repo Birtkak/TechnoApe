@@ -1304,7 +1304,7 @@ with no whole block or glass in the 32 blocks over it. It
 is not harmed and runs on by itself, so nobody loses anything while away. What carries, serves a player or keeps them alive runs on, and no
 alarm is raised for it. The card before the storm says so, the machine's panel says "put a roof over it". Nothing is saved: it follows from the clock.
 
-### Machines on Venus are built for her heat [draft, 2026-12-26]
+### Machines on Venus are built for her heat (ADR 0723, 2026-12-26)
 Her air, 460 C, was over the 120 C at which a casing cuts its machine out (0515), and nothing there can cool below it: water boils, a radiator gives
 to the same air. So every machine worked in fits, half the time, a thorium reactor left its lamps dark while it burnt its rods, and the card said
 to pipe water. In air of 10 bar or more (`cooling::DENSE_PA`) a casing's heat now counts over the air's: what warms by its own work slows there as at
