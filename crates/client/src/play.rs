@@ -4344,6 +4344,7 @@ impl App {
             crate::rovers::draw(self, &mut paint);
             crate::strikes::draw(self, &mut under.marks, &vp, eye);
             crate::signals::draw(self, &mut under.marks, &vp, eye);
+            crate::stores::draw(self, &mut under.marks, &vp, eye);
             self.signs(&mut under.world, &vp, eye);
             // 4. the nearest sixteen are drawn: more would crowd the view and the HUD's room for rectangles
             let mut here = here;

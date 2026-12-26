@@ -11,11 +11,11 @@ pub(super) fn things(m: u16, slots: &[Slot]) -> impl Iterator<Item = &Stack> {
 }
 
 impl Server {
-    /// The chests in the world, the block each is and its slots: not the stores of yards and racks of rovers, whose cells are no places to walk
+    /// The chests in the world, and the shelves, racks and stands that show what lies on them, the block each is and its slots: not the stores of yards and racks of rovers, whose cells are no places to walk
     /// to. (A world not loaded has no blocks to look at: what a request chest there asks for counts as in it.)
     fn chests_in_world(&self) -> impl Iterator<Item = (Block, u16, &[Slot])> {
         self.chests.iter().map(|(k, v)| (unkey(*k), v)).filter_map(|(b, v)| {
-            let other = engine::rover::of_rack(b).is_some() || self.is_store(b) || self.world.loaded(b.body as usize) && !self.chest_at(b);
+            let other = engine::rover::of_rack(b).is_some() || self.is_store(b) || self.world.loaded(b.body as usize) && !self.chest_at(b) && self.shows(b) == 0;
             (!other).then(|| (b, self.world.block(b), v.as_slice()))
         })
     }
@@ -42,14 +42,18 @@ impl Server {
                 let count = |m: u16, v: &[Slot]| things(m, v).filter(|s| s.item == item).map(|s| s.n as u32).sum::<u32>();
                 let mut away: BTreeMap<u16, u32> = BTreeMap::new();
                 let mut spots: Vec<(Block, u32)> = Vec::new();
-                for (b, n) in self.chests_in_world().map(|(b, m, v)| (b, count(m, v))).filter(|s| s.1 > 0) {
+                // (what lies in a machine, its fuel too, is as lost to one who looks for it as what lies in a chest)
+                let held = |v: &[Slot]| v.iter().flatten().filter(|s| s.item == item).map(|s| s.n as u32).sum::<u32>();
+                let machines = self.furnaces.iter().map(|(k, f)| (unkey(*k), held(&f.slots)));
+                for (b, n) in self.chests_in_world().map(|(b, m, v)| (b, count(m, v))).chain(machines).filter(|s| s.1 > 0) {
                     if b.body == here { spots.push((b, n)) } else { *away.entry(b.body).or_default() += n }
                 }
                 let far = |b: &Block| (self.world.block_centre(*b) - self.world.bodies[here as usize].centre).distance_squared(me);
                 spots.sort_by(|a, b| far(&a.0).total_cmp(&far(&b.0)));
                 let (chests, n) = (spots.len() as u32, spots.iter().map(|s| s.1).sum());
                 spots.truncate(SPOTS);
-                let aboard = self.ships.iter().flat_map(|s| s.chests.iter().map(|c| (self.world.rigid.get(s.body).map_or(engine::blocks::AIR, |b| b.cell(c.0)), &c.1))).map(|(m, v)| count(m, v)).sum();
+                let aboard = self.ships.iter().flat_map(|s| s.chests.iter().map(|c| (self.world.rigid.get(s.body).map_or(engine::blocks::AIR, |b| b.cell(c.0)), &c.1))).map(|(m, v)| count(m, v)).sum::<u32>()
+                    + self.ships.iter().flat_map(|s| &s.furnaces).map(|f| held(&f.1.slots)).sum::<u32>();
                 Told::Found(Found { item, spots, chests, n, away: away.into_iter().collect(), aboard })
             }
             Some(_) => return,

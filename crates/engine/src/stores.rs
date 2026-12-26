@@ -4,8 +4,8 @@ use crate::items::{Slot, ITEMS};
 use crate::world::Block;
 use serde::{Deserialize, Serialize};
 
-/// The most chests named for one item, the nearest first.
-pub const SPOTS: usize = 16;
+/// The most chests and machines named for one item, the nearest first.
+pub const SPOTS: usize = 48;
 
 /// How far off chests are that a pack is put away into at once (`ToServer::Stash`), m.
 pub const STASH_M: f64 = 16.0;
@@ -103,14 +103,14 @@ pub enum Told {
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct Found {
     pub item: u16,
-    /// The nearest chests on the player's world that hold it, and how many each holds.
+    /// The nearest chests and machines on the player's world that hold it, and how many each holds.
     pub spots: Vec<(Block, u32)>,
-    /// How many chests there hold it, and how many of it they hold.
+    /// How many of them there hold it, and how many of it they hold.
     pub chests: u32,
     pub n: u32,
-    /// How many the chests of each other world hold.
+    /// How many those of each other world hold.
     pub away: Vec<(u16, u32)>,
-    /// How many the chests aboard ships in flight hold.
+    /// How many those aboard ships in flight hold.
     pub aboard: u32,
 }
 
