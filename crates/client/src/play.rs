@@ -4328,15 +4328,16 @@ impl App {
             // (nor over the dial of the craft one sits in)
             let dial = self.dial_box(lw);
             let clear = |right: f32| crate::notices::clear_of(told, right).max(crate::notices::clear_of(dial, right)).max(crate::notices::clear_of(word, right));
-            let over = clear(crate::notices::card_right());
+            // (nor over what the tool in hand looks for, whose words are long for a flint pick)
+            let seeks = self.seeking().filter(|_| !self.looking && self.scope.is_none()).map_or(f32::MAX, |(_, set)| sought(lw, set, self.seeks()).2 - 8.0);
+            let over = clear(crate::notices::card_right()).max(if seeks < crate::notices::card_right() { SOUGHT_UP + 8.0 } else { 0.0 });
             let lift = if self.typing.is_some() { 0.0 } else { self.notices_draw(&mut paint, p.fwd, over) };
             cards = if lift > 0.0 { crate::notices::FOOT.max(over) + lift } else { 0.0 };
             let lift = if lift > 0.0 { lift + hud::chat_over(over).max(0.0) } else { lift };
             let cards = lift;
             let lift = lift.max(hud::chat_over(clear(hud::chat_right())));
             // (nor does it run under what the tool in hand looks for, on a narrow screen)
-            let under = self.seeking().filter(|_| !self.looking && self.scope.is_none()).is_some_and(|(_, set)| sought(lw, set, self.seeks()).2 - 8.0 < hud::chat_right());
-            let lift = if under { lift.max(hud::chat_over(SOUGHT_UP + 8.0)) } else { lift };
+            let lift = if seeks < hud::chat_right() { lift.max(hud::chat_over(SOUGHT_UP + 8.0)) } else { lift };
             let lift = self.ball_lift(lw).map_or(lift, |l| lift.max(l));
             // (where the cards begin, or the chat with a few lines while it says something: the pilot's keys end over that)
             let says = lines.iter().any(|l| l.0 < hud::chat_secs());
