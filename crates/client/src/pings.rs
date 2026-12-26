@@ -51,6 +51,23 @@ impl App {
         }
     }
 
+    /// Asks the server to give waypoint `k` to everyone playing; it says with whom it is shared.
+    pub(crate) fn share_waypoint(&mut self, k: usize) {
+        if let Some(w) = self.waypoints.get(k) {
+            self.link.send(ToServer::Share(w.spot()));
+        }
+    }
+
+    /// A friend's waypoint came in: it is this player's own now.
+    pub(crate) fn shared(&mut self, by: String, spot: engine::net::Spot) {
+        let name = spot.name.clone();
+        if nav::take_shared(&mut self.waypoints, spot) {
+            self.save_waypoints();
+            self.audio.play("ui.ping", None, 1.0, 0.8, false);
+            self.notice(Notice::new(Tone::Info, "shared", format!("Waypoint from {by}"), format!("{name}: it is on your map now")));
+        }
+    }
+
     /// A ping came in: it stands, and is heard; another's first one tells how to answer it. One of another world's is not seen from here.
     pub(crate) fn pinged(&mut self, id: u32, name: String, at: engine::world::Block) {
         let body = at.body as usize;
@@ -66,7 +83,7 @@ impl App {
         if !mine && self.spawned && self.menu.is_none() && !std::mem::replace(&mut self.ping_told, true) {
             let key = self.settings.binds[settings::Act::Ping as usize].iter().flatten().next().map(|b| b.label());
             let how = key.map_or("A key for it is in Settings, Controls".into(), |k| format!("Press {k} to show one yourself"));
-            self.notice(Notice::new(Tone::Info, "ping", format!("{name} shows you a place"), how));
+            self.notice(Notice::new(Tone::Info, "ping", format!("{name} pinged a place"), how));
         }
     }
 }

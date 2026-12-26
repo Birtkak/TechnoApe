@@ -498,6 +498,7 @@ impl App {
                 }
                 Recv::Msg(ToClient::Alarms(v)) => self.alarms.list = v,
                 Recv::Msg(ToClient::Ping { id, name, at }) => self.pinged(id, name, at),
+                Recv::Msg(ToClient::Shared { by, spot }) => self.shared(by, spot),
                 Recv::Msg(ToClient::Tethers(v)) => {
                     self.world.set_frames(&v);
                     self.models.tethers.told(v, std::time::Instant::now());

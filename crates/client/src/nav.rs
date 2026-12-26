@@ -204,6 +204,23 @@ pub fn home_moved(list: &mut Vec<Waypoint>, seen: &mut Option<(usize, DVec3)>, n
     true
 }
 
+/// A waypoint a friend shares, put in the list as one of the player's own; false when one stands there already (within 1.5 m, as `home_moved`).
+pub fn take_shared(list: &mut Vec<Waypoint>, s: engine::net::Spot) -> bool {
+    let (body, rel) = (s.body as usize, DVec3::from_array(s.rel));
+    if list.iter().any(|w| w.body == body && w.rel.distance(rel) < 1.5) {
+        return false;
+    }
+    list.push(Waypoint { icon: s.icon as usize % ICONS.len(), ..Waypoint::new(s.name, body, rel, s.colour as usize) });
+    true
+}
+
+impl Waypoint {
+    /// It as the others are given it.
+    pub fn spot(&self) -> engine::net::Spot {
+        engine::net::Spot { name: self.name.clone(), body: self.body as u16, rel: self.rel.to_array(), colour: (self.colour % COLOURS.len()) as u8, icon: (self.icon % ICONS.len()) as u8 }
+    }
+}
+
 /// The home told last as the waypoints' file keeps it, after their lines: one `parse` passes over.
 pub fn home_text(home: Option<(usize, DVec3)>) -> String {
     home.map_or(String::new(), |(b, r)| format!("home|{b}|{}|{}|{}\n", r.x, r.y, r.z))
@@ -566,6 +583,16 @@ mod tests {
         // the bed is gone: so is its waypoint, and no other
         assert!(home_moved(&mut list, &mut seen, None));
         assert_eq!(list.iter().map(|w| w.name.as_str()).collect::<Vec<_>>(), ["Mine"]);
+    }
+
+    #[test]
+    fn a_shared_waypoint_is_one_of_ones_own_and_comes_once() {
+        let hers = Waypoint { icon: 2, view: View::Always, hidden: true, ..Waypoint::new("Iron | hill".into(), 1, DVec3::new(1.0, 2.0, 3000.0), 7) };
+        let mut mine = Vec::new();
+        assert!(take_shared(&mut mine, hers.spot().named().unwrap()));
+        assert_eq!(mine, [Waypoint { view: View::Body, hidden: false, ..hers.clone() }], "where it shows is each player's own");
+        assert_eq!(parse(&text(&mine)), mine, "and its file keeps it");
+        assert!(!take_shared(&mut mine, hers.spot()) && mine.len() == 1, "shared again");
     }
 
     #[test]

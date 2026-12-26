@@ -84,6 +84,8 @@ pub enum Act {
     /// The ship flown lands at the thing.
     Land,
     Edit,
+    /// A waypoint given to everyone playing.
+    Share,
     Hide,
     Delete,
     Mined,

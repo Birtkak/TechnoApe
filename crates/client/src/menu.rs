@@ -724,6 +724,7 @@ impl App {
                     format!("Icon: {:pic$}{}", "", nav::ICONS[p.icon % nav::ICONS.len()], pic = hud::PIC),
                     format!("Shown: {}", p.view_text()),
                     "Show from anywhere".into(),
+                    "Share with friends".into(),
                     "Delete this waypoint".into(),
                     "Done".into(),
                 ]
@@ -1081,7 +1082,8 @@ impl App {
                 p.view = nav::View::Always;
                 self.save_waypoints();
             }
-            (Some(Menu::Waypoint(j)), 5) => {
+            (Some(Menu::Waypoint(j)), 5) if j < self.waypoints.len() => self.share_waypoint(j),
+            (Some(Menu::Waypoint(j)), 6) => {
                 self.remove_waypoint(j);
                 self.set_menu(Some(self.waypoint_back()));
             }

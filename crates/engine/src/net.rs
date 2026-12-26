@@ -215,8 +215,10 @@ pub enum ToServer {
     Sight(Option<(u32, [i32; 3])>),
     /// Speaks to somebody (`people`, by the `Animal::id` they are sent as): answered by a card with what they say.
     Talk(u32),
-    /// This player shows the others the block it looks at, `PING_M` away at most ([draft]): passed on as `ToClient::Ping`. Last variant.
+    /// This player shows the others the block it looks at, `PING_M` away at most ([draft]): passed on as `ToClient::Ping`.
     Ping(Block),
+    /// This player shares a waypoint with everyone playing ([draft]): passed on as `ToClient::Shared`. Last variant.
+    Share(Spot),
 }
 
 /// What a player does with its body for the others to see (ADR 0625), a bit each. It changes nothing in the world: the player's
@@ -526,8 +528,10 @@ pub enum ToClient {
     /// The pods and rockets that set out for a pad, to be drawn on their way ([draft], `pods`): each once as it leaves, to everyone, and all under
     /// way on join.
     Aways(Vec<crate::pods::Away>),
-    /// Player `id`, called `name`, shows everyone the block at `at` ([draft]), its own ping told back to it too. Last variant.
+    /// Player `id`, called `name`, shows everyone the block at `at` ([draft]), its own ping told back to it too.
     Ping { id: u32, name: String, at: Block },
+    /// The player called `by` shares a waypoint ([draft]): it is this player's own from now on. Last variant.
+    Shared { by: String, spot: Spot },
 }
 
 impl ToClient {
@@ -647,6 +651,34 @@ pub struct Player {
     /// The item in its offhand (`items::OFFHAND`; 0 none; ADR 0321), with the roster: drawn in its left hand, and a
     /// torch there lights the world as one in its hand does.
     pub off: u16,
+}
+
+/// A waypoint as one player shares it with the others: its name, its place from body `body`'s centre in the body's own frame (m), its colour and
+/// icon by their places in the client's lists.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+pub struct Spot {
+    pub name: String,
+    pub body: u16,
+    pub rel: [f64; 3],
+    pub colour: u8,
+    pub icon: u8,
+}
+
+impl Spot {
+    /// The longest name one is shared by, letters.
+    pub const NAME: usize = 40;
+
+    /// Its name as it may be passed on: one line (a client keeps its waypoints a line each), not too long, and there; None: no name at all.
+    pub fn named(mut self) -> Option<Spot> {
+        self.name = self.name.chars().filter(|c| !c.is_control()).take(Spot::NAME).collect::<String>().trim().to_string();
+        (!self.name.is_empty()).then_some(self)
+    }
+
+    /// Whether it is somewhere on or round a body there is.
+    pub fn fits(&self, world: &crate::world::World) -> bool {
+        let r = glam::DVec3::from_array(self.rel).length();
+        world.bodies.get(self.body as usize).is_some_and(|b| r.is_finite() && r > 0.0 && r < 4.0 * b.radius.max(1000.0)) && self.name.chars().count() <= Spot::NAME && !self.name.chars().any(|c| c.is_control())
+    }
 }
 
 /// How far off a player can ping a place (`ToServer::Ping`), m, and the least time between two of its pings, s.
@@ -808,6 +840,7 @@ pub fn fits(world: &crate::world::World, m: &ToClient) -> bool {
         ToClient::Signal(t) => ok(&t.at) && t.full.is_finite() && t.set.goods.iter().map(|g| g.0).chain(t.has.iter().copied()).all(|i| crate::items::ITEMS.known(i)),
         ToClient::Held(v) => v.iter().all(|h| ok(&h.0)),
         ToClient::Ping { at, .. } => ok(at),
+        ToClient::Shared { spot, .. } => spot.fits(world),
         ToClient::Aways(v) => v.iter().all(|a| ok(&a.pad) && a.from.as_ref().is_none_or(ok) && a.fits()),
         ToClient::Launches(o) => o.fits(world.bodies.len()) && o.gantries.iter().flat_map(|g| std::iter::once(&g.at).chain(&g.pad)).chain(o.pads.iter().map(|p| &p.at)).chain(o.flights.iter().map(|f| &f.from)).all(ok),
         ToClient::Site(t) => match t {
