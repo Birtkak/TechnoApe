@@ -378,6 +378,8 @@ pub(crate) struct App {
     /// Where the ship this player walks about in goes, the seconds left, and when that was told (`ToClient::Voyage`).
     /// How fast the ship's time runs, and how many of those aboard lie in pods, follow it (`ToClient::Voyage`).
     pub(crate) voyage: Option<(u16, f32, Instant, f32, [u8; 2])>,
+    /// The bodies that ship crosses between, and how much of the distance was behind it then, 0 to 1.
+    pub(crate) crossed: ([u16; 2], f32),
     /// The seat or bed of a ship in flight this player is in (`ToClient::Berth`), and how dark a sleeper's view is, 0 to 1.
     pub(crate) berth: Option<engine::voyage::Berth>,
     pub(crate) dozed: f32,
