@@ -1914,6 +1914,8 @@ impl App {
                     self.swung(self.start.elapsed().as_secs_f64(), engine::hand::Swing::Drop);
                 }
             }
+            // the best fitting food of the pack, whatever is in hand (E rolls out in free flight)
+            "meal" if self.menu.is_none() && !self.meal_rolls() => self.meal(),
             // the pack's next row into the hotbar, with Shift the last one
             "row" | "row-" if self.menu.is_none() && self.dead.is_none() && !self.spectator => {
                 self.link.send(ToServer::Rows { back: a == "row-" || self.shift });
