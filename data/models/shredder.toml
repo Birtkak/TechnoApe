@@ -1,0 +1,249 @@
+# shredder (a draft of Claude's, listed in data/drafts.txt; drawn by tools/box-models.py), painted boxes at 32 px a metre:
+# a yellow hopper on a steel body, two toothed drums in its mouth that turn into each other
+colours = []
+
+[[part]]
+name = "body"
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [1.0, 0.0, 1.0]
+size = [30, 4, 30]
+uv = [0, 38]
+
+[[part.boxes]]
+at = [3.0, 4.0, 3.0]
+size = [26, 12, 26]
+uv = [0, 0]
+
+[[part.boxes]]
+at = [1.0, 16.0, 1.0]
+size = [30, 14, 3]
+uv = [0, 126]
+
+[[part.boxes]]
+at = [1.0, 16.0, 28.0]
+size = [30, 14, 3]
+uv = [66, 126]
+
+[[part.boxes]]
+at = [1.0, 16.0, 4.0]
+size = [3, 14, 24]
+uv = [104, 0]
+
+[[part.boxes]]
+at = [28.0, 16.0, 4.0]
+size = [3, 14, 24]
+uv = [158, 0]
+
+[[part.boxes]]
+at = [4.0, 16.0, 4.0]
+size = [24, 1, 24]
+uv = [124, 99]
+
+[[part.boxes]]
+at = [5.0, 11.0, 2.4]
+size = [2, 2, 1]
+uv = [168, 143]
+
+[[part]]
+name = "drum 1"
+pivot = [2.625, 5.5, 4.0]
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [7.0, 20.5, 4.0]
+size = [7, 3, 24]
+uv = [120, 38]
+
+[[part.boxes]]
+at = [7.0, 20.5, 4.015]
+size = [7, 3, 24]
+turn = [0.0, 0.0, 45.0]
+uv = [182, 38]
+
+[[part.boxes]]
+at = [7.0, 20.5, 4.03]
+size = [7, 3, 24]
+turn = [0.0, 0.0, 90.0]
+uv = [0, 72]
+
+[[part.boxes]]
+at = [7.0, 20.5, 4.045]
+size = [7, 3, 24]
+turn = [0.0, 0.0, 135.0]
+uv = [62, 72]
+
+[[part.boxes]]
+at = [13.0, 20.513, 5.0]
+size = [3, 3, 3]
+uv = [132, 126]
+
+[[part.boxes]]
+at = [13.0, 20.513, 13.0]
+size = [3, 3, 3]
+uv = [144, 126]
+
+[[part.boxes]]
+at = [13.0, 20.513, 21.0]
+size = [3, 3, 3]
+uv = [156, 126]
+
+[[part.boxes]]
+at = [9.0, 24.5, 5.0]
+size = [3, 3, 3]
+uv = [168, 126]
+
+[[part.boxes]]
+at = [9.0, 24.5, 13.0]
+size = [3, 3, 3]
+uv = [180, 126]
+
+[[part.boxes]]
+at = [9.0, 24.5, 21.0]
+size = [3, 3, 3]
+uv = [192, 126]
+
+[[part.boxes]]
+at = [5.0, 20.513, 5.0]
+size = [3, 3, 3]
+uv = [204, 126]
+
+[[part.boxes]]
+at = [5.0, 20.513, 13.0]
+size = [3, 3, 3]
+uv = [216, 126]
+
+[[part.boxes]]
+at = [5.0, 20.513, 21.0]
+size = [3, 3, 3]
+uv = [228, 126]
+
+[[part.boxes]]
+at = [9.0, 16.5, 5.0]
+size = [3, 3, 3]
+uv = [240, 126]
+
+[[part.boxes]]
+at = [9.0, 16.5, 13.0]
+size = [3, 3, 3]
+uv = [0, 143]
+
+[[part.boxes]]
+at = [9.0, 16.5, 21.0]
+size = [3, 3, 3]
+uv = [12, 143]
+
+[[part]]
+name = "drum 2"
+pivot = [5.375, 5.5, 4.0]
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [18.0, 20.5, 4.0]
+size = [7, 3, 24]
+uv = [124, 72]
+
+[[part.boxes]]
+at = [18.0, 20.5, 4.015]
+size = [7, 3, 24]
+turn = [0.0, 0.0, 45.0]
+uv = [186, 72]
+
+[[part.boxes]]
+at = [18.0, 20.5, 4.03]
+size = [7, 3, 24]
+turn = [0.0, 0.0, 90.0]
+uv = [0, 99]
+
+[[part.boxes]]
+at = [18.0, 20.5, 4.045]
+size = [7, 3, 24]
+turn = [0.0, 0.0, 135.0]
+uv = [62, 99]
+
+[[part.boxes]]
+at = [22.828, 23.328, 9.0]
+size = [3, 3, 3]
+uv = [24, 143]
+
+[[part.boxes]]
+at = [22.828, 23.328, 17.0]
+size = [3, 3, 3]
+uv = [36, 143]
+
+[[part.boxes]]
+at = [22.828, 23.328, 25.013]
+size = [3, 3, 3]
+uv = [48, 143]
+
+[[part.boxes]]
+at = [17.172, 23.328, 9.0]
+size = [3, 3, 3]
+uv = [60, 143]
+
+[[part.boxes]]
+at = [17.172, 23.328, 17.0]
+size = [3, 3, 3]
+uv = [72, 143]
+
+[[part.boxes]]
+at = [17.172, 23.328, 25.013]
+size = [3, 3, 3]
+uv = [84, 143]
+
+[[part.boxes]]
+at = [17.172, 17.672, 9.0]
+size = [3, 3, 3]
+uv = [96, 143]
+
+[[part.boxes]]
+at = [17.172, 17.672, 17.0]
+size = [3, 3, 3]
+uv = [108, 143]
+
+[[part.boxes]]
+at = [17.172, 17.672, 25.013]
+size = [3, 3, 3]
+uv = [120, 143]
+
+[[part.boxes]]
+at = [22.828, 17.672, 9.0]
+size = [3, 3, 3]
+uv = [132, 143]
+
+[[part.boxes]]
+at = [22.828, 17.672, 17.0]
+size = [3, 3, 3]
+uv = [144, 143]
+
+[[part.boxes]]
+at = [22.828, 17.672, 25.013]
+size = [3, 3, 3]
+uv = [156, 143]
+
+# working: its drums turn into each other while it has power by wire (the server's `ToClient::Turning`)
+[[clip]]
+name = "turn"
+length = 2.0
+loop = true
+key = [
+  { part = "drum 1", t = 0.0, turn = [0, 0, 0] },
+  { part = "drum 1", t = 0.5, turn = [0, 0, -90] },
+  { part = "drum 1", t = 1.0, turn = [0, 0, -180] },
+  { part = "drum 1", t = 1.5, turn = [0, 0, -270] },
+  { part = "drum 1", t = 2.0, turn = [0, 0, -360] },
+  { part = "drum 2", t = 0.0, turn = [0, 0, 0] },
+  { part = "drum 2", t = 0.5, turn = [0, 0, 90] },
+  { part = "drum 2", t = 1.0, turn = [0, 0, 180] },
+  { part = "drum 2", t = 1.5, turn = [0, 0, 270] },
+  { part = "drum 2", t = 2.0, turn = [0, 0, 360] },
+]
+
+[[state]]
+name = "working"
+clip = "turn"
+sound = "crusher.grind"

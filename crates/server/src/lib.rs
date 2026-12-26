@@ -879,6 +879,10 @@ pub struct Server {
     full_ends: HashMap<(Block, usize), (Stack, u64)>,
     old_ends: chutes::OldEnds,
     split: BTreeSet<PileKey>,
+    /// Since when, and until when, nothing went on past a sorter with a shredder at its side, by lane (`chutes::no_way_on`).
+    stood: HashMap<(Block, usize), (u64, u64)>,
+    /// Whether the belt off a sorter's side ends in a shredder, and the tick it is looked for again.
+    drains: HashMap<Block, (bool, u64)>,
     belts_told: bool,
     /// The flying robots, their stations and plans (`robots::Robots`, [draft]).
     bots: robots::Robots,

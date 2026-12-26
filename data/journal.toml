@@ -2821,6 +2821,17 @@ title = "Sorter"
 question = "Everything comes down one belt. Who sorts it?"
 text = "Put a sorter in a belt and use it with an item in hand: that item goes off its left side, the rest goes straight on. Set to nothing it shares what comes between the two ways, so a line of them feeds a row of machines."
 known_by = ["have:sorter"]
+points_at = ["shredder"]
+group = "machines"
+
+# The shredder ([draft]).
+[[entry]]
+name = "shredder"
+age = "electric"
+title = "Shredder"
+question = "One chest is full, and the whole line stands still. Where does the rest go?"
+text = "Give a shredder power, put it at the left of a sorter that is set to nothing, and let the belt run on into your chest. The chest fills first; only what no longer fits is destroyed, for good. So a refinery goes on making diesel when nobody wants its naphtha."
+known_by = ["have:shredder"]
 group = "machines"
 
 [[entry]]

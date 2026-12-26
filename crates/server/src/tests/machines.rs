@@ -2696,6 +2696,109 @@ fn a_sorter_without_a_filter_splits_evenly() {
     assert!(side >= 64 - 8 - 4, "{side} of 64");
 }
 
+/// [draft] A shredder at the left of a sorter with nothing set destroys only what has no room further on, so the line runs on when its chest is full; with
+/// no power it takes nothing and the line waits. What it took is counted, on a slow line and a fast one.
+#[test]
+fn a_shredder_takes_only_what_has_no_room_further_on() {
+    for belt in ["conveyor", "fast conveyor"] {
+        let (mut s, l) = server_with(1);
+        let b = super::power::machines_at(&mut s, &l[0], &[(1, -1, 0, "electric flywheel"), (0, 0, 0, "chest"), (1, 0, 0, belt), (2, 0, 0, "sorter"), (3, 0, 0, belt), (4, 0, 0, "chest"), (2, 1, 0, "shredder")]);
+        super::funnels::fit(&mut s, &b);
+        s.clients.clear();
+        let log = ITEMS.named("log").unwrap();
+        let (from, to, shredder) = (key(b[1]), key(b[5]), b[6]);
+        s.chests.insert(from, (0..items::CHEST_SLOTS).map(|k| (k < 3).then(|| Stack::new(log, 64))).collect());
+        // (room for 100 more)
+        let mut slots = vec![Some(Stack::new(BLOCKS.id("stone"), 64)); items::CHEST_SLOTS];
+        (slots[0], slots[1]) = (None, Some(Stack::new(log, 28)));
+        s.chests.insert(to, slots);
+        let (m, got) = (s.matter(), |s: &Server, k: PileKey| s.chests.get(&k).map_or(0, |c| count(c, "log")));
+        let gone = |s: &Server| (s.matter_out.get("shredded").copied().unwrap_or(0.0) / engine::recipes::mass(log)).round() as u32;
+        // while there is room nothing goes aside, though the line is dense
+        while got(&s, to) < 120 {
+            s.tick();
+            assert_eq!(gone(&s), 0, "{belt}: {} in the chest", got(&s, to));
+            assert!(s.tick < 60 * TICK_HZ as u64);
+        }
+        wait(&mut s, 30.0);
+        let lies = s.world.belts.stacks().count() as u32;
+        assert_eq!((got(&s, from), got(&s, to)), (0, 128), "{belt}");
+        assert!(lies <= 18 && gone(&s) == 192 - 100 - lies, "{belt}: {} gone, {lies} on the belts", gone(&s));
+        assert!((s.matter() - m).abs() < 1e-6 * m, "{} was {m}", s.matter());
+        assert!(s.elec.share(key(shredder)) > 0.9);
+        let ledger = s.item_ledger();
+        assert!(ledger.iter().any(|&(i, held, made)| i == log && held == made + 192 + 28), "what was put in by hand alone is not booked: {ledger:?}");
+        assert_eq!(s.does(shredder), Some(crate::factory::Does::Works));
+        // no power: it takes nothing, and says so
+        s.world.set_block(b[0], AIR);
+        wait(&mut s, 2.0);
+        assert!(!s.takes_one(shredder, Stack::new(log, 1)));
+        assert_eq!(s.fill(shredder, Stack::new(log, 5)), 5);
+        assert_eq!(s.stands_still(shredder), Some((engine::factory::Why::NoPower, 0)));
+    }
+}
+
+/// The review: while its chest has room a line destroys nothing, though it stands: where another belt joins it, where its next belt has no power, and
+/// where a fast belt runs into a slow one. A belt to the shredder is as good as one beside the sorter; and with a second sorter on the way, only what
+/// has stood for a while goes.
+#[test]
+fn a_line_that_only_waits_is_not_shredded() {
+    let log = ITEMS.named("log").unwrap();
+    let gone = |s: &Server| (s.matter_out.get("shredded").copied().unwrap_or(0.0) / engine::recipes::mass(log)).round() as u32;
+    let run = |more: &[(i32, i32, i32, &str)], last: &str, full: bool, secs: f64, change: &dyn Fn(&mut Server, &[Block])| {
+        let (mut s, l) = server_with(1);
+        let mut put = vec![(1, -1, 0, "electric flywheel"), (0, 0, 0, "chest"), (1, 0, 0, "fast conveyor"), (2, 0, 0, "sorter"), (3, 0, 0, "conveyor"), (4, 0, 0, last), (5, 0, 0, "chest")];
+        put.extend(more);
+        let b = super::power::machines_at(&mut s, &l[0], &put);
+        super::funnels::fit(&mut s, &b);
+        s.clients.clear();
+        let fill = |n: usize| (0..items::CHEST_SLOTS).map(|k| (k < n).then(|| Stack::new(log, 64))).collect::<Vec<_>>();
+        for c in b.iter().filter(|c| s.world.block(**c) == BLOCKS.id("chest")).copied().collect::<Vec<_>>() {
+            s.chests.insert(key(c), if c == b[6] { if full { fill(items::CHEST_SLOTS) } else { Vec::from([None; items::CHEST_SLOTS]) } } else { fill(4) });
+        }
+        for _ in 0..(secs * TICK_HZ) as usize {
+            change(&mut s, &b);
+            s.tick();
+        }
+        gone(&s)
+    };
+    let beside = (2, 1, 0, "shredder");
+    let none = |_: &mut Server, _: &[Block]| {};
+    assert_eq!(run(&[beside], "conveyor", false, 40.0, &none), 0, "fast into slow");
+    assert_eq!(run(&[beside, (4, -1, 0, "fast conveyor 1"), (4, -2, 0, "chest")], "conveyor", false, 40.0, &none), 0, "another belt joins it");
+    let held = |s: &mut Server, b: &[Block]| drop(s.world.turning.remove(&b[5]));
+    assert_eq!(run(&[beside], "conveyor", false, 20.0, &held), 0, "a belt that stands");
+    // full it is, by a belt to the shredder too
+    let by_belt = [(2, 1, 0, "conveyor 1"), (2, 2, 0, "conveyor 1"), (2, 3, 0, "shredder")];
+    assert_eq!(run(&by_belt, "conveyor", false, 10.0, &none), 0, "a belt to it");
+    assert!(run(&by_belt, "conveyor", true, 40.0, &none) > 100, "a belt to it, the chest full");
+    // two sorters in a row, neither set, each with its shredder
+    let two = [beside, (4, 1, 0, "shredder")];
+    assert_eq!(run(&two, "sorter", false, 40.0, &none), 0, "two sorters");
+    let went = run(&two, "sorter", true, 40.0, &none);
+    assert!(went > 100, "two sorters, the chest full: {went}");
+}
+
+/// [draft] A chute and a funnel feed a shredder too, and nothing comes out of it again.
+#[test]
+fn chutes_and_funnels_feed_a_shredder() {
+    let (mut s, l) = server_with(1);
+    let b = super::power::machines_at(&mut s, &l[0], &[(0, 0, 0, "shredder"), (1, 0, 0, "electric flywheel"), (0, 0, 1, "chute"), (0, 0, 2, "chest"), (0, 0, -1, "chest"), (-3, 0, 0, "chest"), (-2, 0, 0, "conveyor"), (-1, 0, 0, "conveyor"), (-1, 0, 1, "funnel in")]);
+    s.clients.clear();
+    s.note_chutes(&[(b[2], BLOCKS.id("chute"))]);
+    let log = ITEMS.named("log").unwrap();
+    super::funnels::fit(&mut s, &b[5..7]);
+    for c in [b[3], b[5]] {
+        s.chests.insert(key(c), vec![Some(Stack::new(log, 10)); 1]);
+    }
+    // (a funnel laid on the belt turns to the shredder)
+    assert_eq!(engine::belt::funnel(engine::belt::lay_funnel(&s.world, b[8], 1, None)).map(|f| f.back), Some(b[0].pos - b[7].pos));
+    wait(&mut s, 12.0);
+    assert!(s.chests.get(&key(b[3])).is_none_or(|c| count(c, "log") == 0), "{:?}", s.chests.get(&key(b[3])));
+    assert!((s.matter_out["shredded"] - 20.0 * engine::recipes::mass(log)).abs() < 1e-9);
+    assert!(s.may_leave(b[0]).is_empty() && !s.pass(b[0], b[4]));
+}
+
 /// On a fast line a sorter with nothing set still sends all aside once the way on is full, one and a half times what a plain line brings, and
 /// loses nothing.
 #[test]
