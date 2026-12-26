@@ -156,6 +156,8 @@ pub const LOCK: f64 = 0.6;
 const STEER: f64 = 5.0;
 /// The highest it hops off the top of a ledge, m: more would throw it about on blocks.
 const HOP: f64 = 0.25;
+/// The most of the speed at which a world's ground falls away under it that it drives at.
+const HUGS: f64 = 0.7;
 /// The fastest it falls, m/s.
 const FALL: f64 = 60.0;
 /// Its springs reach this far down after the ground, m.
@@ -379,6 +381,28 @@ pub fn clear(w: &World, from: DVec3, to: DVec3) -> bool {
     open(to) && (!open(from) || (1..n).all(|k| open(from.lerp(to, k as f64 / n as f64))))
 }
 
+/// Whether a rover at `d` has ground under it or under one of its wheels, near enough to hold it as it climbs: over a gap its wheels stand on
+/// the edges alone.
+pub fn over_ground(w: &World, d: &Drive) -> bool {
+    let up = phys::up(w, d.pos);
+    let right = d.fwd.cross(up);
+    let far = BASE + NEAR;
+    let under = |f: f64, r: f64| [-0.6, 0.3, 1.3, 2.3].iter().any(|h| solid(w, w.block_at(d.pos + d.fwd * f + right * r - up * *h)));
+    under(0.0, 0.0) || [-far, -BASE, BASE, far].iter().any(|f| under(*f, -TRACK) || under(*f, TRACK))
+}
+
+/// The fastest a rover may still rise a tick on, off the ground, that rose at `rise` and goes `side` m/s along it: slower by its weight, faster
+/// where the ground curves away under it, as it does under a moon's fast driver.
+pub fn may_rise(w: &World, pos: DVec3, rise: f64, side: f64, dt: f64) -> f64 {
+    let r = (pos - w.bodies[w.nearest(pos)].centre).length().max(1.0);
+    rise + (side * side / r * 1.2 - 0.5 * phys::pull(w, pos).1) * dt
+}
+
+/// The fastest it leaves the ground, m/s, driving at `side` m/s where the pull is `g`.
+pub fn leaves_at(g: f64, side: f64) -> f64 {
+    (2.0 * g * HOP).sqrt() + 0.1 * side.abs()
+}
+
 /// `d` seconds of driving: moves `r`, and gives the metres its motors drove it and how hard it struck something, m/s.
 pub fn step(w: &World, r: &mut Drive, s: Stick, dt: f64) -> (f64, f64) {
     let (up, g) = phys::pull(w, r.pos);
@@ -398,6 +422,8 @@ pub fn step(w: &World, r: &mut Drive, s: Stick, dt: f64) -> (f64, f64) {
     let feet = (r.pos - w.bodies[w.block_at(r.pos).body as usize].centre).length();
     let deep = w.fluid_surface(r.pos + up * 0.3).map_or(0.0, |f| f.0 - feet);
     let most = if s.empty { CRAWL } else if go < 0.0 { BACK } else { FAST } * (1.0 - 0.5 * (lie.0 * v.signum()).clamp(0.0, 1.0)) * if deep > 0.6 { 0.25 } else { 1.0 };
+    // (a small moon falls away under a fast one: Deimos would lose it for good at its best speed)
+    let most = most.min(HUGS * (g * feet).sqrt());
     let mut drove = 0.0;
     let towards = |v: f64, to: f64, by: f64| v + (to - v).clamp(-by, by);
     if r.on {
@@ -438,7 +464,9 @@ pub fn step(w: &World, r: &mut Drive, s: Stick, dt: f64) -> (f64, f64) {
     let go_to = |d: DVec3| {
         let p = r.pos + d;
         let on = stands(w, p, r.fwd, up, lie);
-        (caught(w, p + up * on.0.clamp(0.0, 0.3), r.fwd, up, (on.1, on.2)) <= held).then_some((p, on))
+        let over = p + up * on.0.clamp(0.0, 0.3);
+        // (nor its middle into a wall because a corner comes out of another: the server takes no word of that)
+        (caught(w, over, r.fwd, up, (on.1, on.2)) <= held && clear(w, r.pos, p) && clear(w, r.pos, over)).then_some((p, on))
     };
     let d = level * dt;
     let (pos, on, went) = match go_to(d) {
@@ -461,6 +489,10 @@ pub fn step(w: &World, r: &mut Drive, s: Stick, dt: f64) -> (f64, f64) {
         // (onto a ledge as fast as it drives at it, not at once)
         h = on.0.min(h.max(0.0) + (went.length() * 1.2 + 4.0) * dt);
         rise = (h / dt).clamp(0.0, (2.0 * g * HOP).sqrt());
+    }
+    // (no higher than there is room over its middle)
+    if h > 0.0 && !clear(w, pos, pos + up * h) {
+        h = 0.0;
     }
     r.pos = pos + up * h;
     r.vel = went + up * rise;

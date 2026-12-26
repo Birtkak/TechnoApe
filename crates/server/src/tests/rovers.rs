@@ -324,6 +324,30 @@ fn cost_of_rovers() {
     drop(l);
 }
 
+/// A driver's word that it goes up through the air is not taken, however it is told: steadily, or faster and faster.
+#[test]
+fn a_rover_does_not_fly() {
+    for more in [0.0, 0.05] {
+        let (mut s, l, mid) = floor(1);
+        assert!(s.put_rover(0, under(mid)));
+        let id = s.rovers.list[0].id;
+        l[0].send(ToServer::Rover(Order::Ride(id)));
+        s.tick();
+        let up = phys::up(&s.world, s.rovers.list[0].at.pos);
+        let from = s.rovers.list[0].at.pos;
+        let (mut climb, mut top) = (0.06, 0.0f64);
+        for _ in 0..200 {
+            let r = s.rovers.list[0].at;
+            let at = Drive { pos: r.pos + r.fwd * 0.3 + up * climb, vel: r.fwd * 15.0 + up * 100.0, on: false, ..r };
+            climb += more;
+            l[0].send(ToServer::Rover(Order::Drive { id, at, lamp: false, up: false }));
+            s.tick();
+            top = top.max((s.rovers.list[0].at.pos - from).dot(up));
+        }
+        assert!(top < 4.5, "it got {top:.1} m up");
+    }
+}
+
 fn rover_file(id: u32, at: Drive) -> crate::rovers::RoverFile {
     crate::rovers::RoverFile { id, at, battery: 5000.0, lamp: false, aboard: None, rack: vec![] }
 }
