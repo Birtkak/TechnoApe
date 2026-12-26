@@ -375,9 +375,14 @@ pub fn sunlight_at(w: &World, b: Block, t: f64) -> (f64, f64, bool) {
 pub fn sun_at(w: &World, bi: usize, t: f64) -> (DVec3, f64) {
     let (pose, sun) = (w.pose(bi, t), w.sky.sun(t));
     let to = pose.rot.inverse() * (sun - pose.centre);
-    // (less what a dust storm over the body takes of it)
-    let flux = crate::world::S0 * ((w.pose(0, t).centre - sun).length() / to.length()).powi_same(2) * crate::duststorm::light(w, bi, t);
+    // (less what its clouds and a dust storm over it take)
+    let flux = crate::world::S0 * ((w.pose(0, t).centre - sun).length() / to.length()).powi_same(2) * through(w, bi, t);
     (to.normalize(), flux)
+}
+
+/// The share of the sun's light that comes through the air of body `bi` to its ground at time `t`: its clouds (`bodies::Row::sunlight`) and dust storms.
+pub fn through(w: &World, bi: usize, t: f64) -> f64 {
+    w.rows.get(bi).map_or(1.0, |r| r.sunlight) * crate::duststorm::light(w, bi, t)
 }
 
 /// What a panel at `b` that gets too little sun is waiting for: by night the sunrise, in how long.
