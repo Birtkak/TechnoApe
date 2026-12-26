@@ -146,8 +146,11 @@ pub(crate) fn nearest(world: &World, piles: &std::collections::HashMap<Block, Ve
     piles.keys().filter(lying).map(|b| (world.block_centre(*b).distance(me), *b)).filter(|(d, _)| *d <= reach).min_by(|a, b| a.0.total_cmp(&b.0)).map(|p| p.1)
 }
 
+/// How much larger than a full board's its letters stand at the most.
+const SIGN_BIG: f64 = 2.5;
+
 /// Sign text in cell `b` as the eye sees it (ADR 0419, family 4): each character's square (lower left, upper right,
-/// world) on the board's face toward `eye`; lines centred about the row's place; nothing from behind unwritten backs.
+/// world) on the board's face toward `eye`; as large as the words let it, and centred on the board; nothing from behind unwritten backs.
 pub(crate) fn written(world: &World, b: Block, slots: &[Slot], eye: DVec3) -> Vec<(char, DVec3, DVec3)> {
     let Some((d, [x, y, z, width, thick])) = engine::blocks::BLOCKS.get(world.block(b)).and_then(|d| Some((d, d.sign?))) else { return Vec::new() };
     let c = world.block_centre(b);
@@ -162,13 +165,19 @@ pub(crate) fn written(world: &World, b: Block, slots: &[Slot], eye: DVec3) -> Ve
     let Some((mid, n)) = [Some(front), (thick > 0.0).then_some(back)].into_iter().flatten().find(|(p, n)| (eye - *p).dot(*n) > 0.0) else { return Vec::new() };
     let (up, right) = (up.normalize(), up.normalize().cross(n));
     // a character's square and its step, a line's height: the HUD font's 8 pixels, `ADV` on, 10 a line
-    let step = width as f64 / engine::signs::WIDTH as f64;
-    let (size, line) = (step * 8.0 / crate::hud::ADV as f64, step * 10.0 / crate::hud::ADV as f64);
+    // (few words stand larger, up to `SIGN_BIG` times: one alone stood tiny at the board's top)
     let lines = engine::signs::read(slots);
+    let used = |l: &String| !l.trim().is_empty();
+    let Some(first) = lines.iter().position(used) else { return Vec::new() };
+    let lines = &lines[first..=lines.iter().rposition(used).unwrap_or(first)];
+    let long = lines.iter().map(|l| l.chars().count()).max().unwrap_or(1);
+    let (wide, high) = (engine::signs::WIDTH as f64 / (long + 1) as f64, engine::signs::LINES as f64 / lines.len() as f64);
+    let step = width as f64 / engine::signs::WIDTH as f64 * wide.min(high).clamp(1.0, SIGN_BIG);
+    let (size, line) = (step * 8.0 / crate::hud::ADV as f64, step * 10.0 / crate::hud::ADV as f64);
     let mut out = Vec::new();
     for (r, l) in lines.iter().enumerate() {
-        let top = mid + up * ((engine::signs::LINES as f64 / 2.0 - r as f64) * line - (line - size) / 2.0) + n * 0.004;
-        let left = -(l.len() as f64 * step) / 2.0;
+        let top = mid + up * ((lines.len() as f64 / 2.0 - r as f64) * line - (line - size) / 2.0) + n * 0.004;
+        let left = -(l.chars().count() as f64 * step) / 2.0;
         out.extend(l.chars().enumerate().filter(|(_, ch)| *ch != ' ').map(|(k, ch)| {
             let a = top + right * (left + k as f64 * step) - up * size;
             (ch, a, a + right * size + up * size)
@@ -433,9 +442,23 @@ mod tests {
             assert!((cc.1 - a.1).dot(up) < -0.01, "{name}: C under A");
             // centred across the cell, within it, in front of the board
             let mid = (a.1 + bb.2) / 2.0 - c;
-            assert!(mid.dot(right).abs() < 0.01 && t.iter().all(|g| (g.1 - c).dot(right).abs() < 0.5 && (g.2 - c).dot(up).abs() < 0.5), "{name}: {mid:?}");
-            assert!(mid.dot(from) > -0.5 && mid.dot(from) < 0.5, "{name}");
+            // (a letter's square is a third wider than its step)
+            assert!(mid.dot(right).abs() < 0.02 && t.iter().all(|g| (g.1 - c).dot(right).abs() < 0.5 && (g.2 - c).dot(up).abs() < 0.5), "{name}: {mid:?}");
+            // (inside its cell, which is wider than a metre here)
+            let half = w.block_centre(Block { pos: b.pos + glam::IVec3::X, ..b }).distance(c) / 2.0;
+            assert!(mid.dot(from).abs() < half, "{name}: {mid:?} in {half}");
         }
+        // one word stands large in the board's middle, wherever it was written; a full board keeps its size, inside its width
+        w.set_block(b, id("wall sign"));
+        let tall = |text: &str| {
+            let t = written(&w, b, &engine::signs::slots(id("wall sign"), &engine::signs::lines(text)), c - ai * 3.0);
+            let (lo, hi) = t.iter().fold((f64::MAX, f64::MIN), |(lo, hi), g| (lo.min((g.1 - c).dot(up)), hi.max((g.2 - c).dot(up))));
+            let wide = t.iter().map(|g| (g.1 - c).dot(up.cross(-ai)).abs().max((g.2 - c).dot(up.cross(-ai)).abs())).fold(0.0, f64::max);
+            ((lo + hi) / 2.0, (t[0].2 - t[0].1).dot(up), wide)
+        };
+        let (one, low, full) = (tall("Parts"), tall("|||Parts"), tall("ABCDEFGHIJKLMNOP|b|c|d"));
+        assert!((one.0 - low.0).abs() < 1e-6 && (one.0 - full.0).abs() < 0.01, "in the middle: {one:?} {low:?} {full:?}");
+        assert!(one.1 > 2.0 * full.1 && one.2 < 0.4 && full.2 <= 0.42, "large, on the board: {one:?} {full:?}");
         // a wall sign from behind: nothing; a sign's slots are no pile
         assert!(written(&w, b, &slots, c + ai * 3.0).is_empty());
         let piles: std::collections::HashMap<Block, Vec<Slot>> = [(b, slots.clone())].into_iter().collect();

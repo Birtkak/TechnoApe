@@ -102,13 +102,16 @@ impl App {
         Some(j.next_in(self.world.time).map_or("geyser, blowing".into(), |s| resting("geyser", "blows", s)))
     }
 
-    /// The vents of the body the map looks at: a ring of dots round each one's area, bright while it stirs or erupts, and its name where there
-    /// is room.
+    /// The vents of the body the map looks at: a ring of dots round each one's area, bright while it stirs or erupts. Named are those awake and the
+    /// one under the pointer, else the next to go of those in view: Mars has a dozen faults, and all their names at once hid her.
     pub(crate) fn vents_draw(&self, p: &mut hud::Paint, at: &dyn Fn(DVec3) -> Option<(f32, f32)>) {
         let g = &self.globe;
         let (b, r) = (g.body, self.world.bodies[g.body].radius);
         let seed = g.maps[b].as_ref().map_or(0, |m| m.seed as u64);
         let mut names = Vec::new();
+        let sheet = crate::places::sheet(&self.globe_shown(), p.w, p.h);
+        let (point, w, h) = (self.pointer, p.w, p.h);
+        let free = |at: (f32, f32)| at.0 > 0.0 && at.1 > 0.0 && at.0 < w && at.1 < h && !sheet.covers(at);
         for (k, v) in g.vents[b].iter().enumerate().filter(|(_, v)| !self.world.vent_quiet(b, v)) {
             let Some((x, y)) = at(v.dir * r) else { continue };
             let e = v.eruption(seed, k, self.world.time);
@@ -127,18 +130,33 @@ impl App {
                 Phase::Erupts(_) => format!("{what}, {doing}"),
                 _ => resting(what, does, v.next_in(seed, k, self.world.time)),
             };
-            if awake || edge > 10.0 {
-                names.push((if awake { 0.0 } else { v.next_in(seed, k, self.world.time) }, (x + edge.max(LEAST_PX) + 5.0, y - 6.0), name));
+            let pointed = (point.0 - x).hypot(point.1 - y) <= edge.max(LEAST_PX) && !sheet.covers(point);
+            if pointed || free((x, y)) {
+                let at = beside(&free, (x, y), edge.max(LEAST_PX) + 5.0, hud::text_width(&name));
+                names.push((if pointed { -1.0 } else if awake { 0.0 } else { v.next_in(seed, k, self.world.time) }, at, name));
             }
         }
         // (what goes first is named first)
         names.sort_by(|a, b| a.0.total_cmp(&b.0));
+        names.truncate(said(names.iter().map(|n| n.0)));
         let wants: Vec<_> = names.iter().map(|(_, at, name)| (*at, hud::text_width(name))).collect();
         for ((_, (x, _), name), y) in names.iter().zip(apart(&wants)) {
             let Some(y) = y else { continue };
             p.text_px(*x, y, name, [RED[0], RED[1] + 0.2, RED[2] + 0.2, 0.95], hud::SMALL);
         }
     }
+}
+
+/// Where a name so `wide` goes by its ring (`off` from its middle `(x, y)`): right of it, left, or under it, the first that neither a panel
+/// of the map nor the screen's edge cuts; right of it where all are cut.
+fn beside(free: &dyn Fn((f32, f32)) -> bool, (x, y): (f32, f32), off: f32, wide: f32) -> (f32, f32) {
+    let ways = [(x + off, y - 6.0), (x - off - wide, y - 6.0), (x - wide / 2.0, y + off)];
+    ways.into_iter().find(|&(x, y)| free((x, y)) && free((x + wide, y))).unwrap_or(ways[0])
+}
+
+/// How many of the names, the soonest first, the map says: all that are awake or pointed at (0 s or less), else the first alone.
+fn said(waits: impl Iterator<Item = f64>) -> usize {
+    waits.take_while(|s| *s <= 0.0).count().max(1)
 }
 
 /// The dots of a vent's ring on the map: on the edge of its area where that is large enough to see, else a small circle round its middle.
@@ -191,6 +209,23 @@ mod tests {
             assert_eq!(v.eruption(7, 3, t + n).start, t + n);
             assert!(v.eruption(7, 3, t).start <= t || v.eruption(7, 3, t).start == t + n);
         }
+    }
+
+    /// All of Mars's faults named at once hid her: those that go now or are pointed at, else the next one.
+    #[test]
+    fn the_map_names_what_goes_now_or_next() {
+        assert_eq!(said([0.0, 0.0, 300.0, 900.0].into_iter()), 2);
+        assert_eq!(said([300.0, 900.0].into_iter()), 1);
+    }
+
+    /// A name ran under the map's card, and then under its list.
+    #[test]
+    fn a_name_goes_where_nothing_cuts_it() {
+        let free = |(x, _): (f32, f32)| x > 400.0 && x < 900.0;
+        assert_eq!(beside(&free, (450.0, 90.0), 20.0, 270.0), (470.0, 84.0));
+        assert_eq!(beside(&free, (800.0, 90.0), 20.0, 270.0), (510.0, 84.0));
+        assert_eq!(beside(&free, (660.0, 90.0), 20.0, 270.0), (525.0, 110.0));
+        assert_eq!(beside(&|_| false, (660.0, 90.0), 20.0, 270.0), (680.0, 84.0));
     }
 
     /// Mars has nine faults on one side of its map, their names lay over each other.
