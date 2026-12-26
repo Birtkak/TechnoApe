@@ -70,6 +70,11 @@ pub enum Why {
     Hotter,
     /// Its fuel lies among what it is to work.
     Misplaced,
+    /// A windmill's bearing: its rotor not set turning; too little wind along its axle; a world with no wind; furled in a storm.
+    NoRotor,
+    Calm,
+    Windless,
+    Furled,
 }
 
 impl Why {
@@ -126,6 +131,10 @@ impl Why {
             (Why::NoEnd, _) => "Needs its other end: set a second belt tunnel in line with up to 7 blocks between".into(),
             (Why::NoStream, _) => "Needs a flowing river: dig the bed deeper where it is shallow".into(),
             (Why::NoIntake, _) => "Needs water under its intake: stand it at the edge of a shore".into(),
+            (Why::NoRotor, _) => "Needs starting: build blades on its end and right click it".into(),
+            (Why::Calm, _) => "Needs more wind: set it higher and square to the wind".into(),
+            (Why::Windless, _) => "Needs wind: this world has none that would turn it".into(),
+            (Why::Furled, _) => "Waits: the storm is too strong for its blades".into(),
             (Why::Jammed, _) => "Jammed by the dust storm: put a roof over it".into(),
             (Why::Eaten, _) => "Stopped by acid: right click it with a steel plate in hand".into(),
             (Why::NoSteam, _) => "Needs steam: see what the boiler on its shaft needs".into(),
@@ -136,6 +145,20 @@ impl Why {
             (Why::Held, _) => "Waits: a switch tells it to stand still".into(),
         }
     }
+}
+
+/// Whether the server is asked how block `m` does while it is looked at: a machine by wire or shaft, what turns a line (a water wheel, a windmill),
+/// what a hand feeds, and a chest. A block with a `Why` of its own belongs here, or its words are never seen.
+pub fn asks(m: u16) -> bool {
+    use crate::{power::Kind, shaft};
+    matches!(crate::power::MACHINES.of(m).map(|m| m.kind), Some(Kind::Use { .. } | Kind::Dynamo { .. } | Kind::Panel { .. }))
+        || matches!(shaft::SHAFTS.of(m).map(|p| p.kind), Some(shaft::Kind::Load { .. } | shaft::Kind::Engine { .. } | shaft::Kind::Wheel { .. }))
+        || crate::blocks::BLOCKS.get(m).is_some_and(|d| d.name == "chip fab body")
+        || crate::recipes::RECIPES.furnace(m).is_some()
+        || crate::belt::tunnel(m).is_some()
+        || crate::boiler::formed(m)
+        || crate::multiblocks::formed(m).is_some()
+        || crate::stores::is_chest(m)
 }
 
 /// What the light on a machine shows, the same on every machine ([draft], one light language): green and still, it works; amber and slowly
@@ -420,6 +443,18 @@ impl Count {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Every machine that says why it stands still when it is looked at is one the server is asked about, either way it is turned.
+    #[test]
+    fn what_says_why_it_stands_still_is_asked() {
+        let id = |n: &str| crate::blocks::BLOCKS.id(n);
+        for m in ["water wheel", "water wheel 1", "windmill bearing", "windmill bearing 1", "pump", "electric pump", "geyser turbine", "belt tunnel", "crusher", "solar panel", "campfire"] {
+            assert!(asks(id(m)), "{m}");
+        }
+        for m in ["granite", "wooden shaft", "windmill blade"] {
+            assert!(!asks(id(m)), "{m}");
+        }
+    }
 
     fn of(c: &Count, item: u16) -> (f32, f32) {
         c.rates(0).iter().find(|r| r.item == item).map_or((0.0, 0.0), |r| (r.made, r.used))
