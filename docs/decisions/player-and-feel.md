@@ -1257,6 +1257,12 @@ the viewer's buttons (`data/sounds.toml` `ui.*`). The research behind it: `docs/
 Alternatives rejected: Auto in whole steps only (1440p would get 100 % or 200 %); a scale by width (an ultrawide
 screen would draw a giant HUD).
 
+### Words over marks, marks over the world [draft, 2026-12-26]
+The developer's call: "make text go over everything also waypoints" (a waypoint's tag covered the cockpit's text). The 2D layer is
+laid from the back, whenever each is drawn (`hud::Under`): what is part of the world (signs' writing, satellites, a ship's
+way), the screen's glows and the dark of sleep, the blocks in the hands, the marks on places (waypoints, names, leaks,
+telescope and signal frames), then every word and panel of the HUD. A waypoint's tag also stops under a ship's strip.
+
 ## The body and the world tell what the HUD told [0276, 2026-11-28]
 The developer picked five diegetic ideas of the round's list (2, 4, 5, 6, 8). The HUD's numbers stay; the world says
 it as well. **Low health** (from 40 % down, full at 10 %, `body::hurt`): the ape limps (every other step 25 mm

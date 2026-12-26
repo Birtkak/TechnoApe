@@ -107,10 +107,14 @@ impl App {
         (line.map(|l| (l, y)), foot)
     }
 
-    pub(crate) fn pods_draw(&self, p: &mut hud::Paint) {
+    /// The dark over the world while the crew sleeps, under the HUD's words (`hud::Under`).
+    pub(crate) fn doze_draw(&self, p: &mut hud::Paint) {
         if self.dozed > 0.0 {
             p.rect(0.0, 0.0, p.w, p.h, [0.0, 0.01, 0.03, self.dozed], 0);
         }
+    }
+
+    pub(crate) fn pods_draw(&self, p: &mut hud::Paint) {
         if let Some((line, y)) = self.trip_foot().0 {
             crate::ways::under(p, &line, y);
         }

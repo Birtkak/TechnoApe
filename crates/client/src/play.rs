@@ -3869,6 +3869,8 @@ impl App {
         let shown = (2.5 - self.held_name.1.elapsed().as_secs_f32()).clamp(0.0, 0.5) * 2.0;
         let held = self.inv.get(self.slot).copied().flatten().map(|s| (engine::items::ITEMS.name(s.item).to_string(), shown));
         // (a ship turned by hand has its holds there, `ball`: the number keys are theirs)
+        // (what lies under every word of the HUD goes in here, whenever it is drawn)
+        let mut under = hud::Under::new(lw, lh);
         let mut rects = if title || self.drone.is_some() || self.steers() { Vec::new() } else { hud::layer(lw, lh, &slots, self.slot, self.creative && !self.spectator, height, held.as_ref().map(|h| (h.0.as_str(), h.1)), &mut |p, k, x, y, size| {
                 let k = if k == engine::items::HOTBAR { engine::items::OFFHAND } else { k };
                 if let Some(s) = self.inv.get(k).copied().flatten() {
@@ -3893,6 +3895,7 @@ impl App {
         }
         if !title {
             let mut p = hud::Paint::new(lw, lh);
+            self.doze_draw(&mut under.glow);
             self.pods_draw(&mut p);
             rects.extend(p.out);
         }
@@ -3914,16 +3917,16 @@ impl App {
         if !title && !self.creative && !self.spectator && self.avatar.is_none() {
             // health and hunger over the hotbar (ADR 0040): survival's, and how it is told from creative
             let mut p = hud::Paint::new(lw, lh);
-            // the body told at the screen's edge, under the bars: hurt, a dark red that beats with the heart; the core
+            // the body told at the screen's edge, under all the rest: hurt, a dark red that beats with the heart; the core
             // too cold, frost; too hot, an orange glow (`body::core_edge`, not the air felt: bugs/2026-12-12_09-12-18)
             let t = self.heart_from.map_or(0.0, |s| s.elapsed().as_secs_f32());
             let hurt = if self.dead.is_some() { 0.0 } else { crate::body::hurt(self.vitals.0) as f32 };
             let beat = 0.7 + 0.3 * (std::f32::consts::PI * t / HEART_S).cos().powi(8);
-            hud::edge_glow(&mut p, [0.22, 0.0, 0.01], 0.8 * hurt * beat);
+            hud::edge_glow(&mut under.glow, [0.22, 0.0, 0.01], 0.8 * hurt * beat);
             if self.dead.is_none() {
                 let (cold, hot) = crate::body::core_edge(self.core.0 as f32 / 10.0);
-                hud::edge_glow(&mut p, [0.78, 0.9, 1.0], 0.5 * cold);
-                hud::edge_glow(&mut p, [1.0, 0.5, 0.15], 0.4 * hot);
+                hud::edge_glow(&mut under.glow, [0.78, 0.9, 1.0], 0.5 * cold);
+                hud::edge_glow(&mut under.glow, [1.0, 0.5, 0.15], 0.4 * hot);
             }
             let ages = self.flash.map(|(at, from)| (at.elapsed().as_secs_f32(), from));
             hud::vitals(&mut p, self.vitals, ages, self.start.elapsed().as_secs_f32());
@@ -4059,7 +4062,7 @@ impl App {
                 let clip = vp * (p - eye).as_vec3().extend(1.0);
                 if clip.w > 0.01 {
                     let aimed = self.aim_body.is_some_and(|a| a.2 == cell);
-                    hud::hole_tag(&mut paint, ((clip.x / clip.w * 0.5 + 0.5) * lw, (0.5 - clip.y / clip.w * 0.5) * lh), p.distance(eye) as f32, aimed, mark);
+                    hud::hole_tag(&mut under.marks, ((clip.x / clip.w * 0.5 + 0.5) * lw, (0.5 - clip.y / clip.w * 0.5) * lh), p.distance(eye) as f32, aimed, mark);
                 }
             }
             // the other players' names over their heads, within 64 m, through walls (bugs/2026-11-30_19-46-46)
@@ -4072,27 +4075,26 @@ impl App {
                 // shortcut: only one in the camera's own frame (the review: another frame's place needs its transform);
                 // two players in different frames are far apart anyway
                 if self.world.frame_at(feet) == on && head.distance(eye) < 64.0 && clip.w > 0.01 {
-                    hud::nametag(&mut paint, ((clip.x / clip.w * 0.5 + 0.5) * lw, (0.5 - clip.y / clip.w * 0.5) * lh), &o.name);
+                    hud::nametag(&mut under.marks, ((clip.x / clip.w * 0.5 + 0.5) * lw, (0.5 - clip.y / clip.w * 0.5) * lh), &o.name);
                 }
             }
-            self.sky_lights(&mut paint, &vp, &Pose { pos: eye, fwd, up: cam_up }, true);
+            self.sky_lights(&mut under.world, &vp, &Pose { pos: eye, fwd, up: cam_up }, true);
             // where the ship flown goes with its engines off (ADR 0642)
-            // (first of all, so that every readout stands over it)
-            let mut p = hud::Paint::new(lw, lh);
-            crate::path::draw(self, &mut p, &vp, eye);
-            rects.splice(0..0, p.out);
+            crate::path::draw(self, &mut under.world, &vp, eye);
             // a star telescope's marks: its reticle, Luna's ground, the meteorites coming in ([draft])
-            crate::telescope::draw(self, &mut paint, &vp, eye, fwd, lw, lh);
+            crate::telescope::draw(self, &mut paint, &mut under.marks, &vp, eye, fwd, lw, lh);
             // a camera drone's: its name, battery and signal ([draft])
             crate::drone::draw(self, &mut paint, lw, lh);
             crate::avatar::draw(self, &mut paint, lw, lh);
             crate::rovers::draw(self, &mut paint);
-            crate::signals::draw(self, &mut paint, &vp, eye);
-            self.signs(&mut paint, &vp, eye);
+            crate::signals::draw(self, &mut under.marks, &vp, eye);
+            self.signs(&mut under.world, &vp, eye);
             // 4. the nearest sixteen are drawn: more would crowd the view and the HUD's room for rectangles
             let mut here = here;
             here.sort_by(|a, b| a.1.distance_squared(eye).total_cmp(&b.1.distance_squared(eye)));
             here.truncate(16);
+            // (under the looked-at label too, and a ship's strip: the tag stands 34 px over the beam's top)
+            let roof = (label_y + 96.0).max(self.trip_foot().1 + 40.0);
             for (w, at, up) in here {
                 // a beam from where it stands to a height that grows with how far it is, so the tag stays
                 // over the ground between: 3 m up close by, 60 m from 400 m on
@@ -4104,7 +4106,6 @@ impl App {
                 };
                 if let (Some(base), Some(top)) = (screen(at - eye), screen(at + up * rise - eye)) {
                     // a beam that would run up past the compass ends under it, its tag there
-                    let roof = label_y + 96.0; // under the looked-at label too
                     let (base, top) = if top.1 >= roof {
                         (base, top)
                     } else if base.1 > roof {
@@ -4116,7 +4117,7 @@ impl App {
                     };
                     if top.0 > -200.0 && top.0 < lw + 200.0 && top.1 >= roof - 0.5 && top.1 < lh + 100.0 {
                         let far = nav::far_text(far);
-                        hud::marker(&mut paint, base, top, colour(w), w.icon, &w.name, &far);
+                        hud::marker(&mut under.marks, base, top, colour(w), w.icon, &w.name, &far);
                     }
                 }
             }
@@ -4189,7 +4190,7 @@ impl App {
                 let (x, y) = (lw - 226.0 + dx + bx, lh - 236.0 + dy + by);
                 // a block with a model of its name is held as the model (frame.rs, ADR 0047)
                 let pt = crate::gpu::painting(d);
-                if flat_in_hand(&d.name, self.models.has(&d.name), pt[0].is_some()) { hud::cube(&mut |x, y, w, h, c, g| paint.rect(x, y, w, h, c, g), x, y, 176.0, colour, side, pattern, 1.0, [pt[0].as_ref(), pt[1].as_ref()]); }
+                if flat_in_hand(&d.name, self.models.has(&d.name), pt[0].is_some()) { hud::cube(&mut |x, y, w, h, c, g| under.hands.rect(x, y, w, h, c, g), x, y, 176.0, colour, side, pattern, 1.0, [pt[0].as_ref(), pt[1].as_ref()]); }
             }
             // the offhand's block, its mirror at the lower left, still (ADR 0321)
             if let (Some(d), false) = (self.slot_block(engine::items::OFFHAND).and_then(|m| BLOCKS.get(m)), self.hammer || self.f3 || self.spectator || self.third() || lw < 1100.0) {
@@ -4197,7 +4198,7 @@ impl App {
                 let [bx, by] = BOB.at(self.walked).map(|v| v * pace);
                 let (colour, side, pattern) = crate::gpu::shown(d, season);
                 let pt = crate::gpu::painting(d);
-                if flat_in_hand(&d.name, self.models.has(&d.name), pt[0].is_some()) { hud::cube(&mut |x, y, w, h, c, g| paint.rect(x, y, w, h, c, g), 50.0 - bx, lh - 236.0 + by, 176.0, colour, side, pattern, 1.0, [pt[0].as_ref(), pt[1].as_ref()]); }
+                if flat_in_hand(&d.name, self.models.has(&d.name), pt[0].is_some()) { hud::cube(&mut |x, y, w, h, c, g| under.hands.rect(x, y, w, h, c, g), 50.0 - bx, lh - 236.0 + by, 176.0, colour, side, pattern, 1.0, [pt[0].as_ref(), pt[1].as_ref()]); }
             }
         }
         if self.looking && !title {
@@ -4400,6 +4401,8 @@ impl App {
         if self.photo.is_some() {
             rects.clear();
             paint = self.photo_layer(p);
+        } else {
+            under.lay(&mut rects);
         }
         // (a guide's picture goes among the menu's rects, which come after the HUD's)
         match &mut self.guide.pic.get_mut().place {
