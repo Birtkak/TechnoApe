@@ -56,12 +56,19 @@ impl Server {
     /// How the holder at `b` does; empty: nothing to say of it.
     pub(super) fn doing(&mut self, b: Block) -> String {
         let (k, m) = (key(b), self.world.block(b));
+        // (a yard's store has no block of its own where it is kept)
+        if engine::tether::is_pad(m) || self.is_store(b) {
+            return self.pad_line(b);
+        }
         // (an ore cart is opened by the rail it stands on, which has no window of its own)
         if BLOCKS.get(m).is_none_or(|d| d.window.as_deref() != Some("chest")) {
             return String::new();
         }
         if engine::ship::is_loader(m) {
             return self.loader_line(b);
+        }
+        if engine::tether::is_elevator(m) {
+            return self.hold_line(b);
         }
         if engine::ship::cargo_loader(m).is_some() {
             return self.cargo_line(b);

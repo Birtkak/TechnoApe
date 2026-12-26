@@ -389,6 +389,8 @@ pub(crate) struct App {
     pub(crate) fire_seen: Option<(Block, engine::furnace::Furnace)>,
     /// The chest used (lane C), while its window is open: its slots as the server last sent them.
     pub(crate) chest: Option<(Block, Vec<engine::items::Slot>)>,
+    /// The chests other players have open (`ToClient::Lids`).
+    pub(crate) lids: Vec<Block>,
     /// How that holder does, as the server last said (`ToClient::Doing`).
     pub(crate) doing: Option<(Block, String, String)>,
     /// `chest` is a yard's store, opened by the block standing here (`ToClient::Opened`): none stands in its own cell.

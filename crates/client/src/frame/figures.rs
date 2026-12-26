@@ -389,7 +389,8 @@ impl App {
         self.models.lifted = lifted(&self.world, &feet);
         self.models.hidden = self.mount.map(|m| m.at);
         self.models.wind = self.air.filter(|_| cf == 0 && self.shot.is_none()).map_or([0.0; 2], |a| a.wind);
-        self.models.lid(&self.world, self.chest.as_ref().map(|c| c.0), self.start.elapsed().as_secs_f64());
+        let open: Vec<_> = self.chest.iter().map(|c| c.0).chain(self.lids.iter().copied()).collect();
+        self.models.lids(&self.world, &open, self.start.elapsed().as_secs_f64());
         self.models.frame(&self.world, &cams, cf, (p.pos, p.fwd, up), self.view.as_ref().map_or(self.start.elapsed().as_secs_f64(), |v| v.t), hand.as_ref().map(|n| {
             crate::models::Hand {
                 item: n.as_deref(),
