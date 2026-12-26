@@ -863,6 +863,10 @@ impl Server {
     pub(super) fn uncraft(&mut self, i: usize) {
         let c = &mut self.clients[i];
         (c.bench, c.furnace, c.chest, c.cutter, c.screen, c.signal) = (None, None, None, None, None, None);
+        // (who dies and keeps its things keeps these too: put away where it wakes, not where it fell)
+        if c.vitals.dead.is_some() && self.rules.has(engine::rules::Rule::Keep) {
+            return;
+        }
         let cells: Vec<Stack> = c.slots[items::CRAFT_AT..items::WEAR_AT].iter_mut().filter_map(Option::take).collect();
         if cells.is_empty() {
             return;
@@ -877,7 +881,7 @@ impl Server {
     pub(super) fn benches(&mut self) {
         for i in 0..self.clients.len() {
             let c = &self.clients[i];
-            let full = c.slots[items::CRAFT_AT..items::WEAR_AT].iter().any(Option::is_some);
+            let full = c.slots[items::CRAFT_AT..items::WEAR_AT].iter().any(Option::is_some) && !self.rules.has(engine::rules::Rule::Keep);
             if (c.vitals.dead.is_some() && (full || c.bench.is_some())) || (c.bench.is_some() && !self.at_bench(i)) || (c.cutter.is_some() && !self.at_cutter(i)) {
                 self.uncraft(i);
             }

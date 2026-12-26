@@ -2,6 +2,7 @@
 use engine::notice::{Notice, Tone};
 use super::*;
 use engine::radiation;
+use engine::rules::Rule;
 
 /// The most bytes of charts a player's message may hold (`ToServer::Charts`): every body's seen mask is some 150 kB.
 const CHARTS_MAX: usize = 1 << 20;
@@ -158,6 +159,7 @@ impl Server {
                 link.send(ToClient::Defs { blocks, items });
             }
             link.send(ToClient::Welcome { version: engine::net::PROTOCOL, id, seed: self.seed, bodies: self.bodies(), blocks: BLOCKS.hash, items: ITEMS.hash, gen: self.world.bodies[0].gen });
+            link.send(ToClient::Rules(self.rules));
             link.send(ToClient::Kinds(self.herds.kinds.iter().map(|k| k.name.clone()).collect()));
             // the scars on the land (ADR 0351), before the edits made on it
             let scars: Vec<(u16, engine::world::Scar)> = (0..self.world.bodies.len()).flat_map(|i| self.world.bodies[i].scars().into_iter().map(move |s| (i as u16, s))).collect();
@@ -562,7 +564,7 @@ impl Server {
                         let (c, warp) = (&mut self.clients[i], self.warp);
                         if c.input.is_none() && !c.queue.is_empty() {
                             let dead = c.vitals.dead.is_some();
-                            while c.credit > -EDIT_FLOOR && queued_step(c, &mut self.world, &self.gas, warp, dead, &mut deaths) {
+                            while c.credit > -EDIT_FLOOR && queued_step(c, &mut self.world, &self.gas, self.rules, warp, dead, &mut deaths) {
                                 c.credit -= 1;
                             }
                             c.player.pos = c.phys.pos.to_array();
@@ -624,7 +626,9 @@ impl Server {
                             // what it carried stays where it died, marked until the pile is empty (ADR 0047, 0074,
                             // needs.md); creative loses nothing because it cannot die
                             let (feet, vel) = (self.clients[i].phys.pos, self.clients[i].phys.vel);
-                            let left: Vec<Stack> = self.clients[i].slots.iter_mut().filter_map(Option::take).collect();
+                            // (nothing of it where the world's rules let it keep its things)
+                            let keep = self.rules.has(Rule::Keep);
+                            let left: Vec<Stack> = self.clients[i].slots.iter_mut().filter(|_| !keep).filter_map(Option::take).collect();
                             // (Carrying nothing, the last death's mark stays.) Let go as loose stacks at its middle
                             // with its motion (ADR 0341): a heap where it fell, an orbit in one; each carries its mark.
                             let mark = super::piles::mark_of(&self.clients[i].player.name);
@@ -650,7 +654,10 @@ impl Server {
                                     let on = airless.map_or("", |b| self.world.bodies[b.body as usize].name.as_str());
                                     Some(("You woke at the start", format!("There is no air to breathe at your bed on {on}. It stays your home.")))
                                 }
-                                (_, Some(_)) if deadly => Some(("You have no suit on", "There is no air to breathe outside. Put on another suit before you fetch your things.".into())),
+                                (_, Some(_)) if deadly && items::suit_worn(&self.clients[i].slots).is_none() => {
+                                    let what = if keep { "go out" } else { "fetch your things" };
+                                    Some(("You have no suit on", format!("There is no air to breathe outside. Put on another suit before you {what}.")))
+                                }
                                 (Some(b), _) => Some(("You woke at the start", format!("Your bed on {} was still loading. It stays your home.", self.world.bodies[b.body as usize].name))),
                                 (_, None) if claimed.is_some() => Some(("You could not wake at your bed", "It is gone, blocked or unlit. Use a bed to set a new home.".into())),
                                 _ => None,
@@ -667,6 +674,9 @@ impl Server {
                             // (a set begun where it died is not the spawn's)
                             self.clients[i].rays = Default::default();
                             self.clients[i].dose = Default::default();
+                            if keep {
+                                self.uncraft(i);
+                            }
                         }
                     }
                     Recv::Msg(ToServer::Respawn) => {}
@@ -732,6 +742,7 @@ impl Server {
                     Recv::Msg(ToServer::Wrench(at)) => self.wrench(i, at, &mut changed),
                     Recv::Msg(ToServer::Survey(at)) => self.save_finding(i, at),
                     Recv::Msg(ToServer::Appear(l)) => self.take_look(i, l),
+                    Recv::Msg(ToServer::Rule(rule, on)) => self.set_rule(i, rule, on),
                     Recv::Msg(ToServer::Name(at, text)) => self.name_chest(i, at, &text),
                     Recv::Msg(ToServer::Sign(at, text)) => self.sign_page(i, at, &text),
                     Recv::Msg(ToServer::Mined(at, mined)) => self.mark_mined(i, at, mined),
@@ -811,7 +822,7 @@ impl Server {
                     let sprinted = if sat(c, &self.world, &inp) { false } else { phys::step(&self.world, &mut c.phys, &inp, phys::DT) };
                     c.last = inp;
                     let t1 = std::time::Instant::now();
-                    live(c, &mut self.world, &self.gas, &before, &inp, sprinted, &mut deaths);
+                    live(c, &mut self.world, &self.gas, self.rules, &before, &inp, sprinted, &mut deaths);
                     bumped(c, &self.world);
                     STEP_LAPS.set((STEP_LAPS.get().0 + (t1 - t0).as_secs_f32() * 1000.0, STEP_LAPS.get().1 + t1.elapsed().as_secs_f32() * 1000.0));
                 }
@@ -822,7 +833,7 @@ impl Server {
                 // Each step once, at most as fast as real time; a late batch catches up within CREDIT_MAX
                 // (bugs/2026-12-06_15-04-53: one step more a tick until it has).
                 c.credit = (c.credit + steps as i32 + (c.queue.len() > QUEUE_LATE) as i32).min(CREDIT_MAX);
-                while c.credit > 0 && queued_step(c, &mut self.world, &self.gas, self.warp, dead, &mut deaths) {
+                while c.credit > 0 && queued_step(c, &mut self.world, &self.gas, self.rules, self.warp, dead, &mut deaths) {
                     c.credit -= 1;
                 }
                 c.player.pos = c.phys.pos.to_array();
@@ -1969,7 +1980,7 @@ impl Drop for Tally<'_> {
 /// After one physics step of client `c` from `before` with `inp` (ADR 0040): its impact if hard on something solid, and
 /// hunger's step (creative: neither). A death's line goes to `deaths`. Takes `c`'s next queued step, if any (`dead` as
 /// the tick's steps began).
-fn queued_step(c: &mut Client, world: &mut World, gas: &engine::gas::Gas, warp: u64, dead: bool, deaths: &mut Vec<String>) -> bool {
+fn queued_step(c: &mut Client, world: &mut World, gas: &engine::gas::Gas, rules: engine::rules::Rules, warp: u64, dead: bool, deaths: &mut Vec<String>) -> bool {
     let Some((seq, mut inp)) = c.queue.pop_front() else { return false };
     // At the client's time if near this clock (it predicted then), else this one; held ticks catch up late.
     let near = CATCH_UP.as_secs_f64() * warp as f64;
@@ -1995,7 +2006,7 @@ fn queued_step(c: &mut Client, world: &mut World, gas: &engine::gas::Gas, warp: 
     let sprinted = if sat(c, world, &inp) { false } else { phys::step_at(world, &mut c.phys, &inp, phys::DT) };
     c.last = inp;
     let t1 = std::time::Instant::now();
-    live(c, world, gas, &before, &inp, sprinted, deaths);
+    live(c, world, gas, rules, &before, &inp, sprinted, deaths);
     bumped(c, world);
     STEP_LAPS.set((STEP_LAPS.get().0 + (t1 - t0).as_secs_f32() * 1000.0, STEP_LAPS.get().1 + t1.elapsed().as_secs_f32() * 1000.0));
     (c.acked, c.player.pitch) = (seq, inp.pitch);
@@ -2112,7 +2123,7 @@ fn sat(c: &mut Client, world: &World, inp: &Input) -> bool {
     true
 }
 
-fn live(c: &mut Client, world: &mut World, gas: &engine::gas::Gas, before: &phys::Player, inp: &Input, sprinted: bool, deaths: &mut Vec<String>) {
+fn live(c: &mut Client, world: &mut World, gas: &engine::gas::Gas, rules: engine::rules::Rules, before: &phys::Player, inp: &Input, sprinted: bool, deaths: &mut Vec<String>) {
     // (held over a body whose ground is not in yet, its speed kept: standing still there is no hit)
     let held = phys::held_by_a_body(world, before.pos, before.vel.length() * phys::DT);
     // (nor is being drawn against a wall by the grapple gun; a fall faster than it pulls still is)
@@ -2280,7 +2291,7 @@ fn live(c: &mut Client, world: &mut World, gas: &engine::gas::Gas, before: &phys
     } else {
         c.burn = 0;
     }
-    if vitals::impact_past(hit, own.safe_fall()) > 0 {
+    if vitals::impact_past(hit, own.safe_fall()) > 0 && !rules.has(Rule::Soft) {
         // landing in water costs nothing (asked only for a hit that would hurt)
         if world.water_surface(c.phys.pos + up * 0.05).is_none() {
             let into = before.vel.dot(up) / before.vel.length().max(1e-9);
@@ -2290,8 +2301,12 @@ fn live(c: &mut Client, world: &mut World, gas: &engine::gas::Gas, before: &phys
             }
         }
     }
+    if rules.has(Rule::Fed) {
+        c.vitals.hunger = vitals::MAX as f64;
+    }
     // (a sprint's drain only for a step that sprinted: not into a wall, not in the water; ADR 0118)
-    if c.vitals.drain_healing(vitals::rate(inp, sprinted) * own.hunger(), own.healing(), || format!("{name} starved")) {
+    let rate = if rules.has(Rule::Fed) { 0.0 } else { vitals::rate(inp, sprinted) * own.hunger() };
+    if c.vitals.drain_healing(rate, own.healing(), || format!("{name} starved")) {
         deaths.extend(c.vitals.dead.clone());
     }
     // (once a second: what its bars and signs show, in words, before it dies of it)

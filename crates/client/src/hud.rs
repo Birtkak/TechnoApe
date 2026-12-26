@@ -1045,8 +1045,8 @@ pub fn menu_cols(w: f32) -> usize {
 /// in (ADR 0279).
 pub fn menu_boxes(w: f32, h: f32, items: &[String], sliders: &[Slider]) -> Vec<[f32; 4]> {
     let (bh, gap, glyph) = (50.0, 10.0, ADV * MENU_PX);
-    // (more rows than fit from there start a little higher: the Esc menu's eight at 1280 x 720)
-    let top = (h * 0.36).min(h - 12.0 - items.len() as f32 * (bh + gap) + gap).max(200.0);
+    // (more rows than fit from there start a little higher: the Esc menu's nine at 1280 x 720)
+    let top = (h * 0.36).min(h - 12.0 - items.len() as f32 * (bh + gap) + gap).max(176.0);
     let width = |k: usize, l: &String| {
         let slider = if sliders.get(k).is_some_and(|s| s.is_some()) { 24.0 + TRACK + 24.0 + NUMBER } else { 0.0 };
         let chars = if slider > 0.0 { l.chars().count().max(SLIDER_LABEL) } else { l.chars().count() };
@@ -1247,7 +1247,7 @@ pub fn loading(p: &mut Paint, what: &str, stage: &str, f: f32, quit: bool) -> [f
 const TIPS: [&str; 8] = [
     "The journal shows what you can make next, and what it leads to.",
     "Cold? Wear clothes, get out of the wind or stand by a fire.",
-    "Your things stay where you died. A waypoint shows the place.",
+    "Things left behind where you died? A waypoint shows the place.",
     "Sleep in a bed to pass the night and to make it your home.",
     "Fire needs air. In space, a rocket brings its own.",
     "A chest needs a funnel to fill a belt or to empty one.",

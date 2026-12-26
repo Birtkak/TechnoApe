@@ -241,6 +241,8 @@ pub enum ToServer {
     Share(Spot),
     /// The chest whose window this player has open is named (`stores::name`), empty: no more.
     Name(Block, String),
+    /// This player turns a rule of the world on or off (`rules`): an admin's.
+    Rule(crate::rules::Rule, bool),
     /// This player gives a blueprint or a book of them to everyone playing ([draft]): passed on as `ToClient::SharedPlan`. Last variant.
     SharePlan(crate::blueprint::Item),
 }
@@ -565,6 +567,8 @@ pub enum ToClient {
     Stores(crate::stores::Told),
     /// What this player did in this world ([draft], `tally`), as asked.
     Tally(crate::tally::Tally),
+    /// The world's own rules (`rules`): on join and as they change.
+    Rules(crate::rules::Rules),
     /// The upgrades this player made for itself (`boosts`): once it has its name, and as they change.
     Boosts(crate::boosts::Boosts),
     /// Player `id`, called `name`, shows everyone what is at `at` ([draft]), its own ping told back to it too.

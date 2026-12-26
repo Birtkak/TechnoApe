@@ -2161,7 +2161,7 @@ impl Server {
                 for i in ids {
                     let c = &mut self.clients[i];
                     let name = c.player.name.clone();
-                    if !c.creative && c.avatar.is_none() && c.vitals.hurt(vitals::impact_damage(knock), || format!("{name} crashed at {knock:.0} m/s")) {
+                    if !c.creative && c.avatar.is_none() && !self.rules.has(engine::rules::Rule::Soft) && c.vitals.hurt(vitals::impact_damage(knock), || format!("{name} crashed at {knock:.0} m/s")) {
                         let line = c.vitals.dead.clone();
                         self.died(&line.unwrap_or_default());
                     }
