@@ -245,10 +245,10 @@ layers = [
     "FFFFFFF FFFFFFF FFFFFFF FFFFFFF FFFFFFF FFFFFFF FFFFFFF",
 ]
 guide = [
-    "Put an elevator desk and an elevator cabin in place of two footings: the desk says what the next stage takes.",
-    "Bring it that by belt through any wall, or {act} its interface and put it in by hand. The first stage takes over a hundred tether spools, a tether deployer and a climber car.",
-    "Once the first ribbon hangs, bring it power, put on a space suit and ride the cabin up: a yard hangs in orbit, where ships too big for the ground are built.",
-    "Put one of each block you build with in the yard's store and the rest in the anchor: its climbers keep the store filled. What you place there comes out of it.",
+    "Two of its blocks are an elevator desk, which lists what the next stage takes, and an elevator cabin, the way up.",
+    "Bring it that by belt through any wall, or {act} its interface and put it in by hand.",
+    "Once the first ribbon hangs, wire it up to 200 kW, put on a space suit and ride the cabin up: a yard hangs in orbit, where ships too big for the ground are built.",
+    "Put one of each block you build with in the yard's store, the rest in the anchor, and cargo pods with them, one a load: its climbers keep the store filled. What you place there comes out of it.",
     "Put a cockpit on what you built and use it: it is a ship. A huge one never lands: a small ship takes you down. Pick Shipyard on its map screen to go back, fill up and set it down again.",
     "Use a building plan on a ship's cockpit to save the ship, then the drawn plan on the empty berth: the cranes build another one out of the store, and what is missing comes up from the anchor.",
     "Each stage lifts more, faster, and makes the yard longer: 64 m, then 96, 128, 160 and 200. From the second on it also slings cargo pods to pod pads on other worlds.",

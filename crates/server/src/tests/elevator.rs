@@ -57,6 +57,15 @@ fn full(s: &mut Server, at: Block) {
     s.lifters.list.get_mut(&key(at)).unwrap().charge = 1.0e12;
 }
 
+/// The lines of the desk's panel, or why there is no elevator.
+fn says(s: &Server, desk: Block) -> String {
+    match s.elevator_panel(desk).unwrap() {
+        Ok(engine::instruments::Panel::Space(v)) => v.iter().flat_map(|x| x.rows.iter().map(|r| r.0.clone())).collect::<Vec<_>>().join("\n"),
+        Ok(p) => panic!("{p:?}"),
+        Err(e) => e,
+    }
+}
+
 /// Its rows agree: the last stage draws what data/power.toml says, no more.
 #[test]
 fn the_last_stage_draws_the_rows_watts() {
@@ -74,12 +83,15 @@ fn an_anchor_fed_its_bills_goes_up_stage_by_stage_and_is_saved() {
     let wall = Block { pos: at.pos + glam::IVec3::new(6, 0, 1), ..at };
     let t = s.stands(at).unwrap();
     let bill = RULES.bill(&t, 0);
-    let line = s.elevator_panel(desk).unwrap();
-    assert!(line.starts_with("No tether yet. The seed ribbon still takes ") && line.contains(&format!("{} tether spool", bill[0].1)) && line.len() <= 200, "{line}");
+    let line = says(&s, desk);
+    assert!(line.starts_with(&format!("0 of {} tether spool\n", bill[0].1)) && line.contains("Gives a yard in orbit"), "{line}");
+    assert_eq!(s.doing(at), format!("Needs {} tether spool, 1 tether deployer and 1 climber car", bill[0].1));
+    assert_eq!(s.stands_still(wall), Some((engine::factory::Why::NoInput, bill[0].0)), "looked at from any side");
     feed(&mut s, wall, bill[0].0, bill[0].1);
     wait(&mut s, 2.0);
-    let line = s.elevator_panel(desk).unwrap();
-    assert!(!line.contains("tether spool") && line.contains("1 climber car"), "{line}");
+    let line = says(&s, desk);
+    assert!(line.starts_with(&format!("{0} of {0} tether spool\n", bill[0].1)) && line.contains("0 of 1 climber car"), "{line}");
+    assert_eq!(s.doing(at), "Needs 1 tether deployer and 1 climber car");
     for &(item, n) in &bill[1..] {
         feed(&mut s, wall, item, n);
     }
@@ -95,7 +107,9 @@ fn an_anchor_fed_its_bills_goes_up_stage_by_stage_and_is_saved() {
     let save = s.snapshot();
     let back = Server::from_save(Save::from_bytes(&save.to_bytes()).unwrap(), channel().1);
     assert_eq!((&back.lifters.list, &back.lifters.pods), (&s.lifters.list, &s.lifters.pods));
-    println!("{}", back.elevator_panel(desk).unwrap());
+    let line = says(&back, desk);
+    println!("{line}");
+    assert!(line.starts_with("Stage 1 of 5: seed ribbon\n") && line.contains("1 of 2 climber car") && line.contains("Gives pods to other worlds, and a 96 m yard"), "{line}");
     // the anchor taken apart: its tether waits for it
     s.world.set_block(at, BLOCKS.id("space elevator interface"));
     s.note_elevators(&[(at, BLOCKS.id("space elevator interface"))]);
@@ -110,7 +124,8 @@ fn an_anchor_far_from_the_equator_says_which_way_it_is() {
     let (mut s, _l) = server_with(1);
     let at = high(&s, 30.0);
     let (desk, _) = anchor(&mut s, at);
-    let line = s.elevator_panel(desk).unwrap();
+    let line = says(&s, desk);
+    assert!(s.doing(at).starts_with("Can't stand here: a tether hangs over the equator"), "{}", s.doing(at));
     assert!(line.contains("equator") && line.contains("further south"), "{line}");
     let m: f64 = line.split("at least ").nth(1).unwrap().split(' ').next().unwrap().parse().unwrap();
     let want = 20f64.to_radians() * s.world.bodies[0].radius;
@@ -276,4 +291,57 @@ fn the_cabin_rides_to_the_balance_height_and_back() {
     let c = &s.clients[0];
     assert!(c.seat.is_none() && c.aboard.is_none() && c.phys.pos.distance(foot) < 1.5 && c.vitals.dead.is_none(), "{:?} from {foot:?}", c.phys.pos);
     assert!(tether::is_elevator(s.world.block(at)));
+}
+
+/// Whatever keeps a ribbon from lifting is said where one looks for it: at the anchor, on its desk, over its hold and over the pad that waits.
+#[test]
+fn an_elevator_that_lifts_nothing_says_why() {
+    use engine::factory::Why;
+    let (mut s, _l) = server_with(1);
+    let at = high(&s, 0.0);
+    let (desk, cabin) = anchor(&mut s, at);
+    let pad = Block { pos: at.pos + glam::IVec3::new(-20, 0, 0), ..at };
+    lay_down(&mut s, &[(pad, BLOCKS.id("pod pad"))]);
+    assert_eq!(s.doing(pad), "", "it asks for nothing");
+    s.fill(pad, stack("iron ingot", 1));
+    assert_eq!(s.doing(pad), "Needs a space elevator on this world, or one at stage 2 on another");
+    s.lifters.list.get_mut(&key(at)).unwrap().stage = 1;
+    assert_eq!(s.doing(pad), "Needs iron ingot in the elevator's hold");
+    // no power
+    wait(&mut s, 3.0);
+    s.fill(at, stack("iron ingot", 64));
+    assert_eq!(s.stands_still(at), Some((Why::NoPower, 0)));
+    assert_eq!((s.doing(at).as_str(), s.doing(pad).as_str()), ("Needs power: up to 200 kW, at any wall", "Needs power at the elevator"));
+    // no pod
+    full(&mut s, at);
+    wait(&mut s, 2.0);
+    assert_eq!(s.stands_still(at), Some((Why::NoInput, crate::elevator::pod_item())));
+    assert_eq!((s.doing(at).as_str(), s.doing(pad).as_str()), ("Needs cargo pods in here: one goes with each load", "Needs cargo pods in the elevator's hold"));
+    assert!(says(&s, desk).contains("Needs cargo pods in the hold"), "{}", says(&s, desk));
+    // and with one it goes
+    s.fill(at, stack("cargo pod", 1));
+    wait(&mut s, 2.0);
+    assert_eq!(s.lifters.pods.len(), 1);
+    assert!(s.doing(pad).starts_with("A pod comes in "), "{}", s.doing(pad));
+    assert!(s.doing(at).starts_with("Stage 2 takes "), "{}", s.doing(at));
+    assert_eq!(s.stands_still(at), None);
+    // a switch that stops it, before all else
+    s.signals.held.insert(key(at));
+    assert_eq!(s.stands_still(at), Some((Why::Held, 0)));
+    assert!(says(&s, desk).contains("a switch tells it to stand still") && s.doing(at).starts_with("Waits: a switch"), "{}", says(&s, desk));
+    s.signals.held.clear();
+    // no way up: told once nothing keeps the pods
+    lay_down(&mut s, &[(cabin, BLOCKS.id("anchor wall"))]);
+    assert_eq!(s.stands_still(at), Some((Why::NoInput, ITEMS.named("elevator cabin").unwrap())));
+    assert!(says(&s, desk).contains("Needs an elevator cabin"), "{}", says(&s, desk));
+    s.lifters.pods.clear();
+    s.fill(at, stack("iron ingot", 64));
+    s.fill(pad, stack("copper ingot", 1));
+    s.fill(at, stack("copper ingot", 64));
+    assert_eq!(s.doing(pad), "Needs cargo pods in the elevator's hold", "that first");
+    // a yard's store, its anchor broken
+    let store = crate::yard::store(&s.world, at);
+    s.fill(store, stack("iron ingot", 1));
+    lay_down(&mut s, &[(at, BLOCKS.id("space elevator interface"))]);
+    assert_eq!(s.doing(store), "Needs the elevator's anchor below: it is not whole");
 }

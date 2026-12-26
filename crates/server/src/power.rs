@@ -1270,9 +1270,9 @@ impl Server {
     /// What the screen at `at` shows ([draft]): its network's reading at the last step, with its own history; or why nothing: dark
     /// (no power), no Compute Box touching it, or no step yet.
     pub(super) fn screen_reading(&self, at: Block) -> Result<power::Reading, String> {
-        // the space elevator's desk ([draft]): a line of text
-        if let Some(line) = self.elevator_panel(at) {
-            return Err(line);
+        // the space elevator's desk ([draft])
+        if let Some(p) = self.elevator_panel(at) {
+            return p.map(|p| power::Reading { panels: vec![p], own: true, ..Default::default() });
         }
         // a weather station's, a well's or an air liquefier's own panel ([draft])
         if let Some(p) = self.panel(at) {
