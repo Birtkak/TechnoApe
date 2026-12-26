@@ -456,7 +456,28 @@ fn going_to_a_friend_leads_aboard_their_ship() {
     // (to one who stands, a name with a space in it)
     say(&mut s, &l[1], "/playmode creative");
     assert!(say(&mut s, &l[1], "/goto CY lee").contains("gone to cy lee"));
-    assert!(s.clients[1].phys.pos.distance(s.clients[2].phys.pos) < 1.0);
+    let apart = s.clients[1].phys.pos - s.clients[2].phys.pos;
+    assert!((0.7..2.0).contains(&apart.length()), "beside them, not in their face: {apart}");
+    assert!(s.clients[1].phys.fwd.dot(-apart.normalize()) > 0.8, "looking at them");
+    assert!(!phys::blocked(&s.world, s.clients[1].phys.pos) && s.world.rigid.deck(s.clients[1].phys.pos).is_some(), "aboard too");
+    // (to one in a jump, on the roof as well: aboard too, or the ship goes on without them)
+    let b = s.world.rigid.get(s.ships[0].body).unwrap();
+    let d = b.dims;
+    let jumps: Vec<IVec3> = (0..d.x * d.y * (d.z + 1)).map(|k| IVec3::new(k % d.x, k / d.x % d.y, k / (d.x * d.y))).filter(|c| b.aboard(c.as_dvec3() + DVec3::new(0.5, 0.5, 0.9))).collect();
+    let mut tried = 0;
+    for c in jumps {
+        let b = s.world.rigid.get(s.ships[0].body).unwrap();
+        let p = b.to_world(c.as_dvec3() + DVec3::new(0.5, 0.5, 0.9));
+        if phys::blocked(&s.world, p) || s.world.rigid.deck(p).is_none() {
+            continue;
+        }
+        for look in [DVec3::X, DVec3::Y] {
+            let Some(to) = s.next_to(p, s.world.rigid.get(s.ships[0].body).unwrap().rot * look) else { continue };
+            tried += 1;
+            assert!(s.world.rigid.deck(to).is_some(), "over the edge from {c}");
+        }
+    }
+    assert!(tried > 20, "{tried}");
     say(&mut s, &l[1], "/playmode survival");
     say(&mut s, &l[1], "/hurt 100");
     let told = say(&mut s, &cy, "/goto bob");
@@ -481,6 +502,50 @@ fn going_to_a_friend_named_luna_or_in_the_rock() {
     l[0].send(ToServer::Chat("/goto friend nobody".into()));
     s.tick();
     assert!(chat(&l[0]).join(" ").contains("who plays now"));
+}
+
+/// What a client is told of the one beside it aboard agrees with where it is told the ship is, the whole trip long: at a crossing's speed a
+/// tick between the two is a hundred metres.
+#[test]
+fn a_friend_aboard_is_told_where_the_ship_is_told() {
+    let (mut s, l, _tx) = crossing(&["ann", "bob"], 1200.0);
+    let ship = s.ships[0].body;
+    let b = s.world.rigid.get(ship).unwrap();
+    let (mut at, mut worst, mut seen, bob) = ((b.pos, b.rot), 0.0f64, 0, s.clients[1].player.id);
+    let mid = b.to_local(b.pos);
+    drain(&l[0]);
+    let mut last = None;
+    for t in 0..20 * 400 {
+        for l in &l {
+            l.send(ToServer::Input(Input::default()));
+        }
+        s.tick();
+        drain(&l[1]);
+        for m in drain(&l[0]) {
+            match m {
+                ToClient::Rigid { full, poses, .. } => {
+                    for b in full.iter().filter(|b| b.id == ship) {
+                        at = (b.pos, b.rot);
+                    }
+                    for p in poses.iter().filter(|p| p.0 == ship) {
+                        at = (DVec3::from_array(p.1), glam::DQuat::from_array(p.2));
+                    }
+                }
+                ToClient::Near(v) => {
+                    for m in v.iter().filter(|m| m.id == bob) {
+                        let p = at.1.inverse() * (DVec3::from_array(m.pos) - at.0) + mid;
+                        let d = last.map_or(0.0, |q: DVec3| q.distance(p));
+                        (worst, seen, last) = (worst.max(d), seen + 1, Some(p));
+                    }
+                }
+                _ => {}
+            }
+        }
+        if s.ships.is_empty() {
+            break;
+        }
+    }
+    assert!(seen > 100 && worst < 4.0, "{seen} seen, {worst:.1} m off");
 }
 
 /// Ann at the helm keeps the engines hot and out of the red for up to `seconds`, or to the end of the crossing; the seconds it took.
