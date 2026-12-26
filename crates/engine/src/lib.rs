@@ -30,6 +30,7 @@ pub mod boat;
 pub mod breakup;
 pub mod bump;
 pub mod bodies;
+pub mod boost;
 pub mod belt;
 pub mod belts;
 pub mod ringrocks;

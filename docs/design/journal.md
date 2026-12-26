@@ -80,9 +80,11 @@ points_at = ["crucible"]
   inventory draws it in a gold frame on the age's main path (the row's `main = true`, ADR 0408) and a grey one
   when optional, its group's colour a tint inside, a line to each entry it points at, and under the map a line "NEXT" naming the entries to do next (not done, every entry that leads to them done; ADR 0407; the groups' legend stood there until then).
   The chosen entry's page: icon, title and group; its goal first (ADR 0410: the things `known_by` names,
-  "GOAL: GET THIS" or "ONE OF THESE", and the button that tracks the entry on the HUD), then its text; the things
-  `noticed_by` names ("LOOK FOR"); all as slots that open the recipe window on them (Esc there comes back); a
-  "PONDER" button for each guide of one of them; "LEADS TO" and "COMES FROM" as nodes.
+  "GOAL: GET THIS" or "ONE OF THESE", left out where the page's head is that very thing, and the button that tracks the entry on the HUD), then its
+  text; its recipe as slots with their numbers and one line on where it is made (the pointer names the things; several that do as well take
+  turns in a slot); a page of RECIPES is every way to make its thing, drawn so, without a sentence; the things
+  `noticed_by` names ("LOOK FOR"); all as slots, the head's picture too, that open the recipe window on them (Esc there comes back); a
+  "PONDER" button for each guide of one of them, with its name where that is not the page's; "LEADS TO" and "COMES FROM" as nodes.
   **The goal** (ADR 0410, `docs/research/journal-ui.md`): the main path's first entry to do next, or the tracked
   one. The book opens on it; on the map an entry to do next has a breathing ring (the goal's the widest), one
   for later a veil; the strip names it in gold; a bar under each tab and "MAIN PATH n/m" in the title say how
