@@ -355,7 +355,7 @@ fn a_crouch_is_sent_to_the_others() {
 /// A wave, a point and a sit go to the others (ADR 0625); one that walks off no longer sits, whatever it says, and the dead do nothing.
 #[test]
 fn gestures_are_sent_to_the_others_while_they_can_be_so() {
-    use engine::net::gesture::{POINT, SIT, WAVE};
+    use engine::net::gesture::{EAT, EAT_S, POINT, SIT, WAVE};
     let (mut s, links) = server_with(2);
     let (pole, _) = on_land(&s);
     for l in &links {
@@ -378,8 +378,16 @@ fn gestures_are_sent_to_the_others_while_they_can_be_so() {
     assert_eq!(seen(&mut s, [0.0; 2]), Some(WAVE | SIT));
     assert_eq!(seen(&mut s, [1.0, 0.0]), Some(WAVE), "a walker waves on, and does not slide over the ground sitting");
     // (bits there are none of are another client's garbage)
-    links[1].send(ToServer::Gesture(0xF0 | POINT));
+    links[1].send(ToServer::Gesture(0xF0 | EAT | POINT));
     assert_eq!(seen(&mut s, [0.0; 2]), Some(POINT));
+    // its hand goes to its mouth as it eats, walking too, and down again (bugs/2026-12-26_15-07-21)
+    let hand = s.clients[1].hand as usize;
+    s.clients[1].slots[hand] = Some(Stack::new(ITEMS.named("berries").unwrap(), 2));
+    s.clients[1].vitals.hunger = 1.0;
+    links[1].send(ToServer::Eat);
+    assert_eq!(seen(&mut s, [1.0, 0.0]), Some(POINT | EAT));
+    (0..(EAT_S * TICK_HZ) as usize).for_each(|_| s.tick());
+    assert_eq!(seen(&mut s, [0.0; 2]), Some(POINT), "eaten");
     s.clients[1].vitals.dead = Some("a test".into());
     assert_eq!(seen(&mut s, [0.0; 2]), Some(0), "the dead point at nothing");
 }

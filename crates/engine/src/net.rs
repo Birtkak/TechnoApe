@@ -258,6 +258,10 @@ pub mod gesture {
     /// Sitting on the ground.
     pub const SIT: u8 = 4;
     pub const ALL: u8 = WAVE | POINT | SIT;
+    /// The hand at the mouth: the server's to say, for `EAT_S` after something was eaten.
+    pub const EAT: u8 = 8;
+    /// How long a mouthful takes, s.
+    pub const EAT_S: f64 = 0.9;
     /// Each by the name a script and the wheel give it.
     pub const NAMES: [(&str, u8); 3] = [("wave", WAVE), ("point", POINT), ("sit", SIT)];
 }

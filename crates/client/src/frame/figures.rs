@@ -238,6 +238,8 @@ impl App {
         self.models.look = look(me, &my_name);
         let clock = self.start.elapsed().as_secs_f64();
         let item = |id: u16| (id != 0).then(|| engine::items::ITEMS.name(id).to_string());
+        // (a hand that eats from the pack puts no tool to the mouth)
+        let food = |id: u16| id == 0 || engine::items::ITEMS.get(id).is_some_and(|d| d.feeds > 0);
         let mut figures = Vec::new();
         if self.third() && self.home() != Menu::Title && p.pos.distance(eye.pos) > 0.6 && self.dead.is_none() {
             use engine::net::{gesture, Mover};
@@ -246,7 +248,10 @@ impl App {
             let wet = self.world.fluid_surface(feet + eye.up * (phys::HEIGHT * 0.5)).is_some();
             let state = if self.flying { Mover::FLYING } else { 0 } | if !self.flying && (self.me.on_ground || crate::looks::held_up(&self.world, feet)) { Mover::GROUND } else { 0 } | if wet { Mover::SWIMMING } else { 0 };
             let (clip, t, lean) = crate::looks::clip_at(speed, state, self.strode, clock);
-            let held = self.inv.get(self.slot).copied().flatten().map(|s| crate::models::stack_name(s).into_owned());
+            let held = self.inv.get(self.slot).copied().flatten();
+            let fed = food(held.map_or(0, |s| s.item));
+            let eats = clock - self.meal_at < gesture::EAT_S || fed && clock - self.ate_at < gesture::EAT_S;
+            let held = held.filter(|_| fed || !eats).map(|s| crate::models::stack_name(s).into_owned());
             let pitch = eye.fwd.dot(eye.up).clamp(-1.0, 1.0).asin() as f32;
             // lain on a bed: on its back along it (the developer, 2026-11-28)
             let berth = self.rests_aboard(feet);
@@ -259,7 +264,7 @@ impl App {
             // (this player's own hurt: its health, and its flinch from when it last fell, ADR 0229)
             let max = engine::vitals::MAX;
             let (hurt, since) = (engine::net::hurt_share(max - self.vitals.0.min(max), max), self.flash[0].0.elapsed().as_secs_f32());
-            figures.push(crate::models::Figure { id: me, look: self.models.look.clone(), body: cf, at: feet - p.pos, fwd, up: eye.up, clip, t, pass: self.models.hand, pitch, swing: if out { crate::grapple::ARM_OUT } else { swing }, lean, item: held.map(|n| if out { crate::models::FIRED.into() } else { n }), off: off_name.clone().map(|n| n.into_owned()), pack: None, hurt, since, crouch: (self.crouch_eye / phys::CROUCH_EYE) as f32 * crate::models::CROUCH_LEAN, look_side: 0.0, arm: self.gestures.on & !gesture::SIT, sits, rides: None });
+            figures.push(crate::models::Figure { id: me, look: self.models.look.clone(), body: cf, at: feet - p.pos, fwd, up: eye.up, clip, t, pass: self.models.hand, pitch, swing: if out { crate::grapple::ARM_OUT } else { swing }, lean, item: held.map(|n| if out { crate::models::FIRED.into() } else { n }), off: off_name.clone().map(|n| n.into_owned()), pack: None, hurt, since, crouch: (self.crouch_eye / phys::CROUCH_EYE) as f32 * crate::models::CROUCH_LEAN, look_side: 0.0, arm: self.gestures.on & !gesture::SIT | if eats { gesture::EAT } else { 0 }, sits, rides: None });
         }
         // (in play only: a benchmark run's fifty players stay shadows, its numbers as they were)
         let play = self.run == "play";
@@ -313,7 +318,7 @@ impl App {
                 pitch,
                 swing: if hooks.get(&o.id).is_some_and(|h| clock - h.2 < crate::grapple::TOLD_S) { crate::grapple::ARM_OUT } else { s.swing_at(now, clock) },
                 lean,
-                item: item(o.hand),
+                item: item(o.hand).filter(|_| s.gesture & gesture::EAT == 0 || food(o.hand)),
                 off: item(o.off),
                 pack: None,
                 hurt: s.hurt,

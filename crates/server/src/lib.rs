@@ -585,6 +585,8 @@ struct Client {
     last: Input,
     /// What its body does for others to see (`ToServer::Gesture`). Not saved.
     gesture: u8,
+    /// When it last ate, tick: others see its hand at its mouth (`gesture::EAT`).
+    ate: Option<u64>,
     /// The ticks of its last ping and of the last thing it shared (`pings`).
     pinged: Option<u64>,
     shared: Option<u64>,

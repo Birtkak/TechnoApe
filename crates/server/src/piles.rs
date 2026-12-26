@@ -360,6 +360,7 @@ impl Server {
         let Some(feeds) = ITEMS.get(st.item).map(|d| d.feeds).filter(|f| *f > 0) else { return };
         c.slots[k] = (st.n > 1).then_some(Stack { n: st.n - 1, ..st });
         c.vitals.eat(feeds);
+        c.ate = Some(self.tick);
         c.inv_dirty = true;
         *self.item_made.entry(st.item).or_default() -= 1;
         *self.matter_out.entry("eaten").or_default() += mass(st.item);

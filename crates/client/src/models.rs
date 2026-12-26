@@ -2284,13 +2284,25 @@ fn elbow(s: Vec3, to: Vec3, [a, b]: [f32; 2], pole: Vec3) -> Vec3 {
 
 /// A figure that sits, and what its arm does (`Pose`), over the pose it has: each part of it eased.
 fn posed(m: &Model, poses: &mut [Mat4], a: &Act) {
-    use engine::net::gesture::{POINT, WAVE};
+    use engine::net::gesture::{EAT, POINT, WAVE};
     let Pose { arm, arm_k, sits, sit_k, t } = a.pose;
     let smooth = |k: f32| k * k * (3.0 - 2.0 * k);
     let part = |n: &str| m.parts.iter().position(|p| p.name == n);
     let pivot = |i: usize| Vec3::from(m.parts[i].pivot);
     let voxel = engine::models::VOXEL;
     let put = |i: usize, at: Vec3, q: glam::Quat| Mat4::from_scale_rotation_translation(Vec3::splat(voxel), q, at) * Mat4::from_translation(-pivot(i));
+/// Where an eating hand's end is from the mouth, m: under and before it, for the food stands over the fist; and the way its elbow points.
+const BITE: Vec3 = Vec3::new(0.0, -0.24, 0.08);
+const EAT_ELBOW: Vec3 = Vec3::new(-0.7, -0.6, 0.0);
+
+/// The mouth of head `i`, in its voxels: low in the middle of its front.
+fn mouth(m: &Model, i: usize) -> Vec3 {
+    let p = &m.parts[i];
+    let front = p.boxes.iter().map(|b| b.at[2] + b.size[2] as f32).fold(p.size[2] as f32 * BOX_PX, f32::max);
+    let (x, y) = p.boxes.first().map_or((p.size[0] as f32 * 0.5, 0.0), |b| ((b.at[0] + b.size[0] as f32 * 0.5) / BOX_PX, (b.at[1] + b.size[1] as f32 * 0.25) / BOX_PX));
+    Vec3::new(x, y, front / BOX_PX)
+}
+
     let limbs = |arm: &str, fore: &str| Some((part(arm)?, part(fore)?));
     // (an arm's two lengths, shoulder to elbow and elbow to the end of the hand)
     let lengths = |i: usize, j: usize| {
@@ -2327,13 +2339,18 @@ fn posed(m: &Model, poses: &mut [Mat4], a: &Act) {
         between(m, poses, &own, smooth(sit_k));
     }
     if arm != 0 && arm_k > 0.0 {
-        // (the right arm, unless that one alone has something in it)
-        let left = a.hold[0] && !a.hold[1];
+        // (the right arm, unless that one alone has something in it; the food is in the right)
+        let left = a.hold[0] && !a.hold[1] && arm & EAT == 0;
         let Some((i, j)) = (if left { limbs("arm_l", "fore_l") } else { limbs(ARM, FORE) }) else { return };
         let side = Vec3::new(if left { 1.0 } else { -1.0 }, 1.0, 1.0);
         let mut own = poses.to_vec();
         let (s, long) = (own[i].transform_point3(pivot(i)), lengths(i, j));
-        let [d, d2] = if arm & WAVE != 0 {
+        let [d, d2] = if arm & EAT != 0 {
+            let Some(head) = part(HEAD) else { return };
+            let to = own[head].transform_point3(mouth(m, head)) + BITE;
+            let e = elbow(s, to, long, EAT_ELBOW);
+            [e - s, to - e]
+        } else if arm & WAVE != 0 {
             let to = (t * WAVE_HZ * std::f64::consts::TAU).sin() as f32 * WAVE_FAR;
             [WAVE_ARM * side, (WAVE_FORE + Vec3::X * to) * side]
         } else {
@@ -6556,8 +6573,8 @@ want {want:?}");
     /// Every kind of ape waves over its shoulder, points where it looks and sits down on the ground with its feet on it, eased from how
     /// it stands; the arm that carries something stays as it is.
     #[test]
-    fn an_ape_waves_points_and_sits() {
-        use engine::net::gesture::{POINT, WAVE};
+    fn an_ape_waves_points_eats_and_sits() {
+        use engine::net::gesture::{EAT, POINT, WAVE};
         for look in ["ape chimp brown", "ape gorilla black", "ape orangutan ginger", "ape mandrill blue"] {
             let l = shipped(look);
             let part = |n: &str| l.model.parts.iter().position(|p| p.name == n).unwrap();
@@ -6704,6 +6721,11 @@ mod figure_tests {
         }
         b
     }
+            // eating, food in hand: the hand at the mouth
+            let head = part(HEAD);
+            let eats = at(Act { pose: arm(EAT, 1.0), hold: [true, false], ..Act::default() });
+            let far = end(&eats, "fore_r").distance(eats[head].transform_point3(mouth(&l.model, head)));
+            assert!(far < 0.35, "{look}: the hand {far} m from the mouth");
 
     const LOOKS: [&str; 5] = [FIGURE, "ape chimp brown", "ape gorilla black", "ape orangutan ginger", "ape mandrill blue"];
 

@@ -377,6 +377,7 @@ impl Server {
                 fluid: engine::fluids::WATER,
                 swing: 0,
                 gesture: 0,
+                ate: None,
                 pinged: None,
                 shared: None,
                 last: Input::default(),
@@ -1816,7 +1817,8 @@ impl Server {
                     | bit(p.on_ground && !wet && phys::crouches(&c.last, 0.0), Mover::CROUCH);
                 // (one that walks, jumps, swims, falls or has a seat does not sit on the ground, whatever its client says; the dead do nothing)
                 let still = p.on_ground && !wet && c.seat.is_none() && c.last.mv == [0.0; 2] && !c.last.jump && !c.last.down && c.last.fly == 0.0;
-                let gesture = if c.vitals.dead.is_some() { 0 } else { c.gesture & if still { gesture::ALL } else { !gesture::SIT } };
+                let eats = c.ate.is_some_and(|t| ((self.tick - t) as f64) < gesture::EAT_S * TICK_HZ);
+                let gesture = if c.vitals.dead.is_some() { 0 } else { c.gesture & if still { gesture::ALL } else { !gesture::SIT } | bit(eats, gesture::EAT) };
                 (p.pos, Mover { gesture, id: c.player.id, pos: p.pos.to_array(), fwd: p.fwd.as_vec3().to_array(), pitch: c.player.pitch, state, swing: c.swing, hurt: engine::net::hurt_share(engine::vitals::MAX - c.vitals.health.min(engine::vitals::MAX), engine::vitals::MAX) })
             })
             .collect();

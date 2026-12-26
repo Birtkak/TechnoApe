@@ -1084,7 +1084,7 @@ pub(crate) fn pick_step(picking: Option<(Block, f64)>, aim: Option<Block>, hand_
 }
 
 /// Seconds food is held at the mouth when eaten.
-pub(crate) const EAT_S: f64 = 0.9;
+pub(crate) const EAT_S: f64 = engine::net::gesture::EAT_S;
 
 /// Whether a held place button eats the next one: `since` seconds after the last, `hunger` points under full.
 fn eats_on(since: f64, hunger: u8) -> bool {
