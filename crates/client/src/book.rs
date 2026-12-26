@@ -1155,7 +1155,7 @@ impl App {
         if !self.side_taken && self.spawned && self.dead.is_none() && !self.creative && !self.spectator && self.settings.on(crate::settings::S::Goal) {
             let held = |i: u16| self.inv.iter().flatten().filter(|s| s.item == i).map(|s| s.n as u32).sum();
             foot = card(&self.book, p, &self.journal_key().unwrap_or_default(), &held, &mut |p, item, x, y, size| self.look_of(p, Stack::new(item, 1), x, y, size, season)).map_or(foot, |r| r[1] + r[3] + 8.0);
-            foot = self.boost_strip(p, foot, season);
+            foot = self.boost_strip(p, foot);
         }
         let foot = self.pins_draw(p, foot, season);
         // (the pop-up reaches under them on a narrow window)

@@ -175,6 +175,14 @@ TAKES = {
     'wrench.turn': [[('wrench-2', f, 0.38, 0.85, 1.0, 0.0, 200, 8000), ('impactMetal_light_002', 0.0, 0.25, 0.9, 0.3, 0.02, 200, 6000)] for f in (0.0, 0.42, 0.98)],
     # a thing let go of: a sleeve and a little air
     'drop.toss': [[(c, 0.0, 0.32, p, 1.0, 0.0, 90, 4000)] for c, p in (('cloth1', 1.3), ('cloth3', 1.2), ('cloth1', 1.5))],
+    # a blow on fur and flesh, and one on a shell
+    'hit.body': [[(g, f, 0.22, p, 1.0, 0.0, 50, 1600), ('cloth1', 0.1, 0.2, 1.2, 0.35, 0.0, 200, 3500)] for g, f, p in (('ground_slam-1', 0.2, 1.5), ('ground_slam-4', 0.0, 1.7), ('ground_slam-1', 0.18, 1.8))],
+    'hit.shell': [[('lever-1', 0.0, 0.18, p, 1.0, 0.0, 250, 5000), ('ground_slam-3', 0.05, 0.15, 1.9, 0.5, 0.0, 120, 1500)] for p in (0.62, 0.7, 0.56)],
+    # what is worn, put on or off: cloth and hide drawn over; plates and a buckle; a suit's thick cloth, its lock and a breath of its air
+    'wear.cloth': [[(a, 0.0, 0.5, p, 1.0, 0.0, 90, 5000), (b, 0.0, 0.4, p * 1.1, 0.7, 0.24, 90, 5000)] for a, b, p in (('cloth1', 'cloth3', 0.85), ('cloth3', 'cloth1', 0.8), ('cloth1', 'cloth3', 0.95))],
+    'wear.metal': [[('cloth1', 0.0, 0.5, 0.85, 0.5, 0.0, 90, 4000), ('chain-2', f, 0.3, 0.75, 0.6, 0.05, 250, 6000), (m, 0.0, 0.35, p, 0.8, 0.16, 180, 5000), ('metalLatch', 0.0, 0.2, 0.8, 0.5, 0.4, 250, 6000)]
+                   for f, m, p in ((0.0, 'impactMetal_light_000', 0.6), (0.1, 'impactMetal_light_003', 0.62), (0.05, 'impactMetal_light_002', 0.65))],
+    'wear.suit': [[('cloth1', 0.0, 0.5, 0.6, 1.0, 0.0, 70, 3500), ('cloth3', 0.0, 0.45, 0.65, 0.8, 0.35, 70, 3500), ('metalLatch', 0.0, 0.25, p, 0.7, 0.72, 200, 6000), (h, 0.05, 0.7, 0.8, 0.35, 0.8, 300, 5000)] for p, h in ((0.65, 'hiss-1'), (0.7, 'hiss-2'))],
     # a thump, then fire that swells
     'ship.ignite': [[('lowFrequency_explosion_000', 0.05, 1.9, 0.7, 1.0, 0.0, 25, 2000), ('whoosh-3', f, 0.8, p, 0.6, 0.1, 60, 4000), ('thunder-1', 0.45, 2.6, 0.8, 0.7, 0.15, 30, 3000)] for f, p in ((0.0, 0.42), (1.2, 0.38))],
     # the blow, then plates that tear and settle
@@ -220,6 +228,16 @@ CALLS = {
     'parrot.squawk': [[('crow-1', 0.0, 0.5, p, 1.0, 0.0, 500, 9000), ('crow-1', f, 0.4, p * 1.15, 0.8, at, 500, 9000)] for p, f, at in ((1.6, 0.0, 0.4), (1.75, 0.1, 0.36), (1.5, 0.05, 0.5), (1.9, 0.0, 0.33))],
     # and the same bird as large as a heron
     'heron.croak': [[('crow-1', 0.0, 0.55, p, 1.0, 0.0, 120, 3500)] for p in (0.62, 0.55, 0.68)],
+    # air through a gazelle's nose, twice when it means it
+    'gazelle.snort': [[('hiss-3', 0.02, 0.16, 0.55 * q, 1.0 * q, at, 250, 3500) for at, q in calls] + [('pig-3', 0.0, 0.2, 1.1, 0.4, 0.0, 200, 2500)] for calls in (((0.0, 1.0),), ((0.0, 0.95), (0.3, 1.0)), ((0.0, 1.08),))],
+    # it draws its head in and its breath goes out
+    'tortoise.hiss': [[(h, 0.0, 0.8, p, 1.0, 0.0, 200, 3000)] for h, p in (('hiss-2', 0.6), ('hiss-1', 0.55), ('hiss-3', 0.65))],
+    # its claws and legs on stone
+    'crab.click': [[('typing-1', f, n, p, 1.0, 0.0, 700, 9000)] for f, n, p in ((0.0, 0.32, 1.5), (0.95, 0.4, 1.4), (2.3, 0.35, 1.6), (3.5, 0.4, 1.5))],
+    # struck, where the voice itself would not do: a wolf yelps and does not howl, a boar squeals, a robin breaks off its song
+    'wolf.cry': [[('dog-2', 0.05, 0.28, p, 1.0, 0.0, 400, 6000), ('dog-2', 0.05, 0.28, p * 1.12, g, 0.2, 400, 6000)] for p, g in ((1.7, 0.6), (1.85, 0.0), (1.6, 0.8))],
+    'boar.cry': [[('pig-3', f, 0.8, p, 1.0, 0.0, 200, 7000)] for f, p in ((0.0, 1.35), (0.5, 1.45), (0.1, 1.55))],
+    'robin.cry': [[('crow-1', 0.02, 0.3, p, 1.0, 0.0, 1500, 12000)] for p in (3.0, 3.4, 2.8)],
 }
 
 

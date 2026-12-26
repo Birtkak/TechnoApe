@@ -132,8 +132,10 @@ settings! {
     Minimap "minimap" "Minimap" Kind::Choice(OFF_ON), 1.0;
     // the sleep panel's hours (a bed's right click), on no page: the last chosen kept
     SleepHours "sleep_hours" "Hours to sleep" Kind::Slider { lo: 1.0, hi: 24.0, step: 1.0, max: 24.0, unit: Unit::Hours }, 8.0;
-    // first-hour hints (tips.rs): shown or not, and which were shown, a bit a trigger (on no page)
+    // what goes into the pack, at the bottom right (pickups.rs)
+    Pickups "pickups" "Show what you pick up" Kind::Choice(OFF_ON), 1.0;
     Coords "coords" "Coordinates in creative" Kind::Choice(OFF_ON), 0.0;
+    // first-hour hints (tips.rs): shown or not, and which were shown, a bit a trigger (on no page)
     Hints "hints" "First-hour hints" Kind::Choice(OFF_ON), 1.0;
     HintsSeen "hints_seen" "Hints shown" Kind::Slider { lo: 0.0, hi: 127.0, step: 1.0, max: 127.0, unit: Unit::Pct }, 0.0;
     // the ore a prospecting tool looks for: 0 any, else its place in `ore::SOUGHT` and one (Shift and the wheel, on no page)
@@ -291,6 +293,7 @@ acts! {
     PasteSets "paste_settings" "Paste them (hold: sweep)" k(KeyCode::KeyO), "setput" "setput-";
     Drop "drop" "Drop one (Sprint: the stack)" k(KeyCode::KeyQ), "drop" "";
     Offhand "offhand" "Swap hand and offhand" k(KeyCode::KeyF), "offhand" "";
+    Meal "eat" "Eat from your pack" k(KeyCode::KeyE), "meal" "";
     HotbarRow "hotbar_row" "Next hotbar row (Shift back)" k(KeyCode::KeyU), "row" "";
     Chat "chat" "Chat" k(KeyCode::KeyT), "t" "";
     Command "command" "Command" k(KeyCode::Slash), "/" "";
@@ -337,8 +340,8 @@ acts! {
 fn apart(a: Act, o: Act) -> bool {
     let screen = |a: Act| matches!(a, Act::Recipes | Act::Uses | Act::Favourite | Act::Pin | Act::Find | Act::Sort | Act::Lock);
     let both = |a: Act| matches!(a, Act::Inventory | Act::Guide);
-    // Q drops on the ground and rolls only out in free flight, where nothing is dropped (`play::drops`)
-    let roll_or_drop = |a: Act, o: Act| matches!((a, o), (Act::Drop, Act::RollLeft) | (Act::RollLeft, Act::Drop));
+    // Q drops and E eats on the ground, and they roll only out in free flight, where neither is done (`play::drops`, `App::meal`)
+    let roll_or_drop = |a: Act, o: Act| matches!((a, o), (Act::Drop, Act::RollLeft) | (Act::RollLeft, Act::Drop) | (Act::Meal, Act::RollRight) | (Act::RollRight, Act::Meal));
     roll_or_drop(a, o) || screen(a) != screen(o) && !both(a) && !both(o)
 }
 
@@ -364,7 +367,7 @@ pub enum Row {
 /// The keys page's groups, in order (bugs/2026-11-11_13-13-42); every action is in one.
 const KEY_GROUPS: &[(&str, &[Act])] = &[
     ("Moving", &[Act::Forward, Act::Back, Act::Left, Act::Right, Act::Jump, Act::Sprint, Act::AutoRun, Act::Down, Act::RollLeft, Act::RollRight, Act::Match, Act::Manual, Act::Emotes]),
-    ("Hands and tools", &[Act::Dig, Act::Place, Act::Hammer, Act::Shape, Act::Mirror, Act::Prints, Act::Inventory, Act::Pick, Act::CopySets, Act::PasteSets, Act::Drop, Act::Offhand, Act::HotbarRow]),
+    ("Hands and tools", &[Act::Dig, Act::Place, Act::Hammer, Act::Shape, Act::Mirror, Act::Prints, Act::Inventory, Act::Pick, Act::CopySets, Act::PasteSets, Act::Drop, Act::Offhand, Act::Meal, Act::HotbarRow]),
     ("Hotbar", &[Act::Slot1, Act::Slot2, Act::Slot3, Act::Slot4, Act::Slot5, Act::Slot6, Act::Slot7, Act::Slot8, Act::Slot9]),
     ("Looking and finding", &[Act::Zoom, Act::Ping, Act::Marks, Act::Map, Act::Factory, Act::Journal, Act::Guide, Act::Overlay, Act::Overlays, Act::Person, Act::Shot, Act::Photo]),
     ("Recipes (in the inventory)", &[Act::Recipes, Act::Uses, Act::Favourite, Act::Pin, Act::Find, Act::Sort, Act::Lock]),
@@ -410,7 +413,7 @@ pub fn page_rows(page: usize) -> Vec<Row> {
             Row::Group("Volume"), Set(S::Volume), Set(S::VolWorld), Set(S::VolSteps), Set(S::VolUi), Set(S::VolMusic),
             Row::Group("Output"), Set(S::SoundDevice), Set(S::MuteBack), Set(S::SpaceSound), Set(S::WeatherSound),
         ],
-        _ => vec![Set(S::UiScale), Set(S::ViewerCols), Set(S::Contrast), Set(S::Minimap), Set(S::Marks), Set(S::Goal), Set(S::Coords), Set(S::Hints), Set(S::ChatStays), Set(S::Crosshair), Set(S::CrossColour), Set(S::CrossSize), Set(S::Outline), Set(S::ZoomMode), Set(S::SprintMode), Set(S::CrouchMode), Set(S::AutoJump), Set(S::Textures), Set(S::Brightness), Set(S::HeadBob)],
+        _ => vec![Set(S::UiScale), Set(S::ViewerCols), Set(S::Contrast), Set(S::Minimap), Set(S::Marks), Set(S::Goal), Set(S::Pickups), Set(S::Coords), Set(S::Hints), Set(S::ChatStays), Set(S::Crosshair), Set(S::CrossColour), Set(S::CrossSize), Set(S::Outline), Set(S::ZoomMode), Set(S::SprintMode), Set(S::CrouchMode), Set(S::AutoJump), Set(S::Textures), Set(S::Brightness), Set(S::HeadBob)],
     }
 }
 
@@ -517,6 +520,7 @@ pub fn help(row: Row) -> &'static str {
         S::Minimap => "Shows the ground around you at the top left while you play. North is up.",
         S::Goal => "Shows the journal's goal as a card on the screen while you play.",
         S::SleepHours => "How many hours you sleep in a bed. Chosen on the bed's own panel; the last one is kept.",
+        S::Pickups => "Shows what goes into your pack at the bottom right: its picture, how many came in, and how many you have now.",
         S::Coords => "Shows your latitude, longitude and height under the compass in creative. F3 always has them.",
         S::Hints => "Short tips under the compass the first time something happens, such as your first night.",
         S::HintsSeen => "Which first-hour hints have been shown already. Kept by the game itself.",

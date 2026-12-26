@@ -2913,3 +2913,234 @@ source = "https://www.npmjs.com/package/game-sound-effects/v/0.2.6"
 licence = "CC0"
 author = "Kenney and authors on OpenGameArt and Freesound, collected by Anvol"
 title = "creak1 and 2, gate-2 and 3 (tools/machine-sounds.py)"
+
+[[credit]]
+name = "hit.body.wav"
+source = "https://www.npmjs.com/package/game-sound-effects/v/0.2.6"
+licence = "CC0"
+author = "Kenney and authors on OpenGameArt and Freesound, collected by Anvol"
+title = "cloth1, ground_slam-1, ground_slam-4 (tools/machine-sounds.py)"
+
+[[credit]]
+name = "hit.body.1.wav"
+source = "https://www.npmjs.com/package/game-sound-effects/v/0.2.6"
+licence = "CC0"
+author = "Kenney and authors on OpenGameArt and Freesound, collected by Anvol"
+title = "cloth1, ground_slam-1, ground_slam-4 (tools/machine-sounds.py)"
+
+[[credit]]
+name = "hit.body.2.wav"
+source = "https://www.npmjs.com/package/game-sound-effects/v/0.2.6"
+licence = "CC0"
+author = "Kenney and authors on OpenGameArt and Freesound, collected by Anvol"
+title = "cloth1, ground_slam-1, ground_slam-4 (tools/machine-sounds.py)"
+
+[[credit]]
+name = "hit.shell.wav"
+source = "https://www.npmjs.com/package/game-sound-effects/v/0.2.6"
+licence = "CC0"
+author = "Kenney and authors on OpenGameArt and Freesound, collected by Anvol"
+title = "ground_slam-3, lever-1 (tools/machine-sounds.py)"
+
+[[credit]]
+name = "hit.shell.1.wav"
+source = "https://www.npmjs.com/package/game-sound-effects/v/0.2.6"
+licence = "CC0"
+author = "Kenney and authors on OpenGameArt and Freesound, collected by Anvol"
+title = "ground_slam-3, lever-1 (tools/machine-sounds.py)"
+
+[[credit]]
+name = "hit.shell.2.wav"
+source = "https://www.npmjs.com/package/game-sound-effects/v/0.2.6"
+licence = "CC0"
+author = "Kenney and authors on OpenGameArt and Freesound, collected by Anvol"
+title = "ground_slam-3, lever-1 (tools/machine-sounds.py)"
+
+[[credit]]
+name = "wear.cloth.wav"
+source = "https://www.npmjs.com/package/game-sound-effects/v/0.2.6"
+licence = "CC0"
+author = "Kenney and authors on OpenGameArt and Freesound, collected by Anvol"
+title = "cloth1, cloth3 (tools/machine-sounds.py)"
+
+[[credit]]
+name = "wear.cloth.1.wav"
+source = "https://www.npmjs.com/package/game-sound-effects/v/0.2.6"
+licence = "CC0"
+author = "Kenney and authors on OpenGameArt and Freesound, collected by Anvol"
+title = "cloth1, cloth3 (tools/machine-sounds.py)"
+
+[[credit]]
+name = "wear.cloth.2.wav"
+source = "https://www.npmjs.com/package/game-sound-effects/v/0.2.6"
+licence = "CC0"
+author = "Kenney and authors on OpenGameArt and Freesound, collected by Anvol"
+title = "cloth1, cloth3 (tools/machine-sounds.py)"
+
+[[credit]]
+name = "wear.metal.wav"
+source = "https://www.npmjs.com/package/game-sound-effects/v/0.2.6"
+licence = "CC0"
+author = "Kenney and authors on OpenGameArt and Freesound, collected by Anvol"
+title = "chain-2, cloth1, impactMetal_light_000, impactMetal_light_002, impactMetal_light_003, metalLatch (tools/machine-sounds.py)"
+
+[[credit]]
+name = "wear.metal.1.wav"
+source = "https://www.npmjs.com/package/game-sound-effects/v/0.2.6"
+licence = "CC0"
+author = "Kenney and authors on OpenGameArt and Freesound, collected by Anvol"
+title = "chain-2, cloth1, impactMetal_light_000, impactMetal_light_002, impactMetal_light_003, metalLatch (tools/machine-sounds.py)"
+
+[[credit]]
+name = "wear.metal.2.wav"
+source = "https://www.npmjs.com/package/game-sound-effects/v/0.2.6"
+licence = "CC0"
+author = "Kenney and authors on OpenGameArt and Freesound, collected by Anvol"
+title = "chain-2, cloth1, impactMetal_light_000, impactMetal_light_002, impactMetal_light_003, metalLatch (tools/machine-sounds.py)"
+
+[[credit]]
+name = "wear.suit.wav"
+source = "https://www.npmjs.com/package/game-sound-effects/v/0.2.6"
+licence = "CC0"
+author = "Kenney and authors on OpenGameArt and Freesound, collected by Anvol"
+title = "cloth1, cloth3, hiss-1, hiss-2, metalLatch (tools/machine-sounds.py)"
+
+[[credit]]
+name = "wear.suit.1.wav"
+source = "https://www.npmjs.com/package/game-sound-effects/v/0.2.6"
+licence = "CC0"
+author = "Kenney and authors on OpenGameArt and Freesound, collected by Anvol"
+title = "cloth1, cloth3, hiss-1, hiss-2, metalLatch (tools/machine-sounds.py)"
+
+[[credit]]
+name = "gazelle.snort.wav"
+source = "https://www.npmjs.com/package/game-sound-effects/v/0.2.6"
+licence = "CC0"
+author = "Kenney and authors on OpenGameArt and Freesound, collected by Anvol"
+title = "hiss-3, pig-3 (tools/machine-sounds.py)"
+
+[[credit]]
+name = "gazelle.snort.1.wav"
+source = "https://www.npmjs.com/package/game-sound-effects/v/0.2.6"
+licence = "CC0"
+author = "Kenney and authors on OpenGameArt and Freesound, collected by Anvol"
+title = "hiss-3, pig-3 (tools/machine-sounds.py)"
+
+[[credit]]
+name = "gazelle.snort.2.wav"
+source = "https://www.npmjs.com/package/game-sound-effects/v/0.2.6"
+licence = "CC0"
+author = "Kenney and authors on OpenGameArt and Freesound, collected by Anvol"
+title = "hiss-3, pig-3 (tools/machine-sounds.py)"
+
+[[credit]]
+name = "tortoise.hiss.wav"
+source = "https://www.npmjs.com/package/game-sound-effects/v/0.2.6"
+licence = "CC0"
+author = "Kenney and authors on OpenGameArt and Freesound, collected by Anvol"
+title = "hiss-1, hiss-2, hiss-3 (tools/machine-sounds.py)"
+
+[[credit]]
+name = "tortoise.hiss.1.wav"
+source = "https://www.npmjs.com/package/game-sound-effects/v/0.2.6"
+licence = "CC0"
+author = "Kenney and authors on OpenGameArt and Freesound, collected by Anvol"
+title = "hiss-1, hiss-2, hiss-3 (tools/machine-sounds.py)"
+
+[[credit]]
+name = "tortoise.hiss.2.wav"
+source = "https://www.npmjs.com/package/game-sound-effects/v/0.2.6"
+licence = "CC0"
+author = "Kenney and authors on OpenGameArt and Freesound, collected by Anvol"
+title = "hiss-1, hiss-2, hiss-3 (tools/machine-sounds.py)"
+
+[[credit]]
+name = "crab.click.wav"
+source = "https://www.npmjs.com/package/game-sound-effects/v/0.2.6"
+licence = "CC0"
+author = "Kenney and authors on OpenGameArt and Freesound, collected by Anvol"
+title = "typing-1 (tools/machine-sounds.py)"
+
+[[credit]]
+name = "crab.click.1.wav"
+source = "https://www.npmjs.com/package/game-sound-effects/v/0.2.6"
+licence = "CC0"
+author = "Kenney and authors on OpenGameArt and Freesound, collected by Anvol"
+title = "typing-1 (tools/machine-sounds.py)"
+
+[[credit]]
+name = "crab.click.2.wav"
+source = "https://www.npmjs.com/package/game-sound-effects/v/0.2.6"
+licence = "CC0"
+author = "Kenney and authors on OpenGameArt and Freesound, collected by Anvol"
+title = "typing-1 (tools/machine-sounds.py)"
+
+[[credit]]
+name = "crab.click.3.wav"
+source = "https://www.npmjs.com/package/game-sound-effects/v/0.2.6"
+licence = "CC0"
+author = "Kenney and authors on OpenGameArt and Freesound, collected by Anvol"
+title = "typing-1 (tools/machine-sounds.py)"
+
+[[credit]]
+name = "wolf.cry.wav"
+source = "https://www.npmjs.com/package/game-sound-effects/v/0.2.6"
+licence = "CC0"
+author = "Kenney and authors on OpenGameArt and Freesound, collected by Anvol"
+title = "dog-2 (tools/machine-sounds.py)"
+
+[[credit]]
+name = "wolf.cry.1.wav"
+source = "https://www.npmjs.com/package/game-sound-effects/v/0.2.6"
+licence = "CC0"
+author = "Kenney and authors on OpenGameArt and Freesound, collected by Anvol"
+title = "dog-2 (tools/machine-sounds.py)"
+
+[[credit]]
+name = "wolf.cry.2.wav"
+source = "https://www.npmjs.com/package/game-sound-effects/v/0.2.6"
+licence = "CC0"
+author = "Kenney and authors on OpenGameArt and Freesound, collected by Anvol"
+title = "dog-2 (tools/machine-sounds.py)"
+
+[[credit]]
+name = "boar.cry.wav"
+source = "https://www.npmjs.com/package/game-sound-effects/v/0.2.6"
+licence = "CC0"
+author = "Kenney and authors on OpenGameArt and Freesound, collected by Anvol"
+title = "pig-3 (tools/machine-sounds.py)"
+
+[[credit]]
+name = "boar.cry.1.wav"
+source = "https://www.npmjs.com/package/game-sound-effects/v/0.2.6"
+licence = "CC0"
+author = "Kenney and authors on OpenGameArt and Freesound, collected by Anvol"
+title = "pig-3 (tools/machine-sounds.py)"
+
+[[credit]]
+name = "boar.cry.2.wav"
+source = "https://www.npmjs.com/package/game-sound-effects/v/0.2.6"
+licence = "CC0"
+author = "Kenney and authors on OpenGameArt and Freesound, collected by Anvol"
+title = "pig-3 (tools/machine-sounds.py)"
+
+[[credit]]
+name = "robin.cry.wav"
+source = "https://www.npmjs.com/package/game-sound-effects/v/0.2.6"
+licence = "CC0"
+author = "Kenney and authors on OpenGameArt and Freesound, collected by Anvol"
+title = "crow-1 (tools/machine-sounds.py)"
+
+[[credit]]
+name = "robin.cry.1.wav"
+source = "https://www.npmjs.com/package/game-sound-effects/v/0.2.6"
+licence = "CC0"
+author = "Kenney and authors on OpenGameArt and Freesound, collected by Anvol"
+title = "crow-1 (tools/machine-sounds.py)"
+
+[[credit]]
+name = "robin.cry.2.wav"
+source = "https://www.npmjs.com/package/game-sound-effects/v/0.2.6"
+licence = "CC0"
+author = "Kenney and authors on OpenGameArt and Freesound, collected by Anvol"
+title = "crow-1 (tools/machine-sounds.py)"

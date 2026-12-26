@@ -64,6 +64,9 @@ impl Server {
         if !raw.is_finite() || !(0.5..2.0).contains(&raw.length()) || self.world.bodies.get(to as usize).is_none_or(|b| b.gas) {
             return;
         }
+        if let Some(k) = self.bound_ahead(i, to) {
+            return if go { self.aim_ahead(i, k, raw.normalize()) } else { self.scans(i, to, dir) };
+        }
         if go {
             return self.bound_at(i, to, raw);
         }

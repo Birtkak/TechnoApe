@@ -304,7 +304,7 @@ mod tests {
 
     #[test]
     fn what_works_can_be_linked_and_what_only_stands_cannot() {
-        for n in ["conveyor", "conveyor 2", "sorter 1", "funnel", "chute", "assembler", "electric furnace", "crusher", "mining drill", "launch gantry", "electric motor", "mass driver"] {
+        for n in ["conveyor", "conveyor 2", "sorter 1", "funnel", "chute", "assembler", "electric furnace", "crusher", "mining drill", "launch gantry", "electric motor", "mass driver", "shredder"] {
             assert!(stops(BLOCKS.id(n)), "{n}");
         }
         for n in ["chest", "stone", "bloomery", "dynamo", "lead-acid battery", "copper cable", "electric lamp", "lift", "wooden shaft", "automatic switch", "diesel generator"] {

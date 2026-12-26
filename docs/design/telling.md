@@ -19,7 +19,7 @@ Players of a small game cannot look up a guide, so each system says itself what 
 | What a key has switched on and left on (the build hammer, faster time) | A line at the left under the minimap for as long as it is on, with the key that ends it | `client::modes` |
 | The keys of what one is at the controls of: a ship, as its computer or the pilot's hand flies it now, a rover, a diving craft, a drone, the star telescope | The top of that list; the pilot's strip has only what matters now | `client::modes` |
 | Which chest an item lies in | Marks in the world and one card after the player asks; none found: a line at the item | `client::stores` |
-| The next small upgrade for the ape itself, and what it takes | A strip under the goal card, and the journal's Upgrades tab | `client::boosts` |
+| A small upgrade for the ape itself that can be made now | A line under the goal card for as long as it can; what each takes in the journal's Upgrades tab | `client::boosts` |
 | What a recipe the player pinned takes, and how much of it is held | The list under the goal card (survival, not at a helm) | `client::pins` |
 | Something far away, or an overview | A view, a row or a card on the map; never a new screen | [`navigation.md`](navigation.md) |
 | How something works | A page of the journal, and a Ponder guide where it has to be built | `data/journal.toml`, [`journal.md`](journal.md) |

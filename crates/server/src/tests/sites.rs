@@ -1,6 +1,7 @@
 //! A ship brought down on the place its pilot picked on the map (ADR 0641, `server::sites`).
 use super::ships::built;
 use super::*;
+use engine::blueprint::{Blueprint, Order};
 use engine::landing::Spot;
 use engine::site::Search;
 use engine::ship::{Can, Way};
@@ -8,8 +9,13 @@ use engine::site::Told;
 
 /// A ship at its cockpit on a full-size planet, its pilot in creative.
 fn seated() -> (Server, Link<ToServer, ToClient>) {
+    seated_by(256)
+}
+
+/// The same, its Luna `moon` blocks a face wide.
+fn seated_by(moon: i32) -> (Server, Link<ToServer, ToClient>) {
     let (tx, rx) = channel();
-    let mut s = Server::with_world(World::with_grid(12288, 256, 1, None, None, 0.0, engine::world::GENERATION), 1, rx);
+    let mut s = Server::with_world(World::with_grid(12288, moon, 1, None, None, 0.0, engine::world::GENERATION), 1, rx);
     let (l, sv) = local();
     tx.send(sv).unwrap();
     s.tick();
@@ -233,4 +239,123 @@ fn a_place_is_let_go_with_the_autopilot() {
     l.send(ToServer::Input(Input { mv: [1.0, 0.0], ..Default::default() }));
     run(&mut s, 0.2);
     assert!(s.sites.is_empty() && s.ships[0].to.is_none() && s.ships[0].cross.is_none());
+}
+
+/// On its way to Luna with nothing picked, `part` of the crossing gone.
+fn on_the_way(part: f64) -> (Server, Link<ToServer, ToClient>, u16) {
+    // (creative's needs no probe first)
+    let (mut s, l) = seated_by(engine::bodies::moon_columns(12288));
+    let luna = s.world.rows.iter().position(|r| r.name == "Luna").unwrap() as u16;
+    l.send(ToServer::Bound(Some(luna)));
+    for _ in 0..(1200.0 * TICK_HZ) as usize {
+        s.tick();
+        s.ships[0].hurts = Default::default();
+        s.ships[0].flight.fuel = s.ships[0].craft.tank;
+        if s.ships[0].cross.is_some_and(|c| c.from != c.to && c.gone > part * c.all) && s.world.loaded(luna as usize) {
+            s.clients[0].creative = false;
+            return (s, l, luna);
+        }
+    }
+    panic!("never between the two worlds: {:?} {:?}", s.ships[0].to, chats(&drain(&l)).last());
+}
+
+/// Asks about the place `dir` as the map does, for `seconds`.
+fn look_at(s: &mut Server, l: &Link<ToServer, ToClient>, body: u16, dir: DVec3, seconds: usize) -> bool {
+    drain(l);
+    for _ in 0..seconds {
+        l.send(ToServer::Land { body, dir: dir.to_array(), go: false });
+        run(s, 1.0);
+    }
+    drain(l).iter().any(|m| matches!(m, ToClient::Site(Told::Scanned(d)) if *d == dir.to_array()))
+}
+
+/// The cell over the ground there.
+fn ground(s: &Server, body: u16, dir: DVec3) -> Block {
+    let b = &s.world.bodies[body as usize];
+    let high = b.centre + dir * (b.radius + engine::world::AMP + engine::world::BUILD_HEADROOM);
+    let z = engine::landing::top(&s.world, high).z;
+    let at = s.world.block_at(high);
+    Block { pos: at.pos.with_z(z), ..at }
+}
+
+/// Between two worlds a place on the one ahead is scanned, takes a blueprint and gets the ship: early, when its way in still bends there, and late.
+#[test]
+fn a_landing_is_got_ready_on_the_way() {
+    std::thread::scope(|t| {
+        for part in [0.1, 0.7] {
+            t.spawn(move || {
+                let (mut s, l, luna) = on_the_way(part);
+                // (the noise's Luna has no ores: one under a place on her far side, or beside it)
+                let b = s.world.bodies[luna as usize].clone();
+                let pick = land(&s, luna as usize, DVec3::new(0.6, -0.8, 0.1).normalize(), if part < 0.5 { 300.0 } else { 3000.0 }).1;
+                let kind = engine::ore::MINERALS.kinds.iter().position(|k| k.blocks as f64 >= engine::voyage::VOYAGE.scan.blocks).unwrap() as u16;
+                let (face, x, y) = b.locate(pick);
+                let z = if engine::ore::MINERALS.kinds[kind as usize].shape.follows_ground() { 20.0 } else { s.world.block_at(b.centre + pick * b.height(pick)).pos.z as f64 - 20.0 };
+                drop(b);
+                // (a worker may still read it)
+                for _ in 0..600 {
+                    if std::sync::Arc::strong_count(&s.world.bodies[luna as usize]) == 1 {
+                        break;
+                    }
+                    std::thread::sleep(std::time::Duration::from_millis(10));
+                    s.tick();
+                }
+                s.world.body_mut(luna as usize).set_ores(vec![engine::ore::OreBody { kind, face: face as u8, at: DVec3::new(x + 30.0, y, z), a: 9.0, b: 9.0, h: 9.0, angle: 0.0 }]);
+                s.world.ore_left = None;
+                let b = s.world.bodies[luna as usize].clone();
+                let at = ground(&s, luna, pick);
+                let stone = Blueprint::one(BLOCKS.id("chest"));
+                let lay = |s: &mut Server| {
+                    l.send(ToServer::Plan(Order::Hold(stone.clone())));
+                    l.send(ToServer::Plan(Order::Stamp { to: at, turn: 0, flip: false, lift: 0, force: false }));
+                    s.tick();
+                };
+                lay(&mut s);
+                assert!(s.bots.plans.is_empty(), "nothing is laid out on ground nobody has seen");
+                assert!(!look_at(&mut s, &l, luna, pick, 3), "a scan takes its time");
+                let known = s.findings.len();
+                assert!(look_at(&mut s, &l, luna, pick, 5), "scanned");
+                assert!(s.findings.len() > known, "its ore is on the map");
+                lay(&mut s);
+                assert_eq!(s.bots.plans.keys().map(|k| unkey(*k)).collect::<Vec<_>>(), vec![at]);
+                let was = s.world.rigid.get(s.ships[0].body).unwrap().pos;
+                let v = s.ships[0].flight.v.length();
+                l.send(ToServer::Land { body: luna, dir: pick.to_array(), go: true });
+                s.tick();
+                let now = s.world.rigid.get(s.ships[0].body).unwrap().pos;
+                assert!(now.distance(was) < 3.0 * v / TICK_HZ + 1.0, "it jumps {:.0} m at {v:.0} m/s", now.distance(was));
+                assert_eq!(s.ships[0].aim.map(|a| a.0), Some(luna));
+                let mut t = 0.0;
+                let mut aim = pick;
+                while !s.ships.is_empty() && t < 900.0 {
+                    s.ships[0].hurts = Default::default();
+                    aim = s.ships[0].aim.map_or(aim, |a| a.1);
+                    s.tick();
+                    t += 1.0 / TICK_HZ;
+                }
+                let here = (s.clients[0].phys.pos - b.centre).normalize();
+                println!("picked at {part}: down after {t:.0} s, {:.0} m from the place", here.angle_between(pick) * b.radius);
+                assert!(s.ships.is_empty() && aim.angle_between(pick) * b.radius < 80.0 && here.angle_between(aim) * b.radius < 8.0);
+                assert_eq!(s.bots.plans.len(), 1, "the base waits there");
+            });
+        }
+    });
+}
+
+/// Nothing is scanned or laid out on a world the ship is not on its way to, nor by who flies none.
+#[test]
+fn only_the_world_ahead_is_scanned() {
+    let (mut s, l) = seated();
+    let d = land(&s, 0, up(&s), 900.0).0;
+    assert!(!look_at(&mut s, &l, 0, d, 8) && s.clients[0].scanned.is_empty());
+    let (mut s, l, luna) = on_the_way(0.1);
+    let mars = s.world.rows.iter().position(|r| r.name == "Mars").unwrap() as u16;
+    assert!(!look_at(&mut s, &l, mars, d, 8) && s.clients[0].scan.is_none());
+    s.clients[0].scanned.push((luna, d));
+    let at = ground(&s, luna, d);
+    assert!(s.may_lay(0, at));
+    let far = ground(&s, luna, (d + d.any_orthonormal_vector()).normalize());
+    assert!(!s.may_lay(0, far));
+    s.ships[0].pilot = None;
+    assert!(!s.may_lay(0, at));
 }

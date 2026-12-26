@@ -197,6 +197,44 @@ fn the_beds_under_water_are_sand_clay_gravel_stone_or_dirt() {
     assert!(tally.is_empty(), "wrong beds (kind, top: columns) {tally:?} of {seen:?}, e.g. {bad:?}");
 }
 
+/// Clay for the first crucible (docs/design/ore-budget.md: under 100 m): in a new world it lies under the sand or soil of every bed, within a metre
+/// or so; an older world's beds stay as they were.
+#[test]
+fn clay_lies_under_the_sand_of_every_bed() {
+    let mut map = crate::bake::Map::from_bytes(&crate::bake::shared(5, 1536).to_bytes()).unwrap();
+    // (so small a planet has no warm reef: face 0's shelf becomes one)
+    let face = (map.m * map.m) as usize;
+    map.biome[..face].iter_mut().filter(|b| **b == life::SHELF).for_each(|b| *b = life::REEF);
+    let map = std::sync::Arc::new(map);
+    let [old, new] = [CLAY_BEDS - 1, CLAY_BEDS].map(|gen| World::with_grid(1536, 32, 5, Some(map.clone()), None, 0.0, gen));
+    let [sand, clay, _, gravel, dirt] = *BED;
+    let (b, was) = (&new.bodies[0], &old.bodies[0]);
+    let (mut beds, mut same) = ([0usize; 4], 0);
+    for f in 0..6u8 {
+        for (i, j) in (0..b.n).step_by(2).flat_map(|i| (0..b.n).step_by(2).map(move |j| (i, j))) {
+            let Some((top, reach, river)) = b.water_at(f, i, j) else { continue };
+            let h = b.col_height(f, i, j);
+            if b.layer_r(top) - h <= 0.0 {
+                continue;
+            }
+            let (now, before) = (b.col_ground(f, i, j, Some(h)), was.col_ground(f, i, j, Some(h)));
+            assert_eq!(now[0], before[0], "the bed's top stays");
+            let (ci, cj) = (i as f64 + 0.5, j as f64 + 0.5);
+            let reef = b.ground_biome_at(f as usize, ci, cj, b.dir(f as usize, ci, cj), h).1 == life::REEF;
+            if reef && ![sand, dirt].contains(&before[1]) {
+                assert_eq!(now, before, "a drowned cliff or a rapid stays as it was");
+            } else if reef || [sand, dirt].contains(&now[0]) {
+                assert_eq!((now[1], before[1]), (clay, if reef { before[1] } else { before[0] }), "under {} at {f} {i} {j}", BLOCKS.get(now[0]).unwrap().name);
+                beds[if reef { 3 } else if river.is_some() { 2 } else if reach == crate::liquid::SEA { 0 } else { 1 }] += 1;
+            } else {
+                assert_eq!(now, before);
+                same += (now[0] == gravel) as usize;
+            }
+        }
+    }
+    assert!(beds.iter().all(|&n| n > 20) && same > 0, "sea, lake, river, reef: {beds:?}, gravel {same}");
+}
+
 /// `air_over_ground` is air with ground (not air) under it, on the baked map and the old noise land, over
 /// land: the terrain's height falls inside its top block, or over a lower neighbour's on a slope.
 #[test]

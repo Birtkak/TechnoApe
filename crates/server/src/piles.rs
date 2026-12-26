@@ -341,6 +341,21 @@ impl Server {
             *self.matter_out.entry("burnt").or_default() += n as f64 * mass(t.item);
             return;
         }
+        self.eat_slot(i, k);
+    }
+
+    /// The best fitting food of client i's pack eaten (`ToServer::Meal`).
+    pub(super) fn meal(&mut self, i: usize) {
+        let c = &self.clients[i];
+        let missing = (vitals::MAX as f64 - c.vitals.hunger).ceil().max(0.0) as u8;
+        if let Some(k) = items::meal(&c.slots, missing) {
+            self.eat_slot(i, k);
+        }
+    }
+
+    /// One of the food in client i's slot `k` eaten, unless it is full, dead or needs none.
+    fn eat_slot(&mut self, i: usize, k: usize) {
+        let c = &mut self.clients[i];
         let Some(st) = c.slots[k].filter(|_| !c.creative && !c.spectator && c.vitals.dead.is_none() && c.vitals.hunger < vitals::MAX as f64) else { return };
         let Some(feeds) = ITEMS.get(st.item).map(|d| d.feeds).filter(|f| *f > 0) else { return };
         c.slots[k] = (st.n > 1).then_some(Stack { n: st.n - 1, ..st });

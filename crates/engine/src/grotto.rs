@@ -327,6 +327,15 @@ pub fn at(world: &World, b: Block) -> Option<Thing> {
     g.cells().all(|p| world.edit(Block { pos: p, ..b }).is_none()).then_some(g.th)
 }
 
+/// What stands in the caves of `b`'s column within `r` cells over and under it, each in its cell (taken or not: `clutter::lies`).
+pub fn standing(world: &World, b: Block, r: i32) -> Vec<(Block, Thing)> {
+    // (for the frame thread: a footprint the mesher has not hollowed yet is none, and a cave out of reach grows nothing)
+    let body = world.bodies.get(b.body as usize).filter(|x| x.hollow_made(b.face, b.pos.x.div_euclid(CS), b.pos.y.div_euclid(CS)));
+    let Some(body) = body.filter(|x| x.col_caves(b.face, b.pos.x, b.pos.y).iter().any(|&(lo, hi)| lo <= b.pos.z + r && hi >= b.pos.z - r)) else { return Vec::new() };
+    let whole = |g: &&Grown| (g.at.z - b.pos.z).abs() <= r && g.cells().all(|p| world.edit(Block { pos: p, ..b }).is_none());
+    body.kept_grown(b.face, b.pos.x, b.pos.y).iter().filter(whole).map(|g| (Block { pos: g.at, ..b }, g.th)).collect()
+}
+
 /// The hot vent (the row that is `rooted`) nearest to `b` within `r` cells of it on its body, itself in reach of its foot or its mouth.
 pub fn vent_by(world: &World, b: Block, r: i32) -> Option<Block> {
     let body = world.bodies.get(b.body as usize)?;

@@ -939,6 +939,8 @@ pub struct Helm {
     pub way: [f32; 3],
     /// The way its cockpit looks, in its own cells.
     pub nose: [f64; 3],
+    /// Its engine boost between two worlds, while there is any or its pilot asks for it.
+    pub boost: Option<crate::boost::Shown>,
 }
 
 /// What match speed keeps a ship still beside: it stands still over the ground, or goes as the station or another ship goes.
