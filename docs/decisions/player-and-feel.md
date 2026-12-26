@@ -1612,7 +1612,8 @@ choice in the swarm round, not judged by the developer yet.
 - It is a reason like any machine's (`Why::NoInput` with the block), so the Factory view, the panel and the light of the station all have it, and the item's
   page lists it under what it holds up. No new screen, nothing on the wire.
 - Told by one station a network, the one nearest to most of the blocks that wait, of the thing it lacks most of, and before the chests run out: what is
-  laid out less what the chests and the robots hold. Its window has the number. Counted 2,048 blocks each half second, so the biggest plan takes half a minute.
+  laid out less what the chests and the robots hold. Its window has the number. Counted 2,048 blocks each half second, those just laid out first, so the
+  biggest plan takes half a minute; what is built leaves the count at once.
 - A station with cargo robots alone asks for builder robots when something is laid out in its reach, also what a hand is to fill.
 - Not told: a request chest nobody can fill, as those stand empty by design, and blocks out of every station's reach.
 
