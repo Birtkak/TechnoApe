@@ -312,6 +312,7 @@ acts! {
     Pin "pin" "Pin a recipe (inventory)" k(KeyCode::KeyP), "" "";
     Find "find" "Find in chests (inventory)" k(KeyCode::KeyF), "" "";
     Sort "sort" "Sort the pack (inventory)" k(KeyCode::KeyS), "" "";
+    Lock "lock_slot" "Lock a place (inventory)" k(KeyCode::KeyL), "" "";
     Playtest "playtest" "Playtest menu" k(KeyCode::F10), "f10" "";
     Console "console" "Console (the game's output)" k(KeyCode::F1), "console" "";
     Slot1 "slot1" "Hotbar 1" k(KeyCode::Digit1), "1" "";
@@ -328,7 +329,7 @@ acts! {
 /// The inventory's keys (recipe window's, JEI's R, U, A) work only while it's open, when world keys do nothing; sharing
 /// a key with a world action is no clash (A is Left and Favourite). The inventory's and guide's keys work there too.
 fn apart(a: Act, o: Act) -> bool {
-    let screen = |a: Act| matches!(a, Act::Recipes | Act::Uses | Act::Favourite | Act::Pin | Act::Find | Act::Sort);
+    let screen = |a: Act| matches!(a, Act::Recipes | Act::Uses | Act::Favourite | Act::Pin | Act::Find | Act::Sort | Act::Lock);
     let both = |a: Act| matches!(a, Act::Inventory | Act::Guide);
     // Q drops on the ground and rolls only out in free flight, where nothing is dropped (`play::drops`)
     let roll_or_drop = |a: Act, o: Act| matches!((a, o), (Act::Drop, Act::RollLeft) | (Act::RollLeft, Act::Drop));
@@ -360,7 +361,7 @@ const KEY_GROUPS: &[(&str, &[Act])] = &[
     ("Hands and tools", &[Act::Dig, Act::Place, Act::Hammer, Act::Shape, Act::Mirror, Act::Prints, Act::Inventory, Act::Pick, Act::CopySets, Act::PasteSets, Act::Drop, Act::Offhand, Act::HotbarRow]),
     ("Hotbar", &[Act::Slot1, Act::Slot2, Act::Slot3, Act::Slot4, Act::Slot5, Act::Slot6, Act::Slot7, Act::Slot8, Act::Slot9]),
     ("Looking and finding", &[Act::Zoom, Act::Ping, Act::Marks, Act::Map, Act::Factory, Act::Journal, Act::Guide, Act::Overlay, Act::Overlays, Act::Person, Act::Shot, Act::Photo]),
-    ("Recipes (in the inventory)", &[Act::Recipes, Act::Uses, Act::Favourite, Act::Pin, Act::Find, Act::Sort]),
+    ("Recipes (in the inventory)", &[Act::Recipes, Act::Uses, Act::Favourite, Act::Pin, Act::Find, Act::Sort, Act::Lock]),
     ("Chat, time and testing", &[Act::Chat, Act::Command, Act::WarpUp, Act::WarpDown, Act::Bug, Act::Clip, Act::Playtest, Act::Telescope, Act::Console]),
 ];
 

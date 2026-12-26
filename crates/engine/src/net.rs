@@ -223,8 +223,9 @@ pub enum ToServer {
     Overlays(u8),
     /// Asks what the chests of the world it is on hold together, or where this item lies ([draft], `stores`): answered by `ToClient::Stores`.
     Stores(Option<u16>),
-    /// Puts what the pack's rows hold away into the chests within `stores::STASH_M` that hold the same ([draft]): answered by a card.
-    Stash,
+    /// Puts what the pack's rows hold away into the chests within `stores::STASH_M` that hold the same ([draft]), but for the slots
+    /// whose bit is set (the player's locked places): answered by a card.
+    Stash(u64),
     /// The pack's next row into the hotbar, the rows going round, or the one before (`back`) ([draft], `items::turn_rows`): alive, no window open.
     Rows { back: bool },
     /// Asks what it did in this world so far ([draft], `tally`): answered by `ToClient::Tally`.

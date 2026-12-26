@@ -548,7 +548,7 @@ impl Server {
                     }
                     // (creative too: it would change the mode it leaves to. Kept: Move, for F10 and a teleport; Hand, the
                     // hotbar slot only)
-                    Recv::Msg(ToServer::Dig(_) | ToServer::Strike(_) | ToServer::Seek(..) | ToServer::Craft { .. } | ToServer::Cut { .. } | ToServer::Use(_) | ToServer::Choose { .. } | ToServer::Eat | ToServer::Hit(_) | ToServer::Talk(_) | ToServer::Stash | ToServer::Rows { .. } | ToServer::Cart { .. } | ToServer::Creative(_)) if self.clients[i].spectator => {}
+                    Recv::Msg(ToServer::Dig(_) | ToServer::Strike(_) | ToServer::Seek(..) | ToServer::Craft { .. } | ToServer::Cut { .. } | ToServer::Use(_) | ToServer::Choose { .. } | ToServer::Eat | ToServer::Hit(_) | ToServer::Talk(_) | ToServer::Stash(_) | ToServer::Rows { .. } | ToServer::Cart { .. } | ToServer::Creative(_)) if self.clients[i].spectator => {}
                     Recv::Msg(ToServer::Edit { seq, shape, material, put }) => {
                         // Steps taken before this edit go first, so the edit falls between the same steps as predicted
                         // (ADR 0015, 0019). Ahead of the credit (below 0, to EDIT_FLOOR) steps are held back; a client
@@ -670,7 +670,7 @@ impl Server {
                     Recv::Msg(ToServer::Talk(id)) => self.talk(i, id),
                     Recv::Msg(ToServer::Tally) => self.tell_tally(i),
                     Recv::Msg(ToServer::Stores(item)) => self.tell_stores(i, item),
-                    Recv::Msg(ToServer::Stash) => self.stash(i),
+                    Recv::Msg(ToServer::Stash(locked)) => self.stash(i, locked),
                     Recv::Msg(ToServer::Rows { back }) => self.turn_rows(i, back),
                     Recv::Msg(ToServer::Body { seq, id, at, material }) => {
                         let ok = self.body_edit(i, id, glam::IVec3::from_array(at), material);

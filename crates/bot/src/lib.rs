@@ -906,7 +906,7 @@ impl Bot {
                 self.link.send(ToServer::Items { seq: self.seq, from, to, n });
             }
             Cmd::Sort => {
-                for (a, b, n) in engine::items::sort_moves(&self.slots) {
+                for (a, b, n) in engine::items::sort_moves(&self.slots, 0) {
                     self.seq += 1;
                     self.link.send(ToServer::Items { seq: self.seq, from: (Holder::Ape, a as u16), to: (Holder::Ape, b as u16), n });
                 }
