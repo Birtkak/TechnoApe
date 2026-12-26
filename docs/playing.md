@@ -1127,6 +1127,8 @@ ordinary and `play` builds have no hooks at all.
   counted. "You hold all it takes": nothing more to fetch, only to make.
 - Refill the hotbar (2026-12-26, Settings > Controls, on by default): put down the last block of a stack, eat the last bite or break a tool, and the next stack of the same comes out
   of the pack's rows into that slot. A stack you drop or move yourself is not replaced.
+- Finding a thing in an open chest (2026-12-26): click the search under the item list and type: in the chest and your pack too, everything it doesn't name goes dark while the field has the keys. A click elsewhere, Enter or Esc ends it.
+- A pick, axe or shovel says how many times as fast as a bare hand it digs what it is for, and how that compares with the fastest of its kind you carry that works now (2026-12-26); a pick also when it breaks harder rock. In the item list and at the workbench too, before you make it.
 - What your chests hold (2026-12-26): in the inventory, a click on RECIPES above the item list turns it to STORED: everything in the chests on this world, the most first, with
   how many; the search works on it too. Left click an item there, or press F over any item in the inventory, and the window closes and every chest, shelf and machine that holds it
   (48 at most) gets a pulsing orange frame, seen through walls, the nearest five with how many each holds, for two minutes or until you open them. None here: the item says how much lies on other worlds or in ships in flight. Off-screen `stored`, `find`.

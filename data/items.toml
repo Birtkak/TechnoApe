@@ -1223,7 +1223,7 @@ uses = 2400
 
 [[item]]
 name = "star iron pick"
-tip = ["Mines a third faster than steel and lasts longer", "Its iron fell from the sky"]
+tip = ["Mines faster than steel and lasts longer", "Its iron fell from the sky"]
 stack = 1
 look = "star iron"
 tool = "pick"
@@ -1232,7 +1232,7 @@ leaves = "stick"
 
 [[item]]
 name = "star iron axe"
-tip = ["Chops a third faster than steel and lasts longer", "Its iron fell from the sky"]
+tip = ["Chops faster than steel and lasts longer", "Its iron fell from the sky"]
 stack = 1
 look = "star iron"
 tool = "axe"
@@ -1375,7 +1375,7 @@ stack = 1
 look = "iron"
 tool = "pick"
 head = "steam"
-tip = ["Digs rock twice as fast as a steel pick", "Runs on the steam you wear on your back"]
+tip = ["Digs rock faster than any pick", "Runs on the steam you wear on your back"]
 
 [[item]]
 name = "grapple gun"
@@ -1838,7 +1838,7 @@ stack = 1
 look = "steel"
 tool = "pick"
 head = "battery drill"
-tip = ["Mines stone and ore 2.5 times as fast as a steel pick", "500 W from a battery pack carried; empty, a bare hand"]
+tip = ["Mines stone and ore faster than any pick", "500 W from a battery pack carried; empty, a bare hand"]
 
 [[item]]
 name = "chainsaw"
@@ -1846,7 +1846,7 @@ stack = 1
 look = "steel"
 tool = "axe"
 head = "battery chainsaw"
-tip = ["Fells trees and cuts wood 2.5 times as fast as a steel axe", "2 kW from a battery pack carried; empty, a bare hand"]
+tip = ["Fells trees and cuts wood faster than any axe", "2 kW from a battery pack carried; empty, a bare hand"]
 
 [[item]]
 name = "angle grinder"
@@ -2419,7 +2419,7 @@ stack = 1
 look = "steel"
 tool = "pick"
 head = "diamond drill"
-tip = ["Mines stone and ore 4 times as fast as a steel pick", "750 W from a battery pack carried; empty, a bare hand"]
+tip = ["Mines stone and ore fastest of all", "750 W from a battery pack carried; empty, a bare hand"]
 
 [[item]]
 name = "heavy battery pack"
