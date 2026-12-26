@@ -185,7 +185,7 @@ impl Server {
         }
         let k = c.hand as usize;
         let worn = c.slots[k].map_or(AIR, |s| s.item);
-        if !c.creative && items::wear(&mut c.slots[k]) {
+        if !c.creative && c.uses_up() && items::wear(&mut c.slots[k]) {
             *self.item_made.entry(worn).or_default() -= 1;
             *self.matter_out.entry("worn").or_default() += engine::recipes::mass(worn);
             self.events.push(Event::Worn { item: worn, by: c.player.id });

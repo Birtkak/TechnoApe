@@ -325,6 +325,31 @@ mod tests {
         }
     }
 
+    /// What a small upgrade costs can be had by the page of the journal that opens it, as a step of the main path can: nothing a later page
+    /// introduces, nothing of a world not landed on yet.
+    #[test]
+    fn every_upgrade_can_be_made_when_it_opens() {
+        use crate::boosts::BOOSTS;
+        use crate::journal::{Place, Trigger, JOURNAL};
+        let named = |k: usize| JOURNAL.entries[k].known_by.iter().filter_map(|t| if let Trigger::Have(i) = *t { Some(i) } else { None }).collect::<Vec<u16>>();
+        let end = BOOSTS.iter().flat_map(|b| &b.steps).map(|s| s.after).max().unwrap();
+        let path: Vec<usize> = (0..=end).filter(|&k| JOURNAL.entries[k].main).collect();
+        let (mut have, mut foreign, mut bad) = (HashSet::new(), foreign(), Vec::new());
+        for (k, &e) in path.iter().enumerate() {
+            for t in &JOURNAL.entries[e].known_by {
+                if let Trigger::At(Place::Body(b)) = t {
+                    foreign.retain(|_, on| !on.contains(b));
+                }
+            }
+            let late: HashSet<u16> = path[k + 1..].iter().flat_map(|&e| named(e)).filter(|i| !path[..=k].iter().any(|&e| named(e).contains(i))).collect();
+            grow(&mut have, &late, &foreign);
+            for (b, s) in BOOSTS.iter().flat_map(|b| b.steps.iter().map(move |s| (b, s))).filter(|x| x.1.after == e) {
+                bad.extend(s.cost.iter().filter(|c| !have.contains(&c.0)).map(|c| format!("{} at {}: {}", b.name, JOURNAL.entries[e].name, lacks(c.0, &have, &late))));
+            }
+        }
+        assert!(bad.is_empty(), "{}", bad.join("\n"));
+    }
+
     /// Every ore a pick can be set to on another world is taken by some tool and good for something, as those at home are.
     #[test]
     fn every_ore_of_another_world_can_be_dug_and_used() {

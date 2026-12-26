@@ -322,6 +322,8 @@ impl Server {
                 sent: None,
                 laid: Vec::new(),
                 body_dig: None,
+                boosts: None,
+                uses: 0,
                 hold: edit::Hold::default(),
                 animals: FxMap::default(),
                 hand: 0,
@@ -677,6 +679,7 @@ impl Server {
                     Recv::Msg(ToServer::Hit(id)) => self.hit(i, id),
                     Recv::Msg(ToServer::Talk(id)) => self.talk(i, id),
                     Recv::Msg(ToServer::Tally) => self.tell_tally(i),
+                    Recv::Msg(ToServer::Boost(k, had)) => self.boost(i, k, had),
                     Recv::Msg(ToServer::Stores(item)) => self.tell_stores(i, item),
                     Recv::Msg(ToServer::Stash(locked)) => self.stash(i, locked),
                     Recv::Msg(ToServer::Rows { back }) => self.turn_rows(i, back),
@@ -883,7 +886,11 @@ impl Server {
         for (hit, prev, m, foreseen) in struck {
             // (somebody landed or built where a shower's comes down while it flew: it goes by)
             let aimed = foreseen.map_or(hit, |f| f.0);
-            if self.spared(aimed) || self.find_spared(aimed) {
+            if self.find_spared(aimed) {
+                self.finds.broke = true;
+                continue;
+            }
+            if self.spared(aimed) {
                 continue;
             }
             self.meteor_contact(hit, prev, m, foreseen, None, &mut changed);
@@ -1669,6 +1676,12 @@ impl Server {
                 c.sent_seat = c.seat;
                 c.link.send(ToClient::Seat(c.seat.map(|(s, t)| (s.to_array(), t.to_array()))));
             }
+            // Its upgrades, once it has its name (`boosts`)
+            if !c.player.name.is_empty() && c.boosts.is_none() {
+                let b = self.boosts.get(&c.player.name).copied().unwrap_or_default();
+                c.boosts = Some(b);
+                c.link.send(ToClient::Boosts(b));
+            }
             // Journal done entries (ADR 0405) once it has its name: all first, then each as done, even none, so a
             // save's ticks read apart from news ([draft] age-over pop-up); then nothing done, nothing sent.
             if !c.player.name.is_empty() && (c.told.is_none() || c.told.as_ref() != Some(&c.journal)) {
@@ -2046,7 +2059,7 @@ fn jet(c: &mut Client, world: &World, inp: Input) -> Input {
     if c.avatar.is_some() {
         return inp;
     }
-    let inp = Input { jet: items::jets(&c.slots), wings: items::wings(&c.slots), ..inp };
+    let inp = Input { jet: items::jets(&c.slots), wings: items::wings(&c.slots), haste: c.own().haste(), ..inp };
     if c.seat.is_some() {
         return inp;
     }
@@ -2182,6 +2195,7 @@ fn live(c: &mut Client, world: &mut World, gas: &engine::gas::Gas, before: &phys
     // (asked before the suit takes the harm away: no fire burns out there, whoever is in one)
     let fireless = harms.iter().any(|h| matches!(h.0, vitals::Harm::Vacuum | vitals::Harm::NoO2));
     // (what is left of its air and its battery, each while it lives from it)
+    let own = c.own();
     let mut left = (None, None);
     if let Some((k, s)) = items::suit_worn(&c.slots).filter(|_| c.vitals.dead.is_none() && !aired) {
         let st = c.slots[k].unwrap();
@@ -2206,7 +2220,7 @@ fn live(c: &mut Client, world: &mut World, gas: &engine::gas::Gas, before: &phys
         }
         felt = f;
     }
-    if c.vitals.smother(&mut c.breath, under, name) {
+    if c.vitals.smother_slowly(&mut c.breath, under, own.breath(), name) {
         deaths.extend(c.vitals.dead.clone());
     }
     if let Some((title, todo)) = c.air.worse(&harms).filter(|_| c.vitals.dead.is_none()).map(|(h, l)| h.says(l, pa)) {
@@ -2246,18 +2260,18 @@ fn live(c: &mut Client, world: &mut World, gas: &engine::gas::Gas, before: &phys
     } else {
         c.burn = 0;
     }
-    if hit > vitals::safe_speed() {
+    if vitals::impact_past(hit, own.safe_fall()) > 0 {
         // landing in water costs nothing (asked only for a hit that would hurt)
         if world.water_surface(c.phys.pos + up * 0.05).is_none() {
             let into = before.vel.dot(up) / before.vel.length().max(1e-9);
             let what = if into < -0.7 { "the ground" } else if into > 0.7 { "a ceiling" } else { "a wall" };
-            if c.vitals.hurt(vitals::impact_damage(hit), || format!("{name} hit {what} at {hit:.0} m/s")) {
+            if c.vitals.hurt(vitals::impact_past(hit, own.safe_fall()), || format!("{name} hit {what} at {hit:.0} m/s")) {
                 deaths.extend(c.vitals.dead.clone());
             }
         }
     }
     // (a sprint's drain only for a step that sprinted: not into a wall, not in the water; ADR 0118)
-    if c.vitals.drain(vitals::rate(inp, sprinted), || format!("{name} starved")) {
+    if c.vitals.drain_healing(vitals::rate(inp, sprinted) * own.hunger(), own.healing(), || format!("{name} starved")) {
         deaths.extend(c.vitals.dead.clone());
     }
     // (once a second: what its bars and signs show, in words, before it dies of it)
