@@ -300,9 +300,10 @@ impl Prints {
         self.touch();
         true
     }
-    /// One a friend gives, put at the top of the list with what is open and chosen left as it was; false: there is no room.
+    /// One a friend gives, put at the top of the list with what is open and chosen left as it was; false: there is no room. `shown`: the window
+    /// is open, whose rows stay where they are, so a click still meets the one it was meant for.
     /// (One that is there already is not kept twice.)
-    fn take_shared(&mut self, i: Item) -> bool {
+    fn take_shared(&mut self, i: Item, shown: bool) -> bool {
         if self.lib.items.contains(&i) {
             return true;
         }
@@ -315,6 +316,9 @@ impl Prints {
             Sel::Item(k) => Sel::Item(k + 1),
             Sel::Page(k, j) => Sel::Page(k + 1, j),
         });
+        if shown && self.ui.book.is_none() && !self.ui.blocks {
+            self.ui.scroll += 1;
+        }
         self.ui.book = self.ui.book.map(|k| k + 1);
         if let Some(p) = self.hand.as_mut().and_then(|h| h.page.as_mut()) {
             p.0 += 1;
@@ -620,8 +624,13 @@ impl App {
     /// A blueprint or a book from a friend: kept, and the player told where it is.
     pub(crate) fn print_shared(&mut self, by: String, item: Item) {
         let name = fit(item.name(), 28.0 * hud::ADV * PX);
-        let (tone, todo) = if self.blue.take_shared(item) {
-            (Tone::Info, format!("{name}: {} opens your blueprints", self.settings.key_text(Act::Prints)))
+        let shown = self.menu == Some(Menu::Prints);
+        let key = self.settings.binds[Act::Prints as usize].iter().flatten().next().map(|b| b.label());
+        let (tone, todo) = if self.blue.take_shared(item, shown) {
+            (Tone::Info, match key.filter(|_| !shown) {
+                Some(k) => format!("{name}: {k} opens your blueprints"),
+                None => format!("{name}: it is at the top of your list"),
+            })
         } else {
             (Tone::Care, format!("No room for {name}: delete one of your {SHELF}"))
         };
@@ -1454,16 +1463,22 @@ mod tests {
         let book = Item::Book(Book { name: "B".into(), pages: vec![some("P")] });
         assert!(p.keep(Item::One(some("A"))) && p.keep(book));
         (p.ui.sel, p.ui.book, p.hand) = (Some(Sel::Page(0, 0)), Some(0), Some(Hand { page: Some((0, 0)), ..Hand::new(some("P"), false) }));
-        assert!(p.take_shared(Item::One(some("F"))));
+        assert!(p.take_shared(Item::One(some("F")), true));
         assert_eq!(p.lib.items.iter().map(Item::name).collect::<Vec<_>>(), ["F", "B", "A"]);
         assert_eq!((p.name(p.ui.sel.unwrap()), p.ui.book, p.hand.as_ref().unwrap().page), ("P".to_string(), Some(1), Some((1, 0))));
+        // the list open: each row stays where it was
+        (p.ui.sel, p.ui.book, p.ui.scroll) = (None, None, 0);
+        let row = |p: &Prints| rows(p).into_iter().skip(p.ui.scroll).map(|r| r.1).collect::<Vec<_>>();
+        let was = row(&p);
+        assert!(p.take_shared(Item::One(some("G")), true) && row(&p) == was);
+        p.remove(Sel::Item(0));
         // the same again is not kept twice, and a full shelf takes none
-        assert!(p.take_shared(Item::One(some("F"))) && p.lib.items.len() == 3);
+        assert!(p.take_shared(Item::One(some("F")), false) && p.lib.items.len() == 3);
         while p.lib.items.len() < SHELF {
             let n = format!("{}", p.lib.items.len());
-            assert!(p.take_shared(Item::One(some(&n))));
+            assert!(p.take_shared(Item::One(some(&n)), false));
         }
-        assert!(!p.take_shared(Item::One(some("one more"))) && p.lib.items.len() == SHELF);
+        assert!(!p.take_shared(Item::One(some("one more")), false) && p.lib.items.len() == SHELF);
     }
 
     #[test]

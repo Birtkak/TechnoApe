@@ -861,7 +861,7 @@ pub fn fits(world: &crate::world::World, m: &ToClient) -> bool {
         ToClient::Stores(t) => t.fits(world.bodies.len()) && !matches!(t, crate::stores::Told::Found(f) if !f.spots.iter().all(|s| ok(&s.0))),
         ToClient::Ping { at, .. } => ok(at),
         ToClient::Shared { spot, .. } => spot.fits(world),
-        ToClient::SharedPlan { item, .. } => item.clone().passed().is_ok(),
+        ToClient::SharedPlan { item, .. } => item.may_pass().is_ok(),
         ToClient::Aways(v) => v.iter().all(|a| ok(&a.pad) && a.from.as_ref().is_none_or(ok) && a.fits()),
         ToClient::Launches(o) => o.fits(world.bodies.len()) && o.gantries.iter().flat_map(|g| std::iter::once(&g.at).chain(&g.pad)).chain(o.pads.iter().map(|p| &p.at)).chain(o.flights.iter().map(|f| &f.from)).all(ok),
         ToClient::Site(t) => match t {

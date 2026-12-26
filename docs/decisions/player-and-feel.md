@@ -292,7 +292,12 @@ Open: a ping on a ship in flight stays where the ship was.
 "Share with friends" on a waypoint sends it (`ToServer::Share`: name, body, place in the body's frame, colour, icon) and the server passes it to
 everyone else playing (`ToClient::Shared`), keeping nothing. It becomes each one's own, so one player's delete or rename never touches
 another's list, and there is no question to answer: a waypoint is one click to delete. Within 1.5 m of one they have no
-second is made; theirs is shown again. Who joins later does not get it. Nothing stops a changed client from filling the others' lists. Copies, not one shared list, is Claude's pick, not judged by the developer yet.
+second is made; theirs is shown again. Who joins later does not get it. Nothing stops a changed client from filling the others'
+lists. Copies, not one shared list, is Claude's pick, not judged by the developer yet.
+
+### A blueprint is shared the same way [draft, 2026-12-26]
+"Share" in the window gives the chosen blueprint or book to everyone playing (`ToServer::SharePlan`, `ToClient::SharedPlan`): a copy on top of
+each one's own, not twice, 32,768 blocks at most in one go. The map and the window cover the cards, so both say themselves what the card says.
 
 ## Sprint
 

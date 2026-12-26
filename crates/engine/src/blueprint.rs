@@ -301,8 +301,8 @@ pub struct Book {
 }
 
 impl Item {
-    /// It as one player may give it to the others, its names as they are kept; Err: why it can't be given.
-    pub fn passed(mut self) -> Result<Item, &'static str> {
+    /// Whether one player may give it to the others; Err: why not.
+    pub fn may_pass(&self) -> Result<(), &'static str> {
         let n = self.pages().len();
         if n == 0 {
             return Err("That book is empty.");
@@ -310,6 +310,11 @@ impl Item {
         if n > PAGES || self.pages().iter().map(|p| p.cells.len()).sum::<usize>() > CELLS {
             return Err("Too big to share at once. Share its pages.");
         }
+        if self.pages().iter().all(Blueprint::sound) && self.name().chars().count() <= NAME { Ok(()) } else { Err("This blueprint is damaged.") }
+    }
+
+    /// It as it is given (`may_pass`), its names as they are kept.
+    pub fn passed(mut self) -> Result<Item, &'static str> {
         match &mut self {
             Item::One(b) => b.name = named(&b.name),
             Item::Book(k) => {
@@ -317,7 +322,7 @@ impl Item {
                 k.pages.iter_mut().for_each(|b| b.name = named(&b.name));
             }
         }
-        if self.pages().iter().all(Blueprint::sound) { Ok(self) } else { Err("This blueprint is damaged.") }
+        self.may_pass().map(|_| self)
     }
 
     pub fn name(&self) -> &str {

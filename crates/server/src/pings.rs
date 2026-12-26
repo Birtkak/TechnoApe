@@ -23,6 +23,9 @@ impl Server {
 
     /// Client `i` shares a waypoint.
     pub(super) fn share(&mut self, i: usize, spot: Spot) {
+        if self.too_soon(i) {
+            return;
+        }
         match spot.named().filter(|s| s.fits(&self.world)) {
             Some(spot) => self.pass_on(i, "Waypoint", |by| ToClient::Shared { by, spot: spot.clone() }),
             None => self.clients[i].tell(Notice::new(Tone::Care, "shared", "This waypoint can't be shared", "Give it a name, on or near a planet or moon")),
@@ -31,18 +34,29 @@ impl Server {
 
     /// Client `i` shares a blueprint or a book of them.
     pub(super) fn share_plan(&mut self, i: usize, item: Item) {
+        // (before it is looked through: a big one costs something)
+        if self.too_soon(i) {
+            return;
+        }
         match item.passed() {
             Ok(item) => self.pass_on(i, "Blueprint", |by| ToClient::SharedPlan { by, item: item.clone() }),
             Err(why) => self.clients[i].tell(Notice::new(Tone::Care, "shared", "This blueprint can't be shared", why)),
         }
     }
 
-    /// `m` to every player but `i`, whose name it is given; and `i` is told with whom its `what` is shared, or that nobody else is there.
-    fn pass_on(&mut self, i: usize, what: &str, m: impl Fn(String) -> ToClient) {
-        if self.clients[i].shared.is_some_and(|t| self.tick < t + (PING_S * TICK_HZ) as u64) {
-            return;
+    /// Whether client `i` shared something less than `PING_S` ago, which it is told; if not, it does now.
+    fn too_soon(&mut self, i: usize) -> bool {
+        let soon = self.clients[i].shared.is_some_and(|t| self.tick < t + (PING_S * TICK_HZ) as u64);
+        if soon {
+            self.clients[i].tell(Notice::new(Tone::Care, "shared", "Not shared: too fast", "Wait a second and share it again"));
+        } else {
+            self.clients[i].shared = Some(self.tick);
         }
-        self.clients[i].shared = Some(self.tick);
+        soon
+    }
+
+    /// `m` to every player but `i`, whose name it is given; and `i` is told with whom its `what` is shared, or that nobody else is there.
+    fn pass_on(&self, i: usize, what: &str, m: impl Fn(String) -> ToClient) {
         let by = &self.clients[i].player.name;
         let others: Vec<&Client> = self.clients.iter().enumerate().filter(|c| c.0 != i && !c.1.player.name.is_empty()).map(|c| c.1).collect();
         others.iter().for_each(|c| c.link.send(m(by.clone())));

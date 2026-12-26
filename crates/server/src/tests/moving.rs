@@ -486,6 +486,11 @@ fn a_blueprint_is_shared_with_everyone_playing() {
     let to = Some(("ann".to_string(), one.clone()));
     assert_eq!(share(&one), (vec![None, to.clone(), to], vec!["Blueprint shared. It went to 2 players".to_string()]));
     assert_eq!(share(&Item::Book(Book::default())), (vec![None; 3], vec!["This blueprint can't be shared. That book is empty.".to_string()]));
+    // another in the same breath goes to nobody, and it says so
+    links[0].send(ToServer::SharePlan(one));
+    s.tick();
+    assert!(!drain(&links[1]).iter().any(|m| matches!(m, ToClient::SharedPlan { .. })));
+    assert!(drain(&links[0]).iter().any(|m| matches!(m, ToClient::Notice(n) if n.title == "Not shared: too fast")));
 }
 
 /// A move whose pitch is no number is dropped whole, as one whose place is: the pitch goes to every other client.
