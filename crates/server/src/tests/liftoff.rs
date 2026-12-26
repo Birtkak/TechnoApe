@@ -57,6 +57,9 @@ fn a_tap_of_jump_counts_down_and_everyone_hears_of_the_first_flight() {
     let (t, _) = told(&l[0]);
     let list = last_list(&t);
     assert!(list.iter().all(|c| c.go != Go::No) && line(&list, "Engines").go == Go::Go && counts(&t).is_empty(), "{list:?}");
+    // (the worlds in reach are counted; their names are the map's)
+    let reach = line(&list, "Reach");
+    assert!(reach.say.contains("world") && !s.world.rows.iter().any(|r| reach.say.contains(&r.name)), "{reach:?}");
     told(&l[1]);
     l[0].send(keys(true, false));
     s.tick();

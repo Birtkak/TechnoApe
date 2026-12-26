@@ -130,7 +130,7 @@ impl App {
 
     /// The alarms of body `b` as rows under its name.
     pub(crate) fn alarm_rows(&self, b: usize, depth: usize) -> Vec<Row> {
-        let row = |a: &Alarm| Row { pick: Pick::Alarm(a.body, a.id().1), name: a.short(), note: Default::default(), icon: Some(([RED[0], RED[1], RED[2]], 1)), depth, at: None };
+        let row = |a: &Alarm| Row { pick: Pick::Alarm(a.body, a.id().1), name: a.short(), tint: None, note: Default::default(), icon: Some(([RED[0], RED[1], RED[2]], 1)), depth, at: None };
         self.alarms.list.iter().filter(|a| a.body as usize == b).map(row).collect()
     }
 

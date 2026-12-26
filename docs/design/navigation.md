@@ -60,7 +60,7 @@ away is on the map; what is in front of you is clicked in the world.** It has th
 the views along the top (Land, Travel, Ore, Weather, Factory, Launches), the list of worlds and what is on them at the left, and the
 card of the thing picked at the right, with only what can be done to it. The wheel goes from a base to the planet
 to all planets.
-- A ship's map key opens it in Travel: how long to each world, or what is missing, and Fly here.
+- A ship's map key opens it in Travel: how long to each world, or what is missing, and Fly here. A world out of reach is grey, one without a way back yellow.
 - There a click on the ground picks where to land: the nearest even ground, shown as wide as the ship.
 - Launches is mission control: every launch gantry, what it lacks, holds and flies to, what is under way and in orbit. Using a mission control opens it.
   A gantry is set there by who stands at its mission control, or from anywhere with a relay satellite over that world.

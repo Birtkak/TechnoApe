@@ -114,14 +114,15 @@ fn balance(t: &engine::trim::Trim, nose: DVec3) -> Check {
     }
 }
 
-/// The worlds its fuel takes it to: there and back, and there alone.
-fn reach((back, there): (Vec<&str>, Vec<&str>)) -> Check {
-    let way = |v: &[&str]| names(v);
-    match (back.is_empty(), there.is_empty()) {
-        (true, true) => Check::new("Reach", Go::Care, "no other world on this much fuel"),
-        (false, true) => Check::new("Reach", Go::Go, format!("{} and back", way(&back))),
-        (true, false) => Check::new("Reach", Go::Care, format!("{}, but not back", way(&there))),
-        (false, false) => Check::new("Reach", Go::Go, format!("{} and back; {}, but not back", way(&back), way(&there))),
+/// How many worlds its fuel takes it to, there and back and there alone: which ones they are, the map shows (the developer, 2026-12-25: "remove
+/// all the planet name clutter in mission control").
+fn reach((back, there): (usize, usize)) -> Check {
+    let worlds = |n: usize| if n == 1 { "1 world".to_string() } else { format!("{n} worlds") };
+    match (back, there) {
+        (0, 0) => Check::new("Reach", Go::Care, "no other world on this much fuel"),
+        (n, 0) => Check::new("Reach", Go::Go, format!("{} and back", worlds(n))),
+        (0, n) => Check::new("Reach", Go::Care, format!("{}, but not back", worlds(n))),
+        (n, m) => Check::new("Reach", Go::Go, format!("{} and back, {m} more one way", worlds(n))),
     }
 }
 

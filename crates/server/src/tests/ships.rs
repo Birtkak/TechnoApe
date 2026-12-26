@@ -1953,6 +1953,8 @@ fn a_pilot_is_told_of_a_world_in_a_few_words() {
         for w in &list {
             println!("{:?} {} | {}", w.can, w.short, w.say);
             assert!(w.short.len() <= 18 && w.say.len() <= 40, "{w:?}");
+            // (what is said of no way back, the list's colour says too)
+            assert!(!w.back || !w.say.contains("One way"), "{w:?}");
         }
         list
     };

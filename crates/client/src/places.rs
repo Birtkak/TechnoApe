@@ -13,6 +13,9 @@ pub(crate) const WHITE: [f32; 4] = [0.95, 0.96, 0.98, 1.0];
 pub(crate) const GREY: [f32; 4] = [0.66, 0.71, 0.78, 1.0];
 pub(crate) const GREEN: [f32; 4] = [0.45, 0.95, 0.55, 1.0];
 pub(crate) const AMBER: [f32; 4] = [1.0, 0.78, 0.35, 1.0];
+/// A world the ship cannot go to, and one it does not come back from (the developer, 2026-12-25).
+pub(crate) const DIM: [f32; 4] = [0.45, 0.48, 0.53, 1.0];
+pub(crate) const YELLOW: [f32; 4] = [1.0, 0.92, 0.25, 1.0];
 pub(crate) const RED: [f32; 4] = [1.0, 0.45, 0.3, 1.0];
 pub(crate) const GOLD: [f32; 4] = [1.0, 0.85, 0.2, 1.0];
 
@@ -116,6 +119,8 @@ pub enum Button {
 pub struct Row {
     pub pick: Pick,
     pub name: String,
+    /// Its name's colour; none: a world's or a thing's own.
+    pub tint: Option<[f32; 4]>,
     /// A word or two at its right end, and its colour.
     pub note: (String, [f32; 4]),
     /// Its mark's colour and `hud::icon`; none: a world.
@@ -209,10 +214,23 @@ fn timed(way: &Way) -> bool {
     way.short.starts_with(|c: char| c.is_ascii_digit())
 }
 
+/// The colours of a place's name and of its note, by the way there: grey out of reach, yellow without a way back.
+pub(crate) fn tints(way: &Way) -> (Option<[f32; 4]>, [f32; 4]) {
+    match way.can {
+        Can::Go if !way.back => (Some(YELLOW), YELLOW),
+        Can::Go => (None, GREEN),
+        Can::Here => (None, GREY),
+        Can::No => (Some(DIM), DIM),
+    }
+}
+
 /// The words of the key that goes way `way`.
 pub(crate) fn go(way: &Way) -> &str {
     if timed(way) { "Fly here" } else { &way.short }
 }
+
+/// How a line begins that says there is no way back.
+const ONE_WAY: &str = "One way";
 
 /// What the card says of a trip: its time (what is no trip stands on the key), or why there is none, then only what else matters
 /// (`Way::say`, a line each).
@@ -224,10 +242,12 @@ pub(crate) fn trip(way: &Way) -> Vec<Line> {
     };
     let rest = |l: &str| match l {
         l if ground(l) => (Sign::Warn, AMBER),
-        l if way.can == Can::Go && l.starts_with("One way") => (Sign::Fuel, WHITE),
+        l if l.starts_with(ONE_WAY) => (Sign::Fuel, YELLOW),
         _ => (Sign::Do, WHITE),
     };
-    let more = way.say.lines().map(|l| l.trim().trim_end_matches('.')).filter(|l| !l.is_empty());
+    // (the server's words may be about something else that matters more)
+    let once = (way.can == Can::Go && !way.back && !way.say.contains(ONE_WAY)).then_some("One way: no fuel to return");
+    let more = way.say.lines().map(|l| l.trim().trim_end_matches('.')).filter(|l| !l.is_empty()).chain(once);
     let head = (way.can != Can::Go || timed(way)).then(|| line(first.0, way.short.as_str(), first.1));
     head.into_iter().chain(more.map(|l| line(rest(l).0, l, rest(l).1))).collect()
 }
@@ -456,7 +476,7 @@ pub(crate) fn draw(p: &mut Paint, s: &Shown, sh: &Sheet, pointer: (f32, f32), on
                 x += 22.0;
             }
             let end = b[0] + b[2] - 8.0 - hud::text_width(&r.note.0);
-            p.text(x, ty, &clip(&r.name, end - x - 8.0), if r.icon.is_none() { WHITE } else { [0.86, 0.9, 0.95, 1.0] });
+            p.text(x, ty, &clip(&r.name, end - x - 8.0), r.tint.unwrap_or(if r.icon.is_none() { WHITE } else { [0.86, 0.9, 0.95, 1.0] }));
             p.text(end, ty, &r.note.0, r.note.1);
             continue;
         }
@@ -506,7 +526,7 @@ mod tests {
     use super::*;
 
     fn row(pick: Pick, name: &str, note: &str, depth: usize, icon: bool) -> Row {
-        Row { pick, name: name.into(), note: (note.into(), GREY), icon: icon.then_some(([1.0; 3], 0)), depth, at: None }
+        Row { pick, name: name.into(), tint: None, note: (note.into(), GREY), icon: icon.then_some(([1.0; 3], 0)), depth, at: None }
     }
 
     /// A page as full as it gets: every world with the longest the server says of one, and thirty places on the first.
@@ -526,9 +546,12 @@ mod tests {
     /// The developer, of a card that told a trip in three sentences: "too much text keep it concise".
     #[test]
     fn a_trip_is_told_in_short_lines_and_nothing_is_said_twice() {
-        let way = |can, short: &str, say: &str| Way { to: 1, can, short: short.into(), say: say.into() };
+        let way = |can, short: &str, say: &str| Way { to: 1, can, back: !say.starts_with("One way"), short: short.into(), say: say.into() };
         assert_eq!(trip(&way(Can::Go, "5 min", "")), [line(Sign::Time, "5 min", GREEN)]);
-        assert_eq!(trip(&way(Can::Go, "5 min", "One way: bring 24 canisters to return."))[1], line(Sign::Fuel, "One way: bring 24 canisters to return", WHITE));
+        assert_eq!(trip(&way(Can::Go, "5 min", "One way: bring 24 canisters to return."))[1], line(Sign::Fuel, "One way: bring 24 canisters to return", YELLOW));
+        // (no way back is said even where the server speaks of something else)
+        let giant = Way { back: false, ..way(Can::Go, "40 min", "Too big to land: it circles.") };
+        assert_eq!(trip(&giant).last(), Some(&line(Sign::Fuel, "One way: no fuel to return", YELLOW)));
         let no = trip(&way(Can::No, "Too little fuel", "Fuel for 60 % of the way.\nFill the tanks."));
         assert_eq!(no.iter().map(|l| (l.sign, l.text.as_str())).collect::<Vec<_>>(), [(Sign::Warn, "Too little fuel"), (Sign::Do, "Fuel for 60 % of the way"), (Sign::Do, "Fill the tanks")]);
         // (what is no trip stands on the key alone, and a line has the sign of what it says)
@@ -542,6 +565,15 @@ mod tests {
         for p in engine::orbit::PAYLOADS.iter() {
             assert!(p.brief.len() <= BRIEF, "{}", p.name);
         }
+    }
+
+    /// The developer, 2026-12-25: worlds greyed out "if its too far or yellow if its one way".
+    #[test]
+    fn a_world_out_of_reach_is_grey_and_one_without_a_way_back_yellow() {
+        let way = |can, back| Way { to: 1, can, back, short: "5 min".into(), say: String::new() };
+        assert_eq!(tints(&way(Can::No, true)), (Some(DIM), DIM));
+        assert_eq!(tints(&way(Can::Go, false)), (Some(YELLOW), YELLOW));
+        assert_eq!((tints(&way(Can::Go, true)), tints(&way(Can::Here, true))), ((None, GREEN), (None, GREY)));
     }
 
     /// The developer, 2026-12-24: Pluto is "Our favourite DWARF planet", and only Pluto.
