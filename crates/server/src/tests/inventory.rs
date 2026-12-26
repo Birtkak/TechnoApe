@@ -828,3 +828,31 @@ fn a_friends_open_chest_is_told() {
     assert_eq!(told(&mut s, &[(0, ToServer::Close)]), [None, Some(vec![]), None], "the third sees the second's still");
     assert_eq!(told(&mut s, &[(1, ToServer::Close)]), [Some(vec![]), None, Some(vec![])]);
 }
+
+/// Who eats is heard and seen to by the friend beside them: once a bite of food goes down, and not by one with a full belly.
+#[test]
+fn a_friend_beside_is_told_who_eats() {
+    use engine::events::Event;
+    let (mut s, links) = server_with(2);
+    let (pole, _) = on_land(&s);
+    for l in &links {
+        l.send(ToServer::Move { pos: pole.to_array(), fwd: [1.0, 0.0, 0.0], pitch: 0.0 });
+    }
+    s.tick();
+    let berries = ITEMS.named("berries").unwrap();
+    let hand = s.clients[0].hand as usize;
+    s.clients[0].slots[hand] = Some(Stack::new(berries, 3));
+    *s.item_made.entry(berries).or_default() += 3;
+    s.clients[0].vitals.hunger = 1.0;
+    let (id, swing) = (s.clients[0].player.id, s.clients[0].swing);
+    let mut eat = |s: &mut Server| {
+        links.iter().for_each(|l| drop(drain(l)));
+        links[0].send(ToServer::Eat);
+        s.tick();
+        drain(&links[1]).into_iter().flat_map(|m| if let ToClient::Events(v) = m { v } else { Vec::new() }).filter(|e| matches!(e, Event::Ate { .. })).collect::<Vec<_>>()
+    };
+    assert_eq!(eat(&mut s), [Event::Ate { item: berries, by: id }]);
+    assert_ne!(s.clients[0].swing, swing, "the hand goes to the mouth");
+    s.clients[0].vitals.hunger = vitals::MAX as f64;
+    assert_eq!(eat(&mut s), []);
+}

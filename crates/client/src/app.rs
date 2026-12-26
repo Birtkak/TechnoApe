@@ -486,6 +486,8 @@ pub(crate) struct App {
     pub(crate) meal_at: f64,
     /// The crumbs of the food at the mouth, how many bites have shed them, and the slot it came from (`crumbs`).
     pub(crate) bitten: Option<(&'static str, u8, usize)>,
+    /// The other players who eat: who, their crumbs, bites taken and since when (`App::munched`).
+    pub(crate) munching: Vec<(u32, &'static str, u8, f64)>,
     pub(crate) dead: Option<String>,
     /// The mesh of the tiles that hold stored water, and how many of its quads the GPU has.
     pub(crate) water: water::WaterMesh,

@@ -6,6 +6,7 @@ use crate::fx::At;
 use crate::play::EAT_S;
 use crate::sprite::Sprite;
 use engine::items::ITEMS;
+use glam::DVec3;
 
 /// The effects there are, and the colour each stands for: a food takes the one nearest to its picture.
 const ROWS: [(&str, [f32; 3]); 6] = [
@@ -73,6 +74,43 @@ impl App {
             }
         }
         self.bitten = (n < BITES).then_some((row, n, slot));
+    }
+
+    /// Player `by` ate an `item` (`Event::Ate`): another one's bites are heard and their crumbs are to come; this player's own were at the click.
+    pub(crate) fn ate(&mut self, item: u16, by: u32) {
+        if by == self.globe.id {
+            return;
+        }
+        let Some(mouth) = self.mouth_of(by) else { return };
+        self.audio.play("eat", Some(mouth.0), 1.0, 1.0, false);
+        let row = ITEMS.get(item).and_then(|d| self.models.picture(&d.name, 0)).map(row_of);
+        let now = self.start.elapsed().as_secs_f64();
+        self.munching.retain(|m| m.0 != by);
+        self.munching.extend(row.map(|r| (by, r, 0, now)));
+    }
+
+    /// Where another player's mouth is drawn, and how fast it moves; none for one not seen.
+    fn mouth_of(&self, id: u32) -> Option<(DVec3, DVec3)> {
+        let (s, now) = (self.seen.get(&id)?, std::time::Instant::now());
+        let (feet, up) = self.seen_aboard(s, now).map_or_else(|| (s.at(now).0, self.world.up_at(s.at(now).0)), |a| (a.0, a.2));
+        Some((feet + up * (engine::phys::EYE - 0.12) + s.at(now).1 * 0.3, s.vel()))
+    }
+
+    /// Each frame: the crumbs of the bites the others took since the last.
+    pub(crate) fn munched(&mut self, now: f64) {
+        for (id, row, had, since) in std::mem::take(&mut self.munching) {
+            let n = bites(now - since);
+            if n > had {
+                let Some((mouth, vel)) = self.mouth_of(id) else { continue };
+                let body = self.world.block_at(mouth).body;
+                if let Some(at) = At::falling(&self.world, body, mouth - self.world.bodies[body as usize].centre, vel) {
+                    self.fx.play_named(row, &at);
+                }
+            }
+            if n < BITES {
+                self.munching.push((id, row, n, since));
+            }
+        }
     }
 }
 
