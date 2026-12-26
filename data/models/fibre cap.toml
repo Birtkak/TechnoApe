@@ -1,7 +1,7 @@
-# A draft fibre cap (Claude's, listed in data/drafts.txt): clutter, ADR 0082. Painted
-# boxes at 32 px a metre (a cap with a brim of woven fibre).
-colours = ["savanna grass"]
-item = 0.6
+# fibre cap (a draft of Claude's, listed in data/drafts.txt; drawn by tools/item-models.py), painted boxes at 32 px a metre:
+# a round cap of plaited grass with a brim and a leather band
+colours = []
+item = 0.495
 
 [[part]]
 name = "body"
@@ -9,16 +9,261 @@ box = [1, 1, 1]
 voxels = "."
 
 [[part.boxes]]
-at = [8.0, 0.0, 11.0]
-size = [16, 1, 11]
+at = [12.0, 1.0, 5.0]
+size = [8, 1, 22]
 uv = [0, 0]
 
 [[part.boxes]]
-at = [10.0, 1.0, 12.0]
-size = [12, 5, 9]
-uv = [0, 12]
+at = [10.0, 1.0, 6.0]
+size = [2, 1, 20]
+uv = [60, 0]
 
 [[part.boxes]]
-at = [12.0, 6.0, 13.5]
-size = [8, 1, 6]
-uv = [0, 26]
+at = [20.0, 1.0, 6.0]
+size = [2, 1, 20]
+uv = [104, 0]
+
+[[part.boxes]]
+at = [8.0, 1.0, 7.0]
+size = [2, 1, 18]
+uv = [148, 0]
+
+[[part.boxes]]
+at = [22.0, 1.0, 7.0]
+size = [2, 1, 18]
+uv = [188, 0]
+
+[[part.boxes]]
+at = [7.0, 1.0, 8.0]
+size = [1, 1, 16]
+uv = [40, 23]
+
+[[part.boxes]]
+at = [24.0, 1.0, 8.0]
+size = [1, 1, 16]
+uv = [74, 23]
+
+[[part.boxes]]
+at = [14.0, 2.0, 8.0]
+size = [4, 2, 16]
+uv = [0, 23]
+
+[[part.boxes]]
+at = [12.0, 2.0, 9.0]
+size = [2, 2, 14]
+uv = [108, 23]
+
+[[part.boxes]]
+at = [18.0, 2.0, 9.0]
+size = [2, 2, 14]
+uv = [140, 23]
+
+[[part.boxes]]
+at = [14.0, 4.0, 9.0]
+size = [4, 1, 14]
+uv = [172, 23]
+
+[[part.boxes]]
+at = [6.0, 1.0, 10.0]
+size = [1, 1, 12]
+uv = [28, 41]
+
+[[part.boxes]]
+at = [25.0, 1.0, 10.0]
+size = [1, 1, 12]
+uv = [54, 41]
+
+[[part.boxes]]
+at = [10.0, 2.0, 10.0]
+size = [2, 2, 12]
+uv = [208, 23]
+
+[[part.boxes]]
+at = [20.0, 2.0, 10.0]
+size = [2, 2, 12]
+uv = [0, 41]
+
+[[part.boxes]]
+at = [12.0, 4.0, 10.0]
+size = [2, 1, 12]
+uv = [80, 41]
+
+[[part.boxes]]
+at = [18.0, 4.0, 10.0]
+size = [2, 1, 12]
+uv = [108, 41]
+
+[[part.boxes]]
+at = [13.0, 5.0, 10.0]
+size = [6, 1, 12]
+uv = [136, 41]
+
+[[part.boxes]]
+at = [14.0, 6.0, 10.0]
+size = [4, 1, 12]
+uv = [172, 41]
+
+[[part.boxes]]
+at = [11.0, 4.0, 11.0]
+size = [1, 2, 10]
+uv = [204, 41]
+
+[[part.boxes]]
+at = [20.0, 4.0, 11.0]
+size = [1, 2, 10]
+uv = [226, 41]
+
+[[part.boxes]]
+at = [12.0, 5.0, 11.0]
+size = [1, 2, 10]
+uv = [0, 55]
+
+[[part.boxes]]
+at = [19.0, 5.0, 11.0]
+size = [1, 2, 10]
+uv = [22, 55]
+
+[[part.boxes]]
+at = [13.0, 6.0, 11.0]
+size = [1, 1, 10]
+uv = [44, 55]
+
+[[part.boxes]]
+at = [18.0, 6.0, 11.0]
+size = [1, 1, 10]
+uv = [66, 55]
+
+[[part.boxes]]
+at = [14.0, 7.0, 11.0]
+size = [4, 1, 10]
+uv = [88, 55]
+
+[[part.boxes]]
+at = [5.0, 1.0, 12.0]
+size = [1, 1, 8]
+uv = [152, 55]
+
+[[part.boxes]]
+at = [26.0, 1.0, 12.0]
+size = [1, 1, 8]
+uv = [170, 55]
+
+[[part.boxes]]
+at = [9.0, 2.0, 12.0]
+size = [1, 2, 8]
+uv = [116, 55]
+
+[[part.boxes]]
+at = [22.0, 2.0, 12.0]
+size = [1, 2, 8]
+uv = [134, 55]
+
+[[part.boxes]]
+at = [10.0, 4.0, 12.0]
+size = [1, 1, 8]
+uv = [188, 55]
+
+[[part.boxes]]
+at = [21.0, 4.0, 12.0]
+size = [1, 1, 8]
+uv = [206, 55]
+
+[[part.boxes]]
+at = [11.0, 6.0, 12.0]
+size = [1, 1, 8]
+uv = [224, 55]
+
+[[part.boxes]]
+at = [20.0, 6.0, 12.0]
+size = [1, 1, 8]
+uv = [0, 67]
+
+[[part.boxes]]
+at = [12.0, 7.0, 12.0]
+size = [2, 1, 8]
+uv = [18, 67]
+
+[[part.boxes]]
+at = [18.0, 7.0, 12.0]
+size = [2, 1, 8]
+uv = [38, 67]
+
+[[part.boxes]]
+at = [14.0, 8.0, 12.0]
+size = [4, 1, 8]
+uv = [58, 67]
+
+[[part.boxes]]
+at = [10.0, 5.0, 13.0]
+size = [1, 1, 6]
+uv = [82, 67]
+
+[[part.boxes]]
+at = [21.0, 5.0, 13.0]
+size = [1, 1, 6]
+uv = [96, 67]
+
+[[part.boxes]]
+at = [13.0, 8.0, 13.0]
+size = [1, 1, 6]
+uv = [110, 67]
+
+[[part.boxes]]
+at = [18.0, 8.0, 13.0]
+size = [1, 1, 6]
+uv = [124, 67]
+
+[[part.boxes]]
+at = [8.0, 2.0, 14.0]
+size = [1, 2, 4]
+uv = [138, 67]
+
+[[part.boxes]]
+at = [23.0, 2.0, 14.0]
+size = [1, 2, 4]
+uv = [148, 67]
+
+[[part.boxes]]
+at = [9.0, 4.0, 14.0]
+size = [1, 1, 4]
+uv = [158, 67]
+
+[[part.boxes]]
+at = [22.0, 4.0, 14.0]
+size = [1, 1, 4]
+uv = [168, 67]
+
+[[part.boxes]]
+at = [10.0, 6.0, 14.0]
+size = [1, 1, 4]
+uv = [178, 67]
+
+[[part.boxes]]
+at = [21.0, 6.0, 14.0]
+size = [1, 1, 4]
+uv = [188, 67]
+
+[[part.boxes]]
+at = [11.0, 7.0, 14.0]
+size = [1, 1, 4]
+uv = [198, 67]
+
+[[part.boxes]]
+at = [20.0, 7.0, 14.0]
+size = [1, 1, 4]
+uv = [208, 67]
+
+[[part.boxes]]
+at = [12.0, 8.0, 14.0]
+size = [1, 1, 4]
+uv = [218, 67]
+
+[[part.boxes]]
+at = [19.0, 8.0, 14.0]
+size = [1, 1, 4]
+uv = [228, 67]
+
+[[part.boxes]]
+at = [14.0, 9.0, 14.0]
+size = [4, 1, 4]
+uv = [238, 67]
