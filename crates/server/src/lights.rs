@@ -26,9 +26,39 @@ impl Lights {
     }
 }
 
-/// Whether block `m` carries a light: a machine with works, a generator, what digs by wire. A fire shows its own flame and a lamp its own light;
-/// what only keeps or warms has nothing to say.
+/// What a battery or flywheel holds of its fill, J: None for any other block.
+fn holds(m: u16) -> Option<f64> {
+    match MACHINES.of(m)?.kind {
+        Kind::Store { capacity, .. } => Some(capacity),
+        _ => None,
+    }
+}
+
+/// The share of its fill under which a store that was charged reads as nearly empty, and the one over which it is charged again: apart, or one
+/// that hangs about it would blink.
+const LOW: [f64; 2] = [0.08, 0.12];
+
+/// What a store's light shows with this share of its fill, after `was`: green, it holds charge; amber, it waits for some. Never red: an empty one
+/// needs nobody to come.
+fn charge_sign(share: f64, was: Option<Sign>) -> Sign {
+    if share >= LOW[(was != Some(Sign::Works)) as usize] { Sign::Works } else { Sign::Waits }
+}
+
+#[test]
+fn a_battery_reads_green_while_it_holds_charge_and_does_not_blink() {
+    assert_eq!(charge_sign(0.0, None), Sign::Waits);
+    assert_eq!(charge_sign(0.5, None), Sign::Works);
+    assert_eq!(charge_sign(0.1, Some(Sign::Works)), Sign::Works, "still charged");
+    assert_eq!(charge_sign(0.1, Some(Sign::Waits)), Sign::Waits, "not charged yet");
+    assert_eq!(charge_sign(0.07, Some(Sign::Works)), Sign::Waits);
+}
+
+/// Whether block `m` carries a light: a machine with works, a generator, what digs by wire, a battery or flywheel. A fire shows its own flame and a
+/// lamp its own light; what only warms has nothing to say.
 pub(super) fn carries(m: u16) -> bool {
+    if holds(m).is_some() {
+        return true;
+    }
     match RECIPES.furnace(m) {
         Some(d) => !d.open && (d.powered || d.driven || d.generates || engine::multiblocks::formed(m).is_some()),
         // (a dynamo no shaft or boiler turns: by what it stands on, by the giant's field, by its own warmth)
@@ -45,6 +75,10 @@ fn by_itself(m: u16) -> bool {
 impl Server {
     /// What the light of the machine `m` at `b` shows.
     fn sign_of(&self, b: Block, m: u16) -> Sign {
+        if let Some(full) = holds(m) {
+            let k = key(b);
+            return charge_sign(self.elec.stored.get(&k).copied().unwrap_or(0.0) / full, self.lights.told.get(&k).copied());
+        }
         let or_stuck = |on: bool| if on { Sign::Works } else { Sign::Stuck };
         if crate::jupiter::is_mast(m) {
             // (its share as `power` looked it up last)

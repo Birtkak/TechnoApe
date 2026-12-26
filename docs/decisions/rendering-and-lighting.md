@@ -829,7 +829,8 @@ The developer's call (report 2026-12-23_19-46-12): `METAL_MIRRORS` 0.45 scales e
 ### Machines carry one signal light, and lamps are seen from afar (ADR 0673, 2026-12-24)
 Every machine that makes, digs or generates has one signal light on its highest level top (a machine of many blocks: a larger one on the middle of its roof):
 **green and still = works, amber and breathing = waits** (nothing to do, output full, held by a switch, no sun), **red with two short blinks = stuck**
-(`engine::factory::Why::sign`). Colour is never the only sign: each has its own beat. Open fires, lamps and heaters carry none. The server asks a twentieth of the
+(`engine::factory::Why::sign`). Colour is never the only sign: each has its own beat. Open fires, lamps and heaters carry none. A battery or flywheel has one
+too since 2026-12-26: green while it holds charge, amber under 8 % of its fill until it is over 12 % again, never red. The server asks a twentieth of the
 machines each tick and sends changes alone (`ToClient::Signs`); everyone gets all of them on joining, so a base shows its colours from orbit.
 Lamps are traced to 48 m as before; past that `glints` takes over: light thrown on the ground without a shadow to 400 m, held in by the room's walls (six distances
 looked up in the world, not a ray), and a point with a glow at any distance, those too close to tell apart as one. A closed or roofed room shows by its windows only,

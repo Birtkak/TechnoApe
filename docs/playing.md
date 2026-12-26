@@ -71,7 +71,7 @@ Moved out of CLAUDE.md (principle 15) so a feature's keys do not touch the file 
   its row in the list. The wheel goes through a list; click an item for its graph over 10 minutes, 1 hour or 10 hours, how much was ever made of it, and
   which machines wait for it. Off-screen: `acts="1:say:/start compute,6:factory"`, `globe:mode:factory`; `factory:0` clicks the first row,
   `factory:item:iron ingot` opens an item, `factory:span:1` shows its hour, `factory:rows:8` turns the list.
-- Signal lights ([draft]): every machine has a small light on top. Green: it works. Amber, slowly breathing: it waits (nothing to do, or full). Red, blinking twice: it is stuck
+- Signal lights ([draft]): every machine has a small light on top. Green: it works. Amber, slowly breathing: it waits (nothing to do, or full; a battery or flywheel: nearly empty). Red, blinking twice: it is stuck
   (no power, a missing part, no water). By night they, your lamps, fires and lit windows are seen from the air and from orbit. `glints=0` on the command line leaves all
   of them out, to compare; F3 counts them.
 - Alarms ([draft]): a factory far from you that loses its power, or stops making something it made by itself, says so once ("Mars has no power"); P within
