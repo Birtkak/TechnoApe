@@ -69,7 +69,9 @@ Moved out of CLAUDE.md (principle 15) so a feature's keys do not touch the file 
   of the planet work, which stand still and why, and what is made and used a minute; on the globe a red square on each that stands still.
   Click a row to see its nearest machine on the map and have it marked in the world until you are there. Another planet's factory:
   its row in the list. The wheel goes through a list; click an item for its graph over 10 minutes, 1 hour or 10 hours, how much was ever made of it, and
-  which machines wait for it. The watts at its top right open the same page for power: made, used, how long the batteries last, and what takes the most.
+  which machines wait for it; and which machines make it and use it, how much each kind: click one to find the nearest. "Too few make it: build more"
+  stands there when all that make it work, all of it is used and others still wait. When all your machines together have made and dug 1 000 things a card says so to
+  everyone, and again at each ten times that. The watts at its top right open the same page for power: made, used, how long the batteries last, and what takes the most.
   Off-screen: `acts="1:say:/start compute,6:factory"`, `globe:mode:factory`; `factory:0` clicks the first row,
   `factory:item:iron ingot` opens an item and `factory:item:power` the power, `factory:span:1` shows its hour, `factory:rows:8` turns the list.
 - Signal lights ([draft]): every machine has a small light on top. Green: it works. Amber, slowly breathing: it waits (nothing to do, or full; a battery or flywheel: nearly empty). Red, blinking twice: it is stuck
@@ -822,6 +824,9 @@ Moved out of CLAUDE.md (principle 15) so a feature's keys do not touch the file 
   with every gantry and landing pad, what a gantry still lacks, what flies and what is in orbit. **Stop its launches** holds a gantry's rockets back, **Land on any
   pad** picks the landing pad when there are more. Zoomed out, lines show the cargo routes and dots what flies along them. The map key shows the same from anywhere.
 - A gantry is set on its card there: at its lit mission control, or from anywhere once a **relay satellite** is over that world.
+  Nobody having set it, it flies to a world with ground in reach. From the moons of Jupiter, Saturn, Uranus and Neptune, from Pluto and
+  Ceres no rocket reaches Terra, and picking a destination there says so: a mass driver throws cargo home where there is no air, your ship takes it from
+  everywhere ([draft], 2026-12-26). Check: `cargo test -p server what_is_mined`.
 - Put a carrier rocket, propellant canisters and one payload in the gantry (by hand, chute or belt) and close it: it launches after ten
   seconds. Open it again to stop the count.
 - Payloads: survey, mapping, weather, relay and power satellite (the last needs a **rectenna** on the ground), luna probe, and after a probe has landed, supply pod
@@ -1055,6 +1060,7 @@ ordinary and `play` builds have no hooks at all.
   assembler; a sorter's filter, a request chest's asks, a sign's or dial's writing and what an automatic switch goes by go on another of the same kind. What it was set to with goes to your pack, what it
   needs comes out of your pack or the robots' chests. Off-screen `sets`, `setput`, `setput-`.
 - Look at a chest within reach (2026-12-26) and the panel at the top says what is in it: the four things it has most of, how many kinds more, and its free slots.
+- U (2026-12-26) brings the next row of your pack into the hotbar, and Shift+U the one before: the rows go round, so a few presses bring your first hotbar back (acts `row`, `row-`). In a settings file where U is already another key's, it has no key until you give it one.
 - The `+` of a recipe (2026-12-26) brings what your pack lacks for it out of the chests within 16 m, the nearest first, and lays it out: all of it, or nothing and a card with what is missing. With Shift it lays the recipe out for as many as your pack makes, so Shift and a click on the result makes them all.
 - Stack nearby (2026-12-26): the button beside Sort in the inventory puts what the pack's rows hold into the chests within 16 m that hold the same already, the nearest first;
   a card says what went. The hotbar stays; request chests, machines and chests aboard a flying ship get nothing. Off-screen `stash`.

@@ -110,6 +110,11 @@ impl Output {
         v.into_iter().map(|e| e.1).collect()
     }
 
+    /// All that was ever made on every body.
+    pub fn all(&self) -> u64 {
+        self.lines.iter().filter(|(k, _)| k.1 != POWER).map(|(_, l)| l.ever.0).sum()
+    }
+
     /// As it is saved: points too old to be shown left out; nothing where nothing was made.
     pub fn file(&self) -> Output {
         if self.lines.is_empty() {

@@ -1073,6 +1073,16 @@ impl Laps {
             (p.1, p.2, p.3) = (p.1 + 1, p.2 + ms as f64, p.3.max(ms));
         }
     }
+    /// Those of `other` too.
+    fn join(&mut self, other: &Laps) {
+        self.ticks.extend(&other.ticks);
+        for &(name, n, sum, most) in &other.parts {
+            match self.parts.iter_mut().find(|p| p.0 == name) {
+                Some(p) => (p.1, p.2, p.3) = (p.1 + n, p.2 + sum, p.3.max(most)),
+                None => self.parts.push((name, n, sum, most)),
+            }
+        }
+    }
     /// `{"tick_laps":{"ticks","mean_ms","p99_ms","max_ms","systems":[{"name","calls","mean_us","max_us","share"}]}}`, the
     /// systems by their total, the most first; a system's mean is over all ticks, its share of all the ticks' time.
     pub fn line(&self) -> String {
