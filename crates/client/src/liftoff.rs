@@ -183,7 +183,7 @@ fn arrived(p: &mut Paint, world: &str, line: &str, outside: &[Check], t: f32, ba
     let name = outside.iter().map(|c| hud::text_width(&c.name)).fold(0.0, f32::max) + 16.0;
     let cols = (((p.w * 0.9 - 24.0 - name) / hud::text_width("n")) as usize).clamp(8, 46);
     let rows: Vec<(&Check, Vec<String>)> = outside.iter().map(|c| (c, hud::wrap(&c.say, cols))).collect();
-    let h = rows.iter().map(|r| r.1.len() as f32 * LINE + 4.0).sum::<f32>() + LINE + 20.0;
+    let h = if rows.is_empty() { 0.0 } else { rows.iter().map(|r| r.1.len() as f32 * LINE + 4.0).sum::<f32>() + LINE + 20.0 };
     // (higher where there is more to say than fits over the hotbar)
     let head = 10.0 * px + 6.0 + 20.0 * lines + 12.0;
     let mut y = (p.h * 0.54).min(p.h - bars - head - h).max(8.0).round();
@@ -396,6 +396,31 @@ mod tests {
                 assert!(!p.out.is_empty() && p.out.iter().all(|r| r.xy.iter().all(|c| (-1.0..=1.0).contains(c))), "{w} x {h}");
             }
         }
+    }
+
+    /// In survival the landing panel ends over the reading of the radiation, on a small screen too; with nothing to list the name of the world keeps its place.
+    #[test]
+    fn the_landing_panel_ends_over_the_radiation() {
+        let v: Vec<Check> = ["Air", "Cold", "Weight", "Way home"].iter().map(|n| Check::new(n, Go::Care, "needs 132 more propellant canisters to fly to Terra")).collect();
+        for (w, h) in [(1024.0, 600.0), (1280.0, 720.0), (1920.0, 1080.0)] {
+            for (storm, panes) in [(false, 0), (false, 1), (true, 2)] {
+                let top = hud::radiation_y(h, storm, panes);
+                let ends = |v: &[Check]| {
+                    let mut p = Paint::new(w, h);
+                    arrived(&mut p, "Luna", "Touchdown", v, 1.0, h - top + 8.0);
+                    let y = |r: &hud::Rect| (1.0 - r.xy[1].min(r.xy[3])) / 2.0 * h;
+                    p.out.iter().map(y).fold(0.0, f32::max)
+                };
+                assert!(ends(&v) <= top - 3.0, "{w} x {h}, {panes} panes: {} over {top}", ends(&v));
+                assert!(ends(&[]) <= top - 3.0);
+            }
+        }
+        let first = |bars: f32| {
+            let mut p = Paint::new(1280.0, 720.0);
+            arrived(&mut p, "Luna", "Touchdown", &[], 1.0, bars);
+            p.out[0].xy
+        };
+        assert_eq!(first(BAR), first(720.0 - hud::radiation_y(720.0, false, 0) + 8.0));
     }
 
     #[test]
