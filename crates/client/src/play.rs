@@ -586,6 +586,7 @@ impl App {
         // (a rover's own two look at the way ahead, not at what they pass)
         let pile = pile.filter(|_| self.rover_in().is_none());
         let rides = self.rover_in().is_some();
+        let reach = self.own().reach();
         let s = &mut self.sensed;
         if s.rays.is_some_and(|(at, _)| at.distance(body) > RESTART_M) {
             s.rays = None;
@@ -645,7 +646,7 @@ impl App {
                     item: Some(st.item),
                     model: None,
                 }),
-                None => edit::look(&self.world, p.pos, p.fwd, AIM_REACH).filter(|_| !self.spectator && self.helm.is_none() && !rides).map(|l| {
+                None => edit::look(&self.world, p.pos, p.fwd, reach).filter(|_| !self.spectator && self.helm.is_none() && !rides).map(|l| {
                     let mut on = looked(&self.world, l, live);
                     if matches!(l, edit::Look::Block(b) if self.signals.holds(&self.world, b)) && ![engine::factory::Why::Jammed, engine::factory::Why::Eaten].iter().any(|w| on.note.contains(&w.needs(None))) {
                         on.note = format!("Waits: a switch stops it{}{}", if on.note.is_empty() { "" } else { ", " }, on.note);
@@ -663,7 +664,7 @@ impl App {
         let Some((pos, fwd)) = self.sensed.eye.filter(|_| !self.world.bodies.is_empty()) else { return (None, None) };
         let live = self.air.map(|a| a.temp as f64);
         let thing = self.thing_aimed(pos, fwd).filter(|(_, th)| self.fits(th));
-        (Some(self.world.felt(felt_point(&self.world, pos, self.eye_h()), live)), thing.map(|(b, th)| thing_looked(b, &th, self.gpu.as_ref().map_or(1, |g| g.still.rows[th.row].len()))).or_else(|| edit::look(&self.world, pos, fwd, AIM_REACH).map(|l| looked(&self.world, l, live))))
+        (Some(self.world.felt(felt_point(&self.world, pos, self.eye_h()), live)), thing.map(|(b, th)| thing_looked(b, &th, self.gpu.as_ref().map_or(1, |g| g.still.rows[th.row].len()))).or_else(|| edit::look(&self.world, pos, fwd, self.own().reach()).map(|l| looked(&self.world, l, live))))
     }
 }
 
@@ -689,9 +690,9 @@ pub(crate) fn parse_acts(s: &str) -> Vec<(f64, String)> {
 const SIGHT_S: f64 = 3.0;
 
 /// One predicted step as the server takes it (ADR 0118): sprint refused at the floor by the carried `hunger`, the step,
-/// then its drain (`drains`); true when it sprinted. A spectator (`ghost`) steps as `phys::ghost_at` (draft ADR
+/// then its drain (`drains`: the share of it that these upgrades leave, none for one that does not hunger); true when it sprinted. A spectator (`ghost`) steps as `phys::ghost_at` (draft ADR
 /// spectator-and-sky), draining nothing; seated (`seat`, ADR 0216) as `phys::sit`.
-pub(crate) fn predict(world: &mut World, me: &mut phys::Player, hunger: &mut f64, (creative, ghost): (bool, bool), drains: bool, inp: &Input, seat: &mut Option<(DVec3, DVec3)>) -> bool {
+pub(crate) fn predict(world: &mut World, me: &mut phys::Player, hunger: &mut f64, (creative, ghost): (bool, bool), drains: f64, inp: &Input, seat: &mut Option<(DVec3, DVec3)>) -> bool {
     if ghost {
         phys::ghost_at(world, me, inp, phys::DT);
         return false;
@@ -706,8 +707,8 @@ pub(crate) fn predict(world: &mut World, me: &mut phys::Player, hunger: &mut f64
         }
         None => phys::step_at(world, me, &g, phys::DT),
     };
-    if drains {
-        *hunger = engine::vitals::drained(*hunger, engine::vitals::rate(&g, sprinted));
+    if drains > 0.0 {
+        *hunger = engine::vitals::drained(*hunger, engine::vitals::rate(&g, sprinted) * drains);
     }
     sprinted
 }
@@ -715,7 +716,7 @@ pub(crate) fn predict(world: &mut World, me: &mut phys::Player, hunger: &mut f64
 /// Where unanswered steps take a player from the server's last word (ADR 0019), and the hunger they leave (`(hunger,
 /// creative, drains)` as `predict` takes them); `seat`: the server's word on whether it sits; `drone`: the robot stations that hold the
 /// player drone worked through.
-pub(crate) fn replay(world: &mut World, server: phys::Player, (mut hunger, creative, drains): (f64, (bool, bool), bool), steps: &VecDeque<(u32, Input)>, mut seat: Option<(DVec3, DVec3)>, drone: Option<&[DVec3]>) -> (phys::Player, f64) {
+pub(crate) fn replay(world: &mut World, server: phys::Player, (mut hunger, creative, drains): (f64, (bool, bool), f64), steps: &VecDeque<(u32, Input)>, mut seat: Option<(DVec3, DVec3)>, drone: Option<&[DVec3]>) -> (phys::Player, f64) {
     let mut me = server;
     for (_, inp) in steps {
         let was = me.pos;
@@ -3136,7 +3137,7 @@ impl App {
         let still = &self.gpu.as_ref()?.still;
         let lies = |b: Block, th: &engine::clutter::Thing| engine::clutter::lies(&engine::clutter::CLUTTER[th.row], self.streamer.taken.get(&b).copied(), engine::clutter::year(t, self.world.sky.year));
         let vegetation = engine::clutter::VEGETATION[self.vegetation()];
-        engine::clutter::aim_thing(&self.world, still, eye, fwd, AIM_REACH, t, vegetation, lies)
+        engine::clutter::aim_thing(&self.world, still, eye, fwd, self.own().reach(), t, vegetation, lies)
     }
 
     /// The aimed thing is a plant (ADR 0147).
@@ -3687,12 +3688,22 @@ impl App {
         }
     }
 
+    /// The upgrades that count now (`boosts`): its own; none for the drone it works through.
+    pub(crate) fn own(&self) -> engine::boosts::Boosts {
+        self.book.boosts.filter(|_| self.avatar.is_none()).unwrap_or_default()
+    }
+
+    /// The share of a step's hunger it drains now; 0: none.
+    pub(crate) fn drains(&self) -> f64 {
+        if self.creative || self.spectator || self.avatar.is_some() || self.dead.is_some() { 0.0 } else { self.own().hunger() }
+    }
+
     pub(crate) fn body_dig_step(&mut self, now: f64) {
         let Some((id, _, hit, _)) = self.aim_body.filter(|_| self.body_held && !self.creative) else {
             self.body_dig = None;
             return;
         };
-        let need = self.world.rigid.get(id).and_then(|b| BLOCKS.get(b.cell(hit))).map_or(0.0, |d| engine::edit::block_time(d, self.hand_tool()) as f64);
+        let need = self.world.rigid.get(id).and_then(|b| BLOCKS.get(b.cell(hit))).map_or(0.0, |d| self.own().dig(engine::edit::block_time(d, self.hand_tool())) as f64);
         let begun = self.body_dig.filter(|&(i, c, _)| (i, c) == (id, hit)).map(|(_, _, t0)| t0);
         if begun.is_some_and(|t0| now - t0 < need) {
             return;
@@ -3765,7 +3776,7 @@ impl App {
             self.hit(&s);
             self.swung(now, engine::hand::Swing::Dig);
         }
-        if self.hold.held(&s, now) >= edit::dig_time_with(&self.world, &s, self.hand_tool()) {
+        if self.hold.held(&s, now) >= self.own().dig(edit::dig_time_with(&self.world, &s, self.hand_tool())) {
             self.hold.done();
             self.apply(&s, true, None);
             self.held = None;
@@ -3794,10 +3805,10 @@ impl App {
     /// Cracks over cells being dug this frame (ADR 0034): this player's dig, shapes left half dug while they keep their
     /// time, and other players' digs run on from the server's word, with their hits.
     pub(crate) fn cracks(&mut self, now: f64) {
-        let tool = self.hand_tool();
+        let (tool, own) = (self.hand_tool(), self.own());
         let (world, fx, models) = (&self.world, &mut self.fx, &mut self.models);
         models.cracks.clear();
-        let share = |s: &Shape, held: f32| (held / edit::dig_time_with(world, s, tool).max(1e-3)).min(1.0);
+        let share = |s: &Shape, held: f32| (held / own.dig(edit::dig_time_with(world, s, tool)).max(1e-3)).min(1.0);
         let mut draw = |s: &Shape, k: f32| {
             for c in s.cells().filter(|c| world.models.contains_key(c) || BLOCKS.solid(world.block(*c))).take(fx::CRACKS) {
                 // a block drawn as a model cracks on the model itself, not on its whole cell (bugs/2026-12-12_09-12-53)
@@ -3953,15 +3964,16 @@ impl App {
         if std::mem::take(&mut self.ping_due) && !idle {
             self.ping(p.pos, p.fwd);
         }
-        self.aim = if idle { None } else { edit::aim(&self.world, p.pos, p.fwd, AIM_REACH) };
+        self.aim = if idle { None } else { edit::aim(&self.world, p.pos, p.fwd, if self.hammer { AIM_REACH } else { self.own().reach() }) };
+        // (the hammer's shapes are up to 16 blocks wide, and no cell may lie past `net::REACH`)
         // a rigid body in front of the aimed block takes the aim (bugs/2026-11-26_14-51-04); shortcut: no outline of
         // its cell yet, the planet's outline goes instead
-        self.aim_body = self.aim_bodies(p.pos, p.fwd, AIM_REACH).filter(|b| !idle && self.aim.is_none_or(|(hit, _)| b.1 < (self.world.block_centre(hit) - p.pos).length() - 0.5));
+        self.aim_body = self.aim_bodies(p.pos, p.fwd, self.own().reach()).filter(|b| !idle && self.aim.is_none_or(|(hit, _)| b.1 < (self.world.block_centre(hit) - p.pos).length() - 0.5));
         if self.aim_body.is_some() {
             self.aim = None;
         }
         // a pole line nearer than the aimed block takes the aim ([draft]): highlighted, read, taken down with a coil or a pick
-        let line = self.world.lines.ray(p.pos, p.fwd, AIM_REACH).filter(|(_, t)| self.aim.is_none_or(|(hit, _)| *t < (self.world.block_centre(hit) - p.pos).length() - 0.5));
+        let line = self.world.lines.ray(p.pos, p.fwd, self.own().reach()).filter(|(_, t)| self.aim.is_none_or(|(hit, _)| *t < (self.world.block_centre(hit) - p.pos).length() - 0.5));
         self.aim_line = line.filter(|_| !idle && self.aim_body.is_none()).map(|l| l.0);
         if self.aim_line.is_some() {
             self.aim = None;
@@ -4828,7 +4840,8 @@ impl App {
         }
         self.steps.retain(|s| s.0 > step);
         // each step again at the time it was first taken (the server takes it at that time too)
-        let (me, h) = replay(&mut self.world, server, (hunger, (self.creative, self.spectator), !self.creative && !self.spectator && self.avatar.is_none() && self.dead.is_none()), &self.steps, self.seat_told, self.avatar.as_ref().map(|a| &a.posts[..]));
+        let drains = self.drains();
+        let (me, h) = replay(&mut self.world, server, (hunger, (self.creative, self.spectator), drains), &self.steps, self.seat_told, self.avatar.as_ref().map(|a| &a.posts[..]));
         self.hunger = h;
         let off = self.me.pos - me.pos;
         // a word from before the server took this player's last edit moves it only when it must (`takes_answer`)
