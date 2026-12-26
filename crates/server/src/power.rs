@@ -1438,7 +1438,7 @@ impl Server {
         let coil = held.is_some_and(|s| ITEMS.named(power::COIL) == Some(s.item));
         let pick = items::tool(held).is_some_and(|t| t.kind.as_deref() == Some("pick"));
         let pair = (key(a).min(key(b)), key(a).max(key(b)));
-        if c.vitals.dead.is_some() || c.spectator || !(coil || pick) || !self.elec.spans.contains(&pair) || self.span_distance(a, b, c.phys.pos) > SPAN_REACH {
+        if c.vitals.dead.is_some() || c.spectator || !(coil || pick) || !self.elec.spans.contains(&pair) || self.span_distance(a, b, c.phys.pos) > SPAN_REACH + c.own().reach() - Boosts::default().reach() {
             return;
         }
         self.elec.spans.remove(&pair);

@@ -25,6 +25,12 @@ pub(super) struct Worn {
 }
 
 impl Worn {
+    /// One at `pad` for a test that only asks whether there is one.
+    #[cfg(test)]
+    pub(super) fn at(pad: Block) -> Worn {
+        Worn { pad, console: None, beside: true, posts: Vec::new(), aboard: None, body: Default::default() }
+    }
+
     pub(super) fn taken_in(&self) -> super::TakenIn {
         let (breath, core, _, dose) = self.body;
         (breath, core, dose)

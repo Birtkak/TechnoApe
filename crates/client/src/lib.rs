@@ -64,6 +64,7 @@ mod pins;
 mod planner;
 mod stores;
 mod tally;
+mod boosts;
 mod piles;
 mod ragdoll;
 mod rigid;

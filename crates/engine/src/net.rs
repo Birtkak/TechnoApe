@@ -233,6 +233,8 @@ pub enum ToServer {
     Rows { back: bool },
     /// Asks what it did in this world so far ([draft], `tally`): answered by `ToClient::Tally`.
     Tally,
+    /// Makes the next step of this upgrade out of what is in the pack (`boosts`): alive, itself and no drone. Answered by `ToClient::Boosts` and a card.
+    Boost(crate::boosts::Kind),
     /// This player shows the others the block it looks at, `PING_M` away at most ([draft]): passed on as `ToClient::Ping`.
     Ping(Block),
     /// This player shares a waypoint with everyone playing ([draft]): passed on as `ToClient::Shared`.
@@ -560,6 +562,8 @@ pub enum ToClient {
     Stores(crate::stores::Told),
     /// What this player did in this world ([draft], `tally`), as asked.
     Tally(crate::tally::Tally),
+    /// The upgrades this player made for itself (`boosts`): once it has its name, and as they change.
+    Boosts(crate::boosts::Boosts),
     /// Player `id`, called `name`, shows everyone the block at `at` ([draft]), its own ping told back to it too.
     Ping { id: u32, name: String, at: Block },
     /// The player called `by` shares a waypoint ([draft]): it is this player's own from now on.
@@ -878,6 +882,7 @@ pub fn fits(world: &crate::world::World, m: &ToClient) -> bool {
         ToClient::Signal(t) => ok(&t.at) && t.full.is_finite() && t.set.goods.iter().map(|g| g.0).chain(t.has.iter().copied()).all(|i| crate::items::ITEMS.known(i)),
         ToClient::Held(v) => v.iter().all(|h| ok(&h.0)),
         ToClient::Stores(t) => t.fits(world.bodies.len()) && !matches!(t, crate::stores::Told::Found(f) if !f.spots.iter().all(|s| ok(&s.0))),
+        ToClient::Boosts(b) => b.fits(),
         ToClient::Tally(t) => t.secs.is_finite() && t.walked.is_finite(),
         ToClient::Ping { at, .. } => ok(at),
         ToClient::Shared { spot, .. } => spot.fits(world),
