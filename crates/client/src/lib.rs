@@ -95,6 +95,7 @@ mod report;
 mod telescope;
 mod drone;
 mod rovers;
+mod living;
 mod ocean;
 mod pods;
 mod tethers;
@@ -1456,6 +1457,7 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, mut window: O
         breath_in: 0.0,
         prints: Default::default(),
         ambience: Default::default(),
+        living: Default::default(),
         glints: Default::default(),
         flames: Default::default(),
         watch: Default::default(),
