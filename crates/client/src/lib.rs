@@ -129,6 +129,7 @@ mod ui_fit;
 mod places;
 mod voyage;
 mod lay;
+mod worlds;
 mod ways;
 mod weather;
 
@@ -1486,6 +1487,7 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, mut window: O
         done: false,
         cap_prev: false,
         title_note: None,
+        copying: None,
         chat: Vec::new(),
         notices: Default::default(),
         typing: None,

@@ -209,6 +209,8 @@ pub(crate) struct App {
     /// Both being read since the start, for the title (`menu::read_worlds`): every save is opened, too long for a frame. Once a title: only
     /// removing a world changes them there.
     pub(crate) reading: Option<std::thread::JoinHandle<(Vec<String>, Vec<String>)>>,
+    /// A world being copied (`worlds`).
+    pub(crate) copying: Option<crate::worlds::Copying>,
     /// The title's Multiplayer row: what the Tower last said.
     pub(crate) tower: menu::TowerProbe,
     pub(crate) new_world: menu::NewWorld,

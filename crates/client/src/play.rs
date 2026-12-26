@@ -2104,7 +2104,7 @@ impl App {
                 Some(Menu::Credits) => Some(Menu::News),
                 Some(Menu::Page(_) | Menu::News | Menu::Ape | Menu::Notes) => Some(self.home()),
                 Some(Menu::Title | Menu::Worlds) => Some(Menu::Title),
-                Some(Menu::Remove(..) | Menu::NewWorld) => Some(Menu::Worlds),
+                Some(Menu::World(_) | Menu::Remove(..) | Menu::NewWorld) => Some(Menu::Worlds),
                 Some(Menu::Waypoints) => Some(self.waypoints_back),
                 Some(Menu::Waypoint(_)) => Some(self.waypoint_back()),
                 Some(Menu::Pick(j, _)) => Some(Menu::Waypoint(j)),
@@ -2287,7 +2287,7 @@ impl App {
         // a slider's number takes digits and a point only; the settings' search and a waypoint's name take words
         let search = self.page_row(0) == Some(Row::Search) && self.edit.as_ref().is_some_and(|e| e.0 == 0);
         let notes = self.menu == Some(Menu::Notes);
-        let words = matches!(self.menu, Some(Menu::Waypoint(_) | Menu::NewWorld)) || search || notes;
+        let words = matches!(self.menu, Some(Menu::Waypoint(_) | Menu::NewWorld | Menu::World(_))) || search || notes;
         let sign = self.menu == Some(Menu::Sign);
         let any: fn(char) -> bool = |_| true;
         let number: fn(char) -> bool = |c| c.is_ascii_digit() || c == '.';
@@ -2701,6 +2701,11 @@ impl App {
             }
             self.edit = None;
             return;
+        }
+        if let (Some((_, t)), Some(Menu::World(w))) = (&self.edit, self.menu) {
+            let t = t.clone();
+            self.edit = None;
+            return self.world_named(w, &t);
         }
         if let (Some((k, t)), Some(Menu::NewWorld)) = (&self.edit, self.menu) {
             // a new world's name (an empty one keeps the old) or its seed (an empty one is a new seed)
@@ -4647,8 +4652,9 @@ impl App {
                 Menu::Inventory | Menu::Book | Menu::Prints | Menu::Guide | Menu::Console => unreachable!(),
                 Menu::Dead => ("You died", cause.as_str()),
                 Menu::Title => ("TechnoApe", noted.as_str()),
-                Menu::Worlds => ("Singleplayer", "A world carries on from its save. Right click or Delete removes one."),
+                Menu::Worlds => ("Singleplayer", "A world carries on from its save. Right click one to rename, copy or remove it."),
                 Menu::NewWorld => ("New universe", "The same seed and size always make the same universe. Click a row to change it."),
+                Menu::World(_) => ("World", crate::worlds::HINT),
                 Menu::Remove(..) => ("Remove world", "It moves to saves/removed/ and can be put back by hand."),
                 Menu::Waypoints => ("Waypoints", crate::menu::WAY_HINT),
                 Menu::Notes => ("To-do list", crate::notes::HINT),
