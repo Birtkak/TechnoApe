@@ -345,6 +345,15 @@ impl Count {
         o.file()
     }
 
+    /// What each item came to on every body (`Output::kept`), up to now.
+    pub fn kept(&self) -> BTreeMap<u16, i64> {
+        let mut v = self.long.kept();
+        for (k, n) in &self.now {
+            *v.entry(k.1).or_default() += n.0 as i64 - n.1 as i64;
+        }
+        v
+    }
+
     /// `rates`, and after them what `body` made or used before and does not now.
     pub fn rows(&self, body: u16) -> Vec<Rate> {
         let mut v = self.rates(body);

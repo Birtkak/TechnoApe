@@ -127,6 +127,11 @@ impl Factory {
         &mut self.count.long
     }
 
+    /// What each item came to: all made less all the machines used of it.
+    pub fn kept(&self) -> BTreeMap<u16, i64> {
+        self.count.kept()
+    }
+
     /// What was made over time, as it is saved.
     pub fn output_file(&self) -> engine::output::Output {
         self.count.file()

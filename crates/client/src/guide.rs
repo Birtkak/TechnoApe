@@ -58,7 +58,7 @@ pub struct State {
 }
 
 /// What a picture is drawn from: the guide, its step, the moment, the clock, the camera, the size, the season (`guide_draw`).
-type Key = [u32; 10];
+pub(crate) type Key = [u32; 10];
 
 /// The diorama's picture as drawn last, the one being drawn (by threads: tens of milliseconds at a large window), the models
 /// both are of, and its place on the GPU.
@@ -66,7 +66,7 @@ type Key = [u32; 10];
 pub struct Pic {
     shown: Option<(Key, Canvas)>,
     work: Option<(Key, std::sync::mpsc::Receiver<Canvas>)>,
-    models: std::sync::Arc<Vec<crate::models::Loaded>>,
+    pub(crate) models: std::sync::Arc<Vec<crate::models::Loaded>>,
     of: Option<usize>,
     /// Where it lies this frame: after how many of the UI's rects, and its box in parts of the window. None: no guide is open.
     pub place: Option<(usize, [f32; 4])>,
@@ -80,7 +80,7 @@ pub struct Pic {
 impl Pic {
     /// Asks for the picture of `key`, and takes the one asked for last when it is done; until then the last of the same guide and
     /// size is shown.
-    fn ask(&mut self, key: Key, draw: impl FnOnce(&[crate::models::Loaded]) -> Canvas + Send + 'static) {
+    pub(crate) fn ask(&mut self, key: Key, draw: impl FnOnce(&[crate::models::Loaded]) -> Canvas + Send + 'static) {
         match self.work.as_ref().map(|w| w.1.try_recv()) {
             Some(Ok(c)) => (self.shown, self.fresh) = (self.work.take().map(|w| (w.0, c)), true),
             // (a thread that died leaves the last picture; the next change asks again)
@@ -97,6 +97,11 @@ impl Pic {
                 self.work = Some((key, rx));
             }
         }
+    }
+
+    /// Lets go of the picture and its models.
+    pub(crate) fn clear(&mut self) {
+        *self = Pic { pipeline: self.pipeline.take(), ..Default::default() };
     }
 
     /// Puts a new picture on the GPU; `format` is the window's.
@@ -252,12 +257,17 @@ pub struct Canvas {
     /// The picture's row its first one is (a band of it).
     top: usize,
     pub px: Vec<[u8; 4]>,
-    z: Vec<f32>,
+    pub(crate) z: Vec<f32>,
 }
 
 impl Canvas {
     pub fn new(w: usize, h: usize) -> Canvas {
         Canvas { w, h, top: 0, px: vec![[0; 4]; w * h], z: vec![f32::INFINITY; w * h] }
+    }
+
+    /// How light a face with normal `n` is.
+    pub(crate) fn shade(n: Vec3) -> f32 {
+        0.55 + 0.45 * n.dot(LIGHT.normalize()).max(0.0)
     }
 
     /// The parallelogram from `o` along `eu` and `ev` (s and t from 0 to 1), each pixel coloured `tex(s, t)` (None
@@ -271,7 +281,7 @@ impl Canvas {
             return;
         }
         let n = if n.dot(cam.e) < 0.0 { -n } else { n };
-        let shade = 0.55 + 0.45 * n.dot(LIGHT.normalize()).max(0.0);
+        let shade = Canvas::shade(n);
         // a quad under two pixels across is widened by three quarters of a pixel, about half a pixel's diagonal (a model's pixel); a larger one is not, so a
         // face does not bleed over its neighbour's edge
         let (l1, l2) = (e1.truncate().length().max(1e-3), e2.truncate().length().max(1e-3));
@@ -302,7 +312,7 @@ impl Canvas {
     }
 
     /// Darkens the pixels within `wide` of an edge in depth, on its nearer side, so each block stands out from what is behind it.
-    fn outline(&mut self, wide: usize) {
+    pub(crate) fn outline(&mut self, wide: usize) {
         let z = &self.z;
         for y in 0..self.h {
             for x in 0..self.w {
@@ -359,6 +369,16 @@ impl Canvas {
 /// The diorama's picture, `w` x `h` and drawn by `BANDS` threads: the scene, its outlines `line` pixels wide, the marks of the cells
 /// the step points at.
 fn picture(cam: &Cam, g: &Guide, scene: &Scene, marks: &[[i32; 3]], clock: f32, looks: &Looks, line: usize) -> Canvas {
+    let mut all = shot(cam, g.floor.map(|f| (f, g.size)), scene, clock, looks, line);
+    all.outline(line);
+    for &m in marks {
+        all.mark(cam, boxed(scene, m, looks), line + 1);
+    }
+    all
+}
+
+/// What `cam` sees of `scene`, on a floor of a block and a size if one is given, drawn by `BANDS` threads (the ship's drawing too, shipcheck.rs).
+pub(crate) fn shot(cam: &Cam, floor: Option<(u16, [i32; 3])>, scene: &Scene, clock: f32, looks: &Looks, line: usize) -> Canvas {
     let (w, h) = (cam.w, cam.h);
     let rows = h.div_ceil(BANDS).max(1);
     let mut all = Canvas::new(w, h);
@@ -366,7 +386,7 @@ fn picture(cam: &Cam, g: &Guide, scene: &Scene, marks: &[[i32; 3]], clock: f32, 
         let bands: Vec<_> = (0..h).step_by(rows).map(|top| {
             s.spawn(move || {
                 let mut c = Canvas { top, ..Canvas::new(w, rows.min(h - top)) };
-                draw(&mut c, cam, g, scene, clock, looks, line);
+                draw(&mut c, cam, floor, scene, clock, looks, line);
                 c
             })
         }).collect();
@@ -376,10 +396,6 @@ fn picture(cam: &Cam, g: &Guide, scene: &Scene, marks: &[[i32; 3]], clock: f32, 
             all.z[b.top * w..(b.top + b.h) * w].copy_from_slice(&b.z);
         }
     });
-    all.outline(line);
-    for &m in marks {
-        all.mark(cam, boxed(scene, m, looks), line + 1);
-    }
     all
 }
 
@@ -442,15 +458,20 @@ impl Looks<'_> {
         let n = BLOCKS.get(id)?.model.as_deref()?;
         self.models.iter().find(|m| m.name == n).copied()
     }
+
+    /// How high over its cell's floor block `id` reaches as it is drawn, m.
+    pub(crate) fn top(&self, id: u16) -> f32 {
+        self.model(id).map_or(1.0, |m| m.bounds[1].y)
+    }
 }
 
-/// The diorama of `g` as `scene` holds it into `c`: its floor, its cells (a model's cell its model), a model in a state
+/// The diorama as `scene` holds it into `c`: its floor, its cells (a model's cell its model), a model in a state
 /// playing that state's clip at clock `clock`, and embers of `line` pixels over a fire.
-fn draw(c: &mut Canvas, cam: &Cam, g: &Guide, scene: &Scene, clock: f32, looks: &Looks, line: usize) {
+fn draw(c: &mut Canvas, cam: &Cam, floor: Option<(u16, [i32; 3])>, scene: &Scene, clock: f32, looks: &Looks, line: usize) {
     let mut cells: Vec<([i32; 3], u16, f32)> = scene.cells.iter().map(|(k, v)| (*k, v.0, v.1)).collect();
-    if let Some(f) = g.floor {
-        for x in 0..g.size[0] {
-            for z in 0..g.size[2] {
+    if let Some((f, size)) = floor {
+        for x in 0..size[0] {
+            for z in 0..size[2] {
                 cells.push(([x, -1, z], f, 1.0));
             }
         }
@@ -913,8 +934,7 @@ impl App {
 
     pub(crate) fn guide_close(&mut self) {
         let back = self.guide.open.take().and_then(|o| o.back);
-        let pipeline = self.guide.pic.borrow_mut().pipeline.take();
-        *self.guide.pic.borrow_mut() = Pic { pipeline, ..Default::default() };
+        self.guide.pic.borrow_mut().clear();
         if self.menu == Some(Menu::Guide) {
             self.set_menu(back);
         }
@@ -1326,7 +1346,7 @@ mod tests {
         let (cam, looks) = (Cam::new(35.0, 32.0, Vec3::new(2.5, 1.0, 2.5), 30.0, 316, 169), Looks { models: vec![], season: (0.0, 0.0) });
         let scene = g.scene(1, f32::INFINITY);
         let mut whole = Canvas::new(316, 169);
-        draw(&mut whole, &cam, g, &scene, 0.0, &looks, 1);
+        draw(&mut whole, &cam, g.floor.map(|f| (f, g.size)), &scene, 0.0, &looks, 1);
         whole.outline(1);
         assert!(whole.px == picture(&cam, g, &scene, &[], 0.0, &looks, 1).px);
         assert!(whole.px != picture(&cam, g, &scene, &[[3, 0, 2]], 0.0, &looks, 1).px, "a mark shows");
@@ -1370,7 +1390,7 @@ place = [{ at = [0, 0, 0], to = [2, 0, 2], block = \"water\" }]
         let looks = Looks { models: vec![], season: (0.0, 0.0) };
         let cam = Cam::new(35.0, 32.0, Vec3::new(1.5, 0.5, 1.5), 30.0, 316, 168);
         let mut c = Canvas::new(316, 168);
-        draw(&mut c, &cam, &g, &g.scene(0, f32::INFINITY), 0.0, &looks, 1);
+        draw(&mut c, &cam, g.floor.map(|f| (f, g.size)), &g.scene(0, f32::INFINITY), 0.0, &looks, 1);
         let blue = c.px.iter().filter(|p| p[3] != 0 && p[2] as i32 > p[0] as i32 + 40).count();
         assert!(blue > 1000, "{blue} blue pixels");
     }
@@ -1395,7 +1415,7 @@ place = [{ at = [0, 0, 0], to = [2, 0, 2], block = \"water\" }]
         let t0 = Instant::now();
         for k in 0..g.steps.len() {
             let mut c = Canvas::new(316, 168);
-            draw(&mut c, &cam, g, &g.scene(k, f32::INFINITY), 0.0, &looks, 1);
+            draw(&mut c, &cam, g.floor.map(|f| (f, g.size)), &g.scene(k, f32::INFINITY), 0.0, &looks, 1);
             assert!(c.px.iter().filter(|p| p[3] != 0).count() > 1000, "step {}", k + 1);
             if k == 2 {
                 assert_ne!(c.px, last, "the ring of clay became the crucible");
@@ -1415,7 +1435,7 @@ place = [{ at = [0, 0, 0], to = [2, 0, 2], block = \"water\" }]
         let cam = Cam::new(35.0, 32.0, Vec3::new(2.5, 1.5, 2.5), 20.0, 316, 168);
         for k in 0..g.steps.len() {
             let mut c = Canvas::new(316, 168);
-            draw(&mut c, &cam, g, &g.scene(k, f32::INFINITY), 0.0, &looks, 1);
+            draw(&mut c, &cam, g.floor.map(|f| (f, g.size)), &g.scene(k, f32::INFINITY), 0.0, &looks, 1);
             assert!(c.px.iter().filter(|p| p[3] != 0).count() > 1000, "step {}", k + 1);
         }
     }

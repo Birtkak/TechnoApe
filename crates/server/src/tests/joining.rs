@@ -396,3 +396,34 @@ fn a_players_charts_are_kept_beside_the_save_and_sent_on_join() {
     assert!(drain(&a.0).contains(&ToClient::Charts(vec![1, 2, 3])), "its own charts back");
     assert!(!drain(&b.0).iter().any(|m| matches!(m, ToClient::Charts(_))), "another name has none");
 }
+
+/// Who comes back after hours is told once, a little after, what the factories made meanwhile and did not use up; who was never here, or a moment ago, is not.
+#[test]
+fn who_comes_back_is_told_what_was_made() {
+    let (mut s, mut links) = server_with(4);
+    let hello = |l: &Link<ToServer, ToClient>, n: &str| l.send(ToServer::Hello { name: n.into(), version: engine::net::PROTOCOL });
+    let told = |l: &Link<ToServer, ToClient>| drain(l).into_iter().filter(|m| matches!(m, ToClient::Notice(n) if n.about == "away")).collect::<Vec<_>>();
+    let id = |n: &str| ITEMS.named(n).unwrap();
+    hello(&links[0], "Anna");
+    hello(&links[3], "Ben");
+    s.tick();
+    let at = (0, 0, 0, 0, 0);
+    // made as she left: no news
+    s.factory.note(s.tick, at, BLOCKS.id("workbench"), &[(id("stick"), 7)]);
+    drop(links.remove(0));
+    wait(&mut s, 1.0);
+    s.factory.note(s.tick, at, BLOCKS.id("workbench"), &[(id("copper ingot"), 40), (id("flint"), -3)]);
+    wait(&mut s, engine::factory::BUCKET_S as f32 + 1.0);
+    s.tick += 7200 * TICK_HZ as u64;
+    hello(&links[0], "Anna");
+    s.tick();
+    assert!(told(&links[0]).is_empty(), "not while the ground loads");
+    // gone before it was told: it is told the next time
+    drop(links.remove(0));
+    wait(&mut s, 21.0);
+    hello(&links[0], "Anna");
+    wait(&mut s, 21.0);
+    let got = told(&links[0]);
+    assert!(matches!(&got[..], [ToClient::Notice(n)] if n.todo == "In 2 h: 40 copper ingot"), "{got:?}");
+    assert!(told(&links[1]).is_empty(), "Ben never left");
+}
