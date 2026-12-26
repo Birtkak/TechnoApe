@@ -1094,6 +1094,9 @@ fn there_and_back(world: &str, build: impl Fn(&mut Server, &Link<ToServer, ToCli
         assert!(s.ships[0].to.is_some() && lines.iter().any(|t| t.starts_with(&s.world.rows[to].name)), "told to take {more}, {lines:?}");
         more = lines.iter().find_map(|t| t.split("bring ").nth(1)?.split(' ').next()?.parse::<f64>().ok()).unwrap_or(0.0);
         assert!(more > 0.0 || !lines.iter().any(|t| t.contains("One way")), "{lines:?}");
+        // (landing it falls and brakes late, and it leaves from right across from its goal without turning to and fro: 61 from Mars and 132 for the ready-made
+        // ship before, and Mercury's went up in dithering)
+        assert!(more <= 40.0, "{more} canisters more for the way back from {world}");
         assert!(to != 0 || !lines.iter().any(|t| t.contains("One way")), "nobody needs a way back from home: {lines:?}");
         let mut t = 0.0;
         while !s.ships.is_empty() && t < 1800.0 {
