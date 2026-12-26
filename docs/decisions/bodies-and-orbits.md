@@ -1294,7 +1294,7 @@ but on nineteen worlds nothing ever happened. The rest is Claude's pick, every n
 Rejected: strikes on bases (a player away or asleep would lose work), and blast ejecta (it flies far without air and would come down on somebody's base).
 Open: how often and how hard, once played.
 
-### A dust storm jams the machines that have no roof [draft, 2026-12-26]
+### A dust storm jams the machines that have no roof (ADR 0717, 2026-12-26)
 Offered to the developer as the first of three bigger dangers; picked for them by the coordinator while they were away, so it is theirs to change. While Mars's
 dust is at least half its thickest (`jams` in `data/duststorms.toml`), a machine that makes things by wire or shaft, or digs, stands still
 with no whole block or glass in the 32 blocks over it. It

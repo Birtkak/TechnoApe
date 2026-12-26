@@ -724,4 +724,4 @@ States: `in force`; `amended by NNNN` (the topic document states the current for
 | 0714 | A belt tunnel under up to 7 blocks: one item, its second one is the way out; what is under the ground lies in the way in's lanes | [items-and-crafting.md](items-and-crafting.md) - A belt tunnel, so that lines cross | in force |
 | 0715 | Glass takes any lime: limestone, marble or shells | [items-and-crafting.md](items-and-crafting.md) - Glass takes any lime: limestone, marble or shells | in force |
 | 0716 | Overlays: chosen on a page (F7), on until switched off: power, turning shafts, pipes, belts, machines, gases, heat | [player-and-feel.md](player-and-feel.md) - Overlays: chosen on a page, on until switched off | in force |
-| draft | A dust storm jams the machines that have no roof | [bodies-and-orbits.md](bodies-and-orbits.md) - A dust storm jams the machines that have no roof | in force |
+| 0717 | A dust storm jams the machines that have no roof | [bodies-and-orbits.md](bodies-and-orbits.md) - A dust storm jams the machines that have no roof | in force |
