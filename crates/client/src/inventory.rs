@@ -3079,7 +3079,7 @@ impl App {
             return (asks..c.len()).find(room).or_else(|| (asks..c.len()).find(|k| c[*k].is_none())).map(|k| (Holder::Chest(*b), k as u16));
         }
         // clothes go onto their part, a pack or steam gear on the back, when it is bare (ADR 0298), on the screens that show it
-        if let Some(k) = items::worn_at(st.item).filter(|&k| (self.avatar.is_none() || k == items::WORN) && matches!(self.screen(), Screen::Inventory | Screen::Creative) && (h, i as usize) != (Holder::Ape, k) && self.inv[k].is_none()) {
+        if let Some(k) = self.worn_in(st.item).filter(|&k| matches!(self.screen(), Screen::Inventory | Screen::Creative) && (h, i as usize) != (Holder::Ape, k) && self.inv[k].is_none()) {
             return Some((Holder::Ape, k as u16));
         }
         let hot = (h, (i as usize) < items::HOTBAR) == (Holder::Ape, true);
@@ -4311,7 +4311,7 @@ impl App {
         edge(p, a, [1.0, 1.0, 1.0, 0.1]);
         let size = a[2] - 24.0;
         let (x, y) = (a[0] + 12.0, a[1] + (a[3] - size) / 2.0);
-        match (self.models.picture(engine::avatar::MODEL, 0), ITEMS.named(engine::avatar::PAD)) {
+        match (self.models.picture(engine::avatar::MODEL, 1), ITEMS.named(engine::avatar::PAD)) {
             (Some(fig), _) => fig.draw(&mut |x, y, w, h, c| p.rect(x, y, w, h, c, 0), x, y, size),
             (None, Some(i)) => self.look_of(p, Stack::new(i, 1), x, y, size, season),
             _ => {}

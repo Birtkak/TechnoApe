@@ -1853,7 +1853,7 @@ impl App {
             // off-screen films: what the hotbar holds of clothes and gear, put on
             "wear" => {
                 for k in 0..engine::items::HOTBAR {
-                    if let Some(to) = self.inv[k].and_then(|s| engine::items::worn_at(s.item)).filter(|&to| self.inv[to].is_none()) {
+                    if let Some(to) = self.inv[k].and_then(|s| self.worn_in(s.item)).filter(|&to| self.inv[to].is_none()) {
                         self.send_items((engine::items::Holder::Ape, k as u16), (engine::items::Holder::Ape, to as u16), 1);
                     }
                 }
@@ -3338,7 +3338,12 @@ impl App {
 
     /// The slot the thing in hand is worn in, if it is worn.
     fn wears_at(&self) -> Option<usize> {
-        self.inv.get(self.slot).copied().flatten().and_then(|s| engine::items::worn_at(s.item))
+        self.inv.get(self.slot).copied().flatten().and_then(|s| self.worn_in(s.item))
+    }
+
+    /// The slot `item` is worn in: through a player drone a pack alone, it has no body to dress.
+    pub(crate) fn worn_in(&self, item: u16) -> Option<usize> {
+        engine::items::worn_at(item).filter(|&k| self.avatar.is_none() || k == engine::items::WORN)
     }
 
     /// Whether the hand holds a food (an item whose row `feeds`, ADR 0210), in survival.
