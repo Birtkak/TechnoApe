@@ -1057,7 +1057,7 @@ large window, a telescope that maps the ores ahead) and pods that skip the wait.
   the flags. Block ids 3580 to 3589.
 Claude's defaults, for the developer to judge: every number in `data/voyage.toml` and `[fault]` in `data/dangers.toml`.
 
-### The engines are boosted on the way to another world ([draft, 2026-12-26])
+### The engines are boosted on the way to another world (ADR 0739, 2026-12-26)
 
 The developer, 2026-12-26: "We still dont really have anything to do during spaceflights untill i guess u got a whole arkship"; of six ideas they chose three, this one as "Balance heat
 and fuel at the helm. Do it well and you arrive much sooner; push too hard and something breaks".
