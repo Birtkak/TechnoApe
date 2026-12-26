@@ -234,6 +234,24 @@ pub(crate) fn server_addr(a: &str) -> String {
     if a.contains(':') { a.to_string() } else { format!("{a}:{}", net::DEFAULT_PORT) }
 }
 
+/// Where the waypoints of a server's world are kept on this computer: by its address, by the player's name (home is
+/// theirs alone) and by its seed, size and generation, so another world there begins with none and the old one's stay. shortcut: a world made again of
+/// the same three is taken for the old one.
+pub(crate) fn server_marks(addr: &str, name: &str, (seed, n, gen): (i32, i32, u8)) -> String {
+    let safe = |s: &str| s.to_lowercase().chars().map(|c| if c.is_alphanumeric() || c == '.' || c == '-' { c } else { '_' }).collect::<String>();
+    format!("saves/servers/{}-{}-{seed}-{n}-{gen}.waypoints", safe(&server_addr(addr)), safe(name))
+}
+
+#[test]
+fn a_servers_waypoints_have_a_file_a_world() {
+    let w = (10, 12288, 47);
+    assert_eq!(server_marks("Box", "Ape", w), format!("saves/servers/box_{}-ape-10-12288-47.waypoints", net::DEFAULT_PORT));
+    assert_eq!(server_marks("[fd7a::1]:7/..\\x", "a/b", (-1, 768, 0)), "saves/servers/_fd7a__1__7_.._x-a_b--1-768-0.waypoints");
+    for other in [server_marks("box", "ape", (10, 12288, 48)), server_marks("box", "ape", (10, 6144, 47)), server_marks("box", "eva", w), server_marks("tower", "ape", w)] {
+        assert_ne!(server_marks("box", "ape", w), other);
+    }
+}
+
 /// Every argument but `from`, which comes back as `to` (its address with the port), sorted.
 fn swap_arg(args: &HashMap<String, String>, from: &str, to: &str) -> Vec<String> {
     let mut v: Vec<String> = args.iter().filter(|(k, _)| *k != from).map(|(k, v)| format!("{k}={v}")).collect();

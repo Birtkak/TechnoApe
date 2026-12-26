@@ -945,8 +945,13 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, mut window: O
         Ok(s) => s,
         Err(next) => return Some((next, window)),
     };
-    // the waypoints live beside the save (shortcut: none without one, and none per remote server yet)
-    let waypoint_file = save_path.as_ref().map(|s| format!("{s}.waypoints"));
+    // the waypoints live beside the save; a remote server's world has a file of its own here (none without either)
+    let remote = args.0.get("connect").filter(|_| run == "play" && args.s("save", "") != "0").map(|a| menu::server_marks(a, &args.s("name", "player"), (seed, world.bodies[0].n, world.bodies[0].gen)));
+    if remote.is_some() {
+        // (one that cannot be made is told as the first waypoint is kept)
+        let _ = std::fs::create_dir_all("saves/servers");
+    }
+    let waypoint_file = save_path.as_ref().map(|s| format!("{s}.waypoints")).or(remote);
     // the server spawns players on the +y pole; the client starts its prediction there too
     let spawn = world.bodies[0].spawn_point();
     // run=sim stands at the spawn, among its players (sim.rs)

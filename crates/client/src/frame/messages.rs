@@ -837,7 +837,9 @@ impl App {
                 eprintln!("[technoape] {addr} answers again: joining");
                 // the same name the first join gave (`Hello`), and the tries used so far
                 let (name, used) = (self.args.s("name", "player"), self.rejoin_used + r.tries);
-                self.start_again(vec![format!("connect={addr}"), format!("name={name}"), format!("rejoin={used}")]);
+                // (and as before without files of its own, if it had none)
+                let bare = (self.args.s("save", "") == "0").then(|| "save=0".to_string());
+                self.start_again([format!("connect={addr}"), format!("name={name}"), format!("rejoin={used}")].into_iter().chain(bare).collect());
                 return false;
             }
         }
