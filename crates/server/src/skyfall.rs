@@ -15,7 +15,7 @@ const MOST_COMING: usize = 10;
 
 /// A shower being sent: whose, where they stood, when it was due, and its meteorites still to send. One a tick (`send_one`): each flight is foreseen on the
 /// tick thread, some 8 ms, and five at once would hold it up.
-pub(super) struct Shower {
+pub(crate) struct Shower {
     who: u32,
     body: usize,
     feet: DVec3,
@@ -23,8 +23,16 @@ pub(super) struct Shower {
     rocks: std::collections::VecDeque<engine::strikes::Rock>,
     /// How far from `feet` the nearest comes down, and where; and how many are sent.
     near: Option<(f64, DVec3)>,
-    sent: usize,
+    sent: Vec<Block>,
 }
+#[cfg(test)]
+impl Shower {
+    pub(super) fn at(who: u32, body: usize, feet: DVec3, begun: u64) -> Shower {
+        Shower { who, body, feet, begun, rocks: Default::default(), near: None, sent: Vec::new() }
+    }
+}
+/// Who else is told of a shower: whoever is within this many m of its walker, about as far as its rings are drawn (`client::strikes`).
+const TOLD_M: f64 = 160.0;
 
 /// A level 0 chunk's diagonal, 32 cells a side (`built_near`).
 const CHUNK_REACH: f64 = 56.0;
@@ -41,7 +49,7 @@ impl Server {
         let Some(k) = mf::due(self.seed, t0, t1, per) else { return };
         // (a slot passed over is not the asker's: a later fall is not told to them)
         let asker = self.fall_asker.take();
-        if self.meteors.len() >= 4 {
+        if self.home_meteors() >= 4 {
             return;
         }
         let keep = self.bases();
@@ -52,13 +60,13 @@ impl Server {
             let b = &self.world.bodies[0];
             let (c, top) = (b.centre, b.centre + f.dir * (b.radius + 3000.0));
             let under = c + f.dir * b.radius;
-            if !mf::clear(under, &keep) || self.built_near(under) {
+            if !mf::clear(under, &keep) || self.built_near(0, under, mf::CLEAR_M) {
                 continue;
             }
             let Some((hit, _)) = edit::aim(&self.world, top, -f.dir, 6000.0) else { continue };
             let p = self.world.block_centre(hit);
             // (a sea slows it to a sink on its floor, nothing found: falls on land alone are made)
-            if !mf::clear(p, &keep) || self.built_near(p) || self.world.fluid_surface(p + (p - c).normalize()).is_some() {
+            if !mf::clear(p, &keep) || self.built_near(0, p, mf::CLEAR_M) || self.world.fluid_surface(p + (p - c).normalize()).is_some() {
                 continue;
             }
             let (north, east) = mf::north_east((p - c).normalize());
@@ -103,6 +111,8 @@ impl Server {
         if self.warp > 1 {
             return;
         }
+        let tick = self.tick;
+        self.warned.retain(|w| w.1 > tick);
         self.send_one();
         for i in 0..self.clients.len() {
             let c = &self.clients[i];
@@ -115,7 +125,7 @@ impl Server {
             let low = (c.phys.pos - self.world.bodies[b].centre).length() - self.world.bodies[b].height((c.phys.pos - self.world.bodies[b].centre).normalize_or_zero()) < 30.0;
             if (out || asked) && low {
                 let (feet, rocks) = (c.phys.pos, row.shower(self.seed, id, k).into());
-                self.showering.push(Shower { who: id, body: b, feet, begun: self.tick, rocks, near: None, sent: 0 });
+                self.showering.push(Shower { who: id, body: b, feet, begun: self.tick, rocks, near: None, sent: Vec::new() });
             }
         }
     }
@@ -125,7 +135,8 @@ impl Server {
         let Some(mut s) = (!self.showering.is_empty()).then(|| self.showering.remove(0)) else { return };
         if let Some(rock) = s.rocks.pop_front() {
             if let Some(at) = (self.meteors.len() < MOST_COMING).then(|| self.drop_rock(&s, &rock)).flatten() {
-                s.sent += 1;
+                let (hit, at) = at;
+                s.sent.push(hit);
                 let far = at.distance(s.feet);
                 if s.near.is_none_or(|n| far < n.0) {
                     s.near = Some((far, at));
@@ -135,19 +146,26 @@ impl Server {
         if !s.rocks.is_empty() {
             return self.showering.insert(0, s);
         }
-        let (Some((_, at)), Some(cl)) = (s.near, self.clients.iter().find(|c| c.player.id == s.who)) else { return };
-        let (warn, feet) = (engine::strikes::STRIKES.warn_s, cl.phys.pos);
-        let title = format!("{} in {warn:.0} s", if s.sent > 1 { "Meteorites" } else { "Meteorite" });
-        let todo = if at.distance(feet) < 30.0 {
-            "Right where you are: get out of the red ring".to_string()
-        } else {
-            format!("{} of you: stay out of the red rings", mf::way(self.world.bodies[s.body].centre, feet, at))
-        };
-        cl.tell(Notice::new(Tone::Bad, "meteorite", title, todo));
+        let Some((_, at)) = s.near else { return };
+        let warn = engine::strikes::STRIKES.warn_s;
+        let title = format!("{} in {warn:.0} s", if s.sent.len() > 1 { "Meteorites" } else { "Meteorite" });
+        let mut told = Vec::new();
+        for cl in self.clients.iter().filter(|c| c.player.id == s.who || self.world.frame_at(c.phys.pos) == s.body && c.phys.pos.distance(s.feet) < TOLD_M) {
+            let feet = cl.phys.pos;
+            let todo = if at.distance(feet) < 30.0 {
+                "Right where you are: get out of the red ring".to_string()
+            } else {
+                format!("{} of you: stay out of the red rings", mf::way(self.world.bodies[s.body].centre, feet, at))
+            };
+            cl.tell(Notice::new(Tone::Bad, "meteorite", title.clone(), todo));
+            told.push(cl.player.id);
+        }
+        let ends = s.begun + ((warn + 90.0) * TICK_HZ) as u64;
+        self.warned.extend(s.sent.iter().map(|&hit| (hit, ends, told.clone())));
     }
 
     /// Meteorite `r` of shower `s` sent down, and where it will land; None when that place is not clear.
-    fn drop_rock(&mut self, s: &Shower, r: &engine::strikes::Rock) -> Option<DVec3> {
+    pub(super) fn drop_rock(&mut self, s: &Shower, r: &engine::strikes::Rock) -> Option<(Block, DVec3)> {
         let p = &*engine::strikes::STRIKES;
         let body = self.world.bodies[s.body].clone();
         let up = (s.feet - body.centre).normalize();
@@ -164,37 +182,58 @@ impl Server {
         let g = self.world.gravity(at).length().max(0.1);
         let strike = r.strike(g, engine::impact::ground_strength(&self.world, hit), body.radius);
         let secs = p.warn_s + r.after - (self.tick - s.begun) as f64 / TICK_HZ;
-        let (hit, ..) = self.launch_meteor(hit, n * cos + e * sin, strike, secs).ok()?;
+        let (hit, .., flies) = self.launch_meteor(hit, n * cos + e * sin, strike, secs).ok()?;
         let at = self.world.block_centre(hit);
-        // (what it really meets, a hill on its way, is asked again)
-        if !self.untouched(s.body, at, p.clear_m) {
+        // (what it really meets, a hill on its way, is asked again; and none comes sooner than was told)
+        if flies < secs - 1.0 || !self.untouched(s.body, at, p.clear_m) {
             self.meteors.pop();
             self.events.pop();
             return None;
         }
         self.quiet.push((hit, self.tick + ((secs + 90.0) * TICK_HZ) as u64));
-        Some(at)
+        Some((hit, at))
     }
 
-    /// Whether nothing built, dug or parked is within `clear` m of `p` on body `b`: any cell not as the world made it counts.
+    /// Whether nothing built, dug, parked or dropped is within `clear` m of `p` on body `b`: any cell not as the world made it counts.
     fn untouched(&self, b: usize, p: DVec3, clear: f64) -> bool {
         let at = |face: u8, pos: glam::IVec3| self.world.block_centre(Block { body: b as u16, face, pos });
-        let parked = self.world.rigid.list.iter().filter(|r| r.loose.is_none() && !r.debris).map(|r| r.pos).chain(self.rovers.list.iter().filter(|r| r.seats.iter().all(Option::is_none)).map(|r| r.at.pos));
-        // (a ship's middle, and half a huge one's length)
-        parked.into_iter().all(|q| q.distance(p) > clear + 30.0)
+        self.none_parked(p, clear)
             && self.world.edits.iter().filter(|(k, _)| k.body as usize == b).all(|(k, m)| {
                 m.keys().next().is_none_or(|q| at(k.face, *q).distance(p) > clear + CHUNK_REACH) || m.keys().all(|q| at(k.face, *q).distance(p) > clear)
             })
     }
 
+    /// Whether no ship, empty rover or dropped thing is within `clear` m of `p` (a ship's middle, and half a huge one's length more).
+    fn none_parked(&self, p: DVec3, clear: f64) -> bool {
+        self.world.rigid.list.iter().filter(|r| !r.debris).all(|r| r.pos.distance(p) > clear + if r.loose.is_none() { 30.0 } else { 0.0 })
+            && self.rovers.list.iter().filter(|r| r.seats.iter().all(Option::is_none)).all(|r| r.at.pos.distance(p) > clear)
+    }
+
+    /// Whether a shower's meteorite about to strike at `hit` must not: something was put down, parked or dropped near there while it flew. (The ground other
+    /// ones of its shower dug does not count.)
+    pub(super) fn spared(&self, hit: Block) -> bool {
+        let (p, clear) = (self.world.block_centre(hit), engine::strikes::STRIKES.clear_m);
+        hit.body != 0 && self.quiet_at(hit) && (!self.none_parked(p, clear) || self.built_near(hit.body, p, clear))
+    }
+
+    /// The meteorites on their way to the home.
+    pub(super) fn home_meteors(&self) -> usize {
+        self.meteors.iter().filter(|m| m.0.body == 0).count()
+    }
+
     /// A meteorite struck a world without air at `mid`, its crater `radius` m in radius: whoever stands near is hurt by what it flings, unless a roof
-    /// keeps it off; in the crater itself nobody lives.
-    pub(super) fn struck_near(&mut self, body: usize, mid: DVec3, radius: f64) {
+    /// or rock keeps it off; in the crater itself nobody lives.
+    /// `told`: whom its shower was told to; nobody else is hurt (who came in, or joined, while it flew never saw its ring). None: one sent by `/meteor`.
+    pub(super) fn struck_near(&mut self, body: usize, mid: DVec3, radius: f64, told: Option<&[u32]>) {
         for k in 0..self.clients.len() {
             let c = &mut self.clients[k];
             let far = c.phys.pos.distance(mid);
             let harm = engine::strikes::harm(far, radius);
-            if harm == 0 || c.creative || c.spectator || c.avatar.is_some() || c.aboard.is_some() || c.vitals.dead.is_some() || self.world.frame_at(c.phys.pos) != body || far > radius && c.shade[1] <= 0.2 {
+            if harm == 0 || c.creative || c.spectator || c.avatar.is_some() || c.aboard.is_some() || c.vitals.dead.is_some() || self.world.frame_at(c.phys.pos) != body || told.is_some_and(|t| !t.contains(&c.player.id)) {
+                continue;
+            }
+            // (a crater's bowl is 0.4 of its radius deep: rock over the head holds outside it)
+            if c.shade[1] <= 0.2 && far > radius * 0.6 {
                 continue;
             }
             let name = if c.player.name.is_empty() { "?".to_string() } else { c.player.name.clone() };
@@ -217,16 +256,16 @@ impl Server {
         homes.chain(kept).filter(|b| b.body == 0).map(|b| self.world.block_centre(b)).collect()
     }
 
-    /// Whether a block was put within `CLEAR_M` of `p` on the home: a chunk is looked through only when a cell lies
-    /// within `CLEAR_M` and `CHUNK_REACH`. A put block is one a recipe or work makes; ejecta and hand-moved ground are
+    /// Whether a block was put within `clear` m of `p` on body `body`: a chunk is looked through only when a cell lies
+    /// within `clear` and `CHUNK_REACH`. A put block is one a recipe or work makes; ejecta and hand-moved ground are
     /// not. shortcut: a base of dug ground and laid stone is not seen.
-    fn built_near(&self, p: DVec3) -> bool {
-        let at = |face: u8, pos: glam::IVec3| self.world.block_centre(Block { body: 0, face, pos });
+    fn built_near(&self, body: u16, p: DVec3, clear: f64) -> bool {
+        let at = |face: u8, pos: glam::IVec3| self.world.block_centre(Block { body, face, pos });
         // (a block a recipe or a work makes: the ground's own kinds, a crater's rock, rubble and iron, are not)
         let made = |v: u16| BLOCKS.solid(v) && (engine::recipes::RECIPES.making(v).is_some() || engine::recipes::RECIPES.work_making(v).is_some());
-        (self.world.edits.iter().filter(|(k, _)| k.body == 0)).any(|(k, m)| {
-            m.keys().next().is_some_and(|q| at(k.face, *q).distance(p) <= mf::CLEAR_M + CHUNK_REACH)
-                && m.iter().any(|(q, &v)| made(v) && at(k.face, *q).distance(p) <= mf::CLEAR_M)
+        (self.world.edits.iter().filter(|(k, _)| k.body == body)).any(|(k, m)| {
+            m.keys().next().is_some_and(|q| at(k.face, *q).distance(p) <= clear + CHUNK_REACH)
+                && m.iter().any(|(q, &v)| made(v) && at(k.face, *q).distance(p) <= clear)
         })
     }
 

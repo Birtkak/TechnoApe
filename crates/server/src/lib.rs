@@ -745,6 +745,8 @@ pub struct Server {
     shower_asker: Option<u32>,
     /// The showers being sent (`skyfall::Shower`).
     showering: Vec<skyfall::Shower>,
+    /// The showers' meteorites on their way: where each strikes, the tick it is forgotten, and whom it was told to.
+    warned: Vec<(Block, u64, Vec<u32>)>,
     /// The falls on their way or forming, by the cell they were foreseen to strike, and the tick they are forgotten:
     /// their numbers are not said to everyone (`quiet_at`); who saw one is told where it fell (`tell_fall`).
     quiet: Vec<(Block, u64)>,

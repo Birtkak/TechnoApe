@@ -627,7 +627,7 @@ fn an_ape_is_told_a_landing_done_once_it_is_there() {
         (c.phys.pos, c.phys.vel) = (up(&s.world, ground, 3.0), DVec3::ZERO);
     }
     wait(&mut s, 1.1);
-    assert_eq!(told(&links[0]), ["luna-landing"]);
+    assert_eq!(told(&links[0]), ["luna-landing", "falling-rocks"]);
     assert!(told(&links[1]).is_empty(), "a builder's flight ticks nothing");
 }
 

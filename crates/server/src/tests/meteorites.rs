@@ -825,9 +825,51 @@ fn a_shower_is_told_ahead_and_kills_who_stays() {
         let (mut s, _l, b) = walker_on("Callisto");
         let hit = s.world.air_over_ground(b, DVec3::new(0.3, 0.8, 0.52).normalize());
         let mid = s.world.block_centre(hit) - phys::up(&s.world, s.world.block_centre(hit)) * off;
-        s.struck_near(b, mid, 5.0);
+        let me = s.clients[0].player.id;
+        s.struck_near(b, mid, 5.0, Some(&[me + 1]));
+        assert!(s.clients[0].vitals.dead.is_none(), "nobody told them");
+        s.struck_near(b, mid, 5.0, Some(&[me]));
         assert_eq!(s.clients[0].vitals.dead.is_some(), dies, "{off} m off");
     }
+}
+
+/// On every world that has showers, north and south, each meteorite flies as long as was told: a small moon's sphere ends a few km out, within its flight.
+#[test]
+fn every_shower_keeps_its_warning() {
+    let (mut s, _l, _) = walker_on("Callisto");
+    let id = s.clients[0].player.id;
+    for b in 1..s.world.bodies.len() {
+        let name = s.world.bodies[b].name.clone();
+        let Some(row) = engine::strikes::row(&name) else { continue };
+        for d in [DVec3::new(0.3, 0.8, 0.52), DVec3::new(0.3, -0.2, -0.9), DVec3::new(-0.5, 0.1, 0.9)] {
+            stand(&mut s, b, d.normalize());
+            (s.meteors.clear(), s.quiet.clear(), s.world.rigid.list.clear());
+            let (feet, rocks) = (s.clients[0].phys.pos, (0..3).flat_map(|k| row.shower(5, id, k)).collect::<Vec<_>>());
+            let mut n = 0;
+            for r in &rocks {
+                let sh = skyfall::Shower::at(id, b, feet, s.tick);
+                let Some((hit, _)) = s.drop_rock(&sh, r) else { continue };
+                let (_, _, due) = s.meteors.pop().unwrap();
+                let secs = (due - s.tick) as f64 / TICK_HZ;
+                assert!((secs - engine::strikes::STRIKES.warn_s - r.after).abs() < 1.5, "{name} {hit:?}: {secs} s");
+                n += 1;
+            }
+            assert!(n * 2 >= rocks.len(), "{name} {d}: {n} of {} come down", rocks.len());
+        }
+    }
+}
+
+/// One flying is called off when a wall is put where it lands; by whoever did.
+#[test]
+fn a_shower_goes_by_what_was_put_there_since() {
+    let (mut s, _l, b) = walker_on("Callisto");
+    let id = s.clients[0].player.id;
+    let row = engine::strikes::row("Callisto").unwrap();
+    let sh = skyfall::Shower::at(id, b, s.clients[0].phys.pos, s.tick);
+    let (hit, _) = (0..9).flat_map(|k| row.shower(5, id, k)).find_map(|r| s.drop_rock(&sh, &r)).unwrap();
+    assert!(!s.spared(hit));
+    s.world.set_block(Block { pos: hit.pos + glam::IVec3::new(9, 0, 1), ..hit }, BLOCKS.id("workbench"));
+    assert!(s.spared(hit));
 }
 
 /// None comes near what somebody built, dug or parked, however often it is asked for; and none to who is under a roof or on a world with air.

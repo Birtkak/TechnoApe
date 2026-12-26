@@ -603,19 +603,22 @@ mod tests {
             let i = crate::bodies::find(&r.body).unwrap();
             let map = BODIES[i].bake.as_ref().unwrap().get_at(1, crate::bodies::columns(i, 6144), crate::world::GENERATION);
             let rad = radius(&map);
-            let v = on(&r.body, &map, crate::world::LIVELY);
-            println!("{}: {:?}", r.body, v.iter().map(|v| (v.kind, v.reach, (v.dir * 1000.0).round())).collect::<Vec<_>>());
-            let kinds = |f: fn(&Vent) -> bool| v.iter().filter(|v| f(v)).count();
-            let (slips, cracks) = (kinds(|v| matches!(v.kind, Kind::Slips(_))), kinds(|v| matches!(v.kind, Kind::Cracks(_))));
-            assert!(slips <= r.slips && cracks <= r.cracks && slips + cracks > (r.slips + r.cracks) / 2, "{}: {slips} and {cracks}", r.body);
-            assert_eq!(v, on(&r.body, &map, crate::world::LIVELY));
-            assert_eq!(on(&r.body, &map, crate::world::LIVELY - 1), of(&map, 40), "an older world has its vents alone");
-            for (k, a) in v.iter().enumerate() {
-                assert!(v[..k].iter().all(|b| b.far(a.dir, rad) > a.reach + b.reach));
-                let e = a.eruption(1, k, 3.5 * a.every());
-                assert!(a.kind == Kind::Lava || !e.collapse && e.sheet(a, SPREADS).is_none(), "no lava comes of it");
-                let pits: Vec<Scar> = (0..a.pits()).map(|n| a.pit(1, k, n, rad)).collect();
-                assert!(pits.iter().enumerate().all(|(n, p)| a.far(p.dir, rad) + p.radius < a.reach && !pits[..n].contains(p)), "{:?}", a);
+            for (gen, more) in [(crate::world::LIVELY, [0, 0]), (crate::world::HARSH, r.more)] {
+                let most = [r.slips + more[0], r.cracks + more[1]];
+                let v = on(&r.body, &map, gen);
+                println!("{}: {:?}", r.body, v.iter().map(|v| (v.kind, v.reach, (v.dir * 1000.0).round())).collect::<Vec<_>>());
+                let kinds = |f: fn(&Vent) -> bool| v.iter().filter(|v| f(v)).count();
+                let (slips, cracks) = (kinds(|v| matches!(v.kind, Kind::Slips(_))), kinds(|v| matches!(v.kind, Kind::Cracks(_))));
+                assert!(slips <= most[0] && cracks <= most[1] && slips + cracks > (most[0] + most[1]) / 2, "{}: {slips} and {cracks}", r.body);
+                assert_eq!(v, on(&r.body, &map, gen));
+                assert_eq!(on(&r.body, &map, crate::world::LIVELY - 1), of(&map, 40), "an older world has its vents alone");
+                for (k, a) in v.iter().enumerate() {
+                    assert!(v[..k].iter().all(|b| b.far(a.dir, rad) > a.reach + b.reach));
+                    let e = a.eruption(1, k, 3.5 * a.every());
+                    assert!(a.kind == Kind::Lava || !e.collapse && e.sheet(a, SPREADS).is_none(), "no lava comes of it");
+                    let pits: Vec<Scar> = (0..a.pits()).map(|n| a.pit(1, k, n, rad)).collect();
+                    assert!(pits.iter().enumerate().all(|(n, p)| a.far(p.dir, rad) + p.radius < a.reach && !pits[..n].contains(p)), "{:?}", a);
+                }
             }
         }
         assert!(crate::quakes::row("Terra").is_some_and(|r| r.slips + r.cracks == 0), "nothing at home is ever harmed");

@@ -158,6 +158,7 @@ impl Server {
             shower_t: None,
             shower_asker: None,
             showering: Vec::new(),
+            warned: Vec::new(),
             quiet: Vec::new(),
             fall_asker: None,
             flying: Vec::new(),

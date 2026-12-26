@@ -441,7 +441,8 @@ impl Server {
             }
         }
         if block.is_none() && self.world.rows.get(hit.body as usize).is_some_and(|r| engine::strikes::row(&r.name).is_some()) {
-            self.struck_near(hit.body as usize, mid, c.radius);
+            let told = self.warned.iter().find(|w| w.0 == hit).map(|w| w.2.clone()).or_else(|| self.quiet_at(hit).then(Vec::new));
+            self.struck_near(hit.body as usize, mid, c.radius, told.as_deref());
         }
         self.events.push(Event::Impact { at: hit, radius: c.radius as f32, joules: engine::impact::energy(s) as f32 });
         // its dust goes up as it strikes, not once its crater has formed (ADR 0339)
@@ -1409,7 +1410,7 @@ usage: /timewarp <1 to {MAX_WARP}|up|down>"),
                 if !c.creative && !c.spectator {
                     return "/meteor is a playtest's: /playmode creative or spectator first".into();
                 }
-                if self.meteors.len() >= 4 {
+                if self.home_meteors() >= 4 {
                     return "already 4 meteorites on their way".into();
                 }
                 let ahead = w.get(1).is_some_and(|s| s.eq_ignore_ascii_case("ahead"));
