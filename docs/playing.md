@@ -108,7 +108,7 @@ Moved out of CLAUDE.md (principle 15) so a feature's keys do not touch the file 
   unharmed. Off-screen: `/give player drone`, `/give robot station`, `/give drone console`.
 - The rover (ADR 0627, Space Age): put it down with the place button where three by two blocks are free, right click to get in; a friend takes the other
   seat. The walk keys drive, jump brakes, left click is its lamps, crouch gets out, F5 shows it from outside. The keys of whatever you drive, fly or steer stand at the left while you do. Right click on the crate on its back
-  opens it (27 slots); left click takes the rover up when the crate is empty. It drives up one block, not two. 12 km on a full battery (over the hotbar stand how far it still goes and how fast it drives); its roof fills that in
+  opens it (27 slots); left click takes the rover up when the crate is empty. It drives up one block, not two. On the smallest moons (Phobos, Deimos, Nereid) it goes slower, for at full speed it would leave the ground for good. 12 km on a full battery (over the hotbar stand how far it still goes and how fast it drives); its roof fills that in
   the sun, a `rover charger` (2 kW by wire) within 5 m in a minute and a half, and an empty one still crawls. Park it in a ship's cabin to take it along. It is solid: nobody walks
   through it, another rover stops it, and from 4 m/s on it throws who is in its way (a friend is not hurt, an animal is). Players and animals shoulder each other aside softly, so a friend in a doorway never holds you up
   and nobody is pushed off an edge.

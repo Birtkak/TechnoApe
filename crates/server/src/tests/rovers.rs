@@ -324,6 +324,55 @@ fn cost_of_rovers() {
     drop(l);
 }
 
+/// With a block put over its middle its driver still gets out from under it, by the server's word too.
+#[test]
+fn a_rover_gets_out_from_under_a_block() {
+    let (mut s, l, mid) = floor(1);
+    assert!(s.put_rover(0, under(mid)));
+    let id = s.rovers.list[0].id;
+    l[0].send(ToServer::Rover(Order::Ride(id)));
+    run(&mut s, 0.5);
+    let r = s.rovers.list[0].at;
+    let over = s.world.block_at(r.pos + phys::up(&s.world, r.pos) * 1.5);
+    s.world.set_block(over, BLOCKS.id("stone"));
+    let put = s.rovers.list[0].put;
+    let at = drive(&mut s, &l[0], id, r, GO, 1.0);
+    let r2 = s.rovers.list[0].at;
+    assert!(s.rovers.list[0].put == put && r2.pos.distance(at.pos) < 0.01 && r2.pos.distance(r.pos) > 0.7, "{:.2} m", r2.pos.distance(r.pos));
+}
+
+/// A driver's word that it goes up through the air is not taken, however it is told: steadily, slowly, faster and faster, or along a wall.
+#[test]
+fn a_rover_does_not_fly() {
+    for (first, more, wall) in [(0.06, 0.0, false), (0.06, 0.05, false), (0.04, 0.0, false), (0.4, 0.0, true), (0.39, -0.004, false)] {
+        let (mut s, l, mid) = floor(1);
+        assert!(s.put_rover(0, under(mid)));
+        let id = s.rovers.list[0].id;
+        l[0].send(ToServer::Rover(Order::Ride(id)));
+        s.tick();
+        let up = phys::up(&s.world, s.rovers.list[0].at.pos);
+        let from = s.rovers.list[0].at.pos;
+        let ahead = s.rovers.list[0].at.fwd;
+        if wall {
+            for (a, h) in (-3..=3).flat_map(|a| (0..40).map(move |h| (a, h))) {
+                let at = from + ahead * 3.2 + ahead.cross(up) * a as f64 + up * (h as f64 + 0.5);
+                let b = s.world.block_at(at);
+                s.world.set_block(b, BLOCKS.id("stone"));
+            }
+        }
+        let (mut climb, mut top) = (first, 0.0f64);
+        for _ in 0..200 {
+            let r = s.rovers.list[0].at;
+            let at = Drive { pos: r.pos + r.fwd * if wall { (1.2 - (r.pos - from).dot(ahead)).clamp(0.0, 0.3) } else { 0.3 } + up * climb, vel: r.fwd * 15.0 + up * 100.0, on: false, ..r };
+            climb += more;
+            l[0].send(ToServer::Rover(Order::Drive { id, at, lamp: false, up: false }));
+            s.tick();
+            top = top.max((s.rovers.list[0].at.pos - from).dot(up));
+        }
+        assert!(top < 4.5, "it got {top:.1} m up, {first} m a tick, wall {wall}");
+    }
+}
+
 fn rover_file(id: u32, at: Drive) -> crate::rovers::RoverFile {
     crate::rovers::RoverFile { id, at, battery: 5000.0, lamp: false, aboard: None, rack: vec![] }
 }
