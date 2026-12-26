@@ -378,6 +378,87 @@ fn a_mine_left_behind_works_on() {
     assert!(bad.is_empty(), "{bad:?}");
 }
 
+/// Robots at work on every world at once with nobody there (a charged station, chests, a glass wall laid out): they build the wall and bring what a request chest asks for, a save and a
+/// restart halfway lose nothing, a block of the wall lost to nobody's hand is built again, and all of them lie in their station at the end. WORLDS_N, WORLDS_SEED and WORLDS_ONLY as above.
+#[test]
+fn robots_work_on_every_world_with_nobody_there() {
+    use super::robots::put;
+    use crate::robots::{Plan, Want};
+    let ask = |k: &str, or: i32| std::env::var(k).ok().and_then(|v| v.parse().ok()).unwrap_or(or);
+    let only = std::env::var("WORLDS_ONLY").unwrap_or_default();
+    let (mut s, _c) = sky(ask("WORLDS_N", 1536), ask("WORLDS_SEED", 1));
+    let glass = BLOCKS.id("glass");
+    let home = s.clients[0].phys.pos;
+    let mut yards: Vec<(String, Vec<Block>)> = Vec::new();
+    for i in 1..s.world.bodies.len() {
+        let name = s.world.bodies[i].name.clone();
+        if s.world.bodies[i].gas || !only.is_empty() && !only.split(',').any(|o| o == name) {
+            continue;
+        }
+        bring(&mut s, i);
+        let g = place(&s, i, false);
+        // (all of it on one side of the grid: the smallest moons are a few dozen blocks wide)
+        let last = s.world.bodies[i].n - 11;
+        let at = Block { pos: glam::IVec3::new(g.pos.x.min(last), g.pos.y.min(last), g.pos.z + 6), ..g };
+        s.put(0, s.world.block_centre(at), DVec3::X);
+        // (where the ground rises into it)
+        (0..10 * 10 * 4).for_each(|k| s.world.set_block(Block { pos: at.pos + glam::IVec3::new(k % 10, k / 10 % 10, k / 100), ..at }, AIR));
+        let on = set_up(&mut s, at, &[(0, 0, 0, "robot station"), (1, 0, 0, "electric flywheel"), (6, 0, 0, "supply chest"), (6, 4, 0, "storage chest"), (2, 9, 0, "request chest")]);
+        let edits: Vec<(Block, u16)> = on.iter().map(|b| (*b, s.world.block(*b))).collect();
+        s.note_robots(&edits);
+        put(&mut s, on[0], 0, "cargo robot", 2);
+        put(&mut s, on[0], 1, "builder robot", 2);
+        put(&mut s, on[2], 0, "iron ingot", 64);
+        put(&mut s, on[2], 1, "glass", 20);
+        put(&mut s, on[4], 0, "iron ingot", 1);
+        let cells: Vec<_> = (0..12).map(|k| ([0, k % 4, k / 4], Want { block: glass, choice: None })).collect();
+        s.bots.drawn_as(i as u64, Plan { cells, look: 0 });
+        let said = s.lay_out(Block { pos: at.pos + glam::IVec3::new(9, 0, -1), ..at }, i as u64, 0);
+        assert!(said.starts_with("Laid out: 12"), "{name}: {said}");
+        assert!(on.iter().all(|b| s.world.block(*b) != AIR), "{name}: {} blocks wide", s.world.bodies[i].n);
+        yards.push((name, on));
+    }
+    s.put(0, home, DVec3::X);
+    // (on the first robots' way)
+    wait(&mut s, 4.0);
+    let save = Save::from_bytes(&s.snapshot().to_bytes()).unwrap();
+    let flying = s.robots_line("");
+    drop(s);
+    let mut s = Server::from_save(save, channel().1);
+    let t0 = std::time::Instant::now();
+    while !yards.iter().all(|m| s.world.loaded(m.1[0].body as usize)) && t0.elapsed().as_secs() < 100 {
+        s.tick();
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    }
+    println!("saved with {flying}; after it {}", s.robots_line(""));
+    let wall = |on: &[Block], k: i32| Block { pos: on[0].pos + glam::IVec3::new(9, k % 4, k / 4), ..on[0] };
+    let n = |s: &Server, b: Block, item: &str| in_chest(s, b).iter().filter(|t| t.0 == item).map(|t| t.1 as u32).sum::<u32>();
+    let state = |s: &Server| -> Vec<[u32; 6]> {
+        yards.iter().map(|(_, on)| [(0..12).filter(|k| s.world.block(wall(on, *k)) == glass).count() as u32, n(s, on[4], "iron ingot"), n(s, on[2], "iron ingot") + n(s, on[3], "iron ingot"), n(s, on[2], "glass") + n(s, on[3], "glass"), n(s, on[0], "cargo robot"), n(s, on[0], "builder robot")]).collect()
+    };
+    let mut bad = Vec::new();
+    for (round, panes) in [("built", 8), ("mended", 7)] {
+        let want = [12, 65, 0, panes, 2, 2];
+        s.restore_charges(&yards.iter().map(|y| (y.1[1], 9.0e6)).collect::<Vec<_>>());
+        let mut t = 0;
+        while state(&s).iter().any(|x| *x != want) && t < 120 {
+            wait(&mut s, 1.0);
+            t += 1;
+        }
+        println!("{round} after {t} s");
+        for ((name, on), x) in yards.iter().zip(state(&s)) {
+            if x != want {
+                println!("  !! {name}, {round}: {x:?}, not {want:?}; loaded {}, power {}", s.world.loaded(on[0].body as usize), s.elec.share(key(on[0])));
+                bad.push(format!("{name} {round}"));
+            }
+            s.world.set_block(wall(on, 5), AIR);
+            s.events.push(Event::Edit { at: wall(on, 5), was: glass, now: AIR, by: None });
+        }
+        s.tick();
+    }
+    assert!(bad.is_empty(), "{bad:?}");
+}
+
 /// At Mercury's noon a furnace in the open is too hot to work, and stays stopped: it does not start again for every other second. Under a roof it works.
 #[test]
 fn a_machine_in_the_open_at_mercurys_noon_stays_stopped() {
