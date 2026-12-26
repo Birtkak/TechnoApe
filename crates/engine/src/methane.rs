@@ -49,7 +49,7 @@ pub fn rain(w: &World, p: DVec3) -> f64 {
         return 0.0;
     }
     // (the storm that fills a valley, `floods`, over the showers)
-    shower(w.bodies[0].baked_seed().unwrap_or(0), r.normalize(), b.radius, w.time).max(w.flood_rain(w.frame_at(p), r.normalize()))
+    shower(w.bodies[0].baked_seed().unwrap_or(0), r.normalize(), b.radius, w.time).max(w.flood_rain(w.frame_at(p), r.normalize())).max(crate::hurricane::rain(w, p))
 }
 
 #[cfg(test)]
