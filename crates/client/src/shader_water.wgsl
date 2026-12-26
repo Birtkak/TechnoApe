@@ -356,7 +356,7 @@ fn water_vert(vi: u32) -> WOut {
     let bi = ((q.info >> 3u) & 15u) | ((u32(q.j) >> 24u) << 4u);
     let qj = f32(u32(q.j) & 0xffffffu);
     // the part of its column it covers (water.rs `WQuad`), in i's top byte
-    let part = u32(q.i) >> 24u;
+    let part = (u32(q.i) >> 24u) & 7u;
     let qi = f32(u32(q.i) & 0xffffffu);
     let b = g.bodies[bi];
     let kind = (q.info >> 7u) & 7u;
@@ -438,6 +438,8 @@ fn water_vert(vi: u32) -> WOut {
         o.gflow = unpack2x16snorm(q.flow[c]) * 4.0;
         o.side |= 16u;
     }
+    // in under a roof (water.rs `ROOFED`), with ray tracing off: as a cave's own water (`sky_over` asks the rays else)
+    if (glow == 0u && (u32(q.i) & 0x08000000u) != 0u && (g.opt.x & 64u) != 0u) { o.side |= 128u; }
     if (!top && q.flow[0] == 0u) { o.side |= 32u; }
     return o;
 }
@@ -637,7 +639,8 @@ fn roofed(i: WOut, l: Light, n: vec3f) -> Light {
 // chance, so the dark comes on texel by texel from the rim inwards and no line shows. Half the sky, as at a wide roof's rim, is
 // still the whole of it. All water alike, near by (a river, a lake and stored water lie side by side); a cave's at any
 // distance, the rest far off as under the open sky, which saves its rays. A crown's leaves are no roof
-// shortcut: with ray tracing off, water under a roof still mirrors the sky; mark it as the cave's own is when it shows
+// shortcut: with ray tracing off a roof is known over stored water alone (`vs_water`), in whole blocks; a river that was never
+// touched still mirrors the sky under one
 const ROOF_REACH: f32 = 120.0; // m
 fn sky_over(i: WOut, l: Light, foot: f32) -> f32 {
     let cave = (i.side & 128u) != 0u;

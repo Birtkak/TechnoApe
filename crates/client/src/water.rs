@@ -11,7 +11,7 @@ use engine::world::{FxMap, World};
 /// | a glowing fluid's light << 10 (`glow`)
 /// (0 the top, 1..=4 a side toward -i, +i, -j, +j), the time its move starts, and its heights in layers
 /// before and after: a top's corners (0,0) (1,0) (1,1) (0,1); a side's top and bottom at its two ends. i's top byte is
-/// the part of the column it covers: 0 all of it, a top's quarter 1..=4 (+i first), a side's half 1..=2. `slope` is the
+/// the part of the column it covers: 0 all of it, a top's quarter 1..=4 (+i first), a side's half 1..=2; and `ROOFED`. `slope` is the
 /// surface's slope at a top's corners, layers a column along i and j, and `flow` the water's speed there along them, m/s
 /// (both `pack`ed), smooth from column to column.
 #[repr(C)]
@@ -42,6 +42,9 @@ pub(crate) const fn info(face: u8, body: u16, kind: u32) -> u32 {
 pub(crate) const fn col_j(j: i32, body: u16) -> i32 {
     j | ((body >> 4) as i32) << 24
 }
+
+/// In the part of the column a quad covers (`WQuad`): the water lies in under a roof, so it mirrors no sky.
+const ROOFED: i32 = 8;
 
 /// A water quad's kind (`info`'s bits 7..10) that is a far tile's coarse cell: a flat top FAR_CELL columns a side.
 const FAR: u32 = 5;
@@ -261,6 +264,18 @@ impl WaterMesh {
         world.water.wet(t) || self.falls.contains_key(&t) && !self.far.contains_key(&t) || self.lava.as_ref().is_some_and(|l| l.binary_search(&t).is_ok())
     }
 
+    /// Whether the water of column `c` lies in under a roof: a ceiling over it and over the water two columns off all round, as
+    /// what stands under a bridge or at a hall's mouth has the sky's light yet. A crown's leaves are no roof.
+    fn roofed(&self, world: &World, c: Col) -> bool {
+        let under = |c: Col| {
+            self.surf.get(&c).is_none_or(|s| {
+                let soft = || engine::blocks::BLOCKS.get(world.block(engine::world::Block { body: c.body(), face: c.face(), pos: glam::IVec3::new(c.i(), c.j(), s.4 as i32) })).is_some_and(|d| d.soft);
+                s.4 != f32::MAX && !soft()
+            })
+        };
+        under(c) && [(-2, 0), (2, 0), (0, -2), (0, 2), (-2, -2), (2, 2), (-2, 2), (2, -2)].iter().all(|(di, dj)| c.i() + di < 0 || c.j() + dj < 0 || under(Col::new(c.body(), c.face(), c.i() + di, c.j() + dj)))
+    }
+
     fn mesh(&self, world: &World, t: Col, memo: &Memo, now: f32) -> Vec<WQuad> {
         let slot = crate::gpu::gpu_body(t.body());
         let info = info(t.face(), slot, 0);
@@ -283,7 +298,8 @@ impl WaterMesh {
             }
             let Some(w) = near.wet(x, y, 1) else { continue };
             let info = info | if self.falls.contains_key(&t) && world.water.column(c).is_none() { 0 } else { glow(world, &g, c) };
-            let quad = |part: i32, kind: u32, prev, cur, slope, flow| WQuad { i: i | part << 24, j: col_j(j, slot), info: info | kind << 7, t0: now, prev, cur, slope, flow };
+            let roof = if self.roofed(world, c) { ROOFED } else { 0 };
+            let quad = |part: i32, kind: u32, prev, cur, slope, flow| WQuad { i: i | (part | roof) << 24, j: col_j(j, slot), info: info | kind << 7, t0: now, prev, cur, slope, flow };
             if near.level(x, y) {
                 out.push(quad(0, 0, [w.0; 4], [w.0; 4], [0; 4], [0; 4]));
                 continue;
@@ -647,7 +663,7 @@ impl WaterMesh {
                 _ => (0.0, 1.0, 1.0, 0.0),
             };
             // (a half of the edge, `WQuad`)
-            let along = ((q.i >> 24) as f64 - 1.0 + rnd().0 as f64) * 0.5;
+            let along = ((q.i >> 24 & 7) as f64 - 1.0 + rnd().0 as f64) * 0.5;
             let (u, v) = ((q.i & 0xff_ffff) as f64 + 0.5 + out_u * 0.5 + edge_u * (along - 0.5), (q.j & 0xff_ffff) as f64 + 0.5 + out_v * 0.5 + edge_v * (along - 0.5));
             let up = b.dir(face, u, v);
             let out = (b.dir(face, u + out_u * 0.01, v + out_v * 0.01) - up).normalize();
@@ -928,6 +944,30 @@ mod tests {
         m.update(&w, &[c.tile()], 2.0);
         let side = m.all.iter().find(|q| q.info >> 7 & 7 == 2).expect("a side toward the lower tunnel");
         assert_eq!(side.cur[2], (floor - 14) as f32);
+    }
+
+    /// Water a player dug into in a cave, or built a roof over, mirrored the blue sky with ray tracing off: its quads say that a
+    /// roof is over it. Not those at the rim, nor what lies under a plank bridge.
+    #[test]
+    fn water_in_under_a_roof_says_so() {
+        let mut w = World::new(256, 512, 1);
+        let (c, floor) = on_dry_land(&w);
+        let mut pool = |roof: &dyn Fn(i32, i32) -> bool| {
+            for (x, y) in (0..8).flat_map(|x| (0..8).map(move |y| (x, y))) {
+                let ceil = if roof(x, y) { floor + 4 } else { OPEN };
+                w.water.set_column(&(Col::new(0, 2, c.tile().i() * TILE + x, c.tile().j() * TILE + y), vec![(floor, ceil, U)]));
+            }
+            let mut m = WaterMesh::default();
+            m.update(&w, &[c.tile()], 1.0);
+            let dark: std::collections::BTreeSet<_> = m.all.iter().filter(|q| q.i >> 24 & ROOFED != 0).map(|q| ((q.i & 0xff_ffff) % TILE, q.j % TILE)).collect();
+            assert!(m.all.iter().all(|q| q.i >> 24 & 7 <= 4), "the part is still told");
+            dark
+        };
+        assert!(pool(&|_, _| false).is_empty(), "an open pool");
+        assert_eq!(pool(&|_, _| true).len(), 64, "a hall's");
+        assert!(pool(&|x, _| (3..5).contains(&x)).is_empty(), "under a bridge");
+        let half = pool(&|x, _| x < 5);
+        assert!(half.contains(&(2, 4)) && !half.contains(&(3, 4)) && !half.contains(&(6, 4)), "dark from two in: {half:?}");
     }
 
     /// A lake column beside a shore column whose open gap is dry and whose cave under it holds water: the shore stands
