@@ -1,0 +1,17 @@
+# A draft wound (Claude's, listed in data/drafts.txt; ADR 0229, 0348, [draft]): a nick.
+# The client lays it flat on the painted skin where a blow landed, a voxel of it on a pixel of the skin
+# (crates/client/src/wounds.rs, whose `KINDS` tells its size). x across it, y up (layers from the bottom), z out of the body, one voxel deep.
+colours = ["red petal r1", "red petal r3", "red petal r4"]
+
+[[part]]
+name = "body"
+parent = ""
+at = [0, 0, 0]
+box = [3, 3, 1]
+voxels = """
+.bc
+
+bab
+
+cb.
+"""
