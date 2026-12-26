@@ -761,6 +761,17 @@ mod tests {
         assert!(wrong.is_empty(), "{wrong:?}");
     }
 
+    /// Every page that sends one to land on a world lists a suit and air for it: with the list in the pack, the goal's card says "Ready".
+    #[test]
+    fn every_landing_lists_a_suit_and_air() {
+        let air = ITEMS.named("oxygen tank").unwrap();
+        let suit = |i: u16| ITEMS.get(i).is_some_and(|d| d.suit.is_some());
+        let lands: Vec<&Entry> = JOURNAL.entries.iter().filter(|e| e.name.ends_with("-landing")).collect();
+        assert!(lands.len() >= 15, "{}", lands.len());
+        let short: Vec<&str> = lands.iter().filter(|e| !(e.bring.iter().any(|b| suit(b.0)) && e.bring.iter().any(|b| b.0 == air))).map(|e| &*e.name).collect();
+        assert!(short.is_empty(), "{short:?}");
+    }
+
     /// Callisto's page tells how much iridium a fusion engine takes, as its recipes do.
     #[test]
     fn the_iridium_of_a_fusion_engine_is_as_told() {
