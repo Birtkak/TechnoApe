@@ -4203,7 +4203,7 @@ impl App {
             p.rect(ax, ay - 2.0, aw * done, 4.0, [0.85, 0.75, 0.5, 0.95], 0);
             let (doing, c) = match (want, turns) {
                 (Some(_), _) if matches!(place, Some((_, None))) => (match def.stands {
-                    Some(engine::recipes::Stands::Methane) => "Must touch liquid methane",
+                    Some(engine::recipes::Stands::Methane) => "Needs a methane lake beside it",
                     _ => "Must stand on a geyser's mouth",
                 }.to_string(), [1.0, 0.55, 0.45, 1.0]),
                 (Some(_), false) if matches!(place, Some((engine::recipes::Stands::Geyser, _))) => ("Waits for the next jet".to_string(), [1.0, 0.7, 0.35, 1.0]),

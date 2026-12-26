@@ -252,7 +252,7 @@ pub(crate) fn why(s: &Stuck) -> String {
         (Why::Eaten, _) => "stopped by acid: use a steel plate".into(),
         (Why::Jammed, _) => "jammed by dust: needs a roof".into(),
         (Why::Dusty, _) => "slow: dust in its air".into(),
-        (Why::NoMethane, _) => "must touch liquid methane".into(),
+        (Why::NoMethane, _) => "needs a methane lake beside it".into(),
         (Why::NoGeyser, _) => "must stand on a geyser".into(),
         (Why::NoVent, _) => "must stand by a hot vent".into(),
         (Why::Done, _) => "nothing left to dig".into(),

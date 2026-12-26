@@ -99,7 +99,7 @@ impl Why {
             (Why::NoVacuum, _) => "Needs a vacuum: a vacuum pump with power on its side".into(),
             (Why::WrongAir, _) => "Needs other air than this world has".into(),
             (Why::NoSun, _) => "Needs more sun".into(),
-            (Why::NoMethane, _) => "Needs to touch liquid methane".into(),
+            (Why::NoMethane, _) => "Needs a methane lake beside it".into(),
             (Why::NoGeyser, _) => "Needs to stand on a geyser".into(),
             (Why::NoVent, _) => "Needs a hot vent within two blocks: follow the smoke in Europa's sea".into(),
             (Why::Done, _) => "Needs a new spot: nothing is left to dig here".into(),

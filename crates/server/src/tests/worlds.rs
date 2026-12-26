@@ -991,3 +991,110 @@ fn a_rover_gets_about_on_every_world() {
     }
     assert!(bad.is_empty(), "{bad:#?}");
 }
+
+/// A derrick over the middle of each of Terra's oil fields bores down to it, whatever lies between, and pumps, before and after a restart. By hand, for a small Terra has no
+/// field: 100 s with WORLDS_N=12288.
+#[test]
+#[ignore = "at full size alone"]
+fn a_derrick_reaches_every_oil_field_of_terra() {
+    let ask = |k: &str, or: i32| std::env::var(k).ok().and_then(|v| v.parse().ok()).unwrap_or(or);
+    let (mut s, _c) = sky(ask("WORLDS_N", 1536), ask("WORLDS_SEED", 1));
+    let b = s.world.bodies[0].clone();
+    let oil = BLOCKS.id("oil-bearing limestone");
+    let mut wells: Vec<(Block, i32)> = Vec::new();
+    for o in (0..b.ores.len()).filter(|o| MINERALS.kinds[b.ores[*o].kind as usize].block == oil) {
+        let cells = ore::cells(&b, o);
+        let Some(mid) = cells.get(cells.len() / 2).copied() else { continue };
+        let top = s.world.air_over_ground(0, (s.world.block_centre(Block { body: 0, face: b.ores[o].face, pos: mid }) - b.centre).normalize());
+        // (dry land, two levels free)
+        if s.world.fluid_surface(s.world.block_centre(top)).is_some() || wells.len() >= ask("WELLS", 12) as usize {
+            continue;
+        }
+        let on = set_up(&mut s, top, &[(0, 0, 0, "oil derrick"), (1, 0, 0, "electric flywheel"), (0, 1, 0, "electric flywheel")]);
+        s.note_instruments(&[(on[0], BLOCKS.id("oil derrick"))]);
+        wells.push((on[0], top.pos.z - mid.z));
+    }
+    assert!(wells.len() >= 3, "{} fields under dry land", wells.len());
+    let pump = |s: &mut Server, secs: usize| {
+        for _ in 0..secs / 60 {
+            let full: Vec<(Block, f64)> = wells.iter().flat_map(|w| [(1, 0), (0, 1)].map(|(x, y)| (Block { pos: w.0.pos + glam::IVec3::new(x, y, 0), ..w.0 }, 9.0e6))).collect();
+            s.restore_charges(&full);
+            wait(s, 60.0);
+        }
+    };
+    pump(&mut s, 1200);
+    let crude: Vec<f64> = wells.iter().map(|w| s.crude(key(w.0))).collect();
+    let mut bad = Vec::new();
+    for (w, c) in wells.iter().zip(&crude) {
+        let foot = Block { pos: w.0.pos - glam::IVec3::Z * (s.bore(w.0) + 1), ..w.0 };
+        let what = BLOCKS.get(s.world.block(foot)).map_or("air", |d| d.name.as_str());
+        println!("field {} m down: {} The next block is {what}, wet {}", w.1, s.derrick_panel(w.0), s.world.fluid_surface(s.world.block_centre(foot)).is_some());
+        if *c <= 0.0 {
+            bad.push(format!("{:?}: field {} m down, {} next {what}", w.0, w.1, s.derrick_panel(w.0)));
+        }
+        // (room in its tank to go on after the restart)
+        s.ins.tanks.entry(key(w.0)).or_default()[0] = 0.0;
+    }
+    let save = Save::from_bytes(&s.snapshot().to_bytes()).unwrap();
+    drop(s);
+    let mut s = Server::from_save(save, channel().1);
+    pump(&mut s, 60);
+    for (w, c) in wells.iter().zip(&crude) {
+        if *c > 0.0 && s.crude(key(w.0)) <= 0.0 {
+            bad.push(format!("{:?}: nothing after the restart: {}", w.0, s.derrick_panel(w.0)));
+        }
+    }
+    assert!(bad.is_empty(), "{bad:#?}");
+}
+
+/// A methane pump set on dry ground at the edge of each of Titan's liquids fills its tank there.
+#[test]
+fn a_methane_pump_drinks_at_titans_shores() {
+    let ask = |k: &str, or: i32| std::env::var(k).ok().and_then(|v| v.parse().ok()).unwrap_or(or);
+    let (mut s, _c) = sky(ask("WORLDS_N", 1536), ask("WORLDS_SEED", 1));
+    let i = s.world.bodies.iter().position(|b| b.name == "Titan").unwrap();
+    bring(&mut s, i);
+    let wet = |s: &Server, b: Block| s.world.fluid_surface(s.world.block_centre(b)).is_some();
+    let mut pumps = Vec::new();
+    for k in 0..4000 {
+        let z = 1.0 - (2.0 * k as f64 + 1.0) / 4000.0;
+        let (r, a) = ((1.0 - z * z).sqrt(), 2.399963 * k as f64);
+        let mut b = s.world.air_over_ground(i, DVec3::new(r * a.cos(), r * a.sin(), z));
+        // (from dry ground on until the next column is wet)
+        for _ in 0..60 {
+            let on = Block { pos: b.pos + glam::IVec3::X, ..b };
+            let next = s.world.air_over_ground(i, (s.world.block_centre(on) - s.world.bodies[i].centre).normalize());
+            if wet(&s, b) || next.face != b.face {
+                break;
+            }
+            if wet(&s, next) || wet(&s, Block { pos: next.pos - glam::IVec3::Z, ..next }) {
+                pumps.push(b);
+                break;
+            }
+            b = next;
+        }
+        if pumps.len() >= 8 {
+            break;
+        }
+    }
+    assert!(pumps.len() >= 3, "{} shores", pumps.len());
+    let (mut bad, mut none) = (Vec::new(), 0);
+    for b in &pumps {
+        let on = set_up(&mut s, *b, &[(0, 0, 0, "methane pump"), (0, 1, 0, "electric flywheel")]);
+        s.furnaces.insert(key(on[0]), engine::furnace::Furnace::default());
+        s.furnaces.get_mut(&key(on[0])).unwrap().slots[engine::furnace::IN] = Some(Stack::new(ITEMS.named("empty tank").unwrap(), 2));
+    }
+    s.put(0, s.world.block_centre(pumps[0]), DVec3::X);
+    wait(&mut s, 60.0);
+    for b in &pumps {
+        let got = s.furnaces[&key(*b)].slots[engine::furnace::OUT].map_or(0, |o| o.n);
+        let near: Vec<i32> = [(1, 0), (-1, 0), (0, -1)].into_iter().flat_map(|(x, y)| (-4..=0).rev().map(move |z| (x, y, z))).filter(|(x, y, z)| wet(&s, Block { pos: b.pos + glam::IVec3::new(*x, *y, *z), ..*b })).map(|c| c.2).collect();
+        println!("shore {b:?}: {got} tanks, liquid beside it at {near:?}");
+        // (a cliff higher over the lake than its hose is no shore)
+        none += near.is_empty() as usize;
+        if got == 0 && !near.is_empty() {
+            bad.push(format!("{b:?}: liquid at {near:?}"));
+        }
+    }
+    assert!(bad.is_empty() && none < pumps.len() / 2, "{none} cliffs, {bad:#?}");
+}
