@@ -367,6 +367,40 @@ fn who_is_moved_out_of_a_seat_as_another_sits_down_is_out() {
     assert!(s.clients[1].berth.is_some());
 }
 
+/// What lies loose aboard goes with the ship: all that one who died between two worlds carried, and what was dropped, on the cabin's floor, over a restart too.
+#[test]
+fn what_lies_in_a_ship_between_two_worlds_goes_along() {
+    let (mut s, l, _tx) = crossing(&["ann", "bob"], 1200.0);
+    let iron = engine::items::ITEMS.named("iron ingot").unwrap();
+    s.clients[0].slots.fill(None);
+    s.clients[0].slots[0] = Some(engine::items::Stack::new(iron, 9));
+    let away = |s: &Server| -> Vec<f64> {
+        let ship = s.world.rigid.get(s.ships[0].body).unwrap();
+        s.world.rigid.list.iter().filter(|b| b.loose.is_some_and(|x| x.stack.item == iron)).map(|b| {
+            let at = ship.to_local(b.pos);
+            let floor = ship.solid(IVec3::new(at.x.floor() as i32, at.y.floor() as i32, at.z.floor() as i32 - 1));
+            if floor && at.z.fract() < 0.6 { at.distance(s.ships[0].helm.as_dvec3() + 0.5) } else { f64::INFINITY }
+        }).collect()
+    };
+    s.clients[0].vitals.dead = Some("a test".into());
+    run(&mut s, 0.2);
+    l[0].send(ToServer::Respawn);
+    run(&mut s, 2.0);
+    assert!(s.world.nearest(s.clients[0].phys.pos) == 0 && s.world.altitude(s.clients[0].phys.pos) < 100.0, "awake at the start");
+    assert!(matches!(away(&s)[..], [d] if d < 3.0), "{:?}", away(&s));
+    run(&mut s, 30.0);
+    assert!(matches!(away(&s)[..], [d] if d < 3.0), "half a minute on: {:?}", away(&s));
+    assert!(!s.clients[0].marks.death.is_empty(), "still marked");
+    let mut again = Server::from_save(Save::from_bytes(&s.snapshot().to_bytes()).unwrap(), channel().1);
+    run(&mut again, 5.0);
+    assert!(matches!(away(&again)[..], [d] if d < 3.0), "after a restart: {:?}", away(&again));
+    // bob takes it up where it lies
+    let at = s.world.rigid.list.iter().find(|b| b.loose.is_some_and(|x| x.stack.item == iron)).unwrap().pos;
+    s.clients[1].phys.pos = at;
+    s.pick_up();
+    assert!(away(&s).is_empty() && s.clients[1].slots.iter().flatten().any(|t| t.item == iron && t.n == 9));
+}
+
 /// Aboard between two worlds, where no block is, a ping is on the ship's own cell and goes along with it; none on a cell with nothing in it, on no
 /// ship there is, or on a ship far off.
 #[test]

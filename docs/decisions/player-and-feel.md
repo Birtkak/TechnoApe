@@ -715,8 +715,8 @@ nothing (`hrr` 0) is no flame to the rays.
 ### The look-at panel: one word a value, live readings only, coloured by kind [0501, 2026-12-18]
 The developer: the panel under the compass was cluttered (a berry bush told its drops, how it is cut and its item's tip).
 Decision: the panel shows the name and only live readings, each one word and its value (`Shaft +3000 W`, `Wire -180 W`,
-`Flow 2100/1800 W`, `Steam 12 bar`, `Water 60%`, `Heat 422 °C`, `Needs 26 boiler casing`, `Blocked 1`, `Stage 2/4`, `Grows
-0..32 °C`, `Best spring/autumn`), each kind its own colour (`hud::note_colour`). A block's heat only from 50 °C or at
+`Flow 2100/1800 W`, `Steam 12 bar`, `Water 60%`, `Heat 422 °C`, `Needs 26 boiler casing`, `Blocked 1`, `Stage 2/4`,
+`Best spring/autumn`), each kind its own colour (`hud::note_colour`). A block's heat only from 50 °C or at
 freezing; no hardness, tool, metal, light or item tip (the item's tooltip carries them); a plant or a pick-up is its name
 alone. The boiler's window keeps its long wording.
 
@@ -945,6 +945,18 @@ and the client takes it as no news (`Book::news`); that also ends the goal card'
 Alternatives rejected: an item row naming the age it ends (the journal already keeps what each ape has done, saved);
 a new message (the empty first word tells the same with no change on the wire).
 
+### Small upgrades for the ape's own body (ADR 0733, 2026-12-26)
+The developer chose "a small win every 20 to 30 minutes" (2026-12-26); which upgrades, and their prices, are a proposal. Nine
+kinds, 37 steps (`data/boosts.toml`, `engine::boosts`): dig, walk, reach, pick-up, landing, hunger, breath, healing and how long
+tools last. A step opens with a main entry of the journal and is made once in the journal's Upgrades tab from up to four kinds of thing in the pack,
+a few minutes' worth (`cargo run -p engine --example pace -- upgrades`); no item, no slot, no recipe. It is the player's for good, a death included, kept by name
+(save part `boosts`). A strip under the goal card names the next one and what it takes. The drone worked through has none of them; `/start` gives those of the way there but the last three.
+- The server keeps and applies them; the client is told its own (`ToClient::Boosts`) and steps, digs and aims by the same numbers (`Input::haste` is set on both sides, as `jet` is).
+- What a player threw down itself comes back only from 1.5 m, however wide its pick-up (until the world is loaded again, which forgets whose it was).
+- Paid with whole things only (no oxygen tank breathed from), and a press names the step it buys, so a double click buys one.
+Rejected: a bigger pack (the worn packs are that) and an earlier grapple gun (it comes soon after steel as it is).
+Open: whether the strip is welcome on the HUD; how the numbers feel in play.
+
 ## Guides
 
 ### Guides: how-to dioramas from data, drawn on the CPU [0239, 2026-11-26]
@@ -1139,6 +1151,17 @@ out in space there is none.
   does) [0030].
 - Open: the globe map waits for the bake and the attitude ball for the jetpack [0030]; the look has
   no settings yet (the Interface page) [0030].
+
+### The top of the screen says only what is new or harms (ADR 0731, 2026-12-26)
+The developer: "keep text consize", "still a lot of text and clutter". The compass keeps its winds, ticks and marks; its numbers and the
+heading in degrees are gone. The line under it names the world and the season for 6 s when they are new, and the felt temperature only while
+it gets to the body (`vitals::COMFORT`, less the clothes' warmth, past a suit's heater and cooler; a degree of play); with nothing to say it
+is not drawn, and what stands under it stays where it was. The ground's name goes after 6 s too; a vent's or a flood's warning stays.
+Coordinates and height in creative are a setting, "Coordinates in creative", off by default (Claude's pick: the developer had asked for them
+always, 2026-11-11). The goal card says where a thing lies or is made in place of naming it twice ("Flint", "Find: flint").
+The same day, the same words: the core's sign over the hotbar shows while one is cold or warm, and flashes grey as one is well again (Claude's
+pick; the inventory has the number). A pipe says what it holds, its pressure over the air's, and its heat, steam and burst (from `overlay::TIGHT`) only while they
+matter; a crop no longer lists the air it grows in, and says when that holds it back. A saved picture's card names the folder, not the file.
 
 ### Waypoints: choices drawn, a click away keeps the name [0458, 2026-12-12]
 
@@ -1620,6 +1643,18 @@ not judged by the developer yet.
 - What one machine makes a minute stands in its recipe and in its window (at full power there), so how many are needed can be planned.
 - On the wire: `Overview::parts`, for the round that joins it.
 
+### An item's plan: how many machines for so many a minute (ADR 0732, 2026-12-26)
+To build a line, or a bigger one, a player had to work out from sixty recipes how many of each machine it takes. Claude's choice in the swarm round, not
+judged by the developer yet.
+- "Plan how many" on an item's page in the Factory view: a number a minute by - and +, then each step down to what is dug: "4 x electric furnace", "40 iron
+  ingot", and how many of that kind there are. A click on a row opens that item's page. On the map, as all overviews; nothing is built or set by it.
+- Each thing is made as the planet's machines make it now; what nobody makes there, in the best kind of machine that stands there; else in the first the game
+  has. So the plan never tells someone with bloomeries to use an induction furnace. A cast or a crucible's work needs a hand each time and is left out.
+- By the work meant for the thing, before one that only gives it beside a rare ore, and never out of its own nuggets. What one work gives together (naphtha and
+  diesel) takes its machine once: the other row says "comes along from the refinery column".
+- Left out: fuel, power, the room for them, and how fast a drill digs, which hangs on the rock: ore is told as so many a minute. "have 3" counts machines that
+  make the thing, also those at work for something else.
+
 ### What to mend first stands on top (ADR 0727, 2026-12-26)
 When a big factory stopped, the Factory view told the reasons by how many machines each had: forty that wait for iron, above the one dry drill that caused
 it. Claude's choice in the swarm round, not judged by the developer yet.
@@ -1697,7 +1732,26 @@ The developer's report 39: the journal split by planet and moon, with the Space 
 - Two dozen worlds do not fit a row of tabs: they share one tab, WORLDS, with a list beside the map, planets from the sun outwards
   and moons under them. The tab opens the goal's world, else the first. A world without entries is not listed.
 
+### Rare finds: something worth a walk, for a while (ADR 0729, 2026-12-26)
+The developer chose, from six ideas for a more fun loop, finds that show up on the map for a limited time. What they are and every number is Claude's pick
+(`data/finds.toml`, `engine::finds`, `server::finds`):
+- One at a time in the whole world: the first after 10 minutes of play, the next 22 to 38 minutes after the last is over, counted only while somebody who
+  has made copper tools stands on some ground. 450 to 1200 m from that player (less on a tiny moon), told in one card and marked on the map, the minimap
+  and in the world, for 25 minutes; a card three minutes before the end. It never goes while a player is within 48 m. Left behind on another
+  world its time runs out too, and its ground is put back when that world is next in.
+- Never the same kind twice running. A **fresh meteorite** falls and leaves five `star iron`, hammered cold into a pick or an axe a third faster than steel
+  (three each). A **crystal hollow** opens: steps down into a chamber of amethyst, some of it glowing, with six diamonds in its walls. A **rich vein** is laid bare: some
+  130 ore blocks in a trench, one of the three newest ores the players know at home, elsewhere an ore of that world.
+- Nothing comes within 100 m of anything built, dug, parked, dropped or of a player. A meteorite breaks up if somebody is
+  within 50 m of where it would strike. Emptied of what one comes for, a find stays as it is; run out, a hollow's or trench's ground is put back as it was, unless
+  something was built, parked or dropped there. A meteorite's crater stays, and what star iron is left in it turns to meteoric iron.
+- Natural things only: places of the story (ruins, probes, camps) wait for the lore (the developer, 2026-12-23).
+Rejected: a find for each player (two marks and two cards for friends who play together), and a loot chest (nothing in the wild makes one).
+Open: how often, how far and how much, once played; what keeps a trip worth it once drills and robots dig.
+
 ## No longer holds
+- 0199's felt temperature, 0218's season and 0077's coordinates always on the line under the compass, and 0030's heading in degrees: only what
+  is new or harms ([draft, 2026-12-26] The top of the screen).
 - 0298's clothes in a 2 x 2 under the ape and 0402's copper armour in the clothes' slots, as warm as leather: armour's own slots round
   the ape, little warmth (0479).
 

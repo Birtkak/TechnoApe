@@ -156,6 +156,7 @@ impl Server {
             falls: Default::default(),
             meteors: Vec::new(),
             shelter: None,
+            stowed: Vec::new(),
             fall_t: None,
             shower_t: None,
             shower_asker: None,
@@ -276,6 +277,8 @@ impl Server {
             reached: Default::default(),
             away: Default::default(),
             tallies: Default::default(),
+            finds: Default::default(),
+            boosts: Default::default(),
         }
     }
 
@@ -643,6 +646,8 @@ impl Server {
         s.street.read(save.street);
         s.reached = save.reached.clone();
         s.tallies = save.tallies.clone();
+        s.finds.file = save.finds.clone().sound(|b| s.exists(b));
+        s.boosts = save.boosts.iter().map(|(n, v)| (n.clone(), Boosts::read(v))).collect();
         s.loaded = Some(save);
         s.read_out();
         s
@@ -781,6 +786,8 @@ impl Server {
             street: self.street.file(),
             reached: self.reached.clone(),
             tallies: self.tallies.clone(),
+            finds: self.finds.file.clone(),
+            boosts: self.boosts.iter().map(|(n, b)| (n.clone(), b.named())).collect(),
             cooling: self.cooling_file(),
             pipe_kinds: self.pipes.net.cells().filter(|c| c.1 > 0).filter_map(|c| Some((c.0, self.pipes.net.kind(c.0).filter(|&k| k != engine::fluids::WATER)?))).collect(),
             belts: {

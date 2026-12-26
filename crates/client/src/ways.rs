@@ -135,14 +135,20 @@ fn advice(h: &Helm, [map, jump, still, out, turn]: [&str; 5]) -> (String, [f32; 
     }
     if h.eta > 0.0 && h.leg.is_none() {
         // (between two bodies nothing can be asked of it: time to look round)
-        return (format!("{out}: get up and walk about"), GREY);
+        return (format!("{out}: get up"), GREY);
     }
     match h.leg {
-        Some(Leg::Rise) => return ("Speed sideways keeps it up there".into(), GREY),
-        Some(Leg::Round | Leg::Burn) => return ("The burn is cheapest on the far side".into(), GREY),
-        Some(Leg::Catch) => return ("Engines first: it slows down".into(), GREY),
-        Some(Leg::Down) => return ("Next it comes down".into(), GREY),
+        // (only a wait needs its why; the state above says the rest)
+        Some(Leg::Round) => return ("The burn is cheapest on the far side".into(), GREY),
+        Some(_) => return (String::new(), GREY),
         None => {}
+    }
+    // (the computer brings it to where its tanks are filled: to land now would be wrong)
+    // (but not when nothing is there for it)
+    match h.to.map(Goal::of).filter(|g| g.docks() && h.dock == Dock::Away && h.pad == Pad::Off) {
+        Some(Goal::Host(_)) => return ("Next it docks".into(), GREY),
+        Some(_) if h.station.is_some_and(|kg| kg >= 1.0) => return ("Next it docks and fills up".into(), GREY),
+        _ => {}
     }
     // (while it can still be done)
     if h.last {
@@ -175,7 +181,7 @@ fn advice(h: &Helm, [map, jump, still, out, turn]: [&str; 5]) -> (String, [f32; 
     if by_hand(h) {
         return (String::new(), GREY);
     }
-    (format!("{map}: {}   {out}: get out", match h.dock { Dock::Away => "pick a world", _ if matches!(h.to.map(Goal::of), Some(Goal::Host(_))) => "fly on, or jump to cast off", _ if h.yard => "fly on, or set it down", _ => "fly on, or step inside" }), GREY)
+    (format!("{map}: {}   {out}: get out", match h.dock { Dock::Away => "pick a world", _ if matches!(h.to.map(Goal::of), Some(Goal::Host(_))) => "fly on, or jump to cast off", _ if h.yard => "fly on, or set it down", _ => "fly on, enter station" }), GREY)
 }
 
 /// The pilot's strip, top middle: what the ship is doing and how long yet, its fuel as a bar, and one line of advice. Height and speed are shown
@@ -222,18 +228,19 @@ pub(crate) fn voyage(p: &mut Paint, to: u16, eta: f32, name: impl Fn(u16) -> Str
 /// How high a line of a trip stands, with the gap under it.
 pub(crate) const TRIP_LINE: f32 = LINE + 16.0;
 
-/// How high the way between two worlds stands (`across`), with the gap under it.
-pub(crate) const ACROSS: f32 = 2.0 * LINE + 22.0;
-
-/// The way from one world to another at `y`: both names, the line between them with the ship where it is (`gone`, 0 to 1), and `look` under it: where that world is.
-pub(crate) fn across(p: &mut Paint, y: f32, from: &str, to: &str, gone: f32, look: &str) {
+/// The way from one world to another at `y`, in one line: both names, the line between them with the ship where it is (`gone`, 0 to 1), and `left`, how long yet.
+pub(crate) fn across(p: &mut Paint, y: f32, from: &str, to: &str, gone: f32, left: Option<&str>) {
     let (a, b) = (hud::text_width(from), hud::text_width(to));
-    let w = (a + b + WAY_W).max(hud::text_width(look) + 28.0).min(p.w - 8.0);
+    let t = left.map_or(0.0, |t| hud::text_width(t) + 16.0);
+    let w = (a + b + t + WAY_W).min(p.w - 8.0);
     let x = ((p.w - w) / 2.0).round();
-    hud::glass(p, x, y, w, ACROSS - 6.0);
+    hud::glass(p, x, y, w, LINE + 12.0);
     p.text(x + 14.0, y + 6.0, from, GREY);
-    p.text(x + w - 14.0 - b, y + 6.0, to, WHITE);
-    let (l, r, mid) = (x + 14.0 + a + 12.0, x + w - 14.0 - b - 12.0, y + 14.0);
+    p.text(x + w - 14.0 - t - b, y + 6.0, to, WHITE);
+    if let Some(left) = left {
+        p.text(x + w - 14.0 - hud::text_width(left), y + 6.0, left, CYAN);
+    }
+    let (l, r, mid) = (x + 14.0 + a + 12.0, x + w - 14.0 - t - b - 12.0, y + 14.0);
     let at = l + (r - l) * gone.clamp(0.0, 1.0);
     p.rect(l, mid - 1.0, r - l, 2.0, [0.3, 0.34, 0.4, 0.95], 0);
     p.rect(l, mid - 2.0, at - l, 4.0, CYAN, 0);
@@ -242,28 +249,9 @@ pub(crate) fn across(p: &mut Paint, y: f32, from: &str, to: &str, gone: f32, loo
         let half = 6.0 - k as f32 * 1.4;
         p.rect(at + k as f32 * 2.0 - 5.0, mid - half, 2.0, 2.0 * half, WHITE, 0);
     }
-    p.text(((p.w - hud::text_width(look)) / 2.0).round(), y + 8.0 + LINE, look, GREY);
 }
-/// What the line and its gaps take beside the two names, px.
+/// What the line and its gaps take beside the names and the time, px.
 const WAY_W: f32 = 240.0;
-
-/// Where the world flown to lies for who stands in the ship: `high` how far along their up the way there goes, `ahead` along their look and `right` to its right.
-pub(crate) fn lies(to: &str, high: f64, ahead: f64, right: f64) -> String {
-    let place = if high > ASIDE {
-        "over you: look up"
-    } else if high < -ASIDE {
-        "under you: look down"
-    } else if ahead.abs() >= right.abs() {
-        if ahead > 0.0 { "ahead of you" } else { "behind you" }
-    } else if right > 0.0 {
-        "to your right"
-    } else {
-        "to your left"
-    };
-    format!("{to} is {place}")
-}
-/// Higher than this, the way goes up more than across: 45 degrees.
-const ASIDE: f64 = 0.71;
 
 /// One more `line` of a trip, at `y`.
 pub(crate) fn under(p: &mut Paint, line: &str, y: f32) {
@@ -370,13 +358,6 @@ impl App {
 pub(crate) mod tests {
     use super::*;
 
-    /// The world flown to is looked for the right way.
-    #[test]
-    fn where_the_world_ahead_lies_is_said() {
-        for (way, end) in [([0.9, 0.3, 0.3], "look up"), ([-0.9, 0.3, 0.3], "look down"), ([0.1, 0.9, 0.2], "ahead of you"), ([0.1, -0.9, 0.2], "behind you"), ([0.1, 0.2, 0.9], "right"), ([0.1, 0.2, -0.9], "left")] {
-            assert!(lies("Mars", way[0], way[1], way[2]).ends_with(end), "{way:?}");
-        }
-    }
     use engine::ship::{Mark, STATION};
 
     fn mark(left: f32, more: f32) -> Mark {
@@ -428,8 +409,14 @@ pub(crate) mod tests {
         assert_eq!(say(Helm { climb: -30.0, high: 200.0, landing: true, ..helm() }), "M: pick a world   Shift: get out", "the computer lands it");
         assert_eq!(say(Helm { fuel: 10.0, ..helm() }), "Low fuel: land");
         assert_eq!(say(Helm { fuel: 10.0, pad: Pad::Stands, ..helm() }), "Low fuel: fill up");
-        assert_eq!(say(Helm { to: Some(1), eta: 90.0, fuel: 10.0, ..helm() }), "Shift: get up and walk about");
-        assert_eq!(say(Helm { dock: Dock::Full, fuel: 10.0, ..helm() }), "M: fly on, or step inside   Shift: get out");
+        assert_eq!(say(Helm { to: Some(1), eta: 90.0, fuel: 10.0, ..helm() }), "Shift: get up");
+        assert_eq!(say(Helm { dock: Dock::Full, fuel: 10.0, ..helm() }), "M: fly on, enter station   Shift: get out");
+        // (on its last metres to the station's tanks it said "land now", in red: seen 2026-12-26)
+        for to in [STATION, Goal::Via(2).code()] {
+            let low = Helm { to: Some(to), last: true, fuel: 10.0, ..helm() };
+            assert_eq!(say(Helm { station: Some(900.0), ..low }), "Next it docks and fills up");
+            assert_eq!(say(Helm { station: Some(0.0), ..low }), "Just enough fuel to land: land now", "nothing there to fill up with");
+        }
         let path = |lacks: f32, high: f32| Some(engine::ship::Path { low: 2000.0, high, round: 300.0, lacks });
         assert_eq!(say(Helm { path: path(40.0, 9000.0), ..helm() }), "40 m/s more sideways to stay up");
         assert_eq!(say(Helm { path: path(0.3, 9000.0), ..helm() }), "1 m/s more sideways to stay up");
@@ -443,9 +430,11 @@ pub(crate) mod tests {
         assert_eq!(say(Helm { path: path(0.0, f32::INFINITY), ..to_luna(0.0, -3.0) }), "Fast enough: engines off");
         assert_eq!(say(Helm { mark: Some(Mark { enough: false, ..mark(83.0, 300.0) }), ..helm() }), "Too little fuel to land there");
         assert_eq!(say(Helm { last: true, ..to_luna(0.0, 240.0) }), "Just enough fuel to land: land now");
-        for leg in [Leg::Rise, Leg::Round, Leg::Burn, Leg::Catch, Leg::Down] {
-            assert!(say(Helm { leg: Some(leg), eta: 40.0, ..helm() }).len() <= 40);
+        // (the stage of a trip is said already: only the wait has a why)
+        for leg in [Leg::Rise, Leg::Burn, Leg::Catch, Leg::Down] {
+            assert_eq!(say(Helm { leg: Some(leg), eta: 40.0, ..helm() }), "");
         }
+        assert_eq!(say(Helm { leg: Some(Leg::Round), eta: 40.0, ..helm() }), "The burn is cheapest on the far side");
         assert_eq!(say(Helm { fuel: 10.0, yard: true, orbit: true, ..helm() }), "Low fuel: back to the yard");
     }
 
@@ -489,7 +478,7 @@ pub(crate) mod tests {
                 let line = advice(&h, ["M", "Space", "X", "Right Shift", "V"]).0;
                 assert!(hud::text_width(&line) + 36.0 <= w, "{line} on {w} px");
             }
-            assert!(foot(&|p| across(p, 0.0, "Enceladus", "Miranda", 1.0, &lies("Miranda", -1.0, 0.0, 0.0))) <= ACROSS, "the way stays over what stands under it");
+            assert!(foot(&|p| across(p, 0.0, "Enceladus", "Miranda", 1.0, Some("100:00"))) <= TRIP_LINE + 0.5, "the way is one line, over what stands under it");
             assert!(foot(&|p| voyage(p, Goal::Via(2).code(), 700.0, name)) <= 160.0, "one line stays over the lift-off's count");
         }
     }

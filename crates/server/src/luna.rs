@@ -316,6 +316,14 @@ impl Server {
         self.world.rooms = self.rooms.values().flatten().copied().collect();
     }
 
+    /// Whether `c` is in a room that was full when the world was saved and that `habitats` has not looked at since (once a second): its unit has oxygen,
+    /// and its power, unless none was reckoned yet.
+    pub(super) fn room_waits(&self, c: Block) -> bool {
+        let ready = |b: Block| ship::is_air(self.world.block(b)) || self.elec.shares_at(key(b)).is_none_or(|s| s > 0.5);
+        self.rooms_full.iter().map(|k| unkey(*k)).filter(|b| b.body == c.body && self.world.loaded(b.body as usize) && (b.pos - c.pos).abs().max_element() <= ship::LONGEST)
+            .any(|b| ready(b) && self.chests.get(&key(b)).is_some_and(|s| has_oxygen(s)) && self.rooms_of(b).contains(&c))
+    }
+
     /// The end of the rail of the mass driver at `b` its cargo leaves by, the cell furthest from its interface.
     fn muzzle(&self, b: Block) -> Block {
         engine::multiblocks::cells_of(&self.world, b).into_iter().max_by_key(|c| (c.pos - b.pos).abs().element_sum()).unwrap_or(b)

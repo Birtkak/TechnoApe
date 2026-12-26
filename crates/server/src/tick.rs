@@ -44,6 +44,18 @@ fn solar(on: bool, ship: bool, secs: u32) -> Notice {
 }
 
 impl Server {
+    /// The sleep is over: everybody on a bed gets up beside it, as with the jump key (one walled in stays lying, and one who asked for more hours
+    /// meanwhile).
+    fn get_up(&mut self) {
+        for c in self.clients.iter_mut().filter(|c| !self.sleep_vote.iter().any(|v| v.2 && v.0 == c.player.id)) {
+            let Some(s) = c.seat.filter(|s| BLOCKS.get(self.world.block(self.world.block_at(s.0))).is_some_and(|d| d.lie)) else { continue };
+            if phys::sit(&self.world, &mut c.phys, s, &Input { down: true, ..Default::default() }) {
+                c.seat = None;
+                c.player.pos = c.phys.pos.to_array();
+            }
+        }
+    }
+
     /// Player i's radiation dose rate now, mSv a second (`radiation::rate`; 0 while creative, spectator or dead).
     pub fn dose_rate(&self, i: usize) -> f64 {
         self.clients.get(i).map_or(0.0, |c| c.rad_rate)
@@ -68,6 +80,7 @@ impl Server {
             } else if left == 0 {
                 (self.sleeping, self.warp) = (None, back);
                 self.say(format!("slept {h} hours"));
+                self.get_up();
             } else {
                 self.warp = self.warp.min(left);
             }
@@ -309,6 +322,8 @@ impl Server {
                 sent: None,
                 laid: Vec::new(),
                 body_dig: None,
+                boosts: None,
+                uses: 0,
                 hold: edit::Hold::default(),
                 animals: FxMap::default(),
                 hand: 0,
@@ -535,7 +550,7 @@ impl Server {
                     }
                     // (creative too: it would change the mode it leaves to. Kept: Move, for F10 and a teleport; Hand, the
                     // hotbar slot only)
-                    Recv::Msg(ToServer::Dig(_) | ToServer::Strike(_) | ToServer::Seek(..) | ToServer::Craft { .. } | ToServer::Cut { .. } | ToServer::Use(_) | ToServer::Choose { .. } | ToServer::Eat | ToServer::Hit(_) | ToServer::Talk(_) | ToServer::Stash | ToServer::Rows { .. } | ToServer::Cart { .. } | ToServer::Creative(_)) if self.clients[i].spectator => {}
+                    Recv::Msg(ToServer::Dig(_) | ToServer::Strike(_) | ToServer::Seek(..) | ToServer::Craft { .. } | ToServer::Cut { .. } | ToServer::Use(_) | ToServer::Choose { .. } | ToServer::Eat | ToServer::Hit(_) | ToServer::Talk(_) | ToServer::Stash(_) | ToServer::Rows { .. } | ToServer::Cart { .. } | ToServer::Creative(_)) if self.clients[i].spectator => {}
                     Recv::Msg(ToServer::Edit { seq, shape, material, put }) => {
                         // Steps taken before this edit go first, so the edit falls between the same steps as predicted
                         // (ADR 0015, 0019). Ahead of the credit (below 0, to EDIT_FLOOR) steps are held back; a client
@@ -598,6 +613,9 @@ impl Server {
                         // (on a world whose ground is not in yet it cannot be looked at: kept for the next time)
                         let away = claimed.filter(|b| !self.world.loaded(b.body as usize) && !self.loads.failed.contains(&(b.body as usize)));
                         let home = claimed.filter(|b| away.is_none() && vitals::sleeping_place(&self.world, *b));
+                        // (a bed whose room lost its air would only kill it again and again: it stays home, for when it is mended)
+                        let (deadly, kept) = home.map_or((false, false), |b| self.bed_air(b));
+                        let (airless, home) = if deadly && !kept { (home, None) } else { (None, home) };
                         {
                             let p = match home { Some(b) => vitals::wake_at(&self.world, b), None => self.wake_point(&mut changed) };
                             // what it carried stays where it died, marked until the pile is empty (ADR 0047, 0074,
@@ -625,6 +643,11 @@ impl Server {
                             }
                             self.clients[i].inv_dirty = true;
                             let why = match (away, home) {
+                                _ if airless.is_some() => {
+                                    let on = airless.map_or("", |b| self.world.bodies[b.body as usize].name.as_str());
+                                    Some(("You woke at the start", format!("There is no air to breathe at your bed on {on}. It stays your home.")))
+                                }
+                                (_, Some(_)) if deadly => Some(("You have no suit on", "There is no air to breathe outside. Put on another suit before you fetch your things.".into())),
                                 (Some(b), _) => Some(("You woke at the start", format!("Your bed on {} was still loading. It stays your home.", self.world.bodies[b.body as usize].name))),
                                 (_, None) if claimed.is_some() => Some(("You could not wake at your bed", "It is gone, blocked or unlit. Use a bed to set a new home.".into())),
                                 _ => None,
@@ -632,7 +655,7 @@ impl Server {
                             if let Some((title, todo)) = why {
                                 self.clients[i].tell(Notice::new(Tone::Info, "home", title, todo));
                             }
-                            self.clients[i].marks.home = home.or(away);
+                            self.clients[i].marks.home = home.or(away).or(airless);
                             self.put(i, p, DVec3::X);
                             self.clients[i].vitals = Vitals::default();
                             self.clients[i].breath = vitals::Breath::default();
@@ -656,8 +679,9 @@ impl Server {
                     Recv::Msg(ToServer::Hit(id)) => self.hit(i, id),
                     Recv::Msg(ToServer::Talk(id)) => self.talk(i, id),
                     Recv::Msg(ToServer::Tally) => self.tell_tally(i),
+                    Recv::Msg(ToServer::Boost(k, had)) => self.boost(i, k, had),
                     Recv::Msg(ToServer::Stores(item)) => self.tell_stores(i, item),
-                    Recv::Msg(ToServer::Stash) => self.stash(i),
+                    Recv::Msg(ToServer::Stash(locked)) => self.stash(i, locked),
                     Recv::Msg(ToServer::Rows { back }) => self.turn_rows(i, back),
                     Recv::Msg(ToServer::Body { seq, id, at, material }) => {
                         let ok = self.body_edit(i, id, glam::IVec3::from_array(at), material);
@@ -863,14 +887,16 @@ impl Server {
         });
         for (hit, prev, m, foreseen) in struck {
             // (somebody landed or built where a shower's comes down while it flew: it goes by)
-            if self.spared(foreseen.map_or(hit, |f| f.0)) {
+            let aimed = foreseen.map_or(hit, |f| f.0);
+            if self.spared(aimed) || self.find_spared(aimed) {
                 continue;
             }
             self.meteor_contact(hit, prev, m, foreseen, None, &mut changed);
             // a fall that came by itself: told to who saw it, where (`tell_fall`)
             let at = foreseen.map_or(hit, |f| f.0);
             // (a shower's was told as it came)
-            if at.body == 0 && self.quiet_at(at) {
+            // (a find has its own card)
+            if at.body == 0 && self.quiet_at(at) && !self.is_find(at) {
                 self.tell_fall(at, m.p - m.v * engine::meteorites::STREAK_S);
             }
         }
@@ -884,6 +910,7 @@ impl Server {
         self.run_melts();
         self.run_vents();
         self.run_floods(&mut changed);
+        self.run_finds(&mut changed);
         self.thin_crust(&mut changed);
         self.pour_scars();
         lap.mark("b_pour");
@@ -915,7 +942,8 @@ impl Server {
         lap.mark("burn_meteors");
         let mut rigid = std::mem::take(&mut self.world.rigid);
         let (flying, balloons, mills, ships) = (&self.flying, &self.balloons, &self.mills, &self.ships);
-        let aloft: Vec<_> = rigid.list.extract_if(.., |b| flying.iter().any(|f| f.0 == b.id) || balloons.iter().any(|f| f.body == b.id) || mills.iter().any(|m| m.body == b.id) || self.is_rocket(b.id) || ships.iter().any(|s| s.body == b.id) || self.is_yard(b.id)).collect();
+        let stowed: HashSet<u32> = self.stowed.iter().map(|t| t.stack).collect();
+        let aloft: Vec<_> = rigid.list.extract_if(.., |b| flying.iter().any(|f| f.0 == b.id) || balloons.iter().any(|f| f.body == b.id) || mills.iter().any(|m| m.body == b.id) || self.is_rocket(b.id) || ships.iter().any(|s| s.body == b.id) || self.is_yard(b.id) || stowed.contains(&b.id)).collect();
         for (b, _) in &changed {
             rigid.wake_near(&self.world, *b);
         }
@@ -1647,6 +1675,12 @@ impl Server {
                 c.sent_seat = c.seat;
                 c.link.send(ToClient::Seat(c.seat.map(|(s, t)| (s.to_array(), t.to_array()))));
             }
+            // Its upgrades, once it has its name (`boosts`)
+            if !c.player.name.is_empty() && c.boosts.is_none() {
+                let b = self.boosts.get(&c.player.name).copied().unwrap_or_default();
+                c.boosts = Some(b);
+                c.link.send(ToClient::Boosts(b));
+            }
             // Journal done entries (ADR 0405) once it has its name: all first, then each as done, even none, so a
             // save's ticks read apart from news ([draft] age-over pop-up); then nothing done, nothing sent.
             if !c.player.name.is_empty() && (c.told.is_none() || c.told.as_ref() != Some(&c.journal)) {
@@ -2033,7 +2067,7 @@ fn jet(c: &mut Client, world: &World, inp: Input) -> Input {
     if c.avatar.is_some() {
         return inp;
     }
-    let inp = Input { jet: items::jets(&c.slots), wings: items::wings(&c.slots), ..inp };
+    let inp = Input { jet: items::jets(&c.slots), wings: items::wings(&c.slots), haste: c.own().haste(), ..inp };
     if c.seat.is_some() {
         return inp;
     }
@@ -2169,6 +2203,7 @@ fn live(c: &mut Client, world: &mut World, gas: &engine::gas::Gas, before: &phys
     // (asked before the suit takes the harm away: no fire burns out there, whoever is in one)
     let fireless = harms.iter().any(|h| matches!(h.0, vitals::Harm::Vacuum | vitals::Harm::NoO2));
     // (what is left of its air and its battery, each while it lives from it)
+    let own = c.own();
     let mut left = (None, None);
     if let Some((k, s)) = items::suit_worn(&c.slots).filter(|_| c.vitals.dead.is_none() && !aired) {
         let st = c.slots[k].unwrap();
@@ -2193,7 +2228,7 @@ fn live(c: &mut Client, world: &mut World, gas: &engine::gas::Gas, before: &phys
         }
         felt = f;
     }
-    if c.vitals.smother(&mut c.breath, under, name) {
+    if c.vitals.smother_slowly(&mut c.breath, under, own.breath(), name) {
         deaths.extend(c.vitals.dead.clone());
     }
     if let Some((title, todo)) = c.air.worse(&harms).filter(|_| c.vitals.dead.is_none()).map(|(h, l)| h.says(l, pa)) {
@@ -2233,18 +2268,18 @@ fn live(c: &mut Client, world: &mut World, gas: &engine::gas::Gas, before: &phys
     } else {
         c.burn = 0;
     }
-    if hit > vitals::safe_speed() {
+    if vitals::impact_past(hit, own.safe_fall()) > 0 {
         // landing in water costs nothing (asked only for a hit that would hurt)
         if world.water_surface(c.phys.pos + up * 0.05).is_none() {
             let into = before.vel.dot(up) / before.vel.length().max(1e-9);
             let what = if into < -0.7 { "the ground" } else if into > 0.7 { "a ceiling" } else { "a wall" };
-            if c.vitals.hurt(vitals::impact_damage(hit), || format!("{name} hit {what} at {hit:.0} m/s")) {
+            if c.vitals.hurt(vitals::impact_past(hit, own.safe_fall()), || format!("{name} hit {what} at {hit:.0} m/s")) {
                 deaths.extend(c.vitals.dead.clone());
             }
         }
     }
     // (a sprint's drain only for a step that sprinted: not into a wall, not in the water; ADR 0118)
-    if c.vitals.drain(vitals::rate(inp, sprinted), || format!("{name} starved")) {
+    if c.vitals.drain_healing(vitals::rate(inp, sprinted) * own.hunger(), own.healing(), || format!("{name} starved")) {
         deaths.extend(c.vitals.dead.clone());
     }
     // (once a second: what its bars and signs show, in words, before it dies of it)

@@ -90,6 +90,9 @@ pub struct Input {
     /// The block a grapple gun's hook holds (ADR 0402). Not on the wire either: it rides `ToServer::Hook`.
     #[serde(skip)]
     pub hook: Option<crate::world::Block>,
+    /// The share the walk is faster by (`boosts::Boosts::haste`). Not on the wire, as `jet`.
+    #[serde(skip)]
+    pub haste: f32,
     /// Creative flight (ADR 0023): the speed in m/s, 0 walking. No gravity; jump rises, `down` sinks, and
     /// the box still collides. The server takes it from creative players only.
     #[serde(default)]
@@ -1161,7 +1164,7 @@ fn step_in(world: &World, p: &mut Player, inp: &Input, dt: f64) -> bool {
         let sunk = world.snow.sunk(World::col(feet), feet.pos.z);
         // [draft] a road: on asphalt the walk is quicker (shortcut: one block by name; a row's field once a second road comes)
         let road = if p.on_ground && world.block(world.block_at(p.pos - up * 0.05)) == *ASPHALT { ROAD } else { 1.0 };
-        let wish = dir * WALK * road * (1.0 - 0.5 * sub) / (1.0 + (visc - 1.0) * sub / 16.0) * (1.0 - crate::snow::DRAG * sunk);
+        let wish = dir * WALK * road * (1.0 + inp.haste as f64) * (1.0 - 0.5 * sub) / (1.0 + (visc - 1.0) * sub / 16.0) * (1.0 - crate::snow::DRAG * sunk);
         // Climbing OUT (ADR 0118): jump held or a stroke in water near the surface, look not down, against a bank at or
         // over the surface within reach. Else a stroke slides along a wall; a puddle's jump is the old jump.
         let climb = (sub > 0.3 || sub > 0.0 && !solid_at(world, p.pos - up * 0.6))
