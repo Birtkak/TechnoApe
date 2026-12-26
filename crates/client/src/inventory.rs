@@ -1618,6 +1618,83 @@ fn a_cold_fire_says_what_lighting_it_still_takes() {
     assert!([&[][..], &["bow drill"], &["tinder"], &["bow drill", "tinder"], &["flint and steel"]].iter().all(|h| with(h).len() <= 32));
 }
 
+/// How long a machine's window says why it took nothing, s.
+const REFUSED_S: f32 = 4.0;
+
+/// The words for a thing `st` that `f`, a `def`, lets not in slot `k`; None where it does. With no `k`, for a shift-click that found it
+/// no slot (`Game::across`). As short as `stuck_text`'s.
+fn refused_text(f: &engine::furnace::Furnace, def: &engine::recipes::FurnaceDef, st: Stack, k: Option<usize>) -> Option<String> {
+    use engine::furnace::{Stuck, CRUCIBLE, FUEL, IN, INS, MOULD};
+    let name = ITEMS.name(st.item);
+    let pot = def.crucible.is_some();
+    if k.is_none() {
+        let holds = |k: usize| f.slots[k].map(|s| format!("Slot is taken: {}", ITEMS.name(s.item)));
+        if RECIPES.crucible(st.item) && pot {
+            return holds(CRUCIBLE);
+        }
+        if RECIPES.mould(st.item) && pot {
+            return if f.crucible(def) { holds(MOULD) } else { Some("Put in a crucible first".into()) };
+        }
+        if def.fuel(&RECIPES, st.item).is_some() && f.slots[FUEL].is_some() {
+            return holds(FUEL);
+        }
+        if f.takes(def, &RECIPES, st) {
+            return holds(IN);
+        }
+    }
+    let k = k.unwrap_or(IN);
+    if k == FUEL {
+        return def.fuel(&RECIPES, st.item).is_none().then(|| format!("No fuel: {name}"));
+    }
+    if !INS.contains(&k) {
+        return None;
+    }
+    Some(match f.refuses(def, &RECIPES, st)? {
+        // (meat over a fire with a crucible in it)
+        Stuck::Alien(_) if f.crucible(def) && takes_bare(f, def, st) => "Take the crucible out first".into(),
+        Stuck::Crucible if pot => "Put in a crucible first".into(),
+        s @ (Stuck::Crucible | Stuck::Hotter(_) | Stuck::Fuel(_) | Stuck::Part(_)) => stuck_text(&s)?,
+        _ => format!("No use here: {name}"),
+    })
+}
+
+/// Whether `f` would take `st` with no crucible in it.
+fn takes_bare(f: &engine::furnace::Furnace, def: &engine::recipes::FurnaceDef, st: Stack) -> bool {
+    let mut g = f.clone();
+    g.slots[engine::furnace::CRUCIBLE] = None;
+    g.takes(def, &RECIPES, st)
+}
+
+#[test]
+fn a_refused_click_says_why() {
+    use engine::furnace::{Furnace, CRUCIBLE, FUEL, IN, MOULD, OUT};
+    let one = |i: &str| Stack::new(ITEMS.named(i).unwrap(), 1);
+    let with = |v: &[(usize, &str)], i: &str, k: Option<usize>| {
+        let mut f = Furnace::default();
+        v.iter().for_each(|&(k, n)| f.slots[k] = Some(one(n)));
+        refused_text(&f, RECIPES.furnace(BLOCKS.id("campfire")).unwrap(), one(i), k)
+    };
+    // a shift-click: the slot it would go in is what counts, not the input
+    assert_eq!(with(&[(FUEL, "twig")], "coal lump", None).as_deref(), Some("Slot is taken: twig"));
+    assert_eq!(with(&[(CRUCIBLE, "crucible")], "crucible", None).as_deref(), Some("Slot is taken: crucible"));
+    assert_eq!(with(&[(CRUCIBLE, "crucible"), (MOULD, "pick head mould")], "axe head mould", None).as_deref(), Some("Slot is taken: pick head mould"));
+    assert_eq!(with(&[], "axe head mould", None).as_deref(), Some("Put in a crucible first"));
+    assert_eq!(with(&[(CRUCIBLE, "crucible")], "raw meat", None).as_deref(), Some("Take the crucible out first"));
+    assert_eq!(with(&[], "malachite rubble", None).as_deref(), Some("Put in a crucible first"));
+    let says = |d: &str, i: &str, k: usize| refused_text(&Furnace::default(), RECIPES.furnace(BLOCKS.id(d)).unwrap(), one(i), Some(k));
+    assert_eq!(says("campfire", "malachite rubble", IN).as_deref(), Some("Put in a crucible first"));
+    assert_eq!(says("campfire", "bog iron", IN).as_deref(), Some("Needs a bloomery"));
+    assert_eq!(says("blast furnace", "coke", IN).as_deref(), Some("Fuel slot: coke"));
+    assert_eq!(says("trip hammer", "stick", IN).as_deref(), Some("No use here: stick"));
+    assert_eq!(says("bloomery", "iron ingot", FUEL).as_deref(), Some("No fuel: iron ingot"));
+    assert_eq!((says("campfire", "raw meat", IN), says("campfire", "twig", FUEL), says("campfire", "twig", OUT)), (None, None, None));
+}
+
+/// What the server last told of the machine at `b`, the one looked at when its window was opened.
+fn told_why(w: &World, b: Block) -> Option<engine::factory::Why> {
+    w.told_needs.filter(|n| n.0 == b).map(|n| n.1)
+}
+
 /// A machine window's words for what keeps it from working (`Furnace::stuck`); none when nothing is in it. Short: a line is some 32
 /// letters.
 fn stuck_text(s: &engine::furnace::Stuck) -> Option<String> {
@@ -1626,6 +1703,9 @@ fn stuck_text(s: &engine::furnace::Stuck) -> Option<String> {
         Stuck::Empty => return None,
         Stuck::Twice => "Put it all in one slot".into(),
         Stuck::Apart => "These do not go together".into(),
+        Stuck::Fuel(i) => format!("Fuel slot: {}", ITEMS.name(*i)),
+        Stuck::Crucible => "Use a crucible in a campfire".into(),
+        Stuck::Hotter(i) => format!("Needs a {}", ITEMS.name(*i)),
         Stuck::Alien(i) => format!("Take out the {}", ITEMS.name(*i)),
         Stuck::Part(i) => format!("The {} is not full", ITEMS.name(*i)),
         Stuck::Mould => "Put in a mould".into(),
@@ -3000,6 +3080,8 @@ impl App {
                 if shift {
                     if let Some(to) = self.across(h, i, st) {
                         self.put_items((h, i), to, st.n);
+                    } else if h == Holder::Ape {
+                        self.refuses(st, None);
                     }
                     self.inv_sweep = (!right && h != Holder::Grid).then_some((h, i));
                 } else {
@@ -3171,10 +3253,27 @@ impl App {
         to.iter().find(|k| room(k)).or_else(|| to.iter().find(|k| self.inv[**k].is_none())).map(|&k| (Holder::Ape, k as u16))
     }
 
+    /// Whether the open machine lets `st` not in its slot `k`, or in none for a shift-click (None); its window then says why for a while (`refused_text`).
+    fn refuses(&mut self, st: Stack, k: Option<usize>) -> bool {
+        let (Some((b, f)), Some(def)) = (self.furnace.as_ref(), self.furnace_def()) else { return false };
+        // (an assembler takes what its recipe asks, which its own lines tell)
+        let Some(t) = refused_text(f, def, st, k).filter(|_| !def.assembles) else { return false };
+        self.refused = Some((*b, t, std::time::Instant::now()));
+        self.audio.play("ui.tick", None, 1.0, 0.7, false);
+        true
+    }
+
     /// Sends a move and shows it at once: the ape's own slots with the server's rule; a pile's change comes
     /// with the server's answer (shortcut: piles are not predicted, they are a tick away).
     /// `send_items` from a click of the inventory's: with the set-down's sound.
     fn put_items(&mut self, from: (Holder, u16), to: (Holder, u16), n: u16) {
+        // (a machine that takes it not says why; the move is sent all the same: a crucible put in a moment ago may not be told yet)
+        self.refused = None;
+        if let (Holder::Ape, Holder::Furnace(_), Some(st)) = (from.0, to.0, self.slot_at(from.0, from.1)) {
+            if self.refuses(st, Some(to.1 as usize)) {
+                return self.send_items(from, to, n);
+            }
+        }
         self.audio.play("ui.put", None, 1.0, 1.0, false);
         self.send_items(from, to, n);
     }
@@ -4256,6 +4355,8 @@ impl App {
             head(p, l.out[0], l.out[1], "Out");
         }
         let want = f.wants(def, &RECIPES);
+        let at = self.furnace.as_ref().map(|f| f.0);
+        let refused = self.refused.as_ref().filter(|r| Some(r.0) == at && r.2.elapsed().as_secs_f32() < REFUSED_S).map(|r| (r.1.clone(), [1.0, 0.55, 0.45, 1.0]));
         // a shaft's machine (the crusher, the sawmill) or one heated by wire: no fuel, its shaft turning or its power on or not
         if def.driven || def.powered {
             // (a solar furnace works while it is hot enough for what is in it)
@@ -4279,6 +4380,9 @@ impl App {
                 (Some(_), true) if place.is_some() => ("Working".to_string(), [0.55, 0.9, 0.5, 1.0]),
                 (Some(w), true) => (format!("Up to {} a minute", crate::factory::count(w.a_minute(def.speed) * w.out.1 as f32)), [0.55, 0.9, 0.5, 1.0]),
                 (Some(_), false) => (match (by_wire(def), engine::shaft::SHAFTS.of(def.block).is_some()) {
+                    // (as its panel has it: a shaft is there, and this is what keeps it still)
+                    (_, true) if told_why(&self.world, self.furnace.as_ref().unwrap().0) == Some(engine::factory::Why::NoSteam) => "Its boiler has no steam",
+                    (_, true) if told_why(&self.world, self.furnace.as_ref().unwrap().0) == Some(engine::factory::Why::Heavy) => "Too much on its shaft",
                     (true, true) => "Needs a shaft or wired power",
                     (true, false) => "Needs power by wire",
                     _ => "Needs a turning shaft",
@@ -4301,6 +4405,7 @@ impl App {
                 }
                 return;
             }
+            let (doing, c) = refused.unwrap_or((doing, c));
             p.text_px(i[0], i[1] + SIZE + 8.0, &doing, c, small);
             // (what it runs on, before anything is in it and while it stands: with work in it the line above asks for it)
             if want.is_none() && !turns && stuck_text(&f.stuck(def, &RECIPES)).is_none() {
@@ -4352,7 +4457,7 @@ impl App {
             _ if unlit => light_with(&|n| ITEMS.named(n).is_some_and(|i| self.held_count(i) > 0) || f.slots[FUEL].is_some_and(|s| ITEMS.name(s.item) == n)).into(),
             Some(w) => format!("Heating to {:.0} °C", w.heat),
             // a metal with no crucible in a fire that takes one (ADR 0324)
-            None if def.crucible.is_some() && !f.crucible(def) && f.slots[IN].is_some_and(|s| RECIPES.works.iter().any(|w| w.crucible && w.input.0 == s.item)) => "Put in a crucible".into(),
+            None if def.crucible.is_some() && f.stuck(def, &RECIPES) == engine::furnace::Stuck::Crucible => "Put in a crucible".into(),
             None if def.generates && !f.burning() && f.slots[engine::furnace::OUT].is_some_and(|s| s.n >= ITEMS.stack(s.item)) => "Out is full: empty it".into(),
             None if def.generates && f.burning() => format!("Hot enough for {:.0} % of its power", f.gives(def) * 100.0),
             None if def.generates && f.slots[FUEL].is_some() => "Starts when power is needed".into(),
@@ -4369,6 +4474,7 @@ impl App {
             None if stuck.is_some() => [1.0, 0.55, 0.45, 1.0],
             None => dim,
         };
+        let (doing, doing_c) = refused.unwrap_or((doing, doing_c));
         p.text_px(i[0], i[1] + SIZE + 8.0, &doing, doing_c, small);
         // the fire beside the fuel: its seconds left, or out
         // (short: the mould slot stands at the row's end)

@@ -249,7 +249,12 @@ impl Seen {
 
     /// How fast it goes over the ground, m/s, `up` there.
     pub(crate) fn along(&self, up: DVec3) -> f64 {
-        (self.to.0 - self.from.0).reject_from(up).length() / self.span
+        self.vel().reject_from(up).length()
+    }
+
+    /// Its velocity, m/s.
+    pub(crate) fn vel(&self) -> DVec3 {
+        (self.to.0 - self.from.0) / self.span
     }
 
     /// Arm swing at `now` (0 rest, 1 peak), set after each dig, place, strike or pick-up, and each hit of a held dig.

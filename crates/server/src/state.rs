@@ -280,6 +280,7 @@ impl Server {
             away: Default::default(),
             tallies: Default::default(),
             labels: Default::default(),
+            rules: Default::default(),
             finds: Default::default(),
             boosts: Default::default(),
         }
@@ -650,6 +651,7 @@ impl Server {
         s.reached = save.reached.clone();
         s.tallies = save.tallies.clone();
         s.labels = save.labels.clone().sound(|b| s.exists(b));
+        s.rules = save.rules;
         s.finds.file = save.finds.clone().sound(|b| s.exists(b));
         s.boosts = save.boosts.iter().map(|(n, v)| (n.clone(), Boosts::read(v))).collect();
         s.loaded = Some(save);
@@ -791,6 +793,7 @@ impl Server {
             reached: self.reached.clone(),
             tallies: self.tallies.clone(),
             labels: self.labels.clone(),
+            rules: self.rules,
             finds: self.finds.file.clone(),
             boosts: self.boosts.iter().map(|(n, b)| (n.clone(), b.named())).collect(),
             cooling: self.cooling_file(),

@@ -390,6 +390,10 @@ impl Server {
                 _ if engine::belt::tunnel(m).is_some() => engine::belt::other_end(&self.world, b).is_none().then_some((Why::NoEnd, 0)),
                 // (a boiler's own generator is the boiler's to tell)
                 (Some(Kind::Dynamo { .. }), Some(engine::shaft::Kind::Load { .. })) if engine::multiblocks::of(&self.world, b).is_some() => None,
+                // (in the wrong place first: no engine helps there)
+                _ if crate::boilers::is_water_pump(m) && self.pump_water(b).is_none() => Some((Why::NoIntake, 0)),
+                (_, Some(engine::shaft::Kind::Wheel { .. })) => self.shafts.dry(k).then_some((Why::NoStream, 0)),
+                _ if crate::geysers::is_turbine(m) => (self.geyser_share(b) <= 0.0).then_some((Why::NoGeyser, 0)),
                 (_, Some(engine::shaft::Kind::Load { .. })) => match self.shafts.led(&self.world, b) {
                     false => Some((Why::NoTurn, 0)),
                     true => self.boiler_lacks(b).map(|w| (w, 0)),
@@ -408,6 +412,9 @@ impl Server {
                 Lacks::Full => Some((Why::Full, f.full(def, &RECIPES).unwrap_or(0))),
                 Lacks::Mould => Some((Why::NoMould, 0)),
                 Lacks::Alien(i) => Some((Why::Wrong, i)),
+                Lacks::Fuel(i) => Some((Why::Misplaced, i)),
+                Lacks::Hotter(i) => Some((Why::Hotter, i)),
+                Lacks::Crucible => Some((Why::NoCrucible, 0)),
                 Lacks::Apart | Lacks::Twice => Some((Why::Wrong, 0)),
                 Lacks::Part(i) => Some((Why::Part, i)),
                 Lacks::Short(v) => v.first().map(|&(i, _)| (if engine::furnace::INS.iter().any(|&s| f.slots[s].is_some_and(|s| s.item == i)) { Why::More } else { Why::NoInput }, i)),

@@ -2493,7 +2493,7 @@ fn a_ship_waits_for_who_gets_out_in_space() {
         assert!((2.5..7.0).contains(&rose), "{what}: {rose} m");
         assert_eq!(s.clients[0].phys.beside, Some(id));
         // left and back on the server, it is aboard
-        assert!(s.ships[0].riders.get("ann").is_some_and(|l| *l == helm.as_dvec3() + 0.5));
+        assert!(s.ships[0].riders.get("ann").is_some_and(|l| l.floor().as_ivec3() == helm && *l != helm.as_dvec3() + 0.5));
         let saved = Server::from_save(Save::from_bytes(&s.snapshot().to_bytes()).unwrap(), channel().1);
         assert!(!saved.ships[0].landing && saved.ships[0].riders.contains_key("ann"));
         // it sets out to land: taken in first

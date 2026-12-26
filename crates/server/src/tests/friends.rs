@@ -346,6 +346,7 @@ fn play(seed: u64, camp: &str, ticks: u64, again: u64) -> Result<(u32, u32), Str
 // (gone again, unless it picked something up)
             if s.absent.get("late").is_some_and(|a| a.slots.iter().all(Option::is_none)) {
                 s.absent.remove("late");
+                s.taken_in.remove("late");
             }
             all.iter_mut().for_each(|f| if let Some(l) = &f.link { f.view.read(l) });
         }
@@ -373,12 +374,8 @@ fn play(seed: u64, camp: &str, ticks: u64, again: u64) -> Result<(u32, u32), Str
                 macro_rules! differ {
                     ($($f:ident)*) => { [$((stringify!($f), back.$f != snap.$f)),*] };
                 }
-                let off: Vec<&str> = differ!(edits players water made removed sea_extra tick air reaches rain held gen dev_heat heat booked kinds chambers crust snow ground gens looks rigid land scars carts melts pipes steam charge cable_heat pipe_heat works balloons spans cooling pipe_kinds belts ships robots elevators holes airships old_ends yards quiet cranes rovers carried aims weight alarms marks crafts faults ends).iter().filter(|f| f.1).map(|f| f.0).collect();
-                eprintln!("seed {seed} {camp} tick {t}: a restart changed {off:?}");
-                if back.rigid != snap.rigid {
-                    let (a, b) = (&snap.rigid.list, &back.rigid.list);
-                    eprintln!("  bodies {} then {}, the same but for {:?}", a.len(), b.len(), a.iter().filter(|x| !b.contains(x)).take(2).map(|x| (x.id, x.pos, b.iter().find(|y| y.id == x.id).map(|y| y.pos))).collect::<Vec<_>>());
-                }
+                let off: Vec<&str> = differ!(edits players water made removed sea_extra tick air reaches rain held gen dev_heat heat booked kinds chambers crust snow ground gens looks rigid land scars carts melts pipes steam charge cable_heat pipe_heat works balloons spans cooling pipe_kinds belts ships robots elevators holes airships old_ends yards quiet cranes rovers carried aims weight alarms marks crafts faults ends acid blocks bodies boosts finds labels lasts left out output reached street taken tallies).iter().filter(|f| f.1).map(|f| f.0).collect();
+                return Err(format!("tick {t}: a restart changed {off:?}{}", was(&log)));
             }
             (s, tx) = (new, tx2);
             for f in &mut all {

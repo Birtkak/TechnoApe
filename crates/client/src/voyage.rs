@@ -70,8 +70,7 @@ impl App {
         // (one with something in front of it only when none is in sight)
         let hid = |p: DVec3| self.world.rigid.aim(eye, (p - eye).normalize(), 8.0).is_some_and(|h| h.1 < p.distance(eye) - 0.9);
         let Some(to) = ahead.or(near.min_by(|a, b| hid(*a).cmp(&hid(*b)).then(a.distance(eye).total_cmp(&b.distance(eye))))).map(|p| (p - eye).normalize()).filter(|d| d.is_finite()) else { return self.note(format!("no {name} aboard")) };
-        let (f, d) = (phys::tangent(self.me.fwd, up, self.me.fwd), phys::tangent(to, up, self.me.fwd));
-        (self.turn, self.pitch) = (f.cross(d).dot(up).atan2(f.dot(d)), to.dot(up).clamp(-1.0, 1.0).asin());
+        (self.turn, self.pitch) = crate::docking::look_onto(up, self.me.fwd, to);
     }
 
     /// Whether this player lies in a sleeping pod of a ship.

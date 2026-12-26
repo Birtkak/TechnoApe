@@ -209,6 +209,10 @@ pub(crate) struct App {
     /// Both being read since the start, for the title (`menu::read_worlds`): every save is opened, too long for a frame. Once a title: only
     /// removing a world changes them there.
     pub(crate) reading: Option<std::thread::JoinHandle<(Vec<String>, Vec<String>)>>,
+    /// A world being copied (`worlds`).
+    pub(crate) copying: Option<crate::worlds::Copying>,
+    /// What the last press on a world came to, under the pages' title.
+    pub(crate) world_told: String,
     /// The title's Multiplayer row: what the Tower last said.
     pub(crate) tower: menu::TowerProbe,
     pub(crate) new_world: menu::NewWorld,
@@ -392,6 +396,8 @@ pub(crate) struct App {
     pub(crate) crossed: ([u16; 2], f32),
     /// How far the camera behind the helm has risen over the ship for that way, 0 to 1 (`play::over_ship`).
     pub(crate) risen: f64,
+    /// The view of the space station while the ship docks there (`docking`).
+    pub(crate) docking: crate::docking::Docking,
     /// The seat or bed of a ship in flight this player is in (`ToClient::Berth`), and how dark a sleeper's view is, 0 to 1.
     pub(crate) berth: Option<engine::voyage::Berth>,
     pub(crate) dozed: f32,
@@ -437,6 +443,8 @@ pub(crate) struct App {
     /// When the heartbeat's loop began (hurt from whole), the red edge's beat timed from it; None while well.
     pub(crate) heart_from: Option<Instant>,
     pub(crate) lack: Vec<usize>,
+    /// Why the machine there took nothing at the last click, and when it was (`Game::refused`): its window's line for `REFUSED_S`.
+    pub(crate) refused: Option<(Block, String, Instant)>,
     /// Units of water in the bucket (ADR 0020).
     pub(crate) bucket_water: u32,
     /// The live air where the player stands, as the server last sent it (W3); None on an older map.
@@ -573,7 +581,7 @@ pub(crate) struct App {
     pub(crate) crouch_eye: f64,
     /// A remote server's connection lost (`connect=`): its tries again, and when it was lost (reconnect.rs).
     pub(crate) reconnect: Option<(crate::reconnect::Reconnect, Instant)>,
-    /// The tries a rejoined run had used before it (`rejoin=`), added to its own for the next.
+    /// The tries the joins before this run counted for (`rejoin=`, `reconnect::REJOIN` each).
     pub(crate) rejoin_used: usize,
     /// The first-hour hint showing (tips.rs): its trigger and since when.
     pub(crate) tip: Option<(usize, Instant)>,
@@ -609,6 +617,8 @@ pub(crate) struct App {
     pub(crate) stores: crate::stores::State,
     /// What the player did in this world, as last told, and when it was asked for (`tally`).
     pub(crate) tally: Option<engine::tally::Tally>,
+    /// The world's own rules (`rules`).
+    pub(crate) rules: engine::rules::Rules,
     pub(crate) tally_asked: Option<std::time::Instant>,
     /// The alarms from the factories ([draft], alarms.rs).
     pub(crate) alarms: crate::alarms::State,

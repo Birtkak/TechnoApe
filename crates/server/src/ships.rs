@@ -346,6 +346,9 @@ pub struct ShipFile {
     pub cross: Option<Crossing>,
 }
 
+/// Where in the helm's cell who floated beside the ship is listed: not at its very middle, as its pilot is.
+pub(super) const BY_HELM: DVec3 = DVec3::new(0.5, 0.5, 0.4);
+
 /// The ships as saved: those in flight, the propellant in each tank that stands, kg, and the cockpits that have flown.
 #[derive(Clone, Debug, Default, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct ShipsFile {
@@ -2131,8 +2134,8 @@ impl Server {
                     // (one in a seat or a bed aboard is held there, `voyage`)
                     _ if c.berth.is_some_and(|b| b.body == s.body) => s.riders.insert(c.player.name.clone(), c.berth.map_or(DVec3::ZERO, |b| b.at.as_dvec3() + 0.5)),
                     Some(a) => s.riders.insert(c.player.name.clone(), a.2),
-                    // (who leaves the server while floating beside it is found aboard: it goes on without them)
-                    None if c.phys.beside == Some(s.body) => s.riders.insert(c.player.name.clone(), s.helm.as_dvec3() + 0.5),
+                    // (who leaves the server while floating beside it is found aboard, on their feet: it goes on without them)
+                    None if c.phys.beside == Some(s.body) => s.riders.insert(c.player.name.clone(), s.helm.as_dvec3() + BY_HELM),
                     None => s.riders.remove(&c.player.name),
                 };
             }
@@ -2161,7 +2164,7 @@ impl Server {
                 for i in ids {
                     let c = &mut self.clients[i];
                     let name = c.player.name.clone();
-                    if !c.creative && c.avatar.is_none() && c.vitals.hurt(vitals::impact_damage(knock), || format!("{name} crashed at {knock:.0} m/s")) {
+                    if !c.creative && c.avatar.is_none() && !self.rules.has(engine::rules::Rule::Soft) && c.vitals.hurt(vitals::impact_damage(knock), || format!("{name} crashed at {knock:.0} m/s")) {
                         let line = c.vitals.dead.clone();
                         self.died(&line.unwrap_or_default());
                     }
@@ -2344,10 +2347,35 @@ impl Server {
         c.link.send(ToClient::Helm(None));
     }
 
-    /// Client i, back on the server, stood where it was in the ship it left by.
+    /// Client i's seat in a ship or a craft let go, for the one who comes back under its name this very tick (`board_again`, `ride_again`).
+    pub(super) fn free_seat(&mut self, i: usize) {
+        let c = &mut self.clients[i];
+        let id = Some(c.player.id);
+        (c.berth, c.seat, c.rides) = (None, None, false);
+        self.ships.iter_mut().filter(|s| s.pilot == id).for_each(|s| s.pilot = None);
+        self.free_rover(id);
+    }
+
+    /// Client i, back on the server, where it was in the ship it left by: in its seat again, at the helm or in a berth, when it sat and nobody
+    /// has taken it since; else on its feet.
     pub(super) fn board_again(&mut self, i: usize) {
-        let name = &self.clients[i].player.name;
-        let Some((s, l)) = self.ships.iter().find_map(|s| Some((s, *s.riders.get(name)?))) else { return };
+        let me = &self.clients[i];
+        let name = &me.player.name;
+        let Some((k, l)) = self.ships.iter().enumerate().find_map(|(k, s)| Some((k, *s.riders.get(name)?))) else { return };
+        let s = &self.ships[k];
+        // (who sits is listed at the very middle of the seat's cell, `fly_ships`)
+        let cell = l.floor().as_ivec3();
+        if l == cell.as_dvec3() + 0.5 && me.vitals.dead.is_none() && !me.spectator {
+            if cell == s.helm {
+                if s.pilot.is_none() {
+                    self.sit_helm(i, k);
+                    return self.show_helm(k);
+                }
+            } else if self.sit_aboard(i, k, cell) && self.clients[i].berth.is_some() {
+                return;
+            }
+        }
+        let s = &self.ships[k];
         let Some((p, mid)) = self.world.rigid.get(s.body).map(|b| (b.to_world(l), b.to_world(s.helm.as_dvec3() + 0.5))) else { return };
         if phys::blocked(&self.world, p) {
             self.stand_by(i, mid);
