@@ -393,13 +393,13 @@ impl Server {
                 methane = p.kind == Does::Supply && on_methane(slots);
                 let (to, _, fuel) = self.course(b, p);
                 let name = &self.world.bodies[to as usize].name;
-                if p.kind == Does::Probe && to == 0 {
-                    lacks.push(format!("A destination other than {name}"));
-                }
                 let near = p.way != Way::Luna || self.leg(p, b.body, to).is_some();
                 if !near {
                     // (Ceres: no rocket reaches another world from there)
                     lacks.push("A world in a rocket's reach".into());
+                }
+                if near && p.kind == Does::Probe && to == 0 {
+                    lacks.push(format!("A destination other than {name}"));
                 }
                 if near && p.kind == Does::Supply && self.pad_for(b, to).is_none() {
                     if self.space.pads.iter().any(|k| unkey(*k).body == to) {

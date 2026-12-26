@@ -447,7 +447,7 @@ fn too_far(w: &World, from: u16, goals: &[engine::launches::Goal]) -> Vec<Line> 
     if from == 0 || goals.iter().any(|g| g.to == 0) {
         return Vec::new();
     }
-    let thrown = w.rows[from as usize].gases.is_none_or(|g| g.pa < engine::cooling::FAB_PA);
+    let thrown = w.gases.get(from as usize).copied().flatten().or(w.rows[from as usize].gases).is_none_or(|g| g.pa < engine::cooling::FAB_PA);
     vec![line(Sign::Warn, format!("No rocket reaches {} from here", w.bodies[0].name), AMBER), line(Sign::Do, if thrown { "Use a mass driver or your ship" } else { "Take cargo home in your ship" }, GREY)]
 }
 

@@ -489,10 +489,10 @@ fn what_is_mined_gets_home_from_every_world() {
         put(&mut s, at, "launch gantry");
         let to = s.bound_for(at) as usize;
         let first = s.world.bodies[to].name.clone();
-        fill(&mut s, at, &[("supply pod", 1), ("titanium ingot", 30)]);
+        fill(&mut s, at, &[("luna probe", 1)]);
         let crate::space::Ready::Lacks(_, lacks) = s.ready(at) else { panic!("{name}: ready without a rocket") };
         // (from Ceres no rocket reaches any world, and its gantry says so)
-        let sense = s.leg(pod, i as u16, to as u16).is_some() != (name == "Ceres" && lacks.iter().any(|l| l == "A world in a rocket's reach"));
+        let sense = s.leg(pod, i as u16, to as u16).is_some() != (name == "Ceres" && lacks[0] == "A world in a rocket's reach");
         put(&mut s, pad, "landing pad");
         s.chests.remove(&key(pad));
         s.aim_gantry(at, 0);
