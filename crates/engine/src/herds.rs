@@ -441,6 +441,24 @@ impl Herds {
         if self.kinds.get(a.kind as usize).is_some_and(|k| k.flies) && !a.p.on_ground && a.p.vel.length() > 0.1 { FLYING } else { a.mind as u8 }
     }
 
+    /// The awake animals a tick out of whom they are in (`bump::shove`); a fish swims by its own rule.
+    pub fn shoved(&mut self, world: &World, dt: f64) {
+        if world.bumps.is_empty() || dt <= 0.0 {
+            return;
+        }
+        let clock = self.clock;
+        for s in &self.live {
+            let Some(h) = self.sites.get_mut(s).filter(|h| h.awake(clock)) else { continue };
+            for a in &mut h.animals {
+                let Some(k) = self.kinds.get(a.kind as usize).filter(|k| !k.swims) else { continue };
+                if crate::bump::shove(world, &mut a.p, crate::bump::Who::Animal(a.id), crate::bump::animal(k.scale), dt) && a.p.on_ground {
+                    // (off a step: it falls at once, not at its next look down)
+                    a.p.on_ground = phys::blocked(world, a.p.pos - phys::up(world, a.p.pos) * 0.05);
+                }
+            }
+        }
+    }
+
     /// Animal `a`'s body as a sphere, for aiming and reach: its centre and radius (m).
     pub fn body(&self, world: &World, a: &Animal) -> (DVec3, f64) {
         let s = self.kinds.get(a.kind as usize).map_or(1.0, |k| k.scale);

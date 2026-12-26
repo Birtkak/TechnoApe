@@ -372,8 +372,11 @@ pub fn phase_name(elong: f64) -> &'static str {
 
 
 
+/// Farther off a body than this one is over none, m.
+pub const FAR_OFF_M: f64 = 200_000.0;
+
 /// Where an eye at `p` is once it is in space, over every body's `AIR_TOP_M`, in words; None: lower. Up there the bar at the top of the screen
-/// says this alone: a season, a climate, the ground's name and a compass are of the ground (the developer, 2026-12-23: "if u are in space it
+/// says this alone (nothing at a helm, whose strip says it, nor between two worlds): a season, a climate, the ground's name and a compass are of the ground (the developer, 2026-12-23: "if u are in space it
 /// should not say spring anymore").
 pub fn space_line(w: &engine::world::World, p: DVec3) -> Option<String> {
     let far = w.altitude(p);
@@ -381,7 +384,7 @@ pub fn space_line(w: &engine::world::World, p: DVec3) -> Option<String> {
     match far {
         h if h <= engine::world::AIR_TOP_M => None,
         // (farther off than some ten bodies' widths it is over none)
-        h if h > 200_000.0 => Some("In space".into()),
+        h if h > FAR_OFF_M => Some("In space".into()),
         _ => Some(format!("Over {name}")),
     }
 }

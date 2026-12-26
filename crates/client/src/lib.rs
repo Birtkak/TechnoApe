@@ -57,6 +57,7 @@ mod inventory;
 /// The game's font as cells, for the Studio's interface (its `font.rs`).
 pub use hud::font_cells;
 mod maker;
+mod meals;
 mod menu;
 mod minimap;
 mod modes;
@@ -64,6 +65,7 @@ pub mod models;
 mod photo;
 mod gather;
 mod locks;
+mod pickups;
 mod pins;
 mod planner;
 mod stores;
@@ -123,6 +125,7 @@ mod water;
 mod ui_fit;
 mod places;
 mod voyage;
+mod lay;
 mod ways;
 mod weather;
 
@@ -385,6 +388,8 @@ impl ApplicationHandler for App {
                             c if Bind::Key(c).name() != "?" => self.bind_to(Some(Bind::Key(c))),
                             _ => {}
                         }
+                    } else if state == ElementState::Pressed && !repeat && self.lay_key(code, letter) {
+                        // (a blueprint in hand over the map: turned, taken back, put away)
                     } else if state == ElementState::Pressed {
                         // the menus take Esc, the arrows and Enter; the numbers, a report and the playtest menu by their own keys too
                         let bound = |a: settings::Act| !repeat && self.settings.acts_of(Bind::Key(code)).any(|b| b == a);
@@ -1223,6 +1228,7 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, mut window: O
         edits_applied: 0,
         players: 0,
         kinds: Vec::new(),
+        swimmers: Vec::new(),
         kind_info: Vec::new(),
         animals: Default::default(),
         animal_hits: Default::default(),
@@ -1426,6 +1432,7 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, mut window: O
         core: ((engine::vitals::CORE * 10.0) as i16, None),
         rad: (0.0, 0.0, None, Instant::now()),
         ate_at: f64::NEG_INFINITY,
+        meal_at: f64::NEG_INFINITY,
         bitten: None,
         dead: None,
         water: water::WaterMesh::default(),
@@ -1509,6 +1516,7 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, mut window: O
         tally: None,
         tally_asked: None,
         alarms: Default::default(),
+        pickups: Default::default(),
         notes: notes_file.map_or(Default::default(), |f| notes::Notes { list: std::fs::read_to_string(&f).map_or(Vec::new(), |t| notes::Notes::parse(&t)), file: Some(f) }),
         waypoint_file,
         waypoints_back: Menu::Pause,

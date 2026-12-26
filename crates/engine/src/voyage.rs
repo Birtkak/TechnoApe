@@ -32,21 +32,41 @@ pub struct Sight {
 
 #[derive(Deserialize, Clone, Debug, PartialEq)]
 #[serde(deny_unknown_fields)]
+pub struct Scan {
+    pub scan_s: f64,
+    pub reach_m: f64,
+    pub blocks: f64,
+}
+
+impl Scan {
+    /// How far round its place a scan sees on a world of `radius`, m: of a small one no more than a piece.
+    pub fn reach(&self, radius: f64) -> f64 {
+        self.reach_m.min(0.5 * radius)
+    }
+}
+
+#[derive(Deserialize, Clone, Debug, PartialEq)]
+#[serde(deny_unknown_fields)]
 pub struct Voyage {
     pub pods: Pods,
     pub garden: Garden,
     pub telescope: Sight,
+    pub scan: Scan,
+    pub boost: crate::boost::Boosts,
 }
 
 impl Voyage {
     pub fn parse(text: &str) -> Result<Voyage, String> {
         let v: Voyage = toml::from_str(text).map_err(|e| format!("data/voyage.toml: {e}"))?;
         let (p, t) = (&v.pods, &v.telescope);
-        if [p.trip_s, p.ramp_s, p.wake_s, v.garden.faster, t.find_s, t.near_blocks].iter().any(|x| !x.is_finite() || *x <= 0.0) {
+        if [p.trip_s, p.ramp_s, p.wake_s, v.garden.faster, t.find_s, t.near_blocks, v.scan.scan_s, v.scan.reach_m, v.scan.blocks].iter().any(|x| !x.is_finite() || *x <= 0.0) {
             return Err("data/voyage.toml: every number is above 0".into());
         }
         if !(1.0..=1000.0).contains(&p.most) || !(t.far_blocks.is_finite() && t.far_blocks >= t.near_blocks) {
             return Err("data/voyage.toml: most in 1..=1000, far_blocks no less than near_blocks".into());
+        }
+        if let Some(w) = v.boost.wrong() {
+            return Err(format!("data/voyage.toml: {w}"));
         }
         Ok(v)
     }
@@ -131,7 +151,7 @@ mod tests {
     fn the_data_parses_and_its_ranges_hold() {
         let text = include_str!("../../../data/voyage.toml");
         assert!(Voyage::parse(text).is_ok());
-        for (a, b) in [("trip_s = 30.0", "trip_s = 0.0"), ("most = 100.0", "most = 0.5"), ("faster = 2.0", "faster = nan"), ("far_blocks = 1500.0", "far_blocks = 4.0")] {
+        for (a, b) in [("trip_s = 30.0", "trip_s = 0.0"), ("most = 100.0", "most = 0.5"), ("faster = 2.0", "faster = nan"), ("far_blocks = 1500.0", "far_blocks = 4.0"), ("most = 6.0", "most = 0.5"), ("cool_s = 8.0", "cool_s = 4.0"), ("red = [0.62, 0.94]", "red = [0.62, 1.2]"), ("quiet_s = 45.0", "quiet_s = 5.0")] {
             assert!(text.contains(a) && Voyage::parse(&text.replace(a, b)).is_err(), "{b}");
         }
     }

@@ -2423,3 +2423,5 @@ data/models/star iron pick.toml
 data/models/star iron pick.png
 data/models/star iron axe.toml
 data/models/star iron axe.png
+data/models/shredder.toml
+data/models/shredder.png

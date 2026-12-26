@@ -91,8 +91,14 @@ const LEFT_S: f64 = 60.0;
 const COMPANY: f64 = 1000.0;
 /// With less of its tanks than this it no longer holds its place with nobody at the helm: the rest is for the landing.
 const HOLDS: f64 = 0.3;
-/// The least of what a landing is reckoned to take (`ship::sink`) that it was ever done with (flown from 150, 600 and 20,000 m up).
-const LEAST: f64 = 0.72;
+/// With less than this share of what a landing is reckoned to take (`ship::sink`) its pilot is told that is too little. Flown, one took 0.86 to all of
+/// that (`engine::ship`'s test): so one that may just do is told too, for the other way round a ship breaks unwarned.
+const LEAST: f64 = 0.95;
+/// What ship `c` weighing `mass` weighs once it has changed its speed by `dv` m/s, no less than empty, kg.
+pub(super) fn left(c: &Craft, mass: f64, dv: f64) -> f64 {
+    (mass * (-dv * c.flow / c.thrust.max(1.0)).exp()).max(c.dry)
+}
+
 /// How far `p` is over the ground or the sea there, m, trees and what is built on it left out.
 fn over_ground(world: &World, p: DVec3) -> f64 {
     let b = &world.bodies[world.nearest(p)];
@@ -1296,9 +1302,9 @@ impl Server {
         if self.world.bodies[b].gas {
             // (at the speed it has it goes round over the air: only under the air's top is there a climb)
             let deep = (engine::world::AIR_TOP_M - high).max(0.0) / ship::CLEAR;
-            return if c.thrust > mass * self.ball(b).0 * ENOUGH && deep > 0.0 { deep.max(0.5) * ship::well(c, mass, self.ball(b).0, self.air_at(p).map_or(0.0, |a| a.rho), false) } else { 0.0 };
+            return if c.thrust > mass * self.ball(b).0 * ENOUGH && deep > 0.0 { deep.max(0.5) * ship::well(c, mass, self.ball(b).0, self.air_at(p).map_or(0.0, |a| a.rho)) } else { 0.0 };
         }
-        ship::well(c, mass, self.ball(b).0, self.air_at(p).map_or(0.0, |a| a.rho), false)
+        ship::well(c, mass, self.ball(b).0, self.air_at(p).map_or(0.0, |a| a.rho))
     }
 
     /// How low a ship too big to land comes over body `b`, where it goes round it, m over its datum: no lower than where the air ends, and as high as any
@@ -1341,9 +1347,9 @@ impl Server {
         let here = self.world.near(p);
         let ((g, r), (gt, rt)) = (self.ball(here), self.ball(t));
         let at = self.from_middle(here, p).length().max(r + ship::CLEAR);
-        let down = if self.world.bodies[t].gas || c.orbit { 0.0 } else { ship::well(c, mass, gt, 0.0, true) };
-        let way = if here == t { self.fall_cost(here, at) } else { ship::escape(g, r, at) + ship::away(gt, rt) };
-        (self.climb_cost(c, mass, p) + way + down) * SPARE
+        let way = self.climb_cost(c, mass, p) + if here == t { self.fall_cost(here, at) } else { ship::escape(g, r, at) + ship::away(gt, rt) };
+        let down = if self.world.bodies[t].gas || c.orbit { 0.0 } else { ship::sink(c, left(c, mass, way), (gt, rt), 0.0, ship::CLEAR) };
+        (way + down) * SPARE
     }
 
     /// What braking a fall round body `b` from `at` m from its middle down to `ship::CLEAR` takes, m/s: nothing where there is air to brake it.
@@ -1487,7 +1493,7 @@ impl Server {
             let rho = self.air_at(self.world.bodies[t].centre + DVec3::Z * r).map_or(0.0, |a| a.rho);
             // (its own speed is braked by the air where there is enough of it, as in `last`)
             let speed = if self.thick(t) { 0.0 } else { self.way_of(p, s.flight.v).length() };
-            let need = speed + self.fall_cost(t, self.from_middle(t, p).length().max(r + ship::CLEAR)) + LEAST * ship::sink(&s.craft, s.craft.dry + s.flight.fuel, g, rho, up.clamp(0.0, ship::CLEAR));
+            let need = speed + self.fall_cost(t, self.from_middle(t, p).length().max(r + ship::CLEAR)) + LEAST * ship::sink(&s.craft, s.craft.dry + s.flight.fuel, (g, r), rho, up.clamp(0.0, ship::CLEAR));
             let say = if !creative && ship::reach(&s.craft, s.flight.fuel) < need { "Too little fuel to come down softly." } else { "" };
             return Ok(Plan { to: None, landing: true, back: true, short: "Land here".into(), say: say.into() });
         }
@@ -1576,7 +1582,7 @@ impl Server {
         }
         let end = |b: usize, rho: f64, down: bool| {
             let (g, r) = self.ball(b);
-            ship::away(g, r) + if self.world.bodies[b].gas || c.orbit && down { 0.0 } else { ship::well(c, c.dry, g, rho, down) }
+            ship::away(g, r) + if self.world.bodies[b].gas || c.orbit && down { 0.0 } else if down { ship::sink(c, c.dry, (g, r), rho, ship::CLEAR) } else { ship::well(c, c.dry, g, rho) }
         };
         let ground = self.world.bodies[t].centre + DVec3::Z * self.world.bodies[t].radius;
         let thick = self.air_at(ground).map_or(0.0, |a| a.rho);
@@ -2289,7 +2295,7 @@ impl Server {
     }
 
     /// Player `id` told it has no helm any more, and out of its seat if it still sits there.
-    fn let_go_helm(&mut self, id: Option<u32>) {
+    pub(super) fn let_go_helm(&mut self, id: Option<u32>) {
         let Some(c) = id.and_then(|p| self.clients.iter_mut().find(|c| c.player.id == p)) else { return };
         if c.rides {
             (c.seat, c.rides) = (None, false);
@@ -2362,6 +2368,8 @@ impl Server {
         let pilot = s.pilot.and_then(|r| self.clients.iter().find(|c| c.player.id == r && c.rides && c.vitals.dead.is_none()));
         s.pilot = pilot.map(|c| c.player.id);
         if s.cross.is_some() {
+            // (still held from a boost as the way ends, jump is no hand on the stick: the computer lands the ship, as after a lift-off)
+            s.launch.keeps = pilot.is_some_and(|c| c.last.jump);
             if let Some((to, why)) = self.cross(s, body) {
                 self.arrived(s, to, None, why);
             }
@@ -2518,7 +2526,14 @@ impl Server {
         };
         let gas = world.bodies[near].gas || s.craft.orbit;
         s.landing &= !gas;
-        let ground = if gas { high + keel - floor } else if high < engine::world::AMP + 400.0 + r || world.near_monolith(p, 500.0) { engine::edit::aim(world, p + up * keel, -up, 500.0).map_or(500.0, |h| (p + up * keel - world.block_centre(h.0)).dot(up) - 0.5) } else {
+        let ground = if gas { high + keel - floor } else if high < engine::world::AMP + 400.0 + r || world.near_monolith(p, 500.0) {
+            // (the sea bears it, not its bed: braked for the bed it would strike the water)
+            engine::edit::aim(world, p + up * keel, -up, 500.0).map_or(500.0, |h| {
+                let bed = world.block_centre(h.0);
+                let sea = world.fluid_surface(bed + up).map(|f| ((p + up * keel - world.bodies[near].centre).length() - f.0).max(0.0));
+                sea.unwrap_or((p + up * keel - bed).dot(up) - 0.5)
+            })
+        } else {
             // (a guess that is never too high: over the peaks, or over the monolith where it is near)
             world.over_monolith(p, 500.0).map_or(f64::MAX, |h| h + keel).min(high - engine::world::AMP)
         };
@@ -2564,7 +2579,7 @@ impl Server {
             let g = pull.length();
             // (`ground` is looked for no farther down than its ray goes)
             let deep = ground.max(over_ground(world, p)).max(0.0);
-            let need = s.flight.v.length() + ship::sink(&s.craft, s.craft.dry + s.flight.fuel, g, a.rho, deep) + g * SPARE_S;
+            let need = s.flight.v.length() + ship::sink(&s.craft, s.craft.dry + s.flight.fuel, self.ball(near), a.rho, deep) + g * SPARE_S;
             let have = ship::reach(&s.craft, s.flight.fuel);
             // (told once, not at each touch of the keys on the way down)
             s.short &= have < need * 1.5;
@@ -2854,13 +2869,28 @@ impl Server {
             let spot = *s.spot.get_or_insert_with(|| self.lands_at(here, c.from as usize, body.pos, r, from_it));
             world.to_inertial(spot)
         };
+        if !hop {
+            // (the rest of its burns, and what landing takes)
+            let t = c.to as usize;
+            let (to_go, mass) = (1.0 - c.burnt(c.gone), s.craft.dry + s.flight.fuel);
+            let ends = s.ends.unwrap_or_default();
+            let ((g, r), (gt, rt)) = (self.ball(c.from as usize), self.ball(t));
+            let out = if ends.go == DVec3::ZERO { ship::escape(g, r, c.off.length().max(r + ship::CLEAR)) } else { 0.0 };
+            let caught = if ends.came == DVec3::ZERO { ship::away(gt, rt) * (1.0 - to_go) } else { 0.0 };
+            // (from half way round: where it arrives is not known; and up to a station there, `cost_up`)
+            let throw = s.aim.filter(|a| a.0 == c.to).map_or(0.0, |_| ship::throw(gt, rt, std::f64::consts::PI) * if self.thick(t) { 1.0 } else { 2.0 });
+            let up = if docks { self.goal_berth(s, body).map_or(0.0, |b| ship::lift(gt, rt, rt + ship::CLEAR, self.from_middle(b.over, b.at).length())) } else { 0.0 };
+            let ahead = (out * to_go + self.arrives(&s.craft, mass, t) - caught + throw + up) * SPARE;
+            let back = (self.way_back(&s.craft, c.from as usize, t), world.bodies[t].gas || s.craft.orbit);
+            self.boost_ship(s, &c, ahead, back);
+        }
         // (one that will circle a body with ground ends its way over the air)
         let circles = !docks && s.craft.orbit && !world.bodies[c.to as usize].gas;
         let over = if circles { self.ring(c.to as usize).1 - ship::CLEAR } else { 0.0 };
         let at = |t: f64| if hop { c.round(t, world.pose(c.from as usize, world.time).centre, end, docks) } else { c.way(world, t, over, s.ends.as_ref()) };
         let was = c.gone;
-        // (its own time, which its sleeping crew has faster, `voyage`; slower while its engines run hot)
-        let slow = s.hurts.slow();
+        // (its own time, which its sleeping crew has faster, `voyage`; slower while its coolant leaks, faster on hot engines)
+        let slow = s.hurts.slow() * s.trip.boost.pace;
         let step = self.dt * s.trip.pace * slow;
         let now = (was + step).min(c.all);
         s.trip.step = now - was;
@@ -2889,7 +2919,7 @@ impl Server {
         let dv = cost * (c.burnt(now) - c.burnt(was));
         let mass = s.craft.dry + s.flight.fuel;
         s.flight.fuel = (s.flight.fuel - mass * (1.0 - (-dv * s.craft.flow / s.craft.thrust).exp())).max(0.0);
-        s.flight.burn = if dv > 0.0 { 1.0 } else { 0.0 };
+        s.flight.burn = if dv > 0.0 { 1.0 } else { s.trip.boost.flow };
         let (from, to) = (world.pose(f, world.time).rot, world.pose(x.1, world.time).rot.inverse());
         body.rot = to * from * body.rot;
         body.pos = x.0;
@@ -3102,18 +3132,25 @@ impl Server {
             let at = self.world.rigid.get(s.body).map_or(DVec3::ZERO, |b| self.world.to_inertial(b.pos));
             let far = |b: u16| self.world.pose(b as usize, self.world.time).centre.distance(at);
             let gone = (far(c.from) / (far(c.from) + far(c.to)).max(1.0)) as f32;
-            let word = ToClient::Voyage { to, eta: ((c.all - c.gone) / s.hurts.slow()) as f32, pace: s.trip.pace as f32, pods: s.trip.pods, way: [c.from, c.to], gone };
+            let word = ToClient::Voyage { to, eta: self.left_s(s, &c) as f32, pace: s.trip.pace as f32, pods: s.trip.pods, way: [c.from, c.to], gone };
             // (those in a small ship that stands on it are on the same way)
             self.hands(k).into_iter().for_each(|i| self.clients[i].link.send(word.clone()));
         }
-        let (Some(c), Some(b)) = (s.pilot.and_then(|p| self.clients.iter().find(|c| c.player.id == p)), self.world.rigid.get(s.body)) else { return };
-        if !self.tick.is_multiple_of(TICK_HZ as u64 / 4) {
-            return;
+        // (a pilot who boosts watches a needle)
+        if self.tick.is_multiple_of(if self.boosts(s).is_some_and(|b| b.on()) { 2 } else { TICK_HZ as u64 / 4 }) {
+            self.show_helm(k);
         }
+    }
+
+    /// What ship k's pilot sees at its helm, sent now; not while they look through a camera drone.
+    pub(super) fn show_helm(&self, k: usize) {
+        let s = &self.ships[k];
+        let (Some(c), Some(b)) = (s.pilot.and_then(|p| self.clients.iter().find(|c| c.player.id == p && c.drone.is_none())), self.world.rigid.get(s.body)) else { return };
+        let boost = self.boosts(s);
         // (aboard, up is the way its floor points: what its height changes by is another)
         let up = self.world.up_at(b.pos);
         let g = self.world.gravity(b.pos).length();
-        let eta = s.cross.map_or(0.0, |c| ((c.all - c.gone) / s.hurts.slow()) as f32);
+        let eta = s.cross.map_or(0.0, |c| self.left_s(s, &c) as f32);
         let bag = self.bags.get(&s.body).map(|a| {
             let rho = self.air_at(b.pos).map_or(0.0, |a| a.rho);
             (a.reading(s, rho, self.air_burns(self.world.nearest(b.pos)), self.free_fire(s)), a.rig.lifts(rho, a.rig.heats <= 0.0) / a.rig.kg.max(1.0))
@@ -3147,6 +3184,7 @@ impl Server {
             steer: s.steer,
             way: self.way_of(b.pos, s.flight.v).as_vec3().to_array(),
             nose: s.nose.to_array(),
+            boost,
         })));
     }
 
@@ -3160,7 +3198,7 @@ impl Server {
         // (what it goes and what its fall adds is braked by the air where there is enough of it)
         let (thick, (g, r)) = (self.thick(near), self.ball(near));
         let brakes = if thick { 0.0 } else { self.way_of(p, s.flight.v).length() + self.fall_cost(near, self.from_middle(near, p).length()) };
-        let down = ship::well(&s.craft, s.craft.dry + s.flight.fuel, g, self.air_at(self.world.bodies[near].centre + DVec3::Z * r).map_or(0.0, |a| a.rho), true);
+        let down = ship::sink(&s.craft, s.craft.dry + s.flight.fuel, (g, r), self.air_at(self.world.bodies[near].centre + DVec3::Z * r).map_or(0.0, |a| a.rho), ship::CLEAR);
         ship::reach(&s.craft, s.flight.fuel) < (brakes + down) * LAST
     }
 

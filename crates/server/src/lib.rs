@@ -33,6 +33,7 @@ use std::io::{BufWriter, Write};
 use std::path::Path;
 use std::sync::mpsc::{channel, Receiver};
 use std::time::{Duration, Instant};
+mod ahead;
 mod lazy;
 mod state;
 mod tick;
@@ -67,6 +68,7 @@ mod diggers;
 mod doing;
 mod drills;
 mod avatars;
+mod remote;
 mod away;
 mod drones;
 mod instruments;
@@ -429,6 +431,8 @@ struct Client {
     watch: Option<DVec3>,
     /// The camera drone it flies ([draft], `drones`): a watch point too, in any mode. Not saved.
     drone: Option<drones::Flown>,
+    /// At a drone while the ship its body is in is on its way ([draft], `remote`).
+    remote: Option<remote::Remote>,
     /// The player drone it works through ([draft], `avatars`): this client is then the drone, its own body kept in `Server::absent`.
     avatar: Option<avatars::Worn>,
     /// The cable cell it looks at (`ToServer::Look`, ADR 0443), and the reading it was last sent of it (`ToClient::Cable`).
@@ -613,6 +617,9 @@ struct Client {
     /// The landing place it was last told its ship comes down on, and when it may ask what the way to one takes again (`sites`; neither saved).
     site_told: Option<(u16, DVec3)>,
     site_asked: u64,
+    /// The place on the world ahead its ship scans, and those it has scanned (`ahead`; neither saved).
+    scan: Option<ahead::Scan>,
+    scanned: Vec<(u16, DVec3)>,
     /// The tick before which it is not heard again on what costs the server a look round (`busy`).
     busy_to: u64,
     /// The tick before which it does not put its pack away again (`stash`): its own, or a list asked for would swallow the press.
@@ -879,6 +886,10 @@ pub struct Server {
     full_ends: HashMap<(Block, usize), (Stack, u64)>,
     old_ends: chutes::OldEnds,
     split: BTreeSet<PileKey>,
+    /// Since when, and until when, nothing went on past a sorter with a shredder at its side, by lane (`chutes::no_way_on`).
+    stood: HashMap<(Block, usize), (u64, u64)>,
+    /// Whether the belt off a sorter's side ends in a shredder, and the tick it is looked for again.
+    drains: HashMap<Block, (bool, u64)>,
     belts_told: bool,
     /// The flying robots, their stations and plans (`robots::Robots`, [draft]).
     bots: robots::Robots,

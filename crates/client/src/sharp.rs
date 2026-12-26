@@ -3,6 +3,7 @@
 //! has it too; what was dug and built (`globe::State::cuts`) is laid over it here. The GPU keeps `SLOTS` chunks and finds one
 //! by a directory of `SIDE` x `SIDE` places a face (overlay.wgsl `sharp_at`); a chunk not there shows the map's coarse picture.
 use crate::globe::{Column, View};
+use crate::lay::Tints;
 use engine::blocks::BLOCKS;
 use engine::world::{Body, Roofs, CS, P};
 use glam::DVec3;
@@ -149,7 +150,7 @@ const WATER: [f32; 3] = [0.2, 0.46, 0.8];
 
 /// The chunk's colours as the GPU has them: each column's highest block, a step up from its neighbours lighter and a step down
 /// darker so walls and trenches stand out, a grain so blocks of one kind are still squares, and water over what lies under it.
-fn paint(t: Tile, r: &Roofs, b: usize, cuts: &BTreeMap<Column, (i32, u16)>, colours: &[[f32; 3]]) -> Vec<u32> {
+fn paint(t: Tile, r: &Roofs, b: usize, cuts: &BTreeMap<Column, (i32, u16)>, tints: &Tints, colours: &[[f32; 3]]) -> Vec<u32> {
     let (mut z, mut block) = (r.z, r.block);
     let (i0, j0) = (t.1 * CS - 1, t.2 * CS - 1);
     for x in 0..P as i32 {
@@ -172,6 +173,10 @@ fn paint(t: Tile, r: &Roofs, b: usize, cuts: &BTreeMap<Column, (i32, u16)>, colo
             } else {
                 let up = (2 * z[at] - z[at - 1] - z[at - P]) as f32;
                 light *= 1.0 + (0.08 * up).clamp(-0.4, 0.25);
+            }
+            // (what is laid out there, over it)
+            if let Some((t, share)) = if tints.none() { None } else { tints.over((b as u16, t.0, i0 + u as i32, j0 + v as i32)) } {
+                (c, light) = (std::array::from_fn(|i| c[i] * light + (t[i] - c[i] * light) * share), 1.0);
             }
             let [r, g, b] = c.map(|v| (v * light * 255.0).clamp(0.0, 255.0) as u32);
             r | g << 8 | b << 16 | 255 << 24
@@ -197,6 +202,13 @@ impl Sharp {
                     self.stale.insert(t);
                 }
             }
+        }
+    }
+    /// Column `k` alone has another tint.
+    pub fn recolour(&mut self, k: Column) {
+        let t = (k.1, k.2.div_euclid(CS), k.3.div_euclid(CS));
+        if self.body == Some(k.0 as usize) && self.kept.contains_key(&t) {
+            self.stale.insert(t);
         }
     }
     /// Keeps the chunks under a window of view `v` on body `b` coming, and takes in those that came. `season`: where the view is.
@@ -283,7 +295,7 @@ impl Sharp {
     }
     /// Hands `write` what the GPU is to have now, at most `n` chunks of it: words from a place in `LEN`. A chunk goes before the
     /// directory names it.
-    pub fn send(&mut self, n: usize, cuts: &BTreeMap<Column, (i32, u16)>, mut write: impl FnMut(usize, &[u32])) {
+    pub fn send(&mut self, n: usize, cuts: &BTreeMap<Column, (i32, u16)>, tints: &Tints, mut write: impl FnMut(usize, &[u32])) {
         for (at, v) in std::mem::take(&mut self.places) {
             write(at, &[v]);
         }
@@ -291,7 +303,7 @@ impl Sharp {
         for _ in 0..n {
             let Some(t) = self.stale.pop_first() else { return };
             let Some(k) = self.kept.get(&t) else { continue };
-            write(DIR + k.slot * CELLS, &paint(t, &k.roofs, b, cuts, &self.colours));
+            write(DIR + k.slot * CELLS, &paint(t, &k.roofs, b, cuts, tints, &self.colours));
             write(place(t), &[entry(t, k.slot)]);
         }
     }
@@ -319,7 +331,7 @@ mod tests {
     fn settle(s: &mut Sharp, w: &World, v: &View, window: [f64; 4], cuts: &BTreeMap<Column, (i32, u16)>, buf: &mut [u32]) {
         for _ in 0..4000 {
             s.look(0, &w.bodies[0], v, -DVec3::X, window, (0.0, 0.0));
-            s.send(64, cuts, |at, d| buf[at..at + d.len()].copy_from_slice(d));
+            s.send(64, cuts, &Tints::default(), |at, d| buf[at..at + d.len()].copy_from_slice(d));
             if s.asked.is_empty() && s.stale.is_empty() {
                 return;
             }
@@ -403,7 +415,7 @@ mod tests {
         let at = |lon: f64| View { cx: 960.0, cy: 540.0, r: body.radius * 1.2, lat: 0.0, lon };
         for lon in [0.0, 30.0, 60.0] {
             s.look(0, body, &at(lon), -DVec3::X, window, (0.0, 0.0));
-            s.send(64, &BTreeMap::new(), |at, d| buf[at..at + d.len()].copy_from_slice(d));
+            s.send(64, &BTreeMap::new(), &Tints::default(), |at, d| buf[at..at + d.len()].copy_from_slice(d));
         }
         settle(&mut s, &w, &at(60.0), window, &BTreeMap::new(), &mut buf);
         assert_eq!(s.sight.len(), SLOTS);

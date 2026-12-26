@@ -83,6 +83,8 @@ pub(crate) struct App {
     /// Creature kinds by the server's index: model, voice, scale (rows of data/creatures.toml), and the animals this
     /// client sees, each with its previous spot and when that came (lerped over a tick, ADR 0083).
     pub(crate) kinds: Vec<Option<(String, String, f32)>>,
+    /// Which of them swim: nobody bumps into a fish (`note_bumps`).
+    pub(crate) swimmers: Vec<u16>,
     /// Each kind's name and most health (the look-at panel's, bugs/2026-11-26_14-58-51).
     pub(crate) kind_info: Vec<(String, u8)>,
     pub(crate) animals: std::collections::BTreeMap<u32, (engine::net::Animal, DVec3, Instant)>,
@@ -414,6 +416,8 @@ pub(crate) struct App {
     pub(crate) favs_file: Option<String>,
     /// The recipes pinned to the screen (`pins`).
     pub(crate) pins: crate::pins::Pins,
+    /// What came into the pack just now (`pickups`).
+    pub(crate) pickups: crate::pickups::Pickups,
     /// The player's own to-do list (`notes`).
     pub(crate) notes: crate::notes::Notes,
     /// The pack's locked places (`locks`).
@@ -454,6 +458,8 @@ pub(crate) struct App {
     pub(crate) flash: [(Instant, u8); 2],
     /// The clock when food was last eaten (bugs/2026-11-29_08-19-37).
     pub(crate) ate_at: f64,
+    /// The clock when food was last eaten from the pack (`App::meal`).
+    pub(crate) meal_at: f64,
     /// The crumbs of the food at the mouth, how many bites have shed them, and the slot it came from (`crumbs`).
     pub(crate) bitten: Option<(&'static str, u8, usize)>,
     pub(crate) dead: Option<String>,

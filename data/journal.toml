@@ -149,9 +149,9 @@ name = "clay"
 age = "steam"
 title = "Clay"
 question = "Sticky earth that keeps the print of a hand."
-text = "Dig wet clay near water. Shape it at a workbench, then bake it in a campfire."
+text = "Wade into a lake, a slow river or the shallow sea and dig down: clay often lies under the sand. Shape it at a workbench, then bake it in a campfire."
 noticed_by = ["look:block:clay"]
-lies = "In the ground by water"
+lies = "Under sand in shallows"
 known_by = ["have:clay"]
 points_at = ["crucible"]
 group = "fire"
@@ -1537,7 +1537,7 @@ name = "long-flight"
 age = "space"
 title = "Life on a long flight"
 question = "Forty minutes to Jupiter. What do you do until then?"
-text = "Put a sleeping pod in the cabin for everyone aboard. When all lie in one, the trip goes by in about a minute. A garden bed grows a crop on the way. Right click a star telescope and hold left click on the world ahead: the ores it finds are on your map when you land. Ship windows side by side make one large window."
+text = "Put a sleeping pod in the cabin for everyone aboard. When all lie in one, the trip goes by in about a minute. A garden bed grows a crop on the way. Open the map at the helm: click the world ahead to scan it, pick where to land and lay out your base. Right click a star telescope and hold left click on the world ahead: the ores it finds are on your map when you land. Ship windows side by side make one large window. At the helm, hold Space to boost: the hotter the engines, the sooner you are there. Let go before the red, which moves, or a coolant pipe bursts."
 known_by = ["have:sleeping pod", "have:garden bed"]
 group = "space"
 at = [4, 4]
@@ -1839,7 +1839,7 @@ name = "camera-drone"
 age = "electric"
 title = "Camera drone"
 question = "You left a base running on another world. What is it doing now?"
-text = "Place a drone dock at the far base, and a drone console with power at home. Right click the console and you fly the drone there, live: the walk keys move it, jump and crouch climb and sink, sprint is fast, left click is its lamp, the wheel takes the next drone, right click leaves. Your body stays at the console, so shut the door first. A dock with power charges its drone. The drone reaches 400 m from its dock."
+text = "Place a drone dock at the far base, and a drone console with power at home. Right click the console and you fly the drone there, live: the walk keys move it, jump and crouch climb and sink, sprint is fast, left click is its lamp, the wheel takes the next drone, right click leaves. Your body stays at the console, so shut the door first. A dock with power charges its drone. The drone reaches 400 m from its dock. From the helm of a ship on its way, right click does the same."
 known_by = ["have:drone dock", "have:drone console"]
 group = "space"
 
@@ -1895,7 +1895,7 @@ at = [3, 0]
 age = "Venus"
 title = "Player drone"
 question = "A belt broke on another world. Must you fly all the way back to mend it?"
-text = "Four bismuth ingots from Venus make a player drone. Place one at each base, within 32 m of a robot station. At a powered drone console, or from anywhere with a relay satellite over that world, pick it on the map and take control: you mine, build and work machines there as if you stood there. It flies only where your robots reach, and keeps what it carries. Press X to leave it."
+text = "Four bismuth ingots from Venus make a player drone. Place one at each base, within 32 m of a robot station. At a powered drone console, or from anywhere with a relay satellite over that world, pick it on the map and take control; from the helm of a ship on its way, right click: you mine, build and work machines there as if you stood there. It flies only where your robots reach, and keeps what it carries. Press X to leave it."
 known_by = ["have:player drone"]
 group = "space"
 
@@ -2821,6 +2821,17 @@ title = "Sorter"
 question = "Everything comes down one belt. Who sorts it?"
 text = "Put a sorter in a belt and use it with an item in hand: that item goes off its left side, the rest goes straight on. Set to nothing it shares what comes between the two ways, so a line of them feeds a row of machines."
 known_by = ["have:sorter"]
+points_at = ["shredder"]
+group = "machines"
+
+# The shredder ([draft]).
+[[entry]]
+name = "shredder"
+age = "electric"
+title = "Shredder"
+question = "One chest is full, and the whole line stands still. Where does the rest go?"
+text = "Give a shredder power, put it at the left of a sorter that is set to nothing, and let the belt run on into your chest. The chest fills first; only what no longer fits is destroyed, for good. So a refinery goes on making diesel when nobody wants its naphtha."
+known_by = ["have:shredder"]
 group = "machines"
 
 [[entry]]
