@@ -96,6 +96,36 @@ impl Server {
         }
     }
 
+    /// What the home's volcanoes do, once a second, to who can see their plume; one round the planet is safe, and need not know. `stages`: what they came
+    /// to this second (`World::erupt`). Who comes within sight while one erupts hears it then, and who heard it hears that it is over, wherever at home.
+    pub(super) fn tell_volcanoes(&mut self, stages: &[(usize, engine::world::Stage)]) {
+        let b = &self.world.bodies[0];
+        for (k, crater) in b.craters().iter().enumerate() {
+            let open = self.world.water.chambers.get(k).is_some_and(|c| c.1);
+            let stirs = stages.contains(&(k, engine::world::Stage::Stirs));
+            let top = b.centre + b.dir(crater.face as usize, crater.at.0, crater.at.1) * b.radius;
+            for c in &mut self.clients {
+                let home = self.world.frame_at(c.phys.pos) == 0;
+                let sees = home && c.near(top, engine::events::ERUPT_SEEN);
+                let knows = c.volcanoes.contains(&k);
+                let (tone, what) = if open && sees && !knows {
+                    c.volcanoes.push(k);
+                    (Tone::Bad, "A volcano erupts")
+                } else if !open && knows {
+                    c.volcanoes.retain(|o| *o != k);
+                    (Tone::Info, "The volcano is quiet again")
+                } else if stirs && sees {
+                    (Tone::Care, "A volcano is about to erupt")
+                } else {
+                    continue;
+                };
+                if home {
+                    c.tell(Notice::new(tone, "volcano", what, format!("{} of you", engine::meteorites::way(b.centre, c.phys.pos, top))));
+                }
+            }
+        }
+    }
+
     /// Which vents of body `b` never erupt: those with anything built, dug or parked in their area when the body first comes in with
     /// vents. In a world from before them people built where no mark warned them (the developer's rule: damage only where it was marked
     /// from the start); on a new world nobody has been yet. Kept in the save, so what is built there later is at its builder's risk.
@@ -142,6 +172,11 @@ impl Server {
     }
 }
 
+/// `secs` s as a warning says them.
+pub(super) fn left(secs: f64) -> String {
+    if secs < 100.0 { format!("{secs:.0} s") } else { format!("{:.0} minutes", (secs / 60.0).ceil()) }
+}
+
 /// What a player `far` m from vent `v` is told as it stirs, `secs` s ahead; none: it erupts already.
 fn warning(v: &Vent, ice: bool, far: f64, secs: Option<f64>) -> Notice {
     let what = match v.kind {
@@ -154,8 +189,7 @@ fn warning(v: &Vent, ice: bool, far: f64, secs: Option<f64>) -> Notice {
     let (tone, todo) = if far < v.reach { (Tone::Bad, "Leave its ring on the map now".to_string()) } else { (Tone::Info, format!("{far:.0} m from here. You are safe")) };
     let when = match secs {
         None => "now".to_string(),
-        Some(s) if s < 100.0 => format!("in {s:.0} s"),
-        Some(s) => format!("in {:.0} minutes", (s / 60.0).ceil()),
+        Some(s) => format!("in {}", left(s)),
     };
     Notice::new(tone, "vent", format!("{what} {when}"), todo)
 }

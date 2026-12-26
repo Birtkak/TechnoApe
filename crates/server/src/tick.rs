@@ -293,6 +293,7 @@ impl Server {
                 glow: 0.0,
                 crust: None,
                 vent: None,
+                volcanoes: Vec::new(),
                 acid: (0, 0),
                 gale: 0,
                 valley: None,
@@ -1203,20 +1204,8 @@ impl Server {
                 // the volcanoes' chambers fill and erupt by the same clock (draft eruptions): their lava is poured in
                 // the water's columns, which the step below runs and sends; the warning and the eruption are chat lines
                 // and each second a conduit is open its `Event::Erupt` at the crater's lake: the clients' ash, glow and rumble
-                for (k, stage) in self.world.erupt(self.warp as f64) {
-                    let b = &self.world.bodies[0];
-                    let c = &b.craters()[k];
-                    let d = b.dir(c.face as usize, c.at.0, c.at.1);
-                    let (tone, what) = match stage {
-                        engine::world::Stage::Stirs => (Tone::Care, "A volcano is about to erupt"),
-                        engine::world::Stage::Erupts => (Tone::Bad, "A volcano erupts"),
-                        engine::world::Stage::Ends => (Tone::Info, "The volcano is quiet again"),
-                    };
-                    // (who can see its plume: one round the planet is safe, and need not know)
-                    for c in self.clients.iter().filter(|c| self.world.frame_at(c.phys.pos) == 0 && c.near(b.centre + d * b.radius, engine::events::ERUPT_SEEN)) {
-                        c.tell(Notice::new(tone, "volcano", what, format!("{} of you", engine::meteorites::way(b.centre, c.phys.pos, b.centre + d * b.radius))));
-                    }
-                }
+                let stages = self.world.erupt(self.warp as f64);
+                self.tell_volcanoes(&stages);
                 let b = &self.world.bodies[0];
                 for (k, c) in b.craters().iter().enumerate() {
                     if let (Some(l), Some((_, true))) = (c.lake, self.world.water.chambers.get(k)) {

@@ -163,7 +163,7 @@ fn a_vent_warns_who_is_close_and_who_walks_in() {
     let (k, v) = vents.iter().copied().enumerate().find(|(_, v)| v.kind == engine::vents::Kind::Lava).unwrap();
     let side = v.dir.any_orthonormal_vector();
     let e = v.eruption(seed, k, 3.0 * engine::vents::EVERY_S);
-    // what one `far` m from its middle is told in the two seconds from world time `t`, of eruptions alone
+    // what one `far` m from its middle is told of it in the two seconds from world time `t` (on this small Venus other vents lie about)
     let mut run = |t: f64, far: f64| {
         s.set_clock(t);
         s.tick();
@@ -171,7 +171,7 @@ fn a_vent_warns_who_is_close_and_who_walks_in() {
         s.clients[0].phys.pos = at.centre + d * (at.height(d) + 40.0);
         drain(&c);
         (0..40).for_each(|_| s.tick());
-        (drain(&c).into_iter().filter_map(|m| m.told()).filter(|l| l.contains("vent erupts")).collect::<Vec<_>>(), s.world.vent_now(b, k).unwrap().1)
+        (drain(&c).into_iter().filter_map(|m| m.told()).filter(|l| l.contains("vent erupts") && (l.contains("Leave its ring") || l.contains(&format!(" {far:.0} m from here")))).collect::<Vec<_>>(), s.world.vent_now(b, k).unwrap().1)
     };
     let stirs = e.start - WARN_S;
     for (far, hears) in [(v.reach + 400.0, false), (v.reach + 100.0, true)] {

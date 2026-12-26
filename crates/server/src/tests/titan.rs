@@ -90,11 +90,22 @@ fn a_flood_washes_its_valley_and_no_more() {
     at(&mut s, t, low, None, 2);
     let said = chat(&l);
     assert_eq!(said.iter().filter(|l| l.contains("floods in")).count(), 1, "{said:?}");
+    at(&mut s, t, -v.mid, Some(f.start - 40.0), 2);
+    at(&mut s, t, low, None, 2);
+    let said = chat(&l);
+    assert!(said.iter().any(|l| l.contains("floods in 3") && l.contains(" s.")), "{said:?}");
     at(&mut s, t, low, Some(f.start + 2.0), 2);
     let said = chat(&l);
     at(&mut s, t, low, Some(f.start + RISE_S + 1.0), 6);
     assert!(said.iter().any(|l| l.contains("rising")), "{said:?}");
     assert_eq!([wash, safe, wall, high].map(|c| s.world.block(c)), [AIR, chest, steel, chest]);
+    // (nor is one who walks in when it stands high told it floods at times)
+    at(&mut s, t, -v.mid, None, 2);
+    chat(&l);
+    at(&mut s, t, low, None, 2);
+    let said = chat(&l);
+    assert_eq!(s.world.flood_now(t, 0).unwrap().phase(s.world.time), Phase::Stands);
+    assert!(said.iter().any(|l| l.contains("is flooded")), "{said:?}");
 }
 
 /// A river somebody had built by before floods were known never floods, nor do those it joins, and it is told and kept as the quiet vents are.

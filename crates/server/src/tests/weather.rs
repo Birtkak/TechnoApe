@@ -240,6 +240,35 @@ fn an_eruption_on_the_server_comes_the_same_to_the_tick_twice() {
     assert!(a == b, "the same eruption twice");
 }
 
+/// A volcano's eruption is told to who can see its plume: not to one far off, then once as they come near, and that it is over to who heard it.
+#[test]
+fn a_volcano_is_told_to_who_sees_it() {
+    use engine::world::Stage;
+    let (tx, rx) = channel();
+    let mut s = Server::baked(768, engine::bodies::moon_columns(768), 2, rx);
+    let (l, sv) = local();
+    tx.send(sv).unwrap();
+    s.tick();
+    let body = s.world.bodies[0].clone();
+    let (k, c) = body.craters().iter().enumerate().find(|(_, c)| c.lake.is_some()).expect("a live one");
+    let d = body.dir(c.face as usize, c.at.0, c.at.1);
+    s.world.water.chambers = vec![(0.0, false); body.craters().len()];
+    drain(&l);
+    let mut hears = |up: f64, open: bool, stages: &[(usize, Stage)]| {
+        s.clients[0].phys.pos = body.centre + d * (body.radius + up);
+        s.world.water.chambers[k].1 = open;
+        s.tell_volcanoes(stages);
+        drain(&l).into_iter().filter_map(|m| m.told()).filter(|t| t.contains("volcano")).collect::<Vec<_>>()
+    };
+    let far = engine::events::ERUPT_SEEN + 500.0;
+    assert!(hears(far, false, &[(k, Stage::Stirs)]).is_empty() && hears(far, true, &[(k, Stage::Erupts)]).is_empty());
+    let near = hears(100.0, true, &[]);
+    assert!(near.len() == 1 && near[0].starts_with("A volcano erupts"), "{near:?}");
+    assert!(hears(100.0, true, &[]).is_empty(), "once");
+    assert!(hears(100.0, false, &[(k, Stage::Ends)])[0].starts_with("The volcano is quiet again"));
+    assert!(hears(100.0, false, &[(k, Stage::Stirs)])[0].starts_with("A volcano is about to erupt"));
+}
+
 /// An eruption is an event (bugs/2026-11-25_20-16-52, ADR 0220): each second its conduit is open
 /// every client within `events::ERUPT_SEEN` (beyond `PERCEIVE`) is told of it at its crater's lake (`Event::Erupt`, its plume, glow and rumble), and
 /// its lava pours fast enough to run down the cone while one watches (tens of cubic metres a second, not one).
