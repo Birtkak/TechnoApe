@@ -248,7 +248,7 @@ pub const SWARM_10: u8 = 53;
 pub const SWARM_11: u8 = 54;
 /// Handed over as the round before: ask for `SWARM_13`.
 pub const SWARM_12: u8 = 55;
-/// The generation of the round open now: the ground is as at `SWARM_10` until something asks for it. Who changes new worlds' ground
+/// The generation of the round open now: the ground is as at `SWARM_12` until something asks for it. Who changes new worlds' ground
 /// in that round names a constant of its own, equal to this one, and asks for that, so one that comes too late moves to the next number by itself.
 pub const SWARM_13: u8 = 56;
 /// The generation of more vents on Venus and more moving faults and cracks on the other worlds (`vents::on`, `quakes::Row::more`; the developer, 2026-12-26:
