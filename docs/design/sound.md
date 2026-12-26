@@ -110,8 +110,8 @@ voice of its own, so a factory is known by ear:
 |---|---|
 | diesel generator | `engine.diesel` |
 | turbines and steam plants | `turbine.spin` |
-| electric motors, charging bench | `motor.run` |
-| lathe, milling machine, machining centre | `lathe.cut` |
+| electric motors, charging bench, rover charger | `motor.run` |
+| lathe, milling machine, machining centre, machine works | `lathe.cut` |
 | mining drills, ice borer | `drill.bore` |
 | quarry, tunnel borer, regolith harvester | `quarry.dig` |
 | hydraulic press, extruder | `press.stamp` |
@@ -120,7 +120,7 @@ voice of its own, so a factory is known by ear:
 | arc furnace, arc welder, aluminium smelter | `arc.crackle` |
 | centrifuge, isotope column | `spin.whine` |
 | fridge and all that makes cold | `cold.compressor` |
-| computers, chip fab | `compute.work` |
+| computers, chip fab, mission control | `compute.work` |
 | fans, air units, cooling tower | `fan.blow` |
 | uranium and thorium reactor; fusion reactor | `reactor.hum`; `fusion.hum` |
 | assemblers, robot station, rocket works | `robot.work` |
@@ -130,7 +130,8 @@ voice of its own, so a factory is known by ear:
 - **Each comes from its place** (`audio::hold_from`): left or right of the head, duller behind it. Machines of one kind share
   one loop, heard from where most of them stand and up to twice as loud as the nearest alone (`models::Hall`), so a hall
   sounds bigger than a workshop. At most eight kinds at once, the loudest.
-- **A new machine** takes the row of the nearest kind of work; none works in silence.
+- **A new machine** takes the row of the nearest kind of work, on its model's state `working` (the one a powered block is
+  in). A test names the few that stay silent (`every_machine_at_work_is_heard`).
 
 ## Weather (2026-12-06, ADR 0380)
 - **Wind** (the held row `wind`, 24 s round, two decorrelated sides at `width = 0.85`, their gust in common so

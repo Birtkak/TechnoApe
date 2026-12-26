@@ -224,6 +224,6 @@ key = [
 ]
 
 [[state]]
-name = "placed"
+name = "working"
 clip = "spin"
 sound = "fan.blow"

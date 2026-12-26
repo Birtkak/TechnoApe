@@ -79,6 +79,6 @@ part = "body"
 at = [4.00, 5.40, 3.80]
 
 [[state]]
-name = "placed"
+name = "working"
 light = { point = "face", colour = "blue lamp", strength = 0.35 }
 sound = "compute.work"

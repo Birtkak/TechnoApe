@@ -1153,7 +1153,11 @@ impl Mixer {
                 let lp = self.lp(dull);
                 let gain = gain * self.bank.rows.get(row as usize).map_or(1.0, Row::level);
                 if let Some(k) = self.voices.iter().position(|v| v.held == Some(row)) {
-                    (self.voices[k].want, self.voices[k].lp, self.voices[k].toward) = (gain, lp, toward);
+                    self.voices[k].want = gain;
+                    // (one told to stop fades where it is: opened up to the middle it would tick)
+                    if gain > 0.0 {
+                        (self.voices[k].lp, self.voices[k].toward) = (lp, toward);
+                    }
                 } else if let (Some(c), true) = (self.bank.clips.get(row as usize).and_then(|c| c.first()), gain > 0.0 && self.voices.len() < VOICES) {
                     let bus = self.bank.rows[row as usize].bus as usize;
                     let (width, duck) = (self.bank.rows[row as usize].width, self.bank.rows[row as usize].duck);
@@ -2684,13 +2688,18 @@ mod tests {
         assert!(r > 20.0 * l, "at the right: {l} {r}");
         let (l, r, n) = hear(-0.8);
         assert!(l > 20.0 * r && n == 1, "at the left: {l} {r}, {n} voices");
+        tx.send(Msg::Hold { row: k, gain: 0.0, dull: 0.0, side: 0.0 }).unwrap();
+        m.mix(&mut b[..2 * 480]);
+        assert!(m.voices[0].toward == ears(-0.8), "it fades where it is");
         // what the game sends: the way to it against where the ears are
         let (tx, rx) = mpsc::channel();
         let mut a = Audio { tx, open: true, ..Audio::new() };
         a.ear = [DVec3::ZERO, DVec3::Z, DVec3::Y, DVec3::X];
-        a.hold_from("wind", 1.0, DVec3::NEG_X);
-        let sent = rx.try_iter().find_map(|m| if let Msg::Hold { dull, side, .. } = m { Some((dull, side)) } else { None });
-        assert_eq!(sent, Some((0.5, 0.0)), "behind: duller, on no side");
+        for (way, want) in [(DVec3::NEG_X, (0.5, 0.0)), (DVec3::Z, (0.0, 1.0)), (DVec3::NEG_Z, (0.0, -1.0))] {
+            a.hold_from("wind", 1.0, way);
+            let sent = rx.try_iter().find_map(|m| if let Msg::Hold { dull, side, .. } = m { Some((dull, side)) } else { None });
+            assert_eq!(sent, Some(want), "from {way}: how dull, how far right");
+        }
     }
 
     #[test]

@@ -5255,17 +5255,26 @@ want {want:?}");
         assert_eq!(steps, (0..20).filter(|k| (0.25 + 0.5 * *k as f64) * cycle < 2.0).count() as u32, "the boar's footfalls, a quarter and three quarters into each cycle");
     }
 
-    /// No machine works in silence: its `working` state has a sound, or its clip's strikes have.
+    /// No machine that draws or makes 200 W or more works in silence: its `working` state has a sound, or its clip's strikes have.
     #[test]
     fn every_machine_at_work_is_heard() {
-        // (what works without a noise of its own: a boiler's part, glowing rods, a wind gauge)
-        let still = ["boiler outlet", "electric heater", "weather station"];
-        let all = load_keeping("data/models".as_ref(), "data/effects.toml".as_ref(), "data/sounds.toml".as_ref(), &mut Default::default());
-        let all = if all.is_empty() { load_keeping("../../data/models".as_ref(), "../../data/effects.toml".as_ref(), "../../data/sounds.toml".as_ref(), &mut Default::default()) } else { all };
-        let silent = |l: &&Loaded| l.life.states.iter().any(|s| s.name == "working" && s.sound.is_none()) && !l.life.events.iter().any(|(_, e)| e.iter().any(|e| e.sound.is_some()));
-        assert!(all.len() > 500, "{} models read", all.len());
-        let bad: Vec<_> = all.iter().filter(silent).map(|l| l.name.as_str()).filter(|n| !still.contains(n)).collect();
-        assert!(bad.is_empty(), "silent at work: {bad:?}");
+        // (no noise of their own: lamps, rods that glow, rails and aerials, what moves as a whole with its own sounds; and the
+        // electrolyser and the air filter, cubes with no model yet)
+        let still = ["floodlight", "electric heater", "electric rail", "station rail", "rectenna", "radioisotope generator", "drone dock", "lift", "space elevator", "dev generator", "electrolyser", "air filter"];
+        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data/models");
+        let p = engine::palette::Palette::parse(include_str!("../../../data/palette.toml")).unwrap();
+        let heard = |name: &str| {
+            let model = BLOCKS.get(BLOCKS.id(name)).and_then(|d| d.model.clone()).unwrap_or(name.into());
+            let Ok(text) = std::fs::read_to_string(dir.join(format!("{model}.toml"))) else { return false };
+            let (_, life) = parse_life(&model, &text, &p, &|_| true, &|_| true).unwrap();
+            life.states.iter().any(|s| s.name == "working" && s.sound.is_some()) || life.events.iter().any(|(_, e)| e.iter().any(|e| e.sound.is_some()))
+        };
+        let power: toml::Value = toml::from_str(include_str!("../../../data/power.toml")).unwrap();
+        let works = |r: &&toml::Value| matches!(r["kind"].as_str(), Some("use" | "dynamo")) && r.get("watts").and_then(|w| w.as_float().or(w.as_integer().map(|i| i as f64))).is_some_and(|w| w >= 200.0);
+        let names: Vec<_> = power["machine"].as_array().unwrap().iter().filter(works).map(|r| r["block"].as_str().unwrap()).collect();
+        assert!(names.len() > 40, "{names:?}");
+        let bad: Vec<_> = names.into_iter().filter(|n| heard(n) == still.contains(n)).collect();
+        assert!(bad.is_empty(), "silent at work, or listed as such and heard: {bad:?}");
     }
 
     /// A hall of machines is louder than one, and is heard from where most of it stands.
