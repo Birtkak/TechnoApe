@@ -387,6 +387,9 @@ pub(crate) struct App {
     pub(crate) drill: Option<(Block, String, Option<engine::survey::Finding>, bool)>,
     /// The automatic switch set last and what the switches hold ([draft], `signals`).
     pub(crate) signals: crate::signals::Signals,
+    pub(crate) signs: crate::signs::Signs,
+    /// The key pressed last while a line was typed: only it repeats there.
+    pub(crate) text_key: Option<winit::keyboard::KeyCode>,
     /// The screen whose panel is open and its last reading ([draft], `ToClient::Screen`).
     pub(crate) screen: Option<(Block, Result<engine::power::Reading, String>)>,
     /// The BlockCutter used (ADR 0420), while its window is open: the shape being cut and its view.

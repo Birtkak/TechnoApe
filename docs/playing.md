@@ -116,8 +116,9 @@ Moved out of CLAUDE.md (principle 15) so a feature's keys do not touch the file 
   1), `planter` (`P P / PPP` planks; 3), `wall shelf` (`PPP / S S` planks over sticks, 2; holds 3, against the wall
   you face), `display stand` (`_R_ / _R_ / RRR` loose stones; 1), `tool rack` (`S S / PPP / S S`; 3), `open crate`
   (`P P / P P / PPP` planks; 4). Anything can go on them: a sapling in a pot, tools on the rack.
-  Signs: `/sign line one|line two` writes the sign you look at, within 6 m: four lines of sixteen plain characters,
-  `|` between lines; `/sign` alone wipes it. `wooden sign` (`PPP / _S_` planks over a stick, 2; on a post, both
+  Signs: put down or right clicked a sign opens its page: four lines of sixteen plain characters, Enter for the next line
+  and after the last to write it; all lines empty wipe it, Esc leaves it as it was. Crouch to place against one. `/sign line one|line two` does the
+  same to the sign you look at, within 6 m. `wooden sign` (`PPP / _S_` planks over a stick, 2; on a post, both
   faces), `wall sign` (`PPP`, 2; against the wall you face), `hanging sign` (`F F / PPP` plant fibre over planks,
   2; both faces). The text is read up to 16 m away.
   Light (one with a flame, a torch too, stands dark without oxygen: about 1,000 m up, on Luna or Mars, under water; in a sealed room with air it burns): `candle` (`F / C` plant fibre over clay, 2; weak), `lantern` (`I / T / I` iron ingots round a torch),
