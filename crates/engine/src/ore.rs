@@ -609,10 +609,15 @@ pub static SOUGHT: LazyLock<Vec<Sought>> = LazyLock::new(|| {
     toml::from_str::<File>(include_str!("../../../data/prospecting.toml")).unwrap_or_else(|e| panic!("data/prospecting.toml: {e}")).ore
 });
 
-/// The rows of `SOUGHT` a tool of `range` can be set to on `body`, in order: the ores that form there.
-pub fn choices(body: &Body, range: f64) -> Vec<usize> {
+/// The rows of `SOUGHT` a tool of `range` that finds the kinds `only` (`Tool::seeks`) can be set to on `body`, in order: the ores that form there.
+pub fn choices(body: &Body, range: f64, only: &[String]) -> Vec<usize> {
     let row = body.rock_body();
-    (0..SOUGHT.len()).filter(|&k| SOUGHT[k].from <= range && MINERALS.kinds.iter().any(|m| m.body == row && m.gives == SOUGHT[k].gives)).collect()
+    (0..SOUGHT.len()).filter(|&k| SOUGHT[k].from <= range && MINERALS.kinds.iter().any(|m| m.body == row && m.gives == SOUGHT[k].gives && heard(m, only))).collect()
+}
+
+/// Whether a tool that finds the kinds `only` finds `k`: every one where it names none.
+fn heard(k: &Kind, only: &[String]) -> bool {
+    only.is_empty() || only.contains(&k.name)
 }
 
 /// Times a tool's range within which a strike hears a body (the developer, 2026-12-18: early prospecting gave no heading to go and
@@ -668,8 +673,8 @@ pub fn line_colour(line: &str) -> Option<[f32; 3]> {
 /// What a strike hears from feet `feet` (the frame of body `body`, from its centre) within `reach` m, nearest first, of the bodies not
 /// `SPENT`. Set to no ore (`want` empty): each element's nearest body, at most `NEAREST` and what of `ALWAYS` they leave out. Set to
 /// one: its nearest body just under the ground and its nearest deep one, so a surface patch never hides the vein. A body near the
-/// surface with water over it counts only where there is no dry one in reach: no one digs a lake bed.
-pub fn prospect(w: &crate::world::World, body: u16, feet: DVec3, reach: f64, want: &str, open: &[i64]) -> Vec<Find> {
+/// surface with water over it counts only where there is no dry one in reach: no one digs a lake bed. Only the kinds `only` names, if any.
+pub fn prospect(w: &crate::world::World, body: u16, feet: DVec3, reach: f64, want: &str, only: &[String], open: &[i64]) -> Vec<Find> {
     let Some(b) = w.bodies.get(body as usize) else { return Vec::new() };
     // every body in reach, the wanted one's kinds alone: (whether under water, how far, whether it follows the ground, the body)
     let mut near: Vec<(bool, f64, bool, &OreBody)> = Vec::new();
@@ -677,7 +682,7 @@ pub fn prospect(w: &crate::world::World, body: u16, feet: DVec3, reach: f64, wan
         let kind = &MINERALS.kinds[o.kind as usize];
         let at = w.ore_base(body as usize) + k;
         let spent = w.ore_left.as_ref().and_then(|l| l.get(at)).is_some_and(|&n| n <= 0 || (n as f64) < SPENT * open.get(at).map_or(n, |&o| o) as f64);
-        if kind.gives.is_empty() || !want.is_empty() && kind.gives != want || spent {
+        if kind.gives.is_empty() || !want.is_empty() && kind.gives != want || !heard(kind, only) || spent {
             continue;
         }
         // (`distance_from` measures along the body's own level: past a quarter of the way round a small moon it shrinks again, so
@@ -1084,7 +1089,7 @@ mod tests {
     fn a_strike_says_how_far_which_way_and_how_deep() {
         let say = |bodies: &[(&str, f64, f64, f64, f64)]| {
             let (w, feet) = struck(bodies);
-            prospect(&w, 0, feet, 1280.0, "", &[]).iter().map(Find::text).collect::<Vec<_>>()
+            prospect(&w, 0, feet, 1280.0, "", &[], &[]).iter().map(Find::text).collect::<Vec<_>>()
         };
         assert_eq!(say(&[("banded iron", 0.0, 60.0, 24.0, 4.0)]), ["Iron 59m EAST, 21m DOWN"]);
         assert_eq!(say(&[("lead pocket", -40.0, -40.0, -14.0, 4.0)]), ["Lead 54m SOUTH-WEST, 11m UP"]);
@@ -1110,7 +1115,7 @@ mod tests {
                 w.set_block(crate::world::Block { body: 0, face: f, pos: glam::IVec3::new(i, j, z) }, crate::blocks::AIR);
             }
         }
-        let found = prospect(&w, 0, feet, 1280.0, "iron", &[]);
+        let found = prospect(&w, 0, feet, 1280.0, "iron", &[], &[]);
         assert!(matches!(found[..], [Find { way: Some((_, 9..=10)), .. }]), "{found:?}");
     }
 
@@ -1119,7 +1124,7 @@ mod tests {
     fn a_body_on_the_far_side_is_not_near() {
         let r = struck(&[]).1.length();
         let (w, feet) = struck(&[("lead pocket", r * 3.0, 0.0, 5.0, 3.0), ("lead pocket", 0.0, 120.0, 5.0, 3.0)]);
-        let found = prospect(&w, 0, feet, 1e5, "lead", &[]);
+        let found = prospect(&w, 0, feet, 1e5, "lead", &[], &[]);
         assert!(matches!(found[..], [Find { way: Some((80..=100, 110..=125)), .. }]), "{found:?}");
     }
 
@@ -1127,7 +1132,7 @@ mod tests {
     #[test]
     fn the_depth_told_is_the_blocks_dug_to_the_ore() {
         let (w, feet) = struck(&[("banded iron", 0.0, 1.0, 24.0, 6.0)]);
-        let found = prospect(&w, 0, feet, 1280.0, "iron", &[]);
+        let found = prospect(&w, 0, feet, 1280.0, "iron", &[], &[]);
         let [Find { way: None, down, .. }] = found[..] else { panic!("{found:?}") };
         let b = &w.bodies[0];
         let iron = MINERALS.kinds.iter().find(|k| k.name == "banded iron").unwrap().block;
@@ -1141,12 +1146,12 @@ mod tests {
     #[test]
     fn a_strike_set_to_an_ore_names_it_alone_and_its_deep_vein_too() {
         let (mut w, feet) = struck(&[("coal seam", 0.0, 70.0, 5.0, 3.0), ("lead pocket", -80.0, 0.0, 5.0, 3.0), ("gold vein", 60.0, 60.0, 5.0, 3.0), ("banded iron", 0.0, -150.0, 24.0, 5.0), ("banded iron", 0.0, 190.0, 24.0, 5.0), ("tin vein", 60.0, 0.0, 5.0, 3.0), ("bog iron", 100.0, 0.0, 0.0, 5.0)]);
-        let ores = |w: &crate::world::World, reach: f64, want: &str| prospect(w, 0, feet, reach, want, &[]).into_iter().map(|f| f.ore).collect::<Vec<_>>();
+        let ores = |w: &crate::world::World, reach: f64, want: &str| prospect(w, 0, feet, reach, want, &[], &[]).into_iter().map(|f| f.ore).collect::<Vec<_>>();
         assert_eq!(ores(&w, 1280.0, ""), ["tin", "coal", "lead", "iron"]);
         assert_eq!(ores(&w, 75.0, ""), ["tin", "coal"], "only within reach");
         assert_eq!(ores(&w, 1280.0, "gold"), ["gold"]);
         assert!(ores(&w, 1280.0, "uranium").is_empty());
-        let ways = |w: &crate::world::World| prospect(w, 0, feet, 1280.0, "iron", &[]).iter().map(|f| f.way.unwrap().0).collect::<Vec<_>>();
+        let ways = |w: &crate::world::World| prospect(w, 0, feet, 1280.0, "iron", &[], &[]).iter().map(|f| f.way.unwrap().0).collect::<Vec<_>>();
         let near = |v: Vec<u16>, want: &[u16]| assert!(v.len() == want.len() && v.iter().zip(want).all(|(a, b)| (a + 360 - b + 4) % 360 <= 8), "{v:?} for {want:?}");
         near(ways(&w), &[0, 270]);
         // the nearer vein mined out: the other
@@ -1155,7 +1160,7 @@ mod tests {
         // almost mined out (2 of 100 left) is as good as mined out, a tenth left is not
         for (left, iron) in [(2, 90), (10, 270)] {
             w.ore_left = Some(vec![100, 100, 100, left, 100, 100, 100]);
-            near(prospect(&w, 0, feet, 1280.0, "iron", &[100; 7]).iter().map(|f| f.way.unwrap().0).collect(), &[0, iron]);
+            near(prospect(&w, 0, feet, 1280.0, "iron", &[], &[100; 7]).iter().map(|f| f.way.unwrap().0).collect(), &[0, iron]);
         }
     }
 
@@ -1170,9 +1175,29 @@ mod tests {
             assert!(s.from <= 48.0 && s.colour.iter().all(|c| (0.0..=1.0).contains(c)), "{}", s.gives);
         }
         let w = crate::world::World::new(256, 32, 1);
-        let names = |r: f64| choices(&w.bodies[0], r).into_iter().map(|k| SOUGHT[k].name.as_str()).collect::<Vec<_>>();
+        let names = |r: f64| choices(&w.bodies[0], r, &[]).into_iter().map(|k| SOUGHT[k].name.as_str()).collect::<Vec<_>>();
         assert_eq!(names(16.0), ["Copper", "Tin", "Iron", "Coal"]);
+        let flint = &crate::items::ITEMS.get(crate::items::ITEMS.named("flint pick").unwrap()).unwrap().tool.as_ref().unwrap().seeks;
+        assert_eq!(flint, &["copper gravel", "bog iron"], "the developer, 2026-12-26");
+        assert!(flint.iter().all(|n| MINERALS.kinds.iter().any(|k| k.name == *n)), "data/items.toml: seeks names a kind of data/minerals.toml");
+        assert_eq!(choices(&w.bodies[0], 16.0, flint).into_iter().map(|k| SOUGHT[k].name.as_str()).collect::<Vec<_>>(), ["Copper", "Iron"]);
         assert!(names(48.0).contains(&"Diamond") && !names(48.0).contains(&"Titanium"));
+    }
+
+    /// The developer, 2026-12-26: a flint pick finds bog iron and copper gravel alone. Malachite and a deep layer nearer by are not told, nor
+    /// is tin; a tool that finds every ore tells them.
+    #[test]
+    fn a_tool_that_seeks_some_kinds_tells_no_others() {
+        // (name, metres north, east and under the feet, half axis)
+        let (w, feet) = struck(&[("copper cap", 40.0, 0.0, 0.0, 4.0), ("tin vein", 0.0, 60.0, 6.0, 4.0), ("copper gravel", 90.0, 0.0, 0.0, 4.0), ("bog iron", 0.0, -90.0, 0.0, 4.0), ("banded iron", 0.0, 30.0, 6.0, 4.0)]);
+        let told = |want: &str, only: &[String]| prospect(&w, 0, feet, 1280.0, want, only, &[]).iter().map(|f| (f.ore.clone(), f.way.map_or(0, |v| v.1) > 70)).collect::<Vec<_>>();
+        let flint = ["copper gravel".to_string(), "bog iron".to_string()];
+        let mut both = told("", &flint);
+        both.sort();
+        assert_eq!(both, [("copper".to_string(), true), ("iron".to_string(), true)], "the far ones, for the near are of other kinds");
+        assert_eq!(told("copper", &flint), [("copper".to_string(), true)]);
+        assert_eq!(told("tin", &flint), []);
+        assert!(told("", &[]).iter().any(|f| f.0 == "tin") && told("copper", &[])[0] == ("copper".to_string(), false));
     }
 
     /// Across a face's seam (ADR 0242): a lump just over the edge of the face stood on is found as near as it is.
@@ -1193,7 +1218,7 @@ mod tests {
         let far = (q - p).length();
         let want = bearing(p, q, 2).unwrap().sector as u16;
         w.body_mut(0).set_ores(vec![lump]);
-        let found = prospect(&w, 0, p, 32.0, "", &[]);
+        let found = prospect(&w, 0, p, 32.0, "", &[], &[]);
         let [Find { way: Some((deg, m)), down: 0, .. }] = found[..] else { panic!("{found:?}") };
         assert!((m as f64 - far).abs() <= 1.5, "{m} m told, {far:.1}");
         assert_eq!((deg * 8 + 180) / 360 % 8, want);

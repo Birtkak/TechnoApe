@@ -154,6 +154,8 @@ pub(crate) struct App {
     pub(crate) struck: f64,
     /// Where the last prospecting strike fell: its answer's knock plays there (ADR 0138).
     pub(crate) struck_at: glam::DVec3,
+    /// The kinds alone the tool of the last strike finds (`Tool::seeks`): the answer may come with another in hand.
+    pub(crate) struck_for: &'static [String],
     /// Effects (ADR 0031): particle pool and those drawn; held block's dip (from `start`; HUD fallback cube).
     pub(crate) fx: fx::Fx,
     /// The voxel models and this frame's draws of them (ADR 0047).

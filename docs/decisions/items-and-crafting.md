@@ -580,6 +580,13 @@ Replaces: 0141's crucible as a furnace block (eight clay at a workbench, its own
 - Replaces: progression.md's and crafting.md's bloom to hammer and shaft bellows (the design docs are amended).
 - Open: steel and the blast furnace (1600 C); the bloomery's model.
 
+### Bog iron gives nuggets, iron tools last 1600 uses [draft, 2026-12-26]
+The developer, 2026-12-26: "i think iron bog should give nuggets. are ingots not too OP", "give iron tools 1600 uses".
+- 1 bog iron melts into 3 `iron nugget` at 1400 C in 2 s; 9 nuggets make an ingot at the workbench or in the bloomery (5 s), an ingot splits
+  into 9 by hand, as copper's. So 3 bog iron an ingot: hematite (1) and iron pebbles (4 bits off the ground) stay the better finds.
+- Material `iron`: 1600 uses (800 before). Steel's 1600 is unchanged, so steel is only faster; the developer has yet to say whether it lasts longer.
+Replaces: 0284's 1 bog iron an ingot and its 800 uses.
+
 ### Items weigh their matter [0256, 2026-11-27]
 - Every item has a mass, kg (`recipes::mass`, built with the recipes). A block item is its whole cell (density x
   1 m3, the density by its sound: stone 2600, dirt 1500, dust 1600, glass 2500, grass 1300, plant 200, metal 7800,
@@ -2974,6 +2981,7 @@ glass. Limestone lies 14 to 470 m from ten starts, but under soil, and nothing t
 Rejected: limestone drawn to the start (it would move the ground, and lead with it); a prospecting tool set to limestone (a rock, not an ore).
 
 ## No longer holds
+- 1 bog iron melts to 1 iron ingot, iron tools last 800 uses [0284]: replaced by [draft], Bog iron gives nuggets, iron tools last 1600 uses.
 - The place button puts a thing that is no block, tool, food or seed down as a pile [0308]: dropped by 0699, The place button
   puts nothing down.
 - 0402's conveyor turned by a shaft line, at the line's speed: run by wire (0559).

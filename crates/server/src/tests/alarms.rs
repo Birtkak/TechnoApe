@@ -27,7 +27,7 @@ fn a_body_without_power_is_told_once_it_lasts() {
     let (mut s, l) = server_with(1);
     let b = machines_at(&mut s, &l[0], &[(0, 0, 0, "electric flywheel"), (1, 0, 0, "electric furnace"), (0, 1, 0, "electric furnace"), (6, 5, 0, "electric furnace")]);
     for f in &b[1..] {
-        s.furnaces.insert(key(*f), holding(IN, "bog iron", 60));
+        s.furnaces.insert(key(*f), holding(IN, "hematite rubble", 60));
     }
     wait(&mut s, 10.0);
     assert_eq!(told(&l[0]).0, 0, "all is well but for one that is not joined yet");
@@ -57,14 +57,14 @@ fn a_line_that_stopped_is_told_by_its_root() {
     let row = ["electric flywheel", "electric furnace", "electric furnace", "electric furnace", "electric furnace"];
     let on: Vec<_> = row.iter().enumerate().map(|(k, n)| (k as i32, 0, 0, *n)).collect();
     let b = machines_at(&mut s, &l[0], &on);
-    let (iron, ore, steel, copper, glass) = (item("iron ingot"), item("bog iron"), item("steel ingot"), item("copper ingot"), item("glass"));
+    let (iron, ore, steel, copper, glass) = (item("iron ingot"), item("hematite rubble"), item("steel ingot"), item("copper ingot"), item("glass"));
     let made = |s: &mut Server, k: usize, what: u16, of: u16| s.alarms.made(s.tick, key(b[k]), &[(what, 500), (of, -500)]);
     made(&mut s, 1, iron, ore);
     made(&mut s, 2, steel, iron);
     made(&mut s, 3, copper, ore);
     made(&mut s, 4, glass, ore);
     s.furnaces.insert(key(b[3]), {
-        let mut f = holding(IN, "bog iron", 5);
+        let mut f = holding(IN, "hematite rubble", 5);
         f.slots[OUT] = Some(Stack::new(iron, ITEMS.stack(iron)));
         f
     });
@@ -107,7 +107,7 @@ fn a_line_that_stopped_is_told_by_its_root() {
 fn mixed_ground_is_a_line_and_a_machine_gone_is_none() {
     let (mut s, l) = server_with(1);
     let b = machines_at(&mut s, &l[0], &[(0, 0, 0, "electric flywheel"), (0, 4, 0, "mining drill 2")]);
-    let (ore, stone) = (item("bog iron"), BLOCKS.id("stone"));
+    let (ore, stone) = (item("hematite rubble"), BLOCKS.id("stone"));
     for _ in 0..100 {
         s.alarms.made(s.tick, key(b[1]), &[(ore, 1)]);
         s.alarms.made(s.tick, key(b[1]), &[(stone, 1)]);
@@ -149,9 +149,9 @@ fn ten_thousand_machines_alarms_cost() {
     let (mut s, l) = server_with(1);
     let cells: Vec<(i32, i32, i32, &str)> = (0..10_000).map(|k| (k % 50, k / 50 % 50, k / 2500, "electric furnace")).collect();
     let b = machines_at(&mut s, &l[0], &cells);
-    let (iron, ore) = (item("iron ingot"), item("bog iron"));
+    let (iron, ore) = (item("iron ingot"), item("hematite rubble"));
     for at in &b {
-        s.furnaces.insert(key(*at), holding(IN, "bog iron", 60));
+        s.furnaces.insert(key(*at), holding(IN, "hematite rubble", 60));
         s.alarms.made(s.tick, key(*at), &[(iron, 200), (ore, -200)]);
     }
     wait(&mut s, 1.0);

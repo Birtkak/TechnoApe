@@ -162,6 +162,8 @@ uses = 100
 # `prospect`: how far a prospecting strike with a tool of it hears ore, metres (ADR 0138;
 # 0 or left out: it does not prospect; at most 64). The place button with a hammer or a flint pick on rock.
 prospect = 16
+# `seeks`: the only kinds of body it finds (names in data/minerals.toml); left out, every one (the developer, 2026-12-26).
+seeks = ["copper gravel", "bog iron"]
 
 [[item]]
 name = "flint pick"
@@ -328,6 +330,13 @@ name = "copper nugget"
 tip = ["A bit of copper: more lies in the ground near it", "yellow: Nine make an ingot"]
 stack = 64
 look = "copper"
+
+# (what bog iron melts into; no mass: a ninth of the ingot's, from the grid that splits one)
+[[item]]
+name = "iron nugget"
+tip = ["Bog iron gives them in a bloomery", "yellow: Nine make an ingot"]
+stack = 64
+look = "hematite"
 
 [[item]]
 name = "tin pebble"
@@ -799,17 +808,17 @@ mass = 0.5
 look = "coal"
 tip = ["Wood burnt without air", "yellow: Burns hot enough for a bloomery's iron"]
 
-# Iron (ADR 0284): the bloomery gives ingots straight from bog iron, haematite rubble or iron pebbles on charcoal
+# Iron (ADR 0284): the bloomery gives ingots straight from haematite rubble or iron pebbles, nuggets from bog iron, on charcoal
 # at 1400 C. Iron does not melt there (1538 C), so its tools are not cast: ingots and sticks under a hammer at the workbench.
 # Their models (data/models/iron *.toml) are copper's shapes in wrought grey.
 [[material]]
 name = "iron"
 speed = 6.5
 grade = 3
-uses = 800
+uses = 1600
 prospect = 40
 
-# Steel (ADR 0402): iron's grade, since grade 4 waits for core mining (ADR 0284); faster, and it lasts twice as long.
+# Steel (ADR 0402): iron's grade, since grade 4 waits for core mining (ADR 0284); faster, and it lasts as long (iron: the developer, 2026-12-26).
 [[material]]
 name = "steel"
 speed = 8.0

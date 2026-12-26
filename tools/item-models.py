@@ -2117,6 +2117,7 @@ MODELS = {
     "pebbles.1": ("a pebble and a small one", stones(((18, 17), (5.4, 5, 4.4), 30), ((9.6, 13), (3, 3, 2.6), 0), n=2), 1),
     "copper nugget": ("bright native copper in knobs, verdigris in its creases", nugget("native copper rich", ("verdigris rich", 4)), 0.4),
     "gold nugget": ("a gold nugget in rounded knobs", nugget("gold nugget rich", ("gold nugget rich", 2)), 0.4),
+    "iron nugget": ("dark iron in knobs, rust in its creases", nugget("wrought iron rich", ("iron pebble rich", 3)), 0.4),
     "tin pebble": ("near black cassiterite crystals in a piece of pale rock", tin_find, 0.4),
     "iron pebble": ("a lump of kidney ore, rust red, its broken end metal grey", iron_find, 0.4),
     "lead pebble": ("bright cubes of galena grown through each other", lead_find, 0.4),

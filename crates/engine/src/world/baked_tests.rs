@@ -1858,7 +1858,7 @@ fn a_strike_points_past_ore_in_a_lake_bed() {
     let bog = |i: i32| OreBody { kind, face: f, at: DVec3::new(i as f64 + 0.5, j as f64 + 0.5, 0.75), a: 5.0, b: 5.0, h: 0.75, angle: 0.0 };
     let feet = b.dir(f as usize, i as f64 + 0.5, j as f64 + 0.5) * b.layer_r(b.first_air(b.col_height(f, i, j)) as f64);
     let (wet, dry) = (bog(i + 40), bog(i - 80));
-    let told = |w: &World| prospect(w, 0, feet, 1280.0, "iron", &[]).iter().map(|f| (f.wet, f.way.unwrap().1)).collect::<Vec<_>>();
+    let told = |w: &World| prospect(w, 0, feet, 1280.0, "iron", &[], &[]).iter().map(|f| (f.wet, f.way.unwrap().1)).collect::<Vec<_>>();
     w.body_mut(0).set_ores(vec![wet, dry]);
     let v = told(&w);
     assert!(v.len() == 1 && !v[0].0 && (60..100).contains(&v[0].1), "{v:?}");
@@ -1885,7 +1885,7 @@ fn a_few_strikes_lead_onto_a_deep_vein() {
     for ore in ["iron", "coal", "lead", "gold"] {
         for (by_word, most) in [(false, 3), (true, 9)] {
             let mut feet = ground(b.spawn);
-            let deep = |feet: DVec3| prospect(&w, 0, feet, FAR * 16.0, ore, &[]).into_iter().max_by_key(|f| f.down);
+            let deep = |feet: DVec3| prospect(&w, 0, feet, FAR * 16.0, ore, &[], &[]).into_iter().max_by_key(|f| f.down);
             let Some(mut f) = deep(feet).filter(|f| f.down > 5) else { continue };
             let mut strikes = 1;
             while let Some((deg, m)) = f.way {
