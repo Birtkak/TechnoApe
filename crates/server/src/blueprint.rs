@@ -730,6 +730,7 @@ impl Server {
             return;
         }
         let Some(got) = self.build_at(b, w.block, free, changed) else { return };
+        self.tallied(i, |t| t.placed += 1);
         let c = &mut self.clients[i];
         if !free {
             items::take(&mut c.slots, item, 1);
