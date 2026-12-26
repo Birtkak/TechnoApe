@@ -495,9 +495,10 @@ Locked hashes (`technoape-server report=1 seed=1 planet=6144` `made_hash`):
 
 ### Clay lies under the sand of every bed (ADR [draft], 2026-12-26)
 Claude's call, after a bot found no clay it could wade to within 400 m of one start in nine and 268 m out from another (docs/design/ore-budget.md wants it
-under 100 m): from `world::CLAY_BEDS` on the band under a bed of sand or dirt is clay (`Body::bed`), 1 to 4 m down, in the sea's shelf, lakes and rivers
-alike. It amends 0086, which laid clay in slow rivers and deep lakes alone. The beds' tops stay as they were, gravel and rock beds are untouched, and an older
-world keeps its ground (`clay_lies_under_the_sand_of_every_bed`, `same_ground`). The journal and its goal card say to dig in shallow water.
+under 100 m): from `world::CLAY_BEDS` on the band under a bed of sand or dirt is clay (`Body::bed`), 1 to 4 m down, in the sea's shelf, warm reefs, lakes and
+rivers alike. It amends 0086, which laid clay in slow rivers and deep lakes alone. The beds' tops stay as they were, gravel and rock beds are untouched, and an older
+world keeps its ground (`clay_lies_under_the_sand_of_every_bed`, `same_ground`). The journal and its goal card say to dig in shallow water,
+in words that hold in older worlds too ("often").
 Rejected: clay in the start's score (it moves the start away from copper, and the next shore would still have none).
 
 ### The first malachite lies near a mild start (ADR 0686, 2026-12-25)

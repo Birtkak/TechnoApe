@@ -1170,7 +1170,10 @@ impl Body {
             return ([ROCKS.at(rock, (h - 0.5) as f32, ground[2]), ROCKS.at(rock, (h - 2.0) as f32, ground[2]), ground[2]], biome);
         }
         let over = (h - (self.radius - SEA_DEPTH)) as f32;
-        ([if area { row.top_far(over) } else { row.top(roll, over) }, self.cliff_band(b, face, i, j, d, h, ground), ground[2]], biome)
+        // (a warm reef's bed too has its clay, under the biome's own sand and coral)
+        let reef = biome == life::REEF && self.gen >= CLAY_BEDS;
+        let band = if reef { BED[1] } else { self.cliff_band(b, face, i, j, d, h, ground) };
+        ([if area { row.top_far(over) } else { row.top(roll, over) }, band, ground[2]], biome)
     }
     /// The soil band of a dry column (ADR 0224): the biome's, but on a natural cliff (raised 2 m or
     /// more) the province's rock at the band's middle, so a cliff's face is rock under its top block, not a stripe of
