@@ -946,7 +946,7 @@ Moved out of CLAUDE.md (principle 15) so a feature's keys do not touch the file 
 - `/goto titan`, `/goto enceladus` and the rest land there. Titan's air is thick but has no oxygen: wear a suit.
 - **Wings** (`/give wings`), worn on the back: jump, then hold jump in the air to glide where you look; forward flaps and climbs. On Titan
   you fly by your own strength; at home you only glide.
-- A **methane pump** beside a methane lake or sea, with power, fills empty tanks. A **plume catcher** in the mouth of one of
+- A **methane pump** on the shore of a methane lake or sea (up to four blocks over it), with power, fills empty tanks. A **plume catcher** in the mouth of one of
   Enceladus's jets (south pole) fills empty tanks with water and needs no wire.
 - **Soot sand** from Titan's dunes gives plastic in the chemical reactor.
 - **A boat** (`/give boat`): look at a sea and place it, get in as in a rover. A battery and a crate, two seats; it floats on water too.
