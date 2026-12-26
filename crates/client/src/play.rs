@@ -127,7 +127,7 @@ pub(crate) struct Sensed {
     pub(crate) felt: Option<engine::world::Felt>,
     pub(crate) looked: Option<Looked>,
     /// When the value and the lines were made, and for which aimed cell and its block.
-    at: Option<(Instant, (Option<(Block, u16)>, Option<(Block, usize)>, Option<(Block, u16, u16)>))>,
+    pub(crate) at: Option<(Instant, (Option<(Block, u16)>, Option<(Block, usize)>, Option<(Block, u16, u16)>))>,
     /// The eye and where it looks, every frame of every run: the run's last line works its felt temperature and
     /// lines out from it once.
     pub(crate) eye: Option<(DVec3, DVec3)>,
@@ -250,7 +250,7 @@ pub(crate) fn looked(w: &World, look: edit::Look, live: Option<f64>) -> Looked {
                 note += &gauge_note(&g);
             }
             // (a chest: what is in it)
-            if let Some((_, inside)) = w.told_inside.as_ref().filter(|n| n.0 == look_cell(look)) {
+            if let Some((_, inside)) = w.told_inside.as_ref().filter(|n| n.0 == look_cell(look) && engine::stores::is_chest(m)) {
                 note += &inside.words();
             }
             // a dial (ADR 0614): its number in words

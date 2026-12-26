@@ -79,11 +79,11 @@ fn a_chest_says_what_it_holds_at_a_glance() {
         slots[k] = Some(Stack::new(id(n), c));
     }
     assert_eq!(Inside::of(chest, &slots).words(), format!("40 log, 12 flint, 2 stick, {} slots free", CHEST_SLOTS - 4));
-    for (k, n) in ["birch log", "oak log", "granite rubble"].into_iter().filter_map(|n| ITEMS.named(n)).enumerate() {
+    for (k, n) in ["birch log", "oak log", "pine log"].map(id).into_iter().enumerate() {
         slots[4 + k] = Some(Stack::new(n, 1));
     }
     let i = Inside::of(chest, &slots);
-    assert!(i.fits() && i.items.len() == KINDS && i.more >= 1, "{i:?}");
+    assert!(i.fits() && i.items.len() == KINDS && i.more == 2, "{i:?}");
     slots.fill(Some(Stack::new(id("log"), 64)));
     assert!(Inside::of(chest, &slots).words().ends_with("log, Full"));
     // what a request chest asks for is not in it

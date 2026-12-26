@@ -202,5 +202,16 @@ fn a_chest_looked_at_says_what_it_holds() {
     links[0].send(ToServer::Look(Some(far)));
     (0..TICK_HZ as u32 + 1).for_each(|_| s.tick());
     assert!(told(&links[0]).is_empty(), "too far");
+    // (the same one, stood beside; then another that holds the same)
+    s.clients[0].phys.pos = s.world.block_centre(Block { pos: far.pos + glam::IVec3::X, ..far });
+    links[0].send(ToServer::Look(None));
+    links[0].send(ToServer::Look(Some(far)));
+    s.tick();
+    assert_eq!(told(&links[0]), [(far, "Empty".to_string())]);
+    let next = Block { pos: far.pos + glam::IVec3::Z, ..far };
+    s.world.set_block(next, BLOCKS.id("chest"));
+    links[0].send(ToServer::Look(Some(next)));
+    s.tick();
+    assert_eq!(told(&links[0]), [(next, "Empty".to_string())]);
     assert!(told(&links[1]).is_empty(), "the other looked at nothing");
 }
