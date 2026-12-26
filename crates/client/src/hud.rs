@@ -2264,10 +2264,11 @@ pub fn suit(p: &mut Paint, air: f32, charge: f32, helium: bool) {
     glass(p, x, y0, pw, VITALS_H);
     let tx = x + 36.0;
     for (k, (v, colour, name)) in [(air, BREATH, "O2"), if helium { (charge, [0.55, 0.62, 1.0, 1.0], "HE3") } else { (charge, [1.0, 0.78, 0.30, 1.0], "BAT") }].into_iter().enumerate() {
-        let by = y0 + 7.0 + k as f32 * (bar_h + 6.0);
+        // (a letter's height apart, or the two names run into each other)
+        let by = y0 + 5.0 + k as f32 * (8.0 * PX);
         p.rect(tx, by, track, bar_h, [0.10, 0.14, 0.19, 0.9], 0);
         p.rect(tx, by, track * v.clamp(0.0, 1.0), bar_h, colour, 0);
-        p.text(x + pw - 8.0 - text_width(name), by - 2.0, name, [1.0, 1.0, 1.0, 0.9]);
+        p.text(x + pw - 8.0 - text_width(name), by - 4.0, name, [1.0, 1.0, 1.0, 0.9]);
     }
     let low = air < 0.2 || charge < 0.2;
     brackets(p, [x - 3.0, y0 - 3.0, pw + 6.0, VITALS_H + 6.0], 7.0, low, if low { WARN } else { CYAN });
@@ -2306,6 +2307,24 @@ pub fn core(p: &mut Paint, tenths: i16, since: f32, t: f32) {
             }
         }
     }
+}
+
+/// The core in a word beside its sign, for who does not know the pictures; none while it is well.
+pub fn core_name(level: usize) -> &'static str {
+    ["Freezing", "Cold", "", "Warm", "Overheated"][level]
+}
+
+/// `core_name` left of the sign, in the sign's colour; not while the breath's pane lies there (`breath`: it is shown).
+pub fn core_word(p: &mut Paint, tenths: i16, breath: bool) {
+    let level = core_level(tenths as f32 / 10.0);
+    let name = core_name(level);
+    if breath || name.is_empty() {
+        return;
+    }
+    let c = [[0.45, 0.85, 1.0], [0.72, 0.9, 0.96], [1.0; 3], [1.0, 0.75, 0.42], [1.0, 0.5, 0.3]][level];
+    let (w, x, y) = (text_width(name), p.w / 2.0 - 16.0 - 12.0, core_y(p.h) + 5.0);
+    p.rect(x - w - 12.0, y, w + 12.0, LINE, PANEL, 0);
+    p.text((x - w - 6.0).round(), y + 3.0, name, [c[0], c[1], c[2], 1.0]);
 }
 
 /// What ails the ship one is aboard (ADR 0610, `dangers::Told`), top middle, under the pilot's strip when one sits there: a meteoroid on its
@@ -2394,23 +2413,29 @@ pub fn hole_tag(p: &mut Paint, at: (f32, f32), far: f32, aimed: bool, mark: Mark
     p.text((x - w / 2.0).round(), y + 20.0, &s, c);
 }
 
-/// The radiation readout beside the core's sign (`ToClient::Radiation`): the dose, mSv, and the rate, mSv a game
+/// The radiation readout, up right of the core's sign (`ToClient::Radiation`): the dose, mSv, and the rate, mSv a game
 /// hour, yellow, orange from half the sick dose, red past it; under it a solar storm coming or on, its seconds
-/// counted down from `ago` s since it was told. Nothing while there is no dose, rate or storm to show.
-pub fn radiation(p: &mut Paint, dose: f32, rate: f32, storm: Option<(bool, u32)>, ago: f32, t: f32) {
+/// counted down from `ago` s since it was told. `panes`: how many of a suit's and a steam pack's panes lie there. Nothing while there is no dose, rate or storm to show.
+pub fn radiation(p: &mut Paint, dose: f32, rate: f32, storm: Option<(bool, u32)>, ago: f32, t: f32, panes: usize) {
     if dose < 0.05 && rate < 0.05 && storm.is_none() {
         return;
     }
     let sick = engine::radiation::RAD.sick_msv as f32;
     let colour = if dose >= sick { [1.0, 0.3, 0.25, 1.0] } else if dose >= sick / 2.0 { [1.0, 0.6, 0.2, 1.0] } else { [0.95, 0.9, 0.35, 1.0] };
-    // (two lines from a line over the core's sign: the second clear of the hunger row under it)
-    let (x, y) = (p.w / 2.0 + 16.0 + 10.0, core_y(p.h) + 28.0 - 2.0 * LINE);
-    p.text(x, y, &format!("{dose:.1} mSv  +{rate:.1}/h"), colour);
+    // over the held thing's name and over the panes of a suit and a steam pack
+    let over = (core_y(p.h) - 12.0 - LINE).min(core_y(p.h) + 38.0 - panes as f32 * (VITALS_H + 8.0));
+    let (x, y) = (p.w / 2.0 + 16.0 + 10.0, over - 6.0 - LINE * if storm.is_some() { 2.0 } else { 1.0 });
+    let mut row = |k: usize, s: &str, c: [f32; 4]| {
+        let y = y + k as f32 * LINE;
+        p.rect(x, y - 3.0, text_width(s) + 12.0, LINE, PANEL, 0);
+        p.text(x + 6.0, y, s, c);
+    };
+    row(0, &format!("Radiation {dose:.1} mSv +{rate:.1}/h"), colour);
     if let Some((on, secs)) = storm {
         let left = (secs as f32 - ago).max(0.0) as u32;
-        let line = if on { format!("SOLAR STORM {}:{:02} left", left / 60, left % 60) } else { format!("solar storm in {}:{:02}", left / 60, left % 60) };
+        let line = if on { format!("Solar storm {}:{:02} left", left / 60, left % 60) } else { format!("Solar storm in {}:{:02}", left / 60, left % 60) };
         let blink = if on && (t * 2.0) as u32 % 2 == 0 { 0.55 } else { 1.0 };
-        p.text(x, y + LINE, &line, [1.0, 0.35 + 0.4 * (!on) as u8 as f32, 0.2, blink]);
+        row(1, &line, [1.0, 0.35 + 0.4 * (!on) as u8 as f32, 0.2, blink]);
     }
 }
 
@@ -2791,6 +2816,59 @@ pub(crate) mod tests {
         // just changed: whiter
         let bright = |q: &[Rect]| q.iter().map(|r| r.colour[0] + r.colour[1] + r.colour[2]).sum::<f32>();
         assert!(bright(&draw(370, 0.0)) > bright(&q) + 10.0);
+    }
+
+    /// Edges on the screen, x from the left and y from the top, of what `draw` puts on it.
+    fn edges(w: f32, h: f32, draw: impl Fn(&mut Paint)) -> [f32; 4] {
+        let mut p = Paint::new(w, h);
+        draw(&mut p);
+        p.out.iter().fold([f32::MAX, f32::MAX, 0.0, 0.0], |e, r| {
+            let (x, y) = ([r.xy[0], r.xy[2]].map(|x| (x + 1.0) / 2.0 * w), [r.xy[3], r.xy[1]].map(|y| (1.0 - y) / 2.0 * h));
+            [e[0].min(x[0]), e[1].min(y[0]), e[2].max(x[1]), e[3].max(y[1])]
+        })
+    }
+
+    /// The dose, and a storm under it, lie clear of the suit worn against it, of the steam pack over that and of the held thing's name.
+    #[test]
+    fn the_radiation_lies_over_the_suit_and_the_steam_worn() {
+        for (w, h) in [(800.0, 600.0), (1280.0, 720.0), (1920.0, 1080.0)] {
+            for panes in 0..3 {
+                for storm in [None, Some((true, 754)), Some((false, 754))] {
+                    let dose = edges(w, h, |p| radiation(p, 1234.5, 123.4, storm, 0.0, 0.3, panes));
+                    let suit_top = edges(w, h, |p| {
+                        if panes > 0 { suit(p, 0.5, 0.5, false) }
+                        if panes > 1 { steam(p, 0.5, true) }
+                    })[1];
+                    let name = core_y(h) - 6.0 - LINE - 6.0;
+                    assert!(dose[3] <= name.min(suit_top), "{w}x{h}, {panes} panes, {storm:?}: {dose:?} {suit_top} {name}");
+                    assert!(dose[2] <= w && dose[0] > w / 2.0, "{w}x{h}: {dose:?}");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn a_suits_two_names_are_read_apart() {
+        for helium in [false, true] {
+            let mut p = Paint::new(1280.0, 720.0);
+            suit(&mut p, 0.5, 0.5, helium);
+            let mut rows: Vec<(i32, i32)> = p.out.iter().filter(|r| r.glyph != 0 && r.colour[0] > 0.5).map(|r| (((1.0 - r.xy[3]) * 360.0).round() as i32, ((1.0 - r.xy[1]) * 360.0).round() as i32)).collect();
+            rows.sort();
+            rows.dedup();
+            assert!(rows.len() == 2 && rows[0].1 <= rows[1].0, "{rows:?}");
+        }
+    }
+
+    #[test]
+    fn the_core_is_named_beside_its_sign_only_when_it_is_not_well() {
+        let sign = |c: i16, breath: bool| edges(1280.0, 720.0, |p| core_word(p, c, breath));
+        assert_eq!([340, 355, 370, 390, 405].map(|c| core_name(core_level(c as f32 / 10.0))), ["Freezing", "Cold", "", "Warm", "Overheated"]);
+        assert_eq!(sign(370, false)[2], 0.0, "well: no word");
+        for c in [340, 355, 390, 405] {
+            let e = sign(c, false);
+            assert!(e[2] <= 640.0 - 16.0 && e[1] >= core_y(720.0) - 6.0 && e[3] <= core_y(720.0) + 38.0, "{c}: {e:?}");
+            assert_eq!(sign(c, true)[2], 0.0, "the breath's pane is there");
+        }
     }
 
     #[test]

@@ -3924,7 +3924,9 @@ impl App {
                 hud::steam(&mut p, left as f32, engine::items::suit_worn(&self.inv).is_some());
             }
             hud::core(&mut p, self.core.0, self.core.1.map_or(f32::MAX, |s| s.elapsed().as_secs_f32()), self.start.elapsed().as_secs_f32());
-            hud::radiation(&mut p, self.rad.0, self.rad.1, self.rad.2, self.rad.3.elapsed().as_secs_f32(), self.start.elapsed().as_secs_f32());
+            hud::core_word(&mut p, self.core.0, self.breath < engine::vitals::MAX);
+            let panes = engine::items::suit_worn(&self.inv).is_some() as usize + engine::items::steam_worn(&self.inv).is_some() as usize;
+            hud::radiation(&mut p, self.rad.0, self.rad.1, self.rad.2, self.rad.3.elapsed().as_secs_f32(), self.start.elapsed().as_secs_f32(), panes);
             rects.extend(p.out);
         }
         // a pick-up held: its progress round the crosshair

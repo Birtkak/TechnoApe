@@ -1,7 +1,8 @@
-//! The quakes (`engine::quakes`) as a player meets them: the ground shakes underfoot, a rumble comes up through it, one line says what it was, and
+//! The quakes (`engine::quakes`) as a player meets them: the ground shakes underfoot, a rumble comes up through it, a card says what it was, and
 //! the map shows where it came from. All from the map and the clock: the server tells of none of it, and nothing is harmed.
 use crate::app::App;
 use crate::hud;
+use engine::notice::{Notice, Tone};
 use engine::quakes::{Quake, Row};
 use glam::DVec3;
 
@@ -14,14 +15,14 @@ const MARKED_S: f64 = 600.0;
 const RUNS_S: f64 = 20.0;
 const PALE: [f32; 3] = [1.0, 0.86, 0.5];
 
-/// What a player is told of a quake that shakes them `felt` (0 to 1).
-fn told(row: &Row, felt: f64) -> String {
+/// What a player is told of a quake that shakes them `felt` (0 to 1): a card's title and its line.
+fn told(row: &Row, felt: f64) -> (String, &'static str) {
     let name = &row.name;
     let a = if name.starts_with(['a', 'e', 'i', 'o', 'u']) { "An" } else { "A" };
     match felt {
-        f if f < 0.12 => format!("A weak {name}: the ground trembles"),
-        f if f < 0.3 => format!("{a} {name}: the ground shakes"),
-        _ => format!("A strong {name}: hold on"),
+        f if f < 0.12 => (format!("A weak {name}"), "The ground trembles a little"),
+        f if f < 0.3 => (format!("{a} {name}"), "The ground shakes. The map shows where it began"),
+        _ => (format!("A strong {name}"), "Hold on. The map shows where it began"),
     }
 }
 
@@ -54,7 +55,8 @@ impl App {
         let Some((row, q)) = self.world.quake_now(b).filter(|_| shakes > 0.02) else { return };
         if self.quake_at.1 != q.start && t - q.start > 2.0 && shakes > TOLD {
             self.quake_at.1 = q.start;
-            self.note(told(row, shakes));
+            let (title, line) = told(row, shakes);
+            self.notice(Notice::new(Tone::Info, "quake", title, line));
         }
         if self.quake_at.0 == t.floor() {
             return;
@@ -118,8 +120,8 @@ mod tests {
     #[test]
     fn it_is_named_by_how_hard_it_shakes_and_how_long_ago() {
         let row = engine::quakes::row("Luna").unwrap();
-        assert_eq!([0.05, 0.2, 0.5].map(|f| told(row, f)), ["A weak moonquake: the ground trembles", "A moonquake: the ground shakes", "A strong moonquake: hold on"]);
-        assert!(told(engine::quakes::row("Terra").unwrap(), 0.2).starts_with("An earthquake"));
+        assert_eq!([0.05, 0.2, 0.5].map(|f| told(row, f).0), ["A weak moonquake", "A moonquake", "A strong moonquake"]);
+        assert!(told(engine::quakes::row("Terra").unwrap(), 0.2).0.starts_with("An earthquake"));
         assert_eq!([-1.0, 5.0, 200.0, 601.0].map(|a| mark(row, a)), [None, Some("moonquake, now".into()), Some("moonquake, 3 min ago".into()), None]);
     }
 

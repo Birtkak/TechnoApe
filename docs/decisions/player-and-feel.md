@@ -468,7 +468,8 @@ All in `phys::step`, shared by server and prediction; no new field, message or s
 - The HUD (the developer: "Tough As Nails' indicator does not look like that", so one round sign as theirs): a
   16-pixel picture of our own, 2 px a pixel, centred over the vitals' panes, by level (`hud::core_level`): a
   snowflake under 35 C, a pale blue orb to 36.5, a grey one to 37.5, an amber one to 40, a flame over 40; it
-  flashes white for 0.6 s when the level changes and shakes while icy or hot. No number on the HUD (F3 has none
+  flashes white for 0.6 s when the level changes and shakes while icy or hot. A word stands left of it unless it is
+  grey (`hud::core_word`: Freezing, Cold, Warm, Overheated) [draft, 2026-12-26]. No number on the HUD (F3 has none
   either yet); the first look (a pane with bands, a needle, the value and an arrow) is gone.
 - Replaces: needs.md's "Warmth is not a bar" (now a gauge) and its cold-drains-hunger effect (not built).
 - Open: clothes and fire widening the band; water and wind chill; sprinting warming; hunger as its cost;
