@@ -725,8 +725,10 @@ Moved out of CLAUDE.md (principle 15) so a feature's keys do not touch the file 
   The engines light at 3 and it climbs to 30 m by itself; sprint (Ctrl), or the same world picked again, stops the count. Everyone on the server is told of a first flight and of a trip to another
   world. A ship that cannot fly shows all that is wrong with it on the same list. Check: `cargo test -p server tests::liftoff`.
   On another world the list has a line "Way home": enough fuel to fly to Terra, or how many canisters more that takes; the panel shown on landing says it too.
-  The list also says how the ship stands: "Balance" (even, or too heavy on a side) and "Reach" (how many worlds its fuel takes it to, and how many of those one way; the map shows which), and beside it stands a
-  drawing of the ship from behind and from the side, with an arrow for every engine and a yellow mark at the middle of its weight.
+  The list also says how the ship stands: "Balance" (even, or too heavy on a side) and "Reach" (how many worlds its fuel takes it to, and how many of those one way; the map shows which). Beside it stands
+  a picture of your craft, an airship's too while it stands on the ground: cut open and seen from its side, with a small one from behind, and what flies it framed and named (cockpit,
+  fuel, engines; wheel, burner, propellers). A ship's shows the middle of its weight on the line it belongs on. Too heavy on a side, the large picture is the one from behind, and an arrow and a
+  line of words say which way to move weight. A leak in the cabin is framed red. Check: `cargo test -p client shipcheck`.
   In flight jump climbs, sprint (Ctrl) sinks and lands, crouch (Shift) gets you up from the seat, forward, back and the sides fly it
   the way you look; let go and it hovers. Over 1,500 m the air has ended and it flies free: a push goes on until you brake (back), and with enough
   speed sideways (about 350 m/s, 2 km over Terra) it goes round with the engines off; with less it falls. A line in the sky shows where you go with the engines off: green stays up, amber and red comes down, a cross where. On it stand its highest and lowest point, and a ring where to burn for the world you picked, which is ringed and named in the sky too. With only what coming down takes left in the tanks it says so and lands. **Y turns the ship by hand** (low down it hovers until you first turn it or burn): W and S tip its top

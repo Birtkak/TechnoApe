@@ -4126,11 +4126,16 @@ impl App {
             let mut p = hud::Paint::new(lw, lh);
             self.liftoff_draw(&mut p);
             let n = p.out.len();
-            self.shipcheck_draw(&mut p);
+            self.shipcheck_draw(&mut p, season);
             self.landing_draw(&mut p);
             // (and the count and the lift-off are told large on that side)
             self.side_taken = p.out.len() > n || self.helm.as_ref().is_some_and(|h| self.liftoff.leaving(h.body, Instant::now()));
+            if let Some(at) = &mut self.shipcheck.pic.get_mut().place {
+                at.0 += rects.len();
+            }
             rects.extend(p.out);
+        } else {
+            self.shipcheck.pic.get_mut().place = None;
         }
         // (where the panel of what ails the ship lies: the keys of a craft keep off it)
         let mut ails = None;
@@ -4672,8 +4677,14 @@ impl App {
         if self.photo.is_some() {
             rects.clear();
             paint = self.photo_layer(p);
+            self.shipcheck.pic.get_mut().place = None;
         } else {
+            let n = rects.len();
             under.lay(&mut rects);
+            // (those laid under come before the ship's drawing)
+            if let Some(at) = &mut self.shipcheck.pic.get_mut().place {
+                at.0 += rects.len() - n;
+            }
         }
         // (a guide's picture goes among the menu's rects, which come after the HUD's)
         match &mut self.guide.pic.get_mut().place {
