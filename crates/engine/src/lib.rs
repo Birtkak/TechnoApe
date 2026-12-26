@@ -128,6 +128,7 @@ pub mod snow;
 pub mod stream;
 pub mod strikes;
 pub mod stores;
+pub mod tally;
 pub mod structures;
 pub mod tether;
 pub mod swell;

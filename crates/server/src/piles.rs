@@ -268,6 +268,9 @@ impl Server {
                 self.events.push(Event::Edit { at: b, was, now: m, by: Some(id) });
             }
         }
+        // (its rubble was dug already when it broke)
+        let whole = cells.iter().filter(|c| BLOCKS.get(c.1).is_none_or(|d| d.rubble_of.is_none())).count() as u64;
+        self.tallied(i, |t| if m == AIR { t.dug += whole } else { t.placed += cells.len() as u64 });
         if !drops.is_empty() {
             self.drop_dug(i, &cells, drops);
         }
