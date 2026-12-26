@@ -248,12 +248,12 @@ mod tests {
         assert_eq!(worlds("fusion reactor"), ["Luna"], "a multiblock by its pieces");
     }
 
-    /// What every world's factory makes comes together in the fusion engine, at some five times the 840 raw things of the first one, and what it
-    /// and the reactor burn waits for Jupiter's moons; the lunar armour does not (the developer, 2026-12-24).
+    /// What every world's factory makes comes together in the fusion engine, at over twice the 840 raw things of the first one (five times
+    /// from 2026-12-24 to 2026-12-25, when the developer shortened it), and what it and the reactor burn waits for Jupiter's moons; the lunar armour does not.
     #[test]
     fn fusion_takes_a_factory_on_every_world() {
         let raw = COSTS.total(id("fusion ship engine interface"));
-        assert!((3500.0..4500.0).contains(&raw), "{raw:.0}");
+        assert!((1700.0..2200.0).contains(&raw), "{raw:.0}");
         let has = |n: &str, w: &[&str]| w.iter().for_each(|x| assert!(worlds(n).contains(x), "{n} needs {:?}, not {x}", worlds(n)));
         has("fusion ship engine interface", &["Luna", "Mercury", "Callisto"]);
         has("fusion cell", &["Luna", "Ganymede"]);

@@ -333,7 +333,7 @@ event = [{ t = 0.8, effect = "press puff", point = "work 1" }]
 [[state]]
 name = "working"
 clip = "turn"
-sound = "dynamo.hum"
+sound = "press.stamp"
 
 [[point]]
 name = "work 1"

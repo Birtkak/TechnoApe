@@ -1588,6 +1588,51 @@ pub fn load(dir: &std::path::Path, effects: &std::path::Path) -> Vec<Loaded> {
     load_keeping(dir, effects, &crate::audio::rows_file(), &mut Default::default())
 }
 
+/// The most kinds of machine heard going round at once: the loudest; the mixer's other voices are for all else.
+const LOOPS: usize = 8;
+
+/// The machines heard this frame, by their looping sound: each one's voice is held once, as loud as all that make it are
+/// together and from where they are.
+#[derive(Default)]
+struct Hall(Vec<Heard>);
+
+struct Heard {
+    row: String,
+    /// The nearest one's loudness, the sum of all their squares, and the ways to them by those squares.
+    top: f32,
+    sum: f32,
+    way: DVec3,
+}
+
+impl Hall {
+    /// A machine at `to` from the ear, its sound gone at `reach` metres.
+    fn add(&mut self, row: &str, to: DVec3, reach: f32) {
+        let d = to.length();
+        let g = (1.0 - d as f32 / reach).max(0.0).powi(2);
+        if g <= 0.0 {
+            return;
+        }
+        // (one within two metres is less and less on a side: it does not jump over as the head goes past)
+        let way = to / d.max(2.0) * (g * g) as f64;
+        match self.0.iter_mut().find(|h| h.row == row) {
+            Some(h) => (h.top, h.sum, h.way) = (h.top.max(g), h.sum + g * g, h.way + way),
+            None => self.0.push(Heard { row: row.into(), top: g, sum: g * g, way }),
+        }
+    }
+
+    /// Each kind's row, loudness and way, the loudest `LOOPS` of them. Many of a kind are louder than one, up to twice (6 dB,
+    /// from four side by side). `was`: those heard last frame stay before others about as loud, so none flutters.
+    fn heard(self, was: &[String]) -> Vec<(String, f32, DVec3)> {
+        let mut all: Vec<_> = self.0.into_iter().map(|h| (h.sum.sqrt().min(2.0 * h.top), h.way / h.sum as f64, h.row)).collect();
+        if all.len() > LOOPS {
+            let rank = |g: f32, row: &String| g * if was.contains(row) { 1.25 } else { 1.0 };
+            all.sort_by(|a, b| rank(b.0, &b.2).total_cmp(&rank(a.0, &a.2)));
+            all.truncate(LOOPS);
+        }
+        all.into_iter().map(|(g, way, row)| (row, g, way)).collect()
+    }
+}
+
 /// `load` in a running game: a file refused now keeps its last good model (still named). A state may name the effects
 /// and sounds of the files in use (`effects=`, `sound_dir=`), else the built-in ones.
 fn known(effects: &std::path::Path, sounds: &std::path::Path, palette: &engine::palette::Palette) -> (crate::fx::Set, Vec<String>) {
@@ -3140,7 +3185,7 @@ impl Models {
         forget_changed(&mut self.stands, &mut self.stands_seen, self.gen, world);
         // each one's clip and time, for the drawing below
         let mut posed: engine::world::FxMap<Block, (Option<usize>, f64)> = Default::default();
-        let mut held: Vec<(String, f32)> = Vec::new();
+        let mut held = Hall::default();
         for (b, m, st, clock) in asked {
             let l = &self.list[m].0;
             let s = match l.life.states.iter().find(|s| s.name == st) {
@@ -3208,14 +3253,7 @@ impl Models {
             }
             run.prev = ct;
             if let Some(snd) = &s.sound {
-                // (shortcut: a held loop has no direction, only the nearest one's loudness by its reach; pan it
-                // when the mixer can hold a loop at a place)
-                let d = (point(None) - eye.0).length() as f32;
-                let g = (1.0 - d / self.reach.get(snd).copied().unwrap_or(16.0)).max(0.0).powi(2) * audio.carry;
-                match held.iter_mut().find(|h| h.0 == *snd) {
-                    Some(h) => h.1 = h.1.max(g),
-                    None => held.push((snd.clone(), g)),
-                }
+                held.add(snd, point(None) - eye.0, self.reach.get(snd).copied().unwrap_or(16.0));
             }
             if let Some(li) = &s.light {
                 // a furnace's light by its heat (ADR 0276): glowing metal's colour, dim and red while it warms,
@@ -3240,13 +3278,14 @@ impl Models {
             }
             keep
         });
+        let held = held.heard(&self.held);
         for name in std::mem::take(&mut self.held) {
             if !held.iter().any(|h| h.0 == name) {
                 audio.hold(&name, 0.0);
             }
         }
-        for (name, g) in &held {
-            audio.hold(name, *g);
+        for (name, g, way) in &held {
+            audio.hold_from(name, *g * audio.carry, *way);
         }
         self.held = held.into_iter().map(|h| h.0).collect();
         // what to draw: (model, clip, time, its cell's frame or the hand's, in the camera's frame)
@@ -5214,6 +5253,65 @@ want {want:?}");
         // 2 s of a 0.58 s cycle, two footfalls a cycle
         let cycle = 2.0 * 0.35 / 1.2;
         assert_eq!(steps, (0..20).filter(|k| (0.25 + 0.5 * *k as f64) * cycle < 2.0).count() as u32, "the boar's footfalls, a quarter and three quarters into each cycle");
+    }
+
+    /// No machine that draws or makes 200 W or more works in silence: its `working` state has a sound, or its clip's strikes have.
+    #[test]
+    fn every_machine_at_work_is_heard() {
+        // (no noise of their own: lamps, rods that glow, rails and aerials, what moves as a whole with its own sounds; and the
+        // electrolyser and the air filter, cubes with no model yet)
+        let still = ["floodlight", "electric heater", "electric rail", "station rail", "rectenna", "radioisotope generator", "drone dock", "lift", "space elevator", "dev generator", "electrolyser", "air filter"];
+        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data/models");
+        let p = engine::palette::Palette::parse(include_str!("../../../data/palette.toml")).unwrap();
+        let heard = |name: &str| {
+            let model = BLOCKS.get(BLOCKS.id(name)).and_then(|d| d.model.clone()).unwrap_or(name.into());
+            let Ok(text) = std::fs::read_to_string(dir.join(format!("{model}.toml"))) else { return false };
+            let (_, life) = parse_life(&model, &text, &p, &|_| true, &|_| true).unwrap();
+            life.states.iter().any(|s| s.name == "working" && s.sound.is_some()) || life.events.iter().any(|(_, e)| e.iter().any(|e| e.sound.is_some()))
+        };
+        let power: toml::Value = toml::from_str(include_str!("../../../data/power.toml")).unwrap();
+        let works = |r: &&toml::Value| matches!(r["kind"].as_str(), Some("use" | "dynamo")) && r.get("watts").and_then(|w| w.as_float().or(w.as_integer().map(|i| i as f64))).is_some_and(|w| w >= 200.0);
+        let names: Vec<_> = power["machine"].as_array().unwrap().iter().filter(works).map(|r| r["block"].as_str().unwrap()).collect();
+        assert!(names.len() > 40, "{names:?}");
+        let bad: Vec<_> = names.into_iter().filter(|n| heard(n) == still.contains(n)).collect();
+        assert!(bad.is_empty(), "silent at work, or listed as such and heard: {bad:?}");
+    }
+
+    /// A hall of machines is louder than one, and is heard from where most of it stands.
+    #[test]
+    fn a_hall_of_machines_is_heard_as_one_from_its_side() {
+        let hall = |at: &[(f64, f64)]| {
+            let mut h = Hall::default();
+            at.iter().for_each(|&(x, z)| h.add("a", DVec3::new(x, 0.0, z), 20.0));
+            h.heard(&[]).pop().map(|(_, g, way)| (g, way))
+        };
+        let (one, way) = hall(&[(5.0, 0.0)]).unwrap();
+        assert!((one - 0.5625).abs() < 1e-3 && way.distance(DVec3::X) < 1e-6, "{one} {way}");
+        let (two, _) = hall(&[(5.0, 0.0), (5.0, 0.1)]).unwrap();
+        assert!((two / one - 2f32.sqrt()).abs() < 0.01, "{two}");
+        let (many, way) = hall(&vec![(5.0, 0.0); 50]).unwrap();
+        assert!((many / one - 2.0).abs() < 1e-3 && way.distance(DVec3::X) < 1e-6, "{many} {way}");
+        let (_, amid) = hall(&[(5.0, 0.0), (-5.0, 0.0)]).unwrap();
+        assert!(amid.length() < 1e-6, "all round: {amid}");
+        let (_, side) = hall(&[(3.0, 0.0), (-12.0, 0.0)]).unwrap();
+        assert!(side.x > 0.9, "the near one leads: {side}");
+        assert!(hall(&[(0.2, 0.0)]).unwrap().1.length() < 0.11, "at the ear it has no side");
+        assert!(hall(&[(20.0, 0.0)]).is_none() && hall(&[]).is_none(), "out of reach");
+    }
+
+    /// Only the loudest kinds have a voice, and two about as loud do not take turns.
+    #[test]
+    fn the_loudest_machines_are_heard_and_none_flutters() {
+        let of = |last: f64, was: &[String]| {
+            let mut h = Hall::default();
+            (0..LOOPS).for_each(|k| h.add(&format!("k{k}"), DVec3::X * (2.0 + k as f64 * 0.5), 20.0));
+            h.add("new", DVec3::X * last, 20.0);
+            h.heard(was).into_iter().map(|h| h.0).collect::<Vec<_>>()
+        };
+        let was = of(15.0, &[]);
+        assert!(was.len() == LOOPS && !was.contains(&"new".into()));
+        assert!(!of(5.4, &was).contains(&"new".into()), "a little nearer than the last one");
+        assert!(of(2.0, &was).contains(&"new".into()) && of(2.0, &was).len() == LOOPS);
     }
 
     #[test]

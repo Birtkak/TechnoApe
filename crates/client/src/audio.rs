@@ -899,7 +899,8 @@ pub enum Msg {
     /// Plays a take once: loudness, pitch, place (metres right, up, ahead; none if nowhere), dull 0..1.
     Play { row: u16, take: u8, gain: f32, pitch: f32, rel: Option<[f32; 3]>, dull: f32 },
     /// A row that goes round: how loud and how dull it is now. It starts with the first of these.
-    Hold { row: u16, gain: f32, dull: f32 },
+    /// `side`: how far to the right (-1 to 1) it is heard from, 0 all round.
+    Hold { row: u16, gain: f32, dull: f32, side: f32 },
     Levels { master: f32, bus: [f32; 4] },
     /// Samples that are no row (the Studio's audition): played once as a row of this reach and bus would be.
     Clip { clip: Clip, reach: f32, near: f32, bus: Bus, gain: f32, rel: Option<[f32; 3]>, dull: f32 },
@@ -1047,6 +1048,8 @@ struct Voice {
     /// Each ear: its share and how many samples later it hears.
     pan: [f32; 2],
     lag: [f64; 2],
+    /// The shares a held row's ears are going to (it turns with the head, without a click).
+    toward: [f32; 2],
     /// How loud it is and is going to be (a held row is eased, so a change never clicks).
     level: f32,
     want: f32,
@@ -1075,6 +1078,12 @@ struct From {
     near: f32,
     bus: Bus,
     duck: f32,
+}
+
+/// Each ear's share of a sound so far to the right (-1 to 1), as loud in all wherever it is.
+fn ears(side: f32) -> [f32; 2] {
+    let a = (side + 1.0) * std::f32::consts::FRAC_PI_4;
+    [a.cos(), a.sin()]
 }
 
 /// A change of loudness takes some 20 ms: no click.
@@ -1139,15 +1148,20 @@ impl Mixer {
     fn take(&mut self, m: Msg) {
         match m {
             Msg::Levels { master, bus } => (self.master.1, self.bus) = (master, bus),
-            Msg::Hold { row, gain, dull } => {
+            Msg::Hold { row, gain, dull, side } => {
+                let toward = ears(side);
                 let lp = self.lp(dull);
                 let gain = gain * self.bank.rows.get(row as usize).map_or(1.0, Row::level);
                 if let Some(k) = self.voices.iter().position(|v| v.held == Some(row)) {
-                    (self.voices[k].want, self.voices[k].lp) = (gain, lp);
+                    self.voices[k].want = gain;
+                    // (one told to stop fades where it is: opened up to the middle it would tick)
+                    if gain > 0.0 {
+                        (self.voices[k].lp, self.voices[k].toward) = (lp, toward);
+                    }
                 } else if let (Some(c), true) = (self.bank.clips.get(row as usize).and_then(|c| c.first()), gain > 0.0 && self.voices.len() < VOICES) {
                     let bus = self.bank.rows[row as usize].bus as usize;
                     let (width, duck) = (self.bank.rows[row as usize].width, self.bank.rows[row as usize].duck);
-                    self.voices.push(Voice { clip: c.clone(), at: 0.0, step: (c.rate / self.rate) as f64, pan: [0.707; 2], lag: [0.0; 2], level: 0.0, want: gain, lp, z: [0.0; 2], bus, row: Some(row), duck, heard: 0.0, held: Some(row), wrap: true, width, ease: EASE });
+                    self.voices.push(Voice { clip: c.clone(), at: 0.0, step: (c.rate / self.rate) as f64, pan: toward, toward, lag: [0.0; 2], level: 0.0, want: gain, lp, z: [0.0; 2], bus, row: Some(row), duck, heard: 0.0, held: Some(row), wrap: true, width, ease: EASE });
                 }
             }
             Msg::Play { row, take, gain, pitch, rel, dull } => {
@@ -1216,8 +1230,7 @@ impl Mixer {
             // quieter with distance and gone at the row's reach; left and right by where it is
             // around the head, the far ear up to 0.6 ms late; duller behind
             gain *= (1.0 - d / from.reach).max(0.0) / (1.0 + d / from.near);
-            let a = (x + 1.0) * std::f32::consts::FRAC_PI_4;
-            pan = [a.cos(), a.sin()];
+            pan = ears(x);
             lag = [(x.max(0.0) * 0.0006 * c.rate) as f64, ((-x).max(0.0) * 0.0006 * c.rate) as f64];
             dull = dull.max(-z * 0.5);
         }
@@ -1240,7 +1253,7 @@ impl Mixer {
                 _ => return false,
             }
         }
-        let v = Voice { step: (c.rate / self.rate * pitch) as f64, clip: c, at: 0.0, pan, lag, level: gain, want: gain, lp: self.lp(dull), z: [0.0; 2], bus: from.bus as usize, row: from.row, duck: from.duck, heard: gain, held: None, wrap: false, width: 0.0, ease: EASE };
+        let v = Voice { step: (c.rate / self.rate * pitch) as f64, clip: c, at: 0.0, pan, toward: pan, lag, level: gain, want: gain, lp: self.lp(dull), z: [0.0; 2], bus: from.bus as usize, row: from.row, duck: from.duck, heard: gain, held: None, wrap: false, width: 0.0, ease: EASE };
         self.voices.push(v);
         true
     }
@@ -1316,6 +1329,7 @@ impl Mixer {
             let mut sum = 0.0f32;
             for f in 0..frames {
                 v.level += (v.want - v.level) * v.ease;
+                v.pan = [0, 1].map(|e| v.pan[e] + (v.toward[e] - v.pan[e]) * EASE);
                 let loud = v.level * bus * if ducked { under.0 + under.1 * f as f32 } else { 1.0 };
                 for e in 0..2 {
                     let p = v.at - v.lag[e];
@@ -1658,6 +1672,12 @@ impl Audio {
 
     /// Loudness now of a looping row (wind); called each frame, also retrying a lost card every two seconds.
     pub fn hold(&mut self, name: &str, gain: f32) {
+        self.hold_from(name, gain, DVec3::ZERO);
+    }
+
+    /// As `hold`, for a sound with a place: `way` is where it comes from, in the world's axes, 1 long when it is all from
+    /// there and shorter the more it is all round (the machines of a hall one stands in).
+    pub fn hold_from(&mut self, name: &str, gain: f32, way: DVec3) {
         if gain > 0.0 {
             match self.held.get_mut(name) {
                 Some(g) => *g = g.max(gain),
@@ -1673,7 +1693,8 @@ impl Audio {
         }
         self.take_fresh();
         if let Some(k) = self.rows.iter().position(|r| r.name == name) {
-            let _ = self.tx.send(Msg::Hold { row: k as u16, gain, dull: self.dull });
+            let (side, ahead) = (way.dot(self.ear[1]) as f32, way.dot(self.ear[3]) as f32);
+            let _ = self.tx.send(Msg::Hold { row: k as u16, gain, dull: self.dull.max(-ahead * 0.5), side: side.clamp(-1.0, 1.0) });
         }
     }
 
@@ -1868,7 +1889,7 @@ mod tests {
         let k = row(&rows, "wind") as usize;
         assert!(bank.clips[k][0].right.is_some(), "the wind has no second side");
         assert!(corr(&bank.clips[k][0].data, bank.clips[k][0].right.as_deref().unwrap()) < 0.3, "the wind's sides are one take");
-        tx.send(Msg::Hold { row: k as u16, gain: 1.0, dull: 0.0 }).unwrap();
+        tx.send(Msg::Hold { row: k as u16, gain: 1.0, dull: 0.0, side: 0.0 }).unwrap();
         let mut b = vec![0.0f32; 2 * RATE as usize];
         m.mix(&mut b);
         let (l, r): (Vec<f32>, Vec<f32>) = (b.iter().step_by(2).copied().collect(), b.iter().skip(1).step_by(2).copied().collect());
@@ -1876,7 +1897,7 @@ mod tests {
         assert!(corr(&l, &r) < 0.5, "the wind is in the middle of the head: {:.2}", corr(&l, &r));
         // and the rain too
         let k = row(&rows, "rain");
-        tx.send(Msg::Hold { row: k, gain: 1.0, dull: 0.0 }).unwrap();
+        tx.send(Msg::Hold { row: k, gain: 1.0, dull: 0.0, side: 0.0 }).unwrap();
         m.mix(&mut b);
         let (l, r): (Vec<f32>, Vec<f32>) = (b.iter().step_by(2).copied().collect(), b.iter().skip(1).step_by(2).copied().collect());
         assert!(corr(&l, &r) < 0.5, "the rain is a hiss in the middle: {:.2}", corr(&l, &r));
@@ -2004,7 +2025,7 @@ mod tests {
         bank.clips[0][0].right = None; // (as `wav` reads one)
         let (tx, rx) = mpsc::channel();
         let mut m = Mixer::new(rx, Arc::new(bank), RATE, Arc::default());
-        tx.send(Msg::Hold { row: 0, gain: 0.3, dull: 0.0 }).unwrap();
+        tx.send(Msg::Hold { row: 0, gain: 0.3, dull: 0.0, side: 0.0 }).unwrap();
         let mut b = vec![0.0f32; 9600];
         m.mix(&mut b);
         assert!(energy(&b, 0) > 0.0 && (energy(&b, 1) / energy(&b, 0) - 1.0).abs() < 1e-3, "{} and {}", energy(&b, 0), energy(&b, 1));
@@ -2220,7 +2241,7 @@ mod tests {
     fn a_big_moment_turns_the_rest_down_and_lets_go() {
         let (tx, mut m, rows) = mixer();
         let hum = row(&rows, "boiler.run");
-        tx.send(Msg::Hold { row: hum, gain: 1.0, dull: 0.0 }).unwrap();
+        tx.send(Msg::Hold { row: hum, gain: 1.0, dull: 0.0, side: 0.0 }).unwrap();
         m.solo = Some(Some(hum));
         heard(&mut m, 4.0);
         // (each a whole round of the hum, so its own swells are the same in both)
@@ -2620,12 +2641,12 @@ mod tests {
         let (tx, mut m, rows) = mixer();
         let k = row(&rows, "wind");
         let mut b = vec![0.0f32; 2 * 48000];
-        tx.send(Msg::Hold { row: k, gain: 0.0, dull: 0.0 }).unwrap();
+        tx.send(Msg::Hold { row: k, gain: 0.0, dull: 0.0, side: 0.0 }).unwrap();
         m.mix(&mut b);
         assert!(m.voices.is_empty());
-        tx.send(Msg::Hold { row: k, gain: 1.0, dull: 0.0 }).unwrap();
+        tx.send(Msg::Hold { row: k, gain: 1.0, dull: 0.0, side: 0.0 }).unwrap();
         m.mix(&mut b);
-        tx.send(Msg::Hold { row: k, gain: 0.0, dull: 0.0 }).unwrap();
+        tx.send(Msg::Hold { row: k, gain: 0.0, dull: 0.0, side: 0.0 }).unwrap();
         m.mix(&mut b);
         m.mix(&mut b);
         assert!(m.voices.is_empty(), "faded away and gone");
@@ -2635,18 +2656,50 @@ mod tests {
     fn a_held_row_goes_round_and_fades() {
         let (tx, mut m, rows) = mixer();
         let k = row(&rows, "wind");
-        tx.send(Msg::Hold { row: k, gain: 1.0, dull: 0.0 }).unwrap();
+        tx.send(Msg::Hold { row: k, gain: 1.0, dull: 0.0, side: 0.0 }).unwrap();
         let mut b = vec![0.0f32; 2 * 48000];
         for _ in 0..12 {
             m.mix(&mut b);
             assert!(energy(&b, 0) > 1.0, "still blowing");
         }
-        tx.send(Msg::Hold { row: k, gain: 0.7, dull: 0.0 }).unwrap();
+        tx.send(Msg::Hold { row: k, gain: 0.7, dull: 0.0, side: 0.0 }).unwrap();
         m.mix(&mut b);
         assert_eq!(m.voices.len(), 1, "one voice, however often it is told");
-        tx.send(Msg::Hold { row: k, gain: 0.0, dull: 0.0 }).unwrap();
+        tx.send(Msg::Hold { row: k, gain: 0.0, dull: 0.0, side: 0.0 }).unwrap();
         m.mix(&mut b);
         assert!(b[2 * 47000..].iter().all(|s| s.abs() < 1e-3), "faded out");
+    }
+
+    /// A machine at the right is heard at the right, and one the head turns away from goes over to the other ear without a click.
+    #[test]
+    fn a_held_row_is_heard_from_its_side() {
+        let (tx, mut m, rows) = mixer();
+        let k = row(&rows, "dynamo.hum");
+        let mut b = vec![0.0f32; 2 * 24000];
+        let mut hear = |side: f32| {
+            tx.send(Msg::Hold { row: k, gain: 1.0, dull: 0.0, side }).unwrap();
+            m.mix(&mut b);
+            m.mix(&mut b);
+            (energy(&b, 0), energy(&b, 1), m.voices.len())
+        };
+        let (l, r, _) = hear(0.0);
+        assert!((l / r - 1.0).abs() < 0.01, "in the middle: {l} {r}");
+        let (l, r, _) = hear(0.8);
+        assert!(r > 20.0 * l, "at the right: {l} {r}");
+        let (l, r, n) = hear(-0.8);
+        assert!(l > 20.0 * r && n == 1, "at the left: {l} {r}, {n} voices");
+        tx.send(Msg::Hold { row: k, gain: 0.0, dull: 0.0, side: 0.0 }).unwrap();
+        m.mix(&mut b[..2 * 480]);
+        assert!(m.voices[0].toward == ears(-0.8), "it fades where it is");
+        // what the game sends: the way to it against where the ears are
+        let (tx, rx) = mpsc::channel();
+        let mut a = Audio { tx, open: true, ..Audio::new() };
+        a.ear = [DVec3::ZERO, DVec3::Z, DVec3::Y, DVec3::X];
+        for (way, want) in [(DVec3::NEG_X, (0.5, 0.0)), (DVec3::Z, (0.0, 1.0)), (DVec3::NEG_Z, (0.0, -1.0))] {
+            a.hold_from("wind", 1.0, way);
+            let sent = rx.try_iter().find_map(|m| if let Msg::Hold { dull, side, .. } = m { Some((dull, side)) } else { None });
+            assert_eq!(sent, Some(want), "from {way}: how dull, how far right");
+        }
     }
 
     #[test]
@@ -2862,7 +2915,7 @@ spread = { pitch = 1.0, echo = { mix = 0.2 } }
     fn a_reload_swaps_a_held_row_without_a_gap() {
         let (tx, mut m, mut rows) = mixer();
         let (wind, dig) = (row(&rows, "wind") as usize, row(&rows, "dig.stone"));
-        tx.send(Msg::Hold { row: wind as u16, gain: 1.0, dull: 0.0 }).unwrap();
+        tx.send(Msg::Hold { row: wind as u16, gain: 1.0, dull: 0.0, side: 0.0 }).unwrap();
         let mut out = Vec::new();
         let mut b = vec![0.0f32; 960];
         for _ in 0..200 {

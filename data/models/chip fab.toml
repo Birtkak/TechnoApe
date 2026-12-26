@@ -1041,4 +1041,4 @@ at = [8.00, 16.00, -2.00]
 name = "working"
 clip = "turn"
 light = { point = "chamber", colour = "lamp", strength = 0.6 }
-sound = "dynamo.hum"
+sound = "compute.work"

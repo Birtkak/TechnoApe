@@ -138,7 +138,7 @@ pub const MANTLE_STEP: i32 = 256;
 /// anorthosite highlands, mare basalt over anorthosite in the maria; Terra as at 3), 5 Mars, the third body
 /// (`bodies::Row::since`; Terra and Luna as at 4), 6 the gas giant, the fourth (step 6a; the three as at 5),
 /// 7 desert-specific gentler hills (all bodies carry generation 7; only Terra's map version changes).
-pub const GENERATION: u8 = KIND_START;
+pub const GENERATION: u8 = SWARM_1;
 /// The generation of real gravity (ADR 0181): every body's pull from its own mass (Luna of the Moon's make-up,
 /// `bodies::Row::makeup_at`), periods by Kepler's law, the sun's mass from its row,
 /// water by its body's pull, and Terra's map baked over that year. Earlier worlds keep it all as it was.
@@ -218,6 +218,9 @@ pub const CLOSE_ORES: u8 = 41;
 pub const KIND_START: u8 = 42;
 /// The generation whose iron craters on Luna hold iron and nickel a pick takes (`Body::struck_iron`), one with `KIND_START`.
 pub const IRON_CRATERS: u8 = 42;
+/// The generation of the round begun 2026-12-26: the ground itself is as at `KIND_START` until something asks for it. Who changes new worlds' ground
+/// in that round names a constant of its own, equal to this one, and asks for that, so one that comes too late moves to the next number by itself.
+pub const SWARM_1: u8 = 43;
 /// The block grid's warp of a world of generation `gen` (`Body::warp`): the save and the welcome carry the
 /// generation, so the grid follows from it.
 pub fn grid_warp(gen: u8) -> f64 {
