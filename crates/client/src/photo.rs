@@ -276,7 +276,7 @@ impl App {
 fn told(line: &str) -> engine::notice::Notice {
     use engine::notice::{Notice, Tone};
     match line.strip_prefix("Saved ") {
-        Some(at) => Notice::new(Tone::Info, "photo", "Picture saved", at.replacen('/', ": ", 1)),
+        Some(at) => Notice::new(Tone::Info, "photo", "Picture saved", at.split_once('/').map_or(String::new(), |a| format!("In the folder {}", a.0))),
         None => Notice::told(Tone::Care, "photo", line),
     }
 }
@@ -415,7 +415,7 @@ mod tests {
     #[test]
     fn a_saved_picture_is_a_card() {
         let n = told("Saved screenshots/2026-12-25_08-13-46.png");
-        assert_eq!((n.title.as_str(), n.todo.as_str(), n.tone), ("Picture saved", "screenshots: 2026-12-25_08-13-46.png", engine::notice::Tone::Info));
+        assert_eq!((n.title.as_str(), n.todo.as_str(), n.tone), ("Picture saved", "In the folder screenshots", engine::notice::Tone::Info));
         let n = told("The picture could not be saved: disk full");
         assert_eq!((n.title.as_str(), n.todo.as_str(), n.tone), ("The picture could not be saved", "Disk full", engine::notice::Tone::Care));
     }

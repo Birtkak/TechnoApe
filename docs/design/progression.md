@@ -18,6 +18,10 @@ uses fuel and parts, and each new body holds something home does not. Not played
 (2026-12-23, `cargo run -p engine --example pace`): 9 to 13 hours of pure work to the first rocket and 14 to 20 to Luna for one who knows every recipe and
 place; reading, searching, planning and building belts come on top. The bot plays the Steam Age to the first circuit in 2.2 hours.
 
+Between the machines there are small upgrades of the ape itself, one about every half hour of play, each a few minutes' work (the developer,
+2026-12-26; `data/boosts.toml`): quicker hands and legs, a longer reach, a softer landing. When each opens and what it costs in time:
+`cargo run -p engine --example pace -- upgrades`.
+
 ## The spine
 You are an ape with bare hands on a small, finite planet. The **Steam Age** takes you from flint and fire
 (copper after about half an hour) to shafts, cogs and machines that work while you are away, and ends at the
