@@ -294,6 +294,9 @@ fn a_station_is_built_visited_and_grows_crystals() {
     let r = s.world.rigid.get(st.id).unwrap().clone();
     println!("aboard at {:?}", r.to_local(s.clients[0].phys.pos));
     assert!(s.clients[0].phys.pos.distance(r.pos) < 10.0 && s.clients[0].aired, "aboard");
+    let hatch = r.cells.iter().position(|m| *m == BLOCKS.id("docking hatch")).unwrap() as i32;
+    let hatch = r.to_world(glam::IVec3::new(hatch % r.dims.x, hatch / r.dims.x % r.dims.y, hatch / (r.dims.x * r.dims.y)).as_dvec3() + 0.5) - s.clients[0].phys.pos;
+    assert!(phys::tangent(hatch, r.rot * DVec3::Z, DVec3::X).dot(s.clients[0].phys.fwd) > 0.9, "it looks along the room at its hatch, not at the wall behind it");
     assert_eq!(engine::journal::places(&s.world, s.clients[0].phys.pos), Some(engine::journal::Place::Space), "the guide counts the visit as a flight above the air");
     secs(&mut s, 20);
     let at = r.to_local(s.clients[0].phys.pos);

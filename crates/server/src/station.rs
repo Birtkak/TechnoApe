@@ -225,10 +225,10 @@ impl Server {
         Some((s.gantry.body as usize, r.to_world(c.as_dvec3() + DVec3::new(0.0, 0.5, 0.5)), r.rot))
     }
 
-    /// Where one who comes aboard stands, and which way they look; None: there is no station, or its hatch is gone.
+    /// Where one who comes aboard stands, and which way they look: along the room at its hatch, not out of the window half a metre from their nose; None: there is no station, or its hatch is gone.
     pub(super) fn aboard(&self) -> Option<(DVec3, DVec3)> {
         let r = self.world.rigid.get(self.space.kept.station.as_ref()?.id)?;
-        Some((r.to_world(corner(r)?.as_dvec3() + ABOARD), r.rot * DVec3::X))
+        Some((r.to_world(corner(r)?.as_dvec3() + ABOARD), -(r.rot * DVec3::X)))
     }
 
     /// How much more of `engine`'s fuel the station's tanks take, kg, what is on its way there counted.

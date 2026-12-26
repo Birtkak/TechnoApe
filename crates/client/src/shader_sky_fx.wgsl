@@ -1044,6 +1044,29 @@ fn vs_fx(@builtin(vertex_index) vi: u32, @builtin(instance_index) ii: u32) -> Fx
 // the block a particle shows (fx.rs `block_bits`): bits 0-7 and 20-23 of its info
 fn fx_id(info: u32) -> u32 { return (info & 255u) | ((info >> 12u) & 0xf00u); }
 
+// the sides a rigid body's block meets its own kind on, +x, -x, +y, -y, +z, -z (bit 15: its seed's top six bits tell them)
+fn met_on(i: FxOut) -> u32 { return select(0u, i.b >> 26u, ((i.info >> 15u) & 1u) == 1u); }
+// and those round the face drawn, as a quad's u-, u+, v-, v+
+fn met_round(i: FxOut) -> u32 {
+    let a = i.dir / 2u;
+    let mu = (met_on(i) >> (2u * ((a + 1u) % 3u))) & 3u;
+    let mv = (met_on(i) >> (2u * ((a + 2u) % 3u))) & 3u;
+    return (mu >> 1u) | ((mu & 1u) << 1u) | ((mv >> 1u) << 2u) | ((mv & 1u) << 3u);
+}
+
+// whether this texel of a rigid body's glass is clear: all but a rim where the pane ends, and all of a face
+// against the same glass.
+// shortcut: no tint and no mirrored sky, which the land's glass has (`fs_glass`): a pass over the lit frame for bodies too, when that is missed
+fn clear_glass(i: FxOut) -> bool {
+    if (((met_on(i) >> i.dir) & 1u) == 1u) { return true; }
+    let a = i.dir / 2u;
+    let x = clamp(i32(floor(i.uvw[(a + 1u) % 3u] * 16.0)), 0, 15);
+    let y = clamp(i32(floor(i.uvw[(a + 2u) % 3u] * 16.0)), 0, 15);
+    let m = met_round(i);
+    let rim = (x == 0 && (m & 1u) == 0u) || (x == 15 && (m & 2u) == 0u) || (y == 0 && (m & 4u) == 0u) || (y == 15 && (m & 8u) == 0u);
+    return !rim;
+}
+
 // a particle's colour: a square's own; a cell's texels as `fs` has them; a debris cube's 2 x 2 texels a side
 // from a place of its block picked by its seed
 fn fx_colour(i: FxOut) -> vec3f {
@@ -1070,13 +1093,7 @@ fn fx_colour(i: FxOut) -> vec3f {
     if (((i.info >> 14u) & 1u) == 1u) {
         // a rigid body's block (ADR 0226): its block's whole texture, its seed the cell its variation is picked by
         let cell = vec3i(i32(i.b & 0x3ffu), i32((i.b >> 10u) & 0x3ffu), i32(i.b >> 20u));
-        // (bit 15: a joining block's, whose seed's top six bits are the sides it meets its own kind on, +x, -x, +y, -y, +z,
-        // -z: here as a quad's u-, u+, v-, v+)
-        let met = select(0u, i.b >> 26u, ((i.info >> 15u) & 1u) == 1u);
-        let mu = (met >> (2u * ((a + 1u) % 3u))) & 3u;
-        let mv = (met >> (2u * ((a + 2u) % 3u))) & 3u;
-        let sides = (mu >> 1u) | ((mu & 1u) << 1u) | ((mv >> 1u) << 2u) | ((mv & 1u) << 3u);
-        return texel(mat | (sides << 24u), dir, cell, select(uv, vec2f(0.5), flat_t), i.uvw.z, sn);
+        return texel(mat | (met_round(i) << 24u), dir, cell, select(uv, vec2f(0.5), flat_t), i.uvw.z, sn);
     }
     let h = fx_hash(i.a);
     let base = vec2f(f32(h % 14u), f32((h >> 4u) % 14u));
@@ -1144,6 +1161,7 @@ fn cracked(i: FxOut) -> bool {
 fn fs_fx(i: FxOut) -> GOut {
     let look = fx_look(i.info);
     if (look == 3u && !cracked(i)) { discard; }
+    if (look == 0u && ((i.info >> 14u) & 1u) == 1u && is_glass(fx_id(i.info)) && clear_glass(i)) { discard; }
     let l = light(i.rel, normalize(i.normal), i.body);
     // a crack shows the block's own texel, dark, as a gap in it
     return fx_out(i, fx_colour(i) * select(1.0, 0.3, look == 3u), l.l);
