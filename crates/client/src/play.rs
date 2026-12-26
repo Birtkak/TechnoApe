@@ -624,7 +624,7 @@ impl App {
                 }),
                 None => edit::look(&self.world, p.pos, p.fwd, AIM_REACH).filter(|_| !self.spectator && self.helm.is_none() && !rides).map(|l| {
                     let mut on = looked(&self.world, l, live);
-                    if matches!(l, edit::Look::Block(b) if self.signals.holds(&self.world, b)) && !on.note.contains("Jammed by") {
+                    if matches!(l, edit::Look::Block(b) if self.signals.holds(&self.world, b)) && ![engine::factory::Why::Jammed, engine::factory::Why::Eaten].iter().any(|w| on.note.contains(&w.needs(None))) {
                         on.note = format!("Waits: a switch stops it{}{}", if on.note.is_empty() { "" } else { ", " }, on.note);
                     }
                     on
