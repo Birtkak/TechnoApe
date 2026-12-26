@@ -155,7 +155,7 @@ fn a_power_satellite_feeds_its_rectennas() {
     let r = Block { pos: b.pos + glam::IVec3::X * 3, ..b };
     put(&mut s, r, "rectenna");
     secs(&mut s, 2);
-    assert_eq!(s.beam(key(r)), 1.0);
+    assert_eq!((s.beam(key(r)), s.stands_still(r)), (1.0, None));
     assert!(!s.relayed(0));
     let o = s.space.kept.sats[1].orbit.clone();
     s.space.kept.sats.push(sat(Does::Relay, o, t + 1000.0));
@@ -165,9 +165,15 @@ fn a_power_satellite_feeds_its_rectennas() {
     put(&mut s, r2, "rectenna");
     secs(&mut s, 2);
     assert_eq!((s.beam(key(r)), s.beam(key(r2))), (0.5, 0.5));
+    // (on the other side of Terra it waits; with none up it asks for one)
+    let over = std::mem::replace(&mut s.space.kept.sats[1].orbit, orbit::Orbit::still(&s.world, 0, 2.0 * s.world.bodies[0].centre - at, s.world.time).unwrap());
+    secs(&mut s, 2);
+    assert_eq!(s.stands_still(r).map(|w| w.0), Some(engine::factory::Why::Below));
+    s.space.kept.sats[1].orbit = over;
     s.space.kept.sats[1].until = s.world.time;
     secs(&mut s, 2);
     assert!(s.space.kept.sats.len() == 1 && s.beam(key(r)) == 0.0, "its tanks are empty");
+    assert_eq!(s.stands_still(r).map(|w| w.0), Some(engine::factory::Why::NoBeam));
 }
 
 /// A probe lands on Luna, its samples come home into the gantry, and a pod with what was put beside it comes down near the probe.

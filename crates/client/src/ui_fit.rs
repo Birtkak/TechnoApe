@@ -59,7 +59,6 @@ fn the_interface_scale_leaves_at_least_the_least_ui_and_keeps_the_font_whole() {
 fn every_hud_and_menu_screen_keeps_its_text_on_the_screen_at_every_size() {
     // (the settings' pages are their own screen: settings_ui.rs checks its layout at every size)
     let mut pages: Vec<(&str, Vec<(String, hud::Slider)>)> = Vec::new();
-    pages.push(("What's new", crate::news::rows(&[], hud::menu_cols(1024.0), &|_| "Right arrow".into()).into_iter().map(|r| (r.0, None)).collect()));
     pages.push(("Credits", crate::menu::credits(true).into_iter().map(|r| (r.0.to_string(), None)).collect()));
     let rows = crate::play::PLAYTEST.iter().map(|r| r.0).chain([crate::play::BIG_METEOR_ROW, crate::play::DESTROYER_ROW]).chain(crate::play::COMMAND_ROWS.iter().map(|r| r.0));
     pages.push(("Playtest", crate::play::start_rows().chain(rows.map(String::from)).map(|t| (t, None)).collect()));
@@ -95,7 +94,7 @@ fn every_hud_and_menu_screen_keeps_its_text_on_the_screen_at_every_size() {
         // the title and the world list, their rows at their longest
         let t = crate::menu::Tower { online: true, players: Some(12), version: Some("5e3c4214".into()) };
         let long = format!("{}, played 30 days ago", "w".repeat(35));
-        let title = [format!("Continue:   {long}"), "Singleplayer:   your worlds, or a new one".into(), crate::menu::tower_row(Some(&t), "abcdef12+changes").0, "Settings".into(), "What's new (1234)".into(), "Quit game".into()];
+        let title = [format!("Continue:   {long}"), "Singleplayer:   your worlds, or a new one".into(), crate::menu::tower_row(Some(&t), "abcdef12+changes").0, "Settings".into(), "Credits".into(), "Quit game".into()];
         let list = vec![format!("{}:   seed -1999999999, 16 km, played 30 days ago", "w".repeat(35)); crate::menu::cards_fit(lh)];
         for (name, items) in [(hud::GAME_NAME, &title[..]), ("Singleplayer", &list[..])] {
             let mut p = Paint::new(lw, lh);
@@ -108,7 +107,7 @@ fn every_hud_and_menu_screen_keeps_its_text_on_the_screen_at_every_size() {
         }
         // the waypoint list at its longest rows, beside their Hide/Show buttons (ADR 0533)
         let wp: Vec<(String, String, String)> = (0..3).map(|k| (format!("A waypoint with a long name {k}"), "1234 km".into(), "Callisto".into())).collect();
-        let items: Vec<(String, hud::Slider)> = ["New waypoint here".to_string()].into_iter().chain(crate::nav::list_rows(&wp, crate::menu::way_cols(lw))).chain(["Back".into()]).map(|t| (t, None)).collect();
+        let items: Vec<(String, hud::Slider)> = crate::menu::way_rows(true, crate::nav::list_rows(&wp, crate::menu::way_cols(lw))).into_iter().map(|t| (t, None)).collect();
         let n = crate::menu::menu_fit(lh).min(items.len());
         for first in [0, items.len() - n] {
             let (labels, sliders): (Vec<String>, Vec<hud::Slider>) = items[first..first + n].iter().cloned().unzip();

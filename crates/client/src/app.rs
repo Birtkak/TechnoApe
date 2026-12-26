@@ -432,8 +432,6 @@ pub(crate) struct App {
     pub(crate) dusk: crate::clock::Kept,
     /// The name of the open chest as it is typed, and as it was then (`labels`).
     pub(crate) naming: Option<(String, String)>,
-    /// What of "What's new" was seen (`news`).
-    pub(crate) news: crate::news::News,
     /// The player's own to-do list (`notes`).
     pub(crate) notes: crate::notes::Notes,
     /// The pack's locked places (`locks`).

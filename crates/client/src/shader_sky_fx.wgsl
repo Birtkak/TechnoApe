@@ -1637,7 +1637,7 @@ fn lamps_open(p: vec3f, n: vec3f, body: u32) -> vec3f {
         let lp = lamps[lamp_cells[e]];
         let v = lp.pos.xyz - p;
         let d2 = dot(v, v);
-        if (u32(lp.pos.w) == body && d2 <= LAMP_R * LAMP_R) { sum += lamp_light(lp, d2) * max(dot(n, v) * inverseSqrt(d2), 0.0); }
+        if (u32(lp.pos.w) == body && d2 <= LAMP_R * LAMP_R) { sum += lamp_light(lp, d2) * lamp_side(lp, v) * max(dot(n, v) * inverseSqrt(d2), 0.0); }
     }
     return lamp_knee(sum);
 }
