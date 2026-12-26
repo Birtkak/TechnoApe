@@ -1240,7 +1240,7 @@ pub(crate) fn cat_name(cat: Cat) -> String {
             let name = cap(ITEMS.name(f.block));
             // (the crusher and its like by either since the Electric age's `use` rows)
             let shaft = engine::shaft::SHAFTS.of(f.block).is_some();
-            if by_wire(f) && shaft { format!("{name}, turned by a shaft or run by wire") } else if by_wire(f) { format!("{name}, run by wire") } else if f.driven { format!("{name}, turned by a shaft") } else { name }
+            if by_wire(f) && shaft { format!("{name}, by shaft or wire") } else if by_wire(f) { format!("{name}, by wire") } else if f.driven { format!("{name}, by shaft") } else { name }
         }),
     }
 }
@@ -1248,6 +1248,16 @@ pub(crate) fn cat_name(cat: Cat) -> String {
 pub(crate) fn cap(s: &str) -> String {
     let mut c = s.chars();
     c.next().map_or(String::new(), |f| f.to_uppercase().chain(c).collect())
+}
+
+/// The crusher's name ran under the arrows of its pages.
+#[test]
+fn a_categorys_name_ends_before_its_pages() {
+    let mut l = layout(1280.0, 720.0, Screen::Inventory, (&[], 0), (&[], 0, 8), &[], items::ROWS_AT, None);
+    win_layout(&mut l, 1, 1, None);
+    for c in [Cat::Hand, Cat::Bench, Cat::Crucible].into_iter().chain((0..fires().len()).map(Cat::Fire)).chain(machines().into_iter().map(Cat::Machine)) {
+        assert!(hud::text_width(&cat_name(c)) <= l.win_name[2], "{}", cat_name(c));
+    }
 }
 
 /// Every card there is, in order.
@@ -1383,7 +1393,7 @@ fn a_machines_works_are_named_for_the_machine_and_no_fire() {
     let rubble = id("chalcopyrite rubble");
     let crush = uses_of(rubble).into_iter().find(|c| matches!(c, Card::Work(k) if RECIPES.works[*k].machine == Some(id("crusher")))).expect("rubble is crushed in a crusher");
     assert_eq!(cat_of(crush), machine("crusher"));
-    assert_eq!(cat_name(cat_of(crush)), "Crusher, turned by a shaft or run by wire");
+    assert_eq!(cat_name(cat_of(crush)), "Crusher, by shaft or wire");
     assert_eq!(catalysts(cat_of(crush)), [id("crusher")]);
     // the crusher is a tab of the rubble's uses, and its crushing a row of it
     let mut s = Shown::default();
@@ -1703,6 +1713,7 @@ fn a_categorys_catalysts_are_its_stations_and_a_stations_uses_are_all_of_it() {
         assert_eq!(s.cat(), Some(own_cat(id(n))), "{n}");
         assert!(catalysts(own_cat(id(n))).contains(&id(n)), "{n}");
     }
+    assert_eq!(own_cat(id("assembler")), Cat::Hand);
     // and a station shown takes the category asked for
     let mut s = Shown::default();
     s.show_station(crucible, Cat::Crucible);
@@ -1770,7 +1781,7 @@ pub(crate) fn recipes_of(item: u16) -> Vec<Card> {
     crafts.chain(RECIPES.works.iter().enumerate().filter(|w| w.1.outputs().any(|o| o.0 == item)).map(|w| Card::Work(w.0))).collect()
 }
 
-/// Whether station `m` makes anything: a boiler and a generator do not. (Asked every frame its window is open, so found once.)
+/// Whether station `m` makes anything: a generator does not. (Asked every frame its window is open, so found once.)
 fn makes_any(m: u16) -> bool {
     static MAKERS: std::sync::OnceLock<std::collections::HashSet<u16>> = std::sync::OnceLock::new();
     MAKERS.get_or_init(|| all_cards().flat_map(|c| catalysts(cat_of(c))).collect()).contains(&m)
@@ -1779,7 +1790,8 @@ fn makes_any(m: u16) -> bool {
 /// The category machine `m` is there for: its own works, its fire's, else what is laid on a grid.
 fn own_cat(m: u16) -> Cat {
     let is = |k: &usize| RECIPES.furnaces[*k].block == m;
-    machines().into_iter().find(is).map(Cat::Machine).or_else(|| fires().iter().position(is).map(Cat::Fire)).unwrap_or(Cat::Hand)
+    // (an assembler's works are the grid's)
+    machines().into_iter().filter(|k| !RECIPES.furnaces[*k].assembles).find(is).map(Cat::Machine).or_else(|| fires().iter().position(is).map(Cat::Fire)).unwrap_or(Cat::Hand)
 }
 
 /// Every recipe `item` goes into: a grid recipe with it in a cell, a work taking it in, as the second metal or as
