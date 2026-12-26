@@ -675,6 +675,8 @@ pub(crate) struct App {
     pub(crate) dev: crate::devtools::Dev,
     /// Sprint pressed once (the Sprint setting's "press once"): on until the walk ahead stops (`play::sprinting`).
     pub(crate) sprint_latch: bool,
+    /// Walking on by itself, and crouched by one press.
+    pub(crate) strides: crate::strides::Strides,
     pub(crate) focused: bool,
     /// Sound (docs/design/sound.md), and the metres walked since the last footstep.
     pub(crate) audio: audio::Audio,

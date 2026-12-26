@@ -34,6 +34,7 @@ pub mod frame;
 mod factory;
 pub mod fx;
 mod gestures;
+mod strides;
 mod friends;
 mod pings;
 mod gi;
@@ -529,7 +530,7 @@ impl ApplicationHandler for App {
                     MouseScrollDelta::PixelDelta(p) => p.y / 40.0,
                 };
                 if y != 0.0 {
-                    self.act(if y > 0.0 { "up" } else { "down" });
+                    self.act(if (y > 0.0) != self.settings.on(S::InvertWheel) { "up" } else { "down" });
                 }
             }
             _ => {}
@@ -1557,6 +1558,7 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, mut window: O
         watch_sent: None,
         dev: Default::default(),
         sprint_latch: false,
+        strides: Default::default(),
         focused: true,
         audio: audio::Audio::new(),
         walked: 0.0,

@@ -1726,6 +1726,7 @@ impl App {
             "zoom" => self.zoomed = self.settings.at(S::ZoomMode) == 0 || !self.zoomed,
             "unzoom" => self.zoomed &= self.settings.at(S::ZoomMode) == 1,
             "sprint" => self.sprint_latch = !self.sprint_latch,
+            "autorun" => self.strides.press(self.sprint_latch || self.settings.held(&self.keys, Act::Sprint)),
             // Menu by keys: next and prev move the rows, go presses one (a slider types its number), nudge+ and nudge-
             // change a value; scroll:n moves the rows' window; bind:name gives a waiting key row its key (bind:none
             // clears it); remove: the world under the row, asked first (Delete).
