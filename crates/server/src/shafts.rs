@@ -58,6 +58,11 @@ impl Shafts {
         net.into_iter().flatten().map(|p| p.0).filter(|c| leads(*c)).collect()
     }
 
+    /// Whether no stream turns the wheel at `k`, as it was last looked at.
+    pub fn dry(&self, k: PileKey) -> bool {
+        self.streams.get(&k).is_some_and(|s| s.0 <= 0.0)
+    }
+
     /// Whether bellows of the furnace `def` stand beside `b`, driven or not.
     pub fn bellowed(&self, world: &World, def: &engine::recipes::FurnaceDef, b: Block) -> bool {
         def.blast.is_some_and(|(by, _)| beside(b).into_iter().any(|n| world.block(n) == by))
