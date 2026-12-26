@@ -3369,7 +3369,7 @@ The developer's calls, from a list of what felt slow or double in the game ("Do 
 - The ore washer is off the main path. `alumina` is made in the chemical reactor as well (2 crushed bauxite to 3 at 160 C, 15 s); the washer's own row stays for
   worlds that leach in one. The battery's page points on to aluminium.
 
-### A shorter way from the elevator to fusion [draft, 2026-12-25]
+### A shorter way from the elevator to fusion (ADR 0703, 2026-12-25)
 The developer's calls, on a list of what a played and calculated run to the fusion engine showed (`crates/engine/examples/pace.rs`):
 - **The elevator's ribbon costs the planned 43,000 steel ingots** on a new world's Terra. The sum of 0577 is of real physics, so an 8 km Terra had made it 99,000. The wire
   is stronger now (2.8 GPa, `strength`) and `safety` is the number that sets the price; `tether::the_whole_ribbon_takes_the_steel_of_the_plan` holds it.
