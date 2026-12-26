@@ -1604,7 +1604,7 @@ impl App {
                 let (x, y) = self.pointer;
                 let under = self.menu_boxes.iter().position(|b| x >= b[0] && x < b[0] + b[2] && y >= b[1] && y < b[1] + b[3]).map(|v| v + self.scroll);
                 match (self.menu, self.sel.or(under)) {
-                    (Some(Menu::Worlds), Some(k)) if k < self.worlds.len() => self.set_menu(Some(Menu::Remove(k))),
+                    (Some(Menu::Worlds), Some(k)) => self.ask_remove(k),
                     (Some(Menu::Waypoints), Some(k)) if k > 0 => self.remove_waypoint(k - 1),
                     _ => {}
                 }
@@ -1891,7 +1891,7 @@ impl App {
                 Some(Menu::Pause) | Some(Menu::Confirm) => None,
                 Some(Menu::Page(_) | Menu::Credits) => Some(self.home()),
                 Some(Menu::Title | Menu::Worlds) => Some(Menu::Title),
-                Some(Menu::Remove(_) | Menu::NewWorld) => Some(Menu::Worlds),
+                Some(Menu::Remove(..) | Menu::NewWorld) => Some(Menu::Worlds),
                 Some(Menu::Waypoints) => Some(self.waypoints_back),
                 Some(Menu::Waypoint(_)) => Some(self.waypoint_back()),
                 Some(Menu::Pick(j, _)) => Some(Menu::Waypoint(j)),
@@ -2385,6 +2385,9 @@ impl App {
 
     /// The field of view drawn now, in degrees: the setting's, widened by a sprint, narrowed by the zoom.
     pub(crate) fn fov(&self) -> f64 {
+        if self.home() == Menu::Title {
+            return crate::menu::TITLE_FOV;
+        }
         2.0 * (((self.settings.get(S::Fov) + self.sprint_fov).to_radians() / 2.0).tan() / (self.zoom * self.photo.as_ref().map_or(1.0, |p| p.zoom))).atan().to_degrees()
     }
 
@@ -3627,13 +3630,10 @@ impl App {
         let missing = self.drawn.streaming.0;
         let f = Self::load_fill(missing, &mut self.load_peak);
         let mut paint = hud::Paint::new(lw, lh);
-        paint.rect(0.0, 0.0, lw, lh, [0.015, 0.02, 0.035, 1.0], 0);
-        let (bw, bh, y) = ((lw * 0.5).min(720.0), 14.0, lh * 0.55);
-        let x = (lw - bw) / 2.0;
-        paint.text(x, y - 2.0 * hud::LINE - 6.0, "TechnoApe", [1.0, 1.0, 1.0, 0.95]);
-        paint.text(x, y - hud::LINE - 6.0, &format!("Loading the universe: {missing} chunks to go  {:.0}%", f * 100.0), [0.8, 0.85, 0.9, 0.95]);
-        paint.rect(x - 2.0, y - 2.0, bw + 4.0, bh + 4.0, [0.0, 0.0, 0.0, 0.6], 0);
-        paint.rect(x, y, bw * f, bh, [0.45, 0.8, 0.4, 0.95], 0);
+        let secs = self.start.elapsed().as_secs_f32();
+        hud::night(&mut paint, secs);
+        let (what, stage) = if self.home() == Menu::Title { ("Starting the game", String::new()) } else { ("Loading the universe", if missing > 0 { format!("{missing} chunks to go") } else { String::new() }) };
+        hud::loading(&mut paint, what, &stage, f, secs, false);
         let n = paint.out.len().min(hud::RECTS_MAX);
         let gpu = self.gpu.as_ref().unwrap();
         gpu.write_verts(&gpu.ui_buf, bytemuck::cast_slice(&paint.out[..n]));
@@ -4250,7 +4250,7 @@ impl App {
             self.menu_boxes = boxes;
         } else if let Some(m) = self.menu {
             let cause = self.dead.clone().unwrap_or_default();
-            let noted = self.title_note.clone().unwrap_or_else(|| "Pillars of Simulation Engine".into());
+            let noted = self.title_note.clone().unwrap_or_else(|| "From bare hands to other worlds".into());
             let lost = self.reconnect.as_ref().map_or(String::new(), |(r, at)| r.text(at.elapsed().as_secs_f64()));
             if m == Menu::Dead {
                 // the world under it darker and a little red, before the menu's own shade
@@ -4278,7 +4278,7 @@ impl App {
                 Menu::Title => ("TechnoApe", noted.as_str()),
                 Menu::Worlds => ("Singleplayer", "A world carries on from its save. Right click or Delete removes one."),
                 Menu::NewWorld => ("New universe", "The same seed and size always make the same universe. Click a row to change it."),
-                Menu::Remove(_) => ("Remove world", "It moves to saves/removed/ and can be put back by hand."),
+                Menu::Remove(..) => ("Remove world", "It moves to saves/removed/ and can be put back by hand."),
                 Menu::Waypoints => ("Waypoints", crate::menu::WAY_HINT),
                 Menu::Waypoint(_) => ("Waypoint", whereabouts.as_str()),
                 Menu::Pick(_, row) => (["Colour", "Icon", "Shown"][row.clamp(nav::COLOUR_ROW, nav::VIEW_ROW) - 1], "Click to select. Esc or Back cancels."),
@@ -4305,7 +4305,7 @@ impl App {
             let tones = tones.get(self.scroll.min(tones.len())..end.min(tones.len())).unwrap_or(&[]);
             let pics = pics.get(self.scroll.min(pics.len())..end.min(pics.len())).unwrap_or(&[]);
             let picker = matches!(m, Menu::Pick(..));
-            let boxes = if picker { hud::tile_boxes(lw, lh, items.len() - 1) } else { hud::menu_boxes(lw, lh, items, sliders) };
+            let boxes = if picker { hud::tile_boxes(lw, lh, items.len() - 1) } else if crate::menu::as_cards(m) { hud::card_boxes(lw, lh, items) } else { hud::menu_boxes(lw, lh, items, sliders) };
             let (x, y) = self.pointer;
             let under = boxes.iter().position(|b| x >= b[0] && x < b[0] + b[2] && y >= b[1] && y < b[1] + b[3]);
             // the keyboard's row is the lit one until the pointer moves
@@ -4317,7 +4317,7 @@ impl App {
             };
             // the page slides in over a tenth of a second, the lit row out as long (ADR 0030)
             let now = Instant::now();
-            let began = self.splash.as_mut().map(|s| *s.get_or_insert(now));
+            let began = self.splash.as_mut().map(|s| *s.get_or_insert_with(crate::boot::shown));
             if began.is_some_and(|b| (now - b).as_secs_f32() >= hud::SPLASH_SECONDS) {
                 self.splash = None;
                 self.menu_since = now;
@@ -4334,9 +4334,12 @@ impl App {
             let marks = self.edit.as_ref().filter(|_| self.bug.is_none() && self.typing.is_none()).map(|e| self.field.marks(&e.1, caret));
             let items = if picker { &[] } else { items };
             if self.splash.is_some() {
-                hud::splash(&mut paint, crate::upscale::DLSS_BUILT);
+                hud::splash(&mut paint, crate::upscale::DLSS_BUILT, self.start.elapsed().as_secs_f32());
             } else {
-                hud::menu(&mut paint, title, items, sliders, tones, pics, hint, hover, marks, self.scroll - heads, ease);
+                hud::menu(&mut paint, title, items, sliders, tones, pics, hint, hover, marks, self.scroll - heads, ease, crate::menu::as_cards(m));
+                if m == Menu::Title {
+                    hud::version(&mut paint, gpu::BUILD);
+                }
                 hud::more_rows(&mut paint, &boxes, self.scroll, self.menu_items().len());
             }
             if let (Menu::Screen, Some((_, Ok(r)))) = (m, &self.screen) {
@@ -4365,7 +4368,8 @@ impl App {
         // a new world's bake or a server's map under way: the stage and a bar across the foot of the screen
         if let Some(l) = &self.loading {
             let (stage, f) = l.progress.get();
-            let quit = hud::loading(&mut paint, l.what, &stage, f);
+            paint.rect(0.0, 0.0, lw, lh, [0.0, 0.02, 0.05, 0.55], 0);
+            let quit = hud::loading(&mut paint, l.what, &stage, f, self.start.elapsed().as_secs_f32(), true);
             self.menu_boxes = vec![quit];
         }
         // the bug report's form over everything, the menus too

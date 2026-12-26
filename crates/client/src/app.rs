@@ -195,6 +195,8 @@ pub(crate) struct App {
     pub(crate) erupt: Option<f64>,
     /// What each world of the Singleplayer list is (seed, size, last played), beside `worlds`.
     pub(crate) world_notes: Vec<String>,
+    /// Both being read since the start, for the title (`menu::read_worlds`): every save is opened, too long for a frame.
+    pub(crate) reading: Option<std::thread::JoinHandle<(Vec<String>, Vec<String>)>>,
     /// The title's Multiplayer row: what the Tower last said.
     pub(crate) tower: menu::TowerProbe,
     pub(crate) new_world: menu::NewWorld,

@@ -961,14 +961,22 @@ Cost: about 0.5 ms of the frame thread while a guide is open at 2560 x 1440 (doc
   and is written to `settings.txt` (`settings=` names another). Only play reads it. A new size remakes the surface, depth,
   capture buffer and bounce light's targets (`App::resize`) [0023, 0028]. Arrows change values on the settings pages
   only; elsewhere Enter presses [0023].
-- Title menu: a start without arguments opens "TechnoApe": Singleplayer, Settings, Quit game, over a throwaway world
-  (`title=1 save=0 record=0`) seen from orbit (`App::title_view`: 1.7 km up, the sun 100 degrees from the planet's
-  centre, the view rolled, drifting around the line to the sun). The HUD and chat are hidden under it. Singleplayer
+- Title menu: a start without arguments opens "TechnoApe" over a throwaway world (`title=1 save=0 record=0`) seen from
+  orbit: its rows and view as in "The start is one picture ..." [draft] below. The HUD and chat are hidden under it. Singleplayer
   lists the newest six saves under `saves/` by name, New world (the first free `saves/world-N.sav`, seed from the clock)
   and Back. Picking one closes this world and starts the game again as `run=play onscreen=1 save=<file>`; Main menu
   from the pause menu goes back the same way: a fresh process per world; the old window stays until the new one has
   drawn (ADR 0038 A) [0023]. Open: one process, one window, a loading screen (the developer's "separate task next")
   [0041].
+- The start is one picture from the double click to the title, the title goes on with the last world, and the game has an icon
+  [draft, 2026-12-26; the developer asked for a better start and menu and an icon, the looks are Claude's]: every loading screen is
+  `hud::loading` over `hud::night` (stars, a planet's edge), at the interface's scale: what is done, a bar an ape rides, a line on the
+  game every 7 s, and at the foot what the game is built with. DLSS's name so stands from the first picture on, and the splash is only
+  what is left of its 2.5 s (`boot::shown`). The title's rows and the world list's are cards (`hud::card_boxes`, a label's part
+  after `:` the line under it): Continue (the newest save that can still be played; not there without one), Singleplayer, Multiplayer
+  with the server's state, Settings, Credits, Quit game; the list has New universe first. The planet stands right of the menu
+  (`menu::title_pose`, field of view 40 whatever the setting). The icon is painted by `tools/icon.py` into `data/icon/`: in the exe
+  by `build.rs`, on the window and the taskbar by `icon.rs`.
 - Removing a world: right click or Delete on a world of the Singleplayer list asks first; the row that removes is never
   the one under the pointer that asked. The save moves to `saves/removed/` under the first free name
   (`menu::remove_world`); nothing is deleted. Scripted: `rclick:k`, then `click:` the removing row; `remove` is Delete

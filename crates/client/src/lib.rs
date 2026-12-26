@@ -86,6 +86,7 @@ mod liftoff;
 mod shipcheck;
 mod yards;
 mod tips;
+mod icon;
 mod textedit;
 mod update;
 mod fsr;
@@ -215,7 +216,7 @@ impl ApplicationHandler for App {
                 }
                 win
             }
-            None => Arc::new(el.create_window(attrs).unwrap()),
+            None => Arc::new(el.create_window(icon::on(attrs)).unwrap()),
         };
         let cap: u32 = self.args.get("quad_cap_m", QUAD_CAP_M) * 1_000_000;
         // played on screen, beside the window: a first start after an update makes every pipeline anew, for minutes
@@ -224,7 +225,7 @@ impl ApplicationHandler for App {
             // (the window of a world left has the pointer held; Quit needs it)
             let _ = window.set_cursor_grab(CursorGrabMode::None);
             window.set_cursor_visible(true);
-            self.making = Some(boot::Making::start(window, self.args.clone(), cap));
+            self.making = Some(boot::Making::start(window, self.args.clone(), cap, self.settings.get(S::UiScale)));
             return;
         }
         let t = Instant::now();
@@ -1123,6 +1124,7 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, mut window: O
     let wind_arg = args.get("wind", 0.0f32);
     let (watchdog, freeze) = (args.get("watchdog", 5.0f64), args.get("freeze", 0.0));
     let splash: Option<Option<Instant>> = (args.get("splash", 0) == 1).then_some(None);
+    let reading = (args.get("title", 0) == 1).then(|| std::thread::spawn(menu::read_worlds));
     let mut app = App {
         time0,
         stops,
@@ -1299,6 +1301,7 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, mut window: O
         pour_fluid: None,
         erupt,
         world_notes: Vec::new(),
+        reading,
         tower: Default::default(),
         new_world: Default::default(),
         creative,
