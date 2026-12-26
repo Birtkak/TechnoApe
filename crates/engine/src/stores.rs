@@ -3,6 +3,8 @@ use crate::blocks::BLOCKS;
 use crate::items::{Slot, ITEMS};
 use crate::world::Block;
 use serde::{Deserialize, Serialize};
+use std::collections::HashSet;
+use std::sync::LazyLock;
 
 /// The most chests and machines named for one item, the nearest first.
 pub const SPOTS: usize = 48;
@@ -22,6 +24,29 @@ pub fn name(text: &str) -> String {
     plain.trim().to_string()
 }
 
+/// A chest's name as a blueprint holds it (`blueprint::Sets::text`): eight letters a slot, as a sign's text.
+pub fn letters(name: &str) -> Vec<(u8, u64)> {
+    let eight = |c: &[u8]| u64::from_le_bytes(std::array::from_fn(|k| c.get(k).copied().unwrap_or(0)));
+    name.as_bytes().chunks(8).enumerate().map(|(k, c)| (k as u8, eight(c))).collect()
+}
+
+/// The name those slots hold, as `name` would give it again.
+pub fn spelt(slots: &[(u8, u64)]) -> String {
+    let mut slots = slots.to_vec();
+    slots.sort_unstable();
+    name(&slots.iter().flat_map(|s| s.1.to_le_bytes()).map(|b| b as char).collect::<String>())
+}
+
+#[test]
+fn a_chests_name_comes_back_from_its_slots() {
+    for n in ["", "Ore", "Iron & tin", "sixteen letters!", "a name that is far t"] {
+        let l = letters(n);
+        assert!(l.len() <= NAME.div_ceil(8) && l.iter().all(|s| s.1 != 0), "{n}");
+        assert_eq!(spelt(&l), n);
+    }
+    assert_eq!(spelt(&[(0, u64::from_le_bytes(*b"ok\x07\xff!\0zz"))]), "ok!zz");
+}
+
 #[test]
 fn a_chests_name_is_cleaned_and_cut() {
     assert_eq!(name("  Iron & tin \n"), "Iron & tin");
@@ -33,7 +58,9 @@ fn a_chests_name_is_cleaned_and_cut() {
 
 /// Whether block `m` is a chest one keeps things in, a request chest too; not a machine that only opens a chest's window.
 pub fn is_chest(m: u16) -> bool {
-    BLOCKS.get(m).is_some_and(|d| d.name == "chest" || d.name.ends_with(" chest"))
+    // (asked of every named one each tick)
+    static CHESTS: LazyLock<HashSet<u16>> = LazyLock::new(|| (0..=u16::MAX).filter(|m| BLOCKS.get(*m).is_some_and(|d| d.name == "chest" || d.name.ends_with(" chest"))).collect());
+    CHESTS.contains(&m)
 }
 
 /// What a chest holds at a glance ([draft]): the `KINDS` it has most of, how many kinds more, and its empty slots.

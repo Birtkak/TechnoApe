@@ -86,28 +86,35 @@ fn a_line_laid_out_makes_what_it_says() {
     assert_eq!(bad, 0, "a line makes less than half");
 }
 
-/// A plan's steps in one: only the first line's chests and those of what no line makes are filled, and the last chest holds the finished thing, and nothing
-/// else.
+/// A tree's lines, "3 copper cable (5 copper wire, 2 rubber)".
+fn said(t: &lineup::Tree) -> String {
+    let from: Vec<String> = t.from.iter().map(said).collect();
+    format!("{} {}{}", t.n, ITEMS.name(t.of.item), if from.is_empty() { String::new() } else { format!(" ({})", from.join(", ")) })
+}
+
+/// A plan's steps in one, also where two made things meet: only the chests of what no line makes are filled, each with what it is named for, and the last
+/// chest holds the finished thing, and nothing else.
 #[test]
 fn a_chain_laid_out_runs_from_ore_to_the_end() {
-    for (turn, (item, rate, fewest)) in [("steel ingot", 20.0, 2), ("copper wire", 60.0, 4), ("iron plate", 60.0, 4), ("boiler casing", 10.0, 6)].into_iter().enumerate() {
+    for (turn, (item, rate, fewest)) in [("steel ingot", 20.0, 2), ("copper wire", 60.0, 4), ("iron plate", 60.0, 4), ("boiler casing", 10.0, 6), ("copper cable", 20.0, 5), ("circuit board", 10.0, 5), ("turbine wheel", 2.0, 5), ("pressure tank", 2.0, 8)].into_iter().enumerate() {
         let id = ITEMS.named(item).unwrap();
         let plan = needs(id, &HashMap::new(), &HashSet::from(["electric furnace", "induction furnace", "hydraulic press"].map(|n| BLOCKS.id(n))));
-        let steps = lineup::chain(&plan, 0, |r| r.count(rate));
-        let who: Vec<_> = steps.iter().map(|s| (ITEMS.name(s.0.item), s.1)).collect();
-        assert!(steps.len() >= fewest, "{who:?}");
-        let (mut s, all) = stood(&lineup::lay_all(&steps).unwrap(), turn as u8 + 1, item);
-        // (each chest, in the order of the lines, gets what the player is told; the last is where it ends)
+        let (tree, print) = lineup::tree(&plan, 0, |r| r.count(rate)).unwrap();
+        let who = said(&tree);
+        assert!(tree.lines() >= fewest, "{who}");
+        let (mut s, all) = stood(&print, turn as u8 % 4, item);
         let chest = BLOCKS.id("chest");
         let starts = |s: &Server, c: Block| [IVec3::X, -IVec3::X, IVec3::Y, -IVec3::Y].into_iter().any(|d| engine::belt::runs(s.world.block(Block { pos: c.pos + d, ..c })) == Some(d));
         let (from, end): (Vec<Block>, Vec<Block>) = all.iter().filter(|x| x.1 == chest).map(|x| x.0).partition(|c| starts(&s, *c));
-        // (the first line is the farthest from the end, however it is turned)
-        let mut from = from;
-        from.sort_by_key(|c| std::cmp::Reverse((c.pos - end[0].pos).abs().max_element()));
-        let brought = lineup::brought(&steps);
-        assert_eq!((from.len(), end.len()), (brought.len(), 1), "{who:?}");
+        let brought = tree.brought();
+        let named = |s: &Server, c: &Block| s.labels.cells.get(&key(*c)).cloned().unwrap_or_default();
+        let label = |i: u16| engine::stores::name(ITEMS.name(i));
+        assert_eq!((from.len(), end.len(), named(&s, &end[0])), (brought.len(), 1, label(id)), "{who}");
+        let of: Vec<u16> = from.iter().map(|c| *brought.iter().find(|i| label(**i) == named(&s, c)).unwrap_or_else(|| panic!("{:?}, {who}", named(&s, c)))).collect();
+        let sorted = |v: &[u16]| { let mut v = v.to_vec(); v.sort_unstable(); v };
+        assert_eq!(sorted(&of), sorted(&brought), "{who}");
         let fill = |s: &mut Server| {
-            for (c, i) in from.iter().zip(&brought) {
+            for (c, i) in from.iter().zip(&of) {
                 s.chests.insert(key(*c), vec![Some(Stack::new(*i, ITEMS.stack(*i))); items::CHEST_SLOTS]);
             }
         };
@@ -123,7 +130,7 @@ fn a_chain_laid_out_runs_from_ore_to_the_end() {
         wait(&mut s, 300.0);
         let got = held(&s);
         let n = (count(&got) - before) / 5;
-        eprintln!("{who:?} of {:?}: {n} a minute", brought.iter().map(|i| ITEMS.name(*i)).collect::<Vec<_>>());
-        assert!(got.iter().all(|x| x.item == id) && n as f32 >= 0.8 * rate, "{item}: {n}, {who:?}");
+        eprintln!("{who} of {:?}: {n} a minute", brought.iter().map(|i| ITEMS.name(*i)).collect::<Vec<_>>());
+        assert!(got.iter().all(|x| x.item == id) && n as f32 >= 0.8 * rate, "{item}: {n}, {who}");
     }
 }

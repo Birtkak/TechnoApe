@@ -29,11 +29,12 @@ fn wall(n: &str, many: i16) -> Blueprint {
     Blueprint::of("Wall", (0..many).map(|x| Cell { at: [x, 0, 0], block: BLOCKS.id(n), sets: None }).collect(), Vec::new())
 }
 
-/// A small plant: belts into a filtered sorter into a chest, an assembler with its recipe, a sign, two poles with a line. Its cells, the first its low corner.
+/// A small plant: belts into a filtered sorter into a chest with a name, an assembler with its recipe, a sign, two poles with a line. Its cells, the first its low corner.
 fn plant(s: &mut Server, l: &L) -> Vec<Block> {
     let b = machines_at(s, l, &[(0, 0, 0, "conveyor"), (1, 0, 0, "conveyor"), (2, 0, 0, "sorter"), (3, 0, 0, "chest"), (0, 2, 0, "assembler"), (2, 2, 0, "wooden sign"), (0, 4, 0, "wooden power pole"), (6, 4, 0, "wooden power pole")]);
     put(s, b[2], 0, "planks", 1);
     put(s, b[3], 0, "iron ingot", 40);
+    s.labels.cells.insert(key(b[3]), "Iron, for the works".into());
     s.furnaces.entry(key(b[4])).or_default().choice = Some("chest".into());
     let text = engine::signs::slots(BLOCKS.id("wooden sign"), &engine::signs::lines("Metal|in"));
     let mut slots = vec![None; items::CHEST_SLOTS];
@@ -55,7 +56,7 @@ fn a_copy_stands_turned_with_all_its_settings() {
     s.tick();
     let p = drain(&l[0]).into_iter().find_map(|m| if let ToClient::Plan(p) = m { Some(p) } else { None }).expect("the copy is told");
     assert!(p.sound());
-    assert_eq!((p.cells.len(), p.lines.len(), p.cells.iter().filter(|c| c.sets.is_some()).count()), (8, 1, 3));
+    assert_eq!((p.cells.len(), p.lines.len(), p.cells.iter().filter(|c| c.sets.is_some()).count()), (8, 1, 4));
     for (k, flip) in [(1, false), (0, true)] {
         let to = off(b[0], 3, 12 + 10 * flip as i32, 0);
         order(&mut s, &l[0], Order::Stamp { to, turn: k, flip, lift: 0, force: false });
@@ -69,6 +70,43 @@ fn a_copy_stands_turned_with_all_its_settings() {
         let chest = want.cells.iter().find(|c| c.block == BLOCKS.id("chest")).unwrap();
         assert!(!s.chests.contains_key(&key(Blueprint::place(lo, chest))), "the chest is empty");
     }
+}
+
+/// A chest's name is its own: one that stands keeps it, or has none still, whatever is laid out over it, swapped, taken back or pasted; one laid out new gets the
+/// blueprint's, and keeps that when it is asked for something.
+#[test]
+fn a_standing_chest_keeps_its_own_name() {
+    let (mut s, links) = server_with(1);
+    let l = &links[0];
+    let b = machines_at(&mut s, l, &[(0, 0, 0, "request chest"), (2, 0, 0, "request chest"), (4, 0, 0, "request chest")]);
+    let name = |s: &Server, b: Block| s.labels.cells.get(&key(b)).cloned().unwrap_or_default();
+    s.labels.cells.insert(key(b[0]), "Steel".into());
+    s.labels.cells.insert(key(b[1]), "Mine".into());
+    put(&mut s, b[0], 0, "steel plate", 1);
+    drain(l);
+    l.send(ToServer::Plan(Order::Copy { a: b[0], b: b[0], cut: false }));
+    s.tick();
+    let p = drain(l).into_iter().find_map(|m| if let ToClient::Plan(p) = m { Some(p) } else { None }).expect("the copy is told");
+    assert_eq!(engine::stores::spelt(&p.cells[0].sets.as_ref().unwrap().text), "Steel");
+    // its asks alone go to the others
+    order(&mut s, l, Order::Sets { at: b[0], put: false });
+    for k in [1, 2] {
+        order(&mut s, l, Order::Sets { at: b[k], put: true });
+    }
+    wait(&mut s, 2.0);
+    assert_eq!((name(&s, b[1]).as_str(), name(&s, b[2]).as_str()), ("Mine", ""));
+    assert_eq!(s.chests[&key(b[1])][0], s.chests[&key(b[0])][0], "asked for there too");
+    // laid out over them
+    for k in [1, 2] {
+        stamp(&mut s, l, b[k], 0, true);
+        wait(&mut s, 1.0);
+    }
+    assert_eq!((name(&s, b[1]).as_str(), name(&s, b[2]).as_str()), ("Mine", ""));
+    // and a new one
+    let new = off(b[0], 6, 0, 0);
+    stamp(&mut s, l, new, 0, false);
+    wait(&mut s, 1.0);
+    assert_eq!((at(&s, new), name(&s, new).as_str()), ("request chest", "Steel"));
 }
 
 /// A switch goes with what it counts and with its links to what is copied beside it, turned as it is; one to what is not copied is left out. So
@@ -573,7 +611,7 @@ fn settings_go_from_one_machine_to_another() {
     copy(&mut s, 4);
     paste(&mut s, 5);
     assert_eq!(s.chests[&key(b[5])], s.chests[&key(b[4])]);
-    // a chest is not set to anything: what was copied stays
+    // a chest without a name is not set to anything: what was copied stays
     copy(&mut s, 6);
     s.chests.remove(&key(b[5]));
     paste(&mut s, 5);

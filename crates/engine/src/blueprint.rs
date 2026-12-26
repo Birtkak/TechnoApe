@@ -7,6 +7,7 @@ use crate::items::{Stack, CHEST_SLOTS, ITEMS};
 use crate::mirror::Mirror;
 use crate::robots;
 use crate::signal::{self, Signal};
+use crate::stores::is_chest;
 use crate::world::{Block, World};
 use glam::IVec3;
 use serde::{Deserialize, Serialize};
@@ -27,6 +28,8 @@ pub const PAGES: usize = 64;
 pub const SHELF: usize = 256;
 /// The most empty layers between two built ones that a selection still grows over (`grown`): a room's height.
 const GAP: i32 = 3;
+/// The slots a chest's name takes.
+const NAME_SLOTS: usize = crate::stores::NAME.div_ceil(8);
 /// A text's most bytes, once read: a line of a few kilobytes could name gigabytes.
 const OPEN: u64 = 8 << 20;
 
@@ -35,7 +38,7 @@ const OPEN: u64 = 8 << 20;
 pub struct Sets {
     /// The recipe an assembler makes.
     pub make: Option<String>,
-    /// What is written in it (`written`): the payload in each slot of it.
+    /// What is written in it (`written`): the payload in each slot of it. A chest's: its name (`stores::letters`).
     pub text: Vec<(u8, u64)>,
     /// The things that lie in it to say what it is for, by slot: a sorter's filter, what a request chest asks for. Each is a
     /// real one and is brought.
@@ -45,6 +48,11 @@ pub struct Sets {
 }
 
 impl Sets {
+    /// These without a chest's name: that is the one chest's own, no setting to give to others.
+    pub fn unnamed(self) -> Option<Box<Sets>> {
+        Some(Sets { text: Vec::new(), ..self }).filter(|s| !s.none()).map(Box::new)
+    }
+
     pub fn none(&self) -> bool {
         self.make.is_none() && self.text.is_empty() && self.items.is_empty() && self.signal.is_none()
     }
@@ -194,7 +202,7 @@ impl Blueprint {
 pub fn sets_fit(m: u16, s: &Sets) -> bool {
     let slots = set_slots(m);
     s.make.as_ref().is_none_or(|n| n.len() <= 64 && crate::recipes::RECIPES.furnace(m).is_some_and(|f| f.assembles))
-        && s.text.len() <= if written(m) { CHEST_SLOTS } else { 0 }
+        && s.text.len() <= if written(m) { CHEST_SLOTS } else if is_chest(m) { NAME_SLOTS } else { 0 }
         && s.text.iter().all(|t| (t.0 as usize) < CHEST_SLOTS && t.1 != 0)
         && s.signal.as_ref().is_none_or(|g| signal::of(m).is_some() && g.sound())
         && s.items.len() <= slots

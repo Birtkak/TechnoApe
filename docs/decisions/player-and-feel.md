@@ -1693,12 +1693,23 @@ choice in the swarm round, not judged by the developer yet.
   water loop, a vacuum pump or a clean room.
 - No blueprint with a sorter can be flipped any more: a sorter gives to its left alone, so a mirrored one turned its back on its machine and fed nothing.
 
+### Lines that meet in a plan laid out ([draft], 2026-12-26)
+A plan of things made of two made things (copper cable, a circuit board, a pressure tank) came out as one half, with a chest to fill by hand for the other. Claude's
+choice in the swarm round, not judged by the developer yet; it amends ADR 0746, whose one thing handed on per line was the shape's limit.
+- Both are made there (`engine::lineup::tree`). The longer of the two ways comes in from the front, as before. The other's lines stand behind the machines they
+  feed; their belt comes back along the west side, and what those machines make goes round by the east. No belt crosses another and none lies under the ground.
+- As many steps back as fit in a blueprint, at most 24 lines; what is left out comes in a chest. No line has more machines than those before it feed.
+- A part that two of the steps use is made in two places, once for each, so together that can be some machines more than the plan misses.
+- Each chest has the name of what goes in it (one that takes three things or more has none): five chests can't be told in a line of text. So a blueprint now keeps the names of chests, those of the player's own too
+  (as text in `blueprint::Sets::text`, so kept and shared blueprints stay as they are). A name goes with a new
+  chest only: one that stands keeps its own, and copied settings leave names alone.
+
 ### A plan laid out from the ore on (ADR 0746, 2026-12-26)
 "Lay out" gave one step, so a plan of five steps was five blueprints and four belts by hand. Claude's choice in the swarm round, not judged by the developer
 yet; it takes back "a whole chain in one go would choose the player's factory for them": it is still only ghosts, and a lower row still gives a shorter chain.
 - The lines stand one behind the other. The belt that empties one runs back to its start and is the next one's belt, so nothing crosses and nothing is
-  under the ground (`engine::lineup::chain`).
-- One thing is handed on per line. Of two missing ingredients it is the one that takes more machines, the first of two alike; the other goes in a chest.
+  under the ground.
+- Of two missing ingredients both are made there since "Lines that meet in a plan laid out".
 - Only what is missing: a step with machines enough standing is brought from there, and so is one of which some stand, for what those make has no way into the
   new line. No more machines of a step than keep the next line at work, nor than the one before feeds by one lane.
 - What gives a second thing beside its own (a tank handed back, naphtha beside diesel) is never handed on: the second thing would stop the belt.
