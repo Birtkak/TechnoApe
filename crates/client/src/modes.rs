@@ -188,6 +188,9 @@ impl App {
             Some(Craft::Drone)
         } else if let Some((_, seat)) = self.rover_in() {
             Some(if seat > 0 { Craft::Beside } else if self.dives() { Craft::Diver } else { Craft::Rover })
+        } else if self.watched_id().is_some() {
+            // (through another player's eyes: a film, which no key moves)
+            None
         } else if self.spectator {
             Some(Craft::Spectator { creative: self.creative })
         } else {

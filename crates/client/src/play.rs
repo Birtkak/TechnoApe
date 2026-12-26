@@ -1779,7 +1779,7 @@ impl App {
             }
             // (creative's alone: the server takes no shape from survival, and up it hid the hand and shut off half the uses,
             // bugs/2026-12-25_06-57-24)
-            "h" => self.hammer = self.creative && !self.hammer,
+            "h" => self.hammer = self.creative && !self.spectator && !self.hammer,
             // the chat and the bug report (ADR 0023): t opens the chat, / opens it on a command, type:x writes,
             // back takes a character, enter sends or saves, cancel closes; say:x sends a line at once
             "t" | "/" if !self.texting() => {
