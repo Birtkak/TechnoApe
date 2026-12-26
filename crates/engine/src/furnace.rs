@@ -340,20 +340,33 @@ impl Furnace {
         if self.runnable(f, r).any(whole) {
             return None;
         }
-        let taken = |h: &Stack| self.runnable(f, r).any(|w| w.inputs().any(|p| p.0 == h.item));
-        if let Some(h) = held.iter().find(|h| !taken(h) && f.fuel(r, h.item).is_some()) {
+        let fires = || r.furnaces.iter().filter(|d| !d.driven && !d.powered && d.suns <= 0.0 && !r.machine(d.block));
+        // the coolest work of a fire that `fits`, and what this fire lacks for it
+        let elsewhere = |fits: &dyn Fn(&Work) -> bool| {
+            let mut works: Vec<&Work> = r.works_of(None).filter(|w| fits(w)).collect();
+            works.sort_by(|a, b| a.heat.total_cmp(&b.heat));
+            works.into_iter().find_map(|w| {
+                if w.crucible {
+                    return (!self.crucible(f) && fires().any(|d| d.crucible.is_some_and(|c| c.1 >= w.heat))).then_some(Stuck::Crucible);
+                }
+                // (its bellows' heat is in its top)
+                let hot = fires().filter(|d| d.top >= w.heat && d.top > f.top).min_by(|a, b| a.top.total_cmp(&b.top))?;
+                (w.heat > f.top).then_some(Stuck::Hotter(hot.block))
+            })
+        };
+        // two things that go together come before one of them as fuel (merrillite and charcoal)
+        if let Some(s) = (held.len() > 1).then(|| elsewhere(&whole)).flatten() {
+            return Some(s);
+        }
+        // a fuel that no work here takes along with the rest (charcoal beside iron, though merrillite takes charcoal)
+        let along = |h: &Stack| self.runnable(f, r).any(|w| w.inputs().any(|p| p.0 == h.item) && held.iter().any(|o| o.item != h.item && w.inputs().any(|p| p.0 == o.item)));
+        if let Some(h) = held.iter().find(|h| f.fuel(r, h.item).is_some() && !along(h)) {
             return Some(Stuck::Fuel(h.item));
         }
-        let fires = || r.furnaces.iter().filter(|d| !d.driven && !d.powered && d.suns <= 0.0 && !r.machine(d.block));
-        let mut works: Vec<&Work> = r.works_of(None).filter(|w| whole(w)).collect();
-        works.sort_by(|a, b| a.heat.total_cmp(&b.heat));
-        works.into_iter().find_map(|w| {
-            if w.crucible {
-                return (!self.crucible(f) && fires().any(|d| d.crucible.is_some_and(|c| c.1 >= w.heat))).then_some(Stuck::Crucible);
-            }
-            // (its bellows' heat is in its top)
-            let hot = fires().filter(|d| d.top >= w.heat && d.top > f.top).min_by(|a, b| a.top.total_cmp(&b.top))?;
-            (w.heat > f.top).then_some(Stuck::Hotter(hot.block))
+        elsewhere(&whole).or_else(|| {
+            // a part of a work no work here has a use for: sand in a campfire
+            let alien = held.iter().any(|h| !self.runnable(f, r).any(|w| w.inputs().any(|p| p.0 == h.item)));
+            alien.then(|| elsewhere(&|w| held.iter().all(|&h| w.inputs().any(|p| feeds(w, h, p.0))))).flatten()
         })
     }
 
@@ -665,6 +678,14 @@ mod tests {
         assert_eq!(is(&with(&[(IN, "copper ingot", 3), (IN2, "tin ingot", 1)]), bloomery), Stuck::Crucible);
         assert_eq!(is(&with(&[(IN, "iron ingot", 5), (IN2, "coke", 5)]), def("blast furnace")), Stuck::Fuel(id("coke")));
         assert_eq!(is(&with(&[(IN, "coal lump", 5)]), fire), Stuck::Fuel(id("coal lump")));
+        // (charcoal is an input of one work too, and is told as fuel all the same; with that work's other half it is no fuel)
+        assert_eq!(is(&with(&[(IN, "iron pebble", 5), (IN2, "charcoal", 5)]), bloomery), Stuck::Fuel(id("charcoal")));
+        assert_eq!(is(&with(&[(IN, "charcoal", 5)]), bloomery), Stuck::Fuel(id("charcoal")));
+        assert_eq!(is(&with(&[(IN, "iron ingot", 5), (IN2, "coal lump", 5)]), def("blast furnace")), Stuck::Fuel(id("coal lump")));
+        assert_eq!(is(&with(&[(IN, "merrillite rubble", 5), (IN2, "charcoal", 5)]), fire), hotter("bloomery"));
+        // (half of a work is told the fire too)
+        assert_eq!(is(&with(&[(IN, "sand", 4)]), fire), hotter("bloomery"));
+        assert_eq!(is(&with(&[(IN, "tin ingot", 1)]), fire), Stuck::Crucible);
         // a magnet begun, and glass short of its lime, are short as before
         assert_eq!(is(&with(&[(IN, "rare earth oxide", 1), (IN2, "iron ingot", 1)]), bloomery), Stuck::Short(vec![(id("iron ingot"), 1)]));
         assert!(matches!(is(&with(&[(IN, "sand", 4)]), bloomery), Stuck::Short(_)));
