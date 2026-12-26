@@ -69,13 +69,16 @@ fn ten_thousand_lights_cost() {
     println!("10,000 machines: a tick {:.0} us, the one that begins a round {:.0} us; {} messages with nothing changed", us[30], us[59], told(&l[0]).1);
 }
 
-/// Every machine set moving by its light (tools/model-motion.py) carries one, or its model would never play; a store of electricity too; what only keeps things, warms or lights has none.
+/// Every machine set moving by its light (tools/model-motion.py, and the big ones of tools/crown-models.py) carries one, or its model would never play; a store of electricity too; what only keeps things, warms or lights has none.
 #[test]
 fn what_moves_by_its_light_carries_one() {
     let tool = include_str!("../../../../tools/model-motion.py");
     let table = &tool[tool.find("MOVES = {").unwrap()..tool.find("def number").unwrap()];
-    let names: Vec<&str> = table.lines().filter(|l| l.contains("\": dict(") && !l.contains("old=True")).map(|l| l.split('"').nth(1).unwrap()).collect();
-    assert!(names.len() > 15, "{names:?}");
+    let mut names: Vec<&str> = table.lines().filter(|l| l.contains("\": dict(") && !l.contains("old=True")).map(|l| l.split('"').nth(1).unwrap()).collect();
+    let tool = include_str!("../../../../tools/crown-models.py");
+    let crowns = tool[tool.find("CROWNS = {").unwrap()..].lines().filter(|l| l.starts_with("    \"")).map(|l| l.split('"').nth(1).unwrap());
+    names.extend(crowns.filter(|n| !n.ends_with(" interface")));
+    assert!(names.len() > 20 && names.contains(&"fusion reactor"), "{names:?}");
     // (a bucket elevator is a belt: the client turns it as one)
     let dark: Vec<&&str> = names.iter().filter(|n| !crate::lights::carries(BLOCKS.id(n))).collect();
     assert!(dark.is_empty(), "no light, so never at work: {dark:?}");
