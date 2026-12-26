@@ -497,3 +497,53 @@ fn a_rover_runs_down_an_animal() {
 fn ready(s: &mut Server) {
     s.clients.iter_mut().for_each(|c| (c.falls_told, c.input) = (true, Some(Input::default())));
 }
+
+/// A craft that comes down on another slides off it and stands on the ground, and an empty one that rolls stops at one parked in its way.
+#[test]
+fn a_rover_neither_hangs_on_another_nor_rolls_through_it() {
+    let (mut s, _l, at) = floor(1);
+    ready(&mut s);
+    let spot = |x: i32, y: i32| Block { pos: at.pos + IVec3::new(x, y, 0), ..at };
+    let ahead = (s.world.block_centre(spot(1, 0)) - s.world.block_centre(spot(0, 0))).normalize();
+    let foot = |s: &Server, b: Block| s.world.block_centre(b) - phys::up(&s.world, s.world.block_centre(b)) * 0.49;
+    let up = phys::up(&s.world, foot(&s, spot(0, 0)));
+    let mut add = |s: &mut Server, p: DVec3, vel: DVec3| {
+        let mut r = crate::rovers::Rover::new(s.rovers.list.len() as u32 + 1, 0, Drive::at(&s.world, p, ahead), rover::RANGE);
+        r.at.vel = vel;
+        s.rovers.list.push(r);
+    };
+    let (a, b, c) = (foot(&s, spot(8, 0)), foot(&s, spot(8, 0)) + up * 3.0 + ahead * 0.4, foot(&s, spot(-6, 0)));
+    add(&mut s, a, DVec3::ZERO);
+    add(&mut s, b, DVec3::ZERO);
+    add(&mut s, c, DVec3::ZERO);
+    let d = foot(&s, spot(-11, 0));
+    add(&mut s, d, ahead * 12.0);
+    run(&mut s, 5.0);
+    let p: Vec<DVec3> = s.rovers.list.iter().map(|r| r.at.pos).collect();
+    assert!((p[1] - a).dot(up).abs() < 0.3, "hangs {} m up", (p[1] - a).dot(up));
+    assert!(p[1].distance(p[0]) > 1.7, "in each other: {} m", p[1].distance(p[0]));
+    let gap = (p[2] - p[3]).dot(ahead);
+    assert!((2.5..4.5).contains(&gap), "{gap} m from the parked one");
+}
+
+/// A shove is no wall: who glides past a friend at speed is not hurt. And the client's own step agrees with the server's.
+#[test]
+fn a_shove_at_speed_hurts_nobody() {
+    let (mut s, _l, at) = floor(2);
+    ready(&mut s);
+    let spot = |x: i32, y: i32| Block { pos: at.pos + IVec3::new(x, y, 0), ..at };
+    let up = phys::up(&s.world, s.world.block_centre(at));
+    stand(&mut s, 0, spot(0, 0));
+    stand(&mut s, 1, spot(0, 0));
+    let way = s.clients[0].phys.fwd;
+    // (falling fast through one who hangs in the air)
+    for (i, vel) in [(0, way * 40.0 - up * 2.0), (1, DVec3::ZERO)] {
+        let c = &mut s.clients[i];
+        c.phys.pos += up * 6.0 + if i == 0 { -way * 1.5 } else { DVec3::ZERO };
+        (c.phys.vel, c.was) = (vel, vel);
+    }
+    let health = s.clients[0].vitals.health;
+    s.tick();
+    s.tick();
+    assert_eq!(s.clients[0].vitals.health, health, "{:?}", s.clients[0].vitals.dead);
+}

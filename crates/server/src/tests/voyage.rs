@@ -429,3 +429,22 @@ fn going_to_a_friend_leads_aboard_their_ship() {
     assert!(told.contains("bob is dead"), "{told}");
     assert!(say(&mut s, &cy, "/goto nobody").contains("friend"));
 }
+
+/// A friend named as a world is found by `/goto friend`, and one who looks on from inside the rock is met on the ground over it.
+#[test]
+fn going_to_a_friend_named_luna_or_in_the_rock() {
+    let (mut s, l) = server_with(2);
+    s.tick();
+    s.clients[1].player.name = "Luna".into();
+    (s.clients[0].creative, s.clients[1].spectator) = (true, true);
+    let feet = s.clients[1].phys.pos;
+    let up = phys::up(&s.world, feet);
+    s.clients[1].phys.pos = feet - up * 6.0;
+    l[0].send(ToServer::Chat("/goto friend luna".into()));
+    s.tick();
+    let me = s.clients[0].phys.pos;
+    assert!(me.distance(feet) < 20.0 && !phys::blocked(&s.world, me), "{} m off", me.distance(feet));
+    l[0].send(ToServer::Chat("/goto friend nobody".into()));
+    s.tick();
+    assert!(chat(&l[0]).join(" ").contains("who plays now"));
+}

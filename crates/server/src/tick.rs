@@ -780,10 +780,10 @@ impl Server {
                     let before = c.phys;
                     let t0 = std::time::Instant::now();
                     let sprinted = if sat(c, &self.world, &inp) { false } else { phys::step(&self.world, &mut c.phys, &inp, phys::DT) };
-                    bumped(c, &self.world);
                     c.last = inp;
                     let t1 = std::time::Instant::now();
                     live(c, &mut self.world, &self.gas, &before, &inp, sprinted, &mut deaths);
+                    bumped(c, &self.world);
                     STEP_LAPS.set((STEP_LAPS.get().0 + (t1 - t0).as_secs_f32() * 1000.0, STEP_LAPS.get().1 + t1.elapsed().as_secs_f32() * 1000.0));
                 }
                 c.player.pos = c.phys.pos.to_array();
@@ -1947,16 +1947,17 @@ fn queued_step(c: &mut Client, world: &mut World, gas: &engine::gas::Gas, warp: 
     let before = c.phys;
     let t0 = std::time::Instant::now();
     let sprinted = if sat(c, world, &inp) { false } else { phys::step_at(world, &mut c.phys, &inp, phys::DT) };
-    bumped(c, world);
     c.last = inp;
     let t1 = std::time::Instant::now();
     live(c, world, gas, &before, &inp, sprinted, deaths);
+    bumped(c, world);
     STEP_LAPS.set((STEP_LAPS.get().0 + (t1 - t0).as_secs_f32() * 1000.0, STEP_LAPS.get().1 + t1.elapsed().as_secs_f32() * 1000.0));
     (c.acked, c.player.pitch) = (seq, inp.pitch);
     true
 }
 
-/// Client c out of whom it walked into, after its step (`bump`): one on its feet, not in a seat, dead or flown as a drone.
+/// Client c out of whom it walked into, after its step (`bump`): one on its feet, not in a seat, dead or flown as a drone. (After `live`, to which a place
+/// other than the step's own is a wall struck.)
 fn bumped(c: &mut Client, world: &World) {
     if c.seat.is_none() && c.avatar.is_none() && c.vitals.dead.is_none() {
         engine::bump::shove(world, &mut c.phys, engine::bump::Who::Player(c.player.id), (engine::bump::APE, phys::HEIGHT), phys::DT);

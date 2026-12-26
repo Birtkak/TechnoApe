@@ -746,8 +746,9 @@ impl Server {
             return Some(format!("{name} is dead: wait until they are back"));
         }
         let (at, look) = (to.phys.pos, to.phys.fwd);
-        // (who works through a player drone is there with it, not where their body stands)
         let sits = to.seat.is_some();
+        // (one who looks on may be in the rock: over it then)
+        let at = if !sits && phys::blocked(&self.world, at) { phys::open_ground(&self.world, at).unwrap_or(at) } else { at };
         self.goto_off(i);
         self.put(i, at, look);
         // (one in a seat has the place taken: beside it, as one who gets up)
@@ -1130,6 +1131,11 @@ impl Server {
                     self.goto_off(i);
                     self.put(i, at, phys::tangent(mid - d, d, mid));
                     return "gone to the monolith".into();
+                }
+                // (what the map's card of a friend sends: one named as a world is meant too)
+                if to == "friend" {
+                    let name = w[1..].get(1..).unwrap_or_default().join(" ");
+                    return self.goto_friend(i, &name).unwrap_or_else(|| "usage: /goto friend <name of who plays now>".into());
                 }
                 // (a friend by name, which may have spaces in it; a world of that name goes first)
                 if self.world.find(&to).is_none() && to != "sun" {

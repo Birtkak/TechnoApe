@@ -156,6 +156,11 @@ impl App {
     /// Whom this player bumps into, as they are drawn (`engine::bump`; the server's own list is `Server::note_bumps`).
     pub(crate) fn note_bumps(&mut self) {
         use engine::bump::Bump;
+        self.world.bumps_me = self.globe.id;
+        // (dead, looking on or working a drone it bumps into nobody)
+        if self.dead.is_some() || self.spectator || self.avatar.is_some() {
+            return self.world.bumps.clear();
+        }
         let (now, me, w) = (Instant::now(), self.globe.id, &self.world);
         let near = |p: &DVec3| p.distance_squared(self.me.pos) < 144.0;
         let feet = |o: &engine::net::Player| self.seen.get(&o.id).map_or(DVec3::from_array(o.pos), |s| s.at(now).0);

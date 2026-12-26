@@ -207,7 +207,7 @@ softly, at most 2 m/s, under a walk: nobody is held up by a friend in a doorway,
 is solid to them and to other craft. From 4 m/s on one that drives into somebody throws them at 0.7 of its speed (at most 9 m/s): a player is not hurt, an
 animal loses a point for every 3 m/s. Aboard a ship nobody bumps: its corridors are narrow and it moves. `engine::bump` holds the rule and `World::bumps` who is
 there; the server and the player's own client step it alike, what differs is a correction as any other. The driver's client stops its craft at another
-(`bump::halt`). Neither the wire nor the save changes.
+(`bump::halt`), the server one nobody drives. Neither the wire nor the save changes.
 Alternatives rejected: solid players (a friend blocks a tunnel); a hit that hurts friends (names are unprotected and lag would decide it).
 
 ### Knees, elbows and a run that leaves the ground; rounder apes [0253, 2026-11-27]

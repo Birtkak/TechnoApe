@@ -150,7 +150,14 @@ pub fn halt(world: &World, id: u32, kind: u8, was: &Drive, now: &mut Drive, dt: 
             if now.vel.length() > THROWS {
                 now.vel *= 1.0 - (DRAG * dt).min(1.0);
             }
-        } else if d > deep(was, b).map_or(0.0, |w| w.1) + 1e-6 {
+            continue;
+        }
+        let before = deep(was, b).map(|w| w.1);
+        // (come down on it, or put down in it: it slides off, at no more than a walk)
+        let over = before.is_none() && (was.pos - b.pos).dot(b.up) >= b.high * 0.5;
+        let off = if over || before.is_some() { d.min(phys::WALK * dt) } else { 0.0 };
+        now.pos += way * off;
+        if !over && d - off > before.unwrap_or(0.0) + 1e-6 {
             struck = struck.max(-now.vel.dot(way));
             (now.pos, now.fwd) = (was.pos, was.fwd);
             now.vel -= way * now.vel.dot(way).min(0.0);

@@ -432,10 +432,12 @@ impl Server {
             let seen = !row.floats || self.clients.iter().any(|c| c.phys.pos.distance(r.at.pos) < AFLOAT_M);
             if !driven && seen && (r.still < REST || self.tick.wrapping_add(r.id as u64).is_multiple_of(LOOK)) {
                 let was = r.at.pos;
+                let own = r.at;
                 let n = if row.floats { 1 } else { 3 };
                 for _ in 0..n {
                     (row.step)(&self.world, &mut r.at, Stick { brake: true, empty: r.empty, ..Default::default() }, dt / n as f64);
                 }
+                engine::bump::halt(&self.world, r.id, r.kind, &own, &mut r.at, dt);
                 r.still = if r.at.pos.distance(was) < 1e-4 { (r.still + 1).min(REST) } else { 0 };
             }
             self.seat_rover(k);
@@ -500,7 +502,9 @@ impl Server {
             return;
         }
         r.empty = r.battery <= 0.0 || r.empty && r.battery < rover::WAKES * row.range;
+        let was = r.at;
         let far = depths::fly(&self.world, &mut r.at, Stick { empty: r.empty, ..r.stick }, dt).0;
+        engine::bump::halt(&self.world, r.id, r.kind, &was, &mut r.at, dt);
         r.battery = (r.battery - far * depths::GAS_PAYS).max(0.0);
         r.still = 0;
         self.seat_rover(k);

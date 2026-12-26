@@ -980,7 +980,7 @@ impl App {
             (Act::Share, Some(Pick::Waypoint(k))) => self.share_waypoint(k),
             (Act::Goto, Some(Pick::Friend(id))) => {
                 if let Some(name) = self.globe.others.iter().find(|o| o.id == id).map(|o| o.name.clone()) {
-                    self.link.send(ToServer::Chat(format!("/goto {name}")));
+                    self.link.send(ToServer::Chat(format!("/goto friend {name}")));
                     self.set_menu(None);
                 }
             }
