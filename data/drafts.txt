@@ -416,6 +416,8 @@ data/models/copper saw.png
 data/models/copper saw blade.toml
 data/models/copper saw blade.png
 data/models/wound.toml
+data/models/wound cut.toml
+data/models/wound nick.toml
 data/textures/hd/oak log_side.png
 data/textures/hd/oak log.png
 data/textures/hd/birch log_side.png
@@ -2432,3 +2434,5 @@ data/models/cargo loader.png
 data/models/cargo unloader.toml
 data/models/cargo unloader.png
 data/models/banana.png
+data/models/iron nugget.toml
+data/models/iron nugget.png

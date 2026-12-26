@@ -5,7 +5,7 @@ satellites; and the saplings, which stand in the world as blocks.
 
 A thing is carved out of cubes of one pixel (`Carve`): a shape is a function of a place, and the light on its edges and in its creases is painted
 from the shape itself. The cubes are then joined into as few boxes as will hold them. Where materials are alike in form, each gets a mark of its
-own beside its colour: an ingot its own mould, a powder its own vessel. (Tinder is not here: the developer likes its older look better.) Same names, same pictures: the noise is seeded by the name.
+own beside its colour: a powder its own vessel. (The ingots share one bar again: the developer likes that older shape better. Tinder is not here: the developer likes its older look better.) Same names, same pictures: the noise is seeded by the name.
 """
 import importlib.util, itertools, math, pathlib, sys, zlib
 from PIL import Image
@@ -2117,6 +2117,7 @@ MODELS = {
     "pebbles.1": ("a pebble and a small one", stones(((18, 17), (5.4, 5, 4.4), 30), ((9.6, 13), (3, 3, 2.6), 0), n=2), 1),
     "copper nugget": ("bright native copper in knobs, verdigris in its creases", nugget("native copper rich", ("verdigris rich", 4)), 0.4),
     "gold nugget": ("a gold nugget in rounded knobs", nugget("gold nugget rich", ("gold nugget rich", 2)), 0.4),
+    "iron nugget": ("dark iron in knobs, rust in its creases", nugget("wrought iron rich", ("iron pebble rich", 3)), 0.4),
     "tin pebble": ("near black cassiterite crystals in a piece of pale rock", tin_find, 0.4),
     "iron pebble": ("a lump of kidney ore, rust red, its broken end metal grey", iron_find, 0.4),
     "lead pebble": ("bright cubes of galena grown through each other", lead_find, 0.4),
@@ -2183,7 +2184,7 @@ MODELS = {
     "orange": ("an orange with a green star where it hung", orange, "0.19"),
     "mango": ("a mango on its side, green, gold and red", mango, "0.23"),
     "cherries": ("two dark cherries on stalks that meet at a leaf", cherries, "0.2"),
-    "dates": ("long brown shining dates in a heap", dates, "0.22"),
+    "dates": ("six brown dates with pale caps on a golden strand", dates, "0.22"),
     "raspberries": ("raspberries of small beads with green collars", raspberries, "0.2"),
     "blueberries": ("pale blue berries, a dark crown on each", blueberries, "0.22"),
     "cranberries": ("small dark oval berries with stiff leaves", cranberries, "0.22"),

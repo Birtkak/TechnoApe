@@ -1289,8 +1289,14 @@ const SCOPE_AIM: f64 = 2000.0;
 const SOUGHT_UP: f32 = 177.0;
 
 /// Those words, how to change it, and where they begin across a view `lw` px wide: they end with the hotbar.
-fn sought(lw: f32, set: Option<usize>) -> (String, &'static str, f32) {
-    let (s, how) = (format!("Prospecting: {}", set.map_or("Any ore", |k| engine::ore::SOUGHT[k].name.as_str())), "  Shift + wheel");
+fn sought(lw: f32, set: Option<usize>, seeks: &[String]) -> (String, &'static str, f32) {
+    let what = match set {
+        // (a tool that finds a few kinds alone names them: other ore may lie near)
+        _ if !seeks.is_empty() => crate::notices::sought_name(set.map_or("", |k| &engine::ore::SOUGHT[k].gives), seeks),
+        Some(k) => engine::ore::SOUGHT[k].name.clone(),
+        None => "Any ore".into(),
+    };
+    let (s, how) = (format!("Prospecting: {what}"), "  Shift + wheel");
     let x = lw / 2.0 + 268.0 - (s.len() + how.len()) as f32 * hud::ADV * hud::SMALL;
     (s, how, x)
 }
@@ -1663,7 +1669,14 @@ impl App {
             "R" if self.rover_goes().is_some() => self.put_rover(self.rover_goes().unwrap()),
             // an animal aimed at: the dig button hits it (ADR 0211); the server judges reach and the wait
             "L" if self.aim_animal.is_some() => {
-                self.link.send(ToServer::Hit(self.aim_animal.unwrap()));
+                let id = self.aim_animal.unwrap();
+                self.link.send(ToServer::Hit(id));
+                // (its wound goes where this look meets it)
+                let now = std::time::Instant::now();
+                if let Some(feet) = self.animal_at(id, now) {
+                    self.blows.retain(|_, b| now.duration_since(b.2).as_secs_f32() < crate::frame::BLOW_S);
+                    self.blows.insert(id, (self.aim_from.0 - feet, self.aim_from.1, now));
+                }
                 self.swung(self.start.elapsed().as_secs_f64(), engine::hand::Swing::Strike);
             }
             // a pick-up aimed at by its own faces (ADR 0144): the dig button takes it at once (it has
@@ -3450,16 +3463,21 @@ impl App {
         (rock && !self.hammer && engine::items::tool_at(&self.inv, self.slot)?.prospects().is_some()).then_some(hit)
     }
 
-    /// How far the prospecting tool in hand hears (`Tool::prospects`), with the build hammer down.
-    pub(crate) fn seeker(&self) -> Option<f64> {
-        engine::items::tool_at(&self.inv, self.slot).filter(|_| !self.hammer && !self.spectator)?.prospects()
+    /// The prospecting tool in hand (`Tool::prospects`), with the build hammer down.
+    pub(crate) fn seeker(&self) -> Option<&'static engine::items::Tool> {
+        engine::items::tool_at(&self.inv, self.slot).filter(|t| !self.hammer && !self.spectator && t.prospects().is_some())
+    }
+
+    /// The only kinds of ore body the tool in hand finds (`Tool::seeks`); empty: every one.
+    fn seeks(&self) -> &'static [String] {
+        self.seeker().map_or(&[], |t| &t.seeks)
     }
 
     /// What the prospecting tool in hand can look for where the player stands (`ore::choices`), and which it is set to: a place in
     /// `ore::SOUGHT`, None any (also where the ore last chosen does not form, or the tool in hand is too weak for it).
     pub(crate) fn seeking(&self) -> Option<(Vec<usize>, Option<usize>)> {
-        let range = self.seeker()?;
-        let all = self.world.bodies.get(self.world.frame_at(self.me.pos)).map_or(Vec::new(), |b| engine::ore::choices(b, range));
+        let tool = self.seeker()?;
+        let all = self.world.bodies.get(self.world.frame_at(self.me.pos)).map_or(Vec::new(), |b| engine::ore::choices(b, tool.prospects().unwrap_or(0.0), &tool.seeks));
         let set = (self.settings.get(S::SeekOre) as usize).checked_sub(1).filter(|k| all.contains(k));
         Some((all, set))
     }
@@ -3561,6 +3579,7 @@ impl App {
         // the drill's light: sparks (the fire itself comes with the server's word); a till or a plant: a puff of the soil
         self.fx.play(fx::id(if kindle.is_some() { "sparks" } else if prospect.is_none() && farm.is_some() { "place" } else { "knap" }), &fx::At::cell(&self.world, hit, m));
         self.struck_at = self.world.block_centre(hit);
+        self.struck_for = self.seeks();
         // (a till or a plant is heard as the server's edit)
         if prospect.is_none() && farm.is_none() {
             let spark = kindle.is_some() && engine::items::tool(self.inv.get(self.slot).copied().flatten()).is_some_and(|t| t.sparks());
@@ -4038,6 +4057,7 @@ impl App {
         if self.aim_line.is_some() {
             self.aim = None;
         }
+        self.aim_from = (p.pos, p.fwd);
         self.aim_animal = if idle || self.creative && self.hammer { None } else { self.animal_aimed(p.pos, p.fwd) };
         self.rover_aimed(p.pos, p.fwd, idle);
         self.aim_cart = if idle { None } else { self.cart_aimed(p.pos, p.fwd) };
@@ -4315,7 +4335,7 @@ impl App {
             let cards = lift;
             let lift = lift.max(hud::chat_over(clear(hud::chat_right())));
             // (nor does it run under what the tool in hand looks for, on a narrow screen)
-            let under = self.seeking().filter(|_| !self.looking && self.scope.is_none()).is_some_and(|(_, set)| sought(lw, set).2 - 8.0 < hud::chat_right());
+            let under = self.seeking().filter(|_| !self.looking && self.scope.is_none()).is_some_and(|(_, set)| sought(lw, set, self.seeks()).2 - 8.0 < hud::chat_right());
             let lift = if under { lift.max(hud::chat_over(SOUGHT_UP + 8.0)) } else { lift };
             let lift = self.ball_lift(lw).map_or(lift, |l| lift.max(l));
             // (where the cards begin, or the chat with a few lines while it says something: the pilot's keys end over that)
@@ -4583,7 +4603,7 @@ impl App {
         if let Some((_, set)) = self.seeking().filter(|_| !title && !self.looking && self.scope.is_none()) {
             // what the prospecting tool in hand looks for, in the ore's colour, and how to change it
             let [r, g, b] = set.map_or([1.0, 1.0, 1.0], |k| engine::ore::SOUGHT[k].colour);
-            let (s, how, x) = sought(lw, set);
+            let (s, how, x) = sought(lw, set, self.seeks());
             // (over the bars and the breath's ball, on a pane of its own: it is read over any ground)
             let y = lh - SOUGHT_UP;
             paint.rect(x - 8.0, y - 4.0, lw / 2.0 + 276.0 - x, 22.0, [0.03, 0.06, 0.09, 0.8], 0);

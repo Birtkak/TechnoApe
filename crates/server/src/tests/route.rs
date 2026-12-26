@@ -185,8 +185,12 @@ fn the_first_hour_can_be_played_as_the_journal_tells_it() {
     p.store(&["malachite rubble", "cassiterite rubble"]);
     p.craft("bloomery", 1);
     let bloomery = p.stand("bloomery");
-    p.found("bog iron", 16);
-    p.fire(bloomery, &[("bog iron", 12, IN)], ("charcoal", 8), ("iron ingot", 12));
+    p.found("bog iron", 40);
+    // (a stack of nuggets is seven ingots: twice)
+    for _ in 0..2 {
+        p.fire(bloomery, &[("bog iron", 18, IN)], ("charcoal", 4), ("iron nugget", 54));
+        p.craft("iron ingot", 6);
+    }
     p.craft("iron pick", 1);
     p.found("sand", 4);
     p.found("limestone rubble", 1);

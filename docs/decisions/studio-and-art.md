@@ -594,9 +594,11 @@ folding at the knee as the ape's do (`knees` in their rows); the hare's 4 px leg
 what not". Of 899 models the blocks, machines, tools, armour and ships held up; the finds, ingots, plates, powders, parts, food, saplings, suits and
 satellites were one shape in many colours, or a box with a picture on it. Claude's picks, for the developer to judge:
 
-- **One shape a thing.** Two items that lie side by side in a pack differ in outline first, colour second: lead is a pig with two humps, bismuth a
-  stepped crystal, titanium two blocks, the small on the large; powders lie in what they are kept in (pan, sack, jar, drum); fuels in cans of a colour each; every satellite
+- **One shape a thing.** Two items that lie side by side in a pack differ in outline first, colour second; powders lie in what they are kept in (pan, sack, jar, drum); fuels in cans of a colour each; every satellite
   carries the tool it is named for; every suit has its own head and shoulders.
+- **Ingots and tinder are the exception** (the developer, 2026-12-26): "the old look but make it a bit more defined and metal looking", and "i liked the
+  old tinder look better". So every ingot is the one cast bar, narrower on top, a lit edge on each step and a slanting shine, told apart by colour.
+- **Fired clay is red-brown, raw clay grey-brown** (the developer, the same day, of the crucible): the crucible goes with its moulds.
 - **Read at 40 px.** An item's picture is 40 px, seen from above at an angle when it is wider than tall and straight from the front when not, so an
   item is made to face +z and, where it can, wider than tall.
 - `tools/item-models.py` carves them from cubes of a pixel (32 a metre; the item's `item` sets its size in the world) and lays the cubes together to

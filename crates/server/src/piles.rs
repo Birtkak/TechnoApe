@@ -295,8 +295,8 @@ impl Server {
         }
         // (in creative too, bugs/2026-12-23_14-36-46: `Client::tool` is survival's only)
         let c = &self.clients[i];
-        if let Some(range) = items::tool_at(&c.slots, c.hand as usize).and_then(|t| t.prospects()) {
-            return self.prospect(i, at, range, "");
+        if let Some(t) = items::tool_at(&c.slots, c.hand as usize).filter(|t| t.prospects().is_some()) {
+            return self.prospect(i, at, t, "");
         }
         // a knife on a standing rubber tree's log taps its latex (the developer, 2026-12-09)
         if self.clients[i].tool().is_some_and(|t| t.kind.as_deref() == Some("knife")) && BLOCKS.get(self.world.block(at)).is_some_and(|d| d.name == "rubber log") {
@@ -430,16 +430,16 @@ impl Server {
     /// Client i strikes block `at` with the prospecting tool in hand set to `ore` (`ToServer::Seek`); no such tool or ore: nothing.
     pub(super) fn seek(&mut self, i: usize, at: Block, ore: &str) {
         let c = &self.clients[i];
-        let range = items::tool_at(&c.slots, c.hand as usize).and_then(|t| t.prospects());
-        if let Some(range) = range.filter(|_| self.exists(at) && engine::ore::SOUGHT.iter().any(|s| s.gives == ore)) {
-            self.prospect(i, at, range, ore);
+        let tool = items::tool_at(&c.slots, c.hand as usize).filter(|t| t.prospects().is_some());
+        if let Some(t) = tool.filter(|_| self.exists(at) && engine::ore::SOUGHT.iter().any(|s| s.gives == ore)) {
+            self.prospect(i, at, t, ore);
         }
     }
 
     /// Client i strikes the prospecting tool in hand on block `at` (ADR 0138): alive, within reach, hard rock there
     /// (`items::hard_rock`), at most one per `items::PROSPECT_WAIT_S`. Costs a use (not in creative); only that player is answered, with
-    /// what `ore::prospect` hears from the feet within `ore::FAR` times `range`, of `ore` alone unless empty.
-    fn prospect(&mut self, i: usize, at: Block, range: f64, ore: &str) {
+    /// what `ore::prospect` hears from the feet within `ore::FAR` times the range of `t`, of `ore` alone unless empty, of the kinds `t` finds.
+    fn prospect(&mut self, i: usize, at: Block, t: &items::Tool, ore: &str) {
         let wait = (items::PROSPECT_WAIT_S * TICK_HZ).round() as u64;
         let feet = self.clients[i].phys.pos;
         let rock = self.valid_shape(&Shape::one(at), AIR, feet) && BLOCKS.get(self.world.block(at)).is_some_and(items::hard_rock);
@@ -447,8 +447,8 @@ impl Server {
         if !rock || c.vitals.dead.is_some() || c.prospected.is_some_and(|t| tick < t + wait) {
             return;
         }
-        let reach = engine::ore::FAR * range;
-        let finds = engine::ore::prospect(&self.world, at.body, feet - self.world.bodies[at.body as usize].centre, reach, ore, &self.ore_open);
+        let reach = engine::ore::FAR * t.prospects().unwrap_or(0.0);
+        let finds = engine::ore::prospect(&self.world, at.body, feet - self.world.bodies[at.body as usize].centre, reach, ore, &t.seeks, &self.ore_open);
         let c = &mut self.clients[i];
         let k = c.hand as usize;
         let worn = c.slots[k].map_or(AIR, |s| s.item);

@@ -133,6 +133,7 @@ mod voyage;
 mod lay;
 mod rules;
 mod worlds;
+mod wounds;
 mod ways;
 mod weather;
 
@@ -1277,8 +1278,10 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, mut window: O
         kind_info: Vec::new(),
         animals: Default::default(),
         animal_hits: Default::default(),
+        blows: Default::default(),
         corpses: Vec::new(),
         aim_animal: None,
+        aim_from: Default::default(),
         streamer,
         run,
         start: Instant::now(),
@@ -1311,6 +1314,7 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, mut window: O
         hand_sent: None,
         struck: f64::MIN,
         struck_at: glam::DVec3::ZERO,
+        struck_for: &[],
         held_name: (usize::MAX, Instant::now()),
         vote: None,
         vote_btns: [[0.0; 4]; 2],
