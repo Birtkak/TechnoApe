@@ -391,7 +391,7 @@ life = [0.08, 0.22]
 size = [0.015, 0.03]
 look = "square"
 face = "flight"
-gradient = [[0.0, "cold light light"], [1.0, "cold light"]]
+gradient = [[0.0, "cold light light"], [1.0, "cold light lit"]]
 glow = 5.0
 
 [[effect]]

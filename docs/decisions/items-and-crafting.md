@@ -3369,3 +3369,14 @@ The developer's calls, from a list of what felt slow or double in the game ("Do 
   saves stay, so a world that holds one keeps it working; `/give balloon` still gives one.
 - The ore washer is off the main path. `alumina` is made in the chemical reactor as well (2 crushed bauxite to 3 at 160 C, 15 s); the washer's own row stays for
   worlds that leach in one. The battery's page points on to aluminium.
+
+### Decoration by age [draft, 2026-12-26]
+The developer's call: "more deocration depending on tech level". Five sets of 12 to 16 blocks (ids 1800 to 2299 set aside, 100 an age): camp, steam, electric, compute and space. Each
+set has walls or floors, a seat, a light and things that stand or move, listed in `docs/playing.md`.
+- **The age is in the recipe, not in a lock**: every one takes something its age is the first to make, so a base shows how far its players are. Nothing is hidden before.
+- **Looks only**: `decor = true`, so no journal page (0419). No power, no wire, no upkeep; a light burns as a lamp does with nothing connected. A decoration that needs a wire is one
+  nobody hangs, and the lamps that do take power stay the better ones for a hall.
+- **Drawn by one tool**, `tools/decor-models.py`: 49 models and 16 wall textures, from numbers. A model or texture belongs to that tool; change it there.
+- Left out, as they tell the story and the developer keeps that: paintings, trophies, anything of the Monolith or the Indigenti.
+Rejected: power for the electric and later lamps (above); one set in five colours (it would not show the age).
+Open: whether the sets are the right size, and their prices, judged in play.

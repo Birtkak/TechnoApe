@@ -1028,14 +1028,14 @@ def concrete(f):
 
 
 def tread(f):
-    f.metal(STEEL, 3)
     for y in range(32):
         for x in range(32):
-            u, v = x % 8, y % 8
-            on = (x // 8 + y // 8) % 2
-            d = (u - v) if on else (u + v - 7)
-            if abs(d) < 1.2 and 2 <= u <= 5:
-                f.set(x, y, STEEL, 6 if d <= 0 else 1)
+            u, v = x % 16, y % 16
+            f.set(x, y, STEEL, 3 - (f.rnd.random() < 0.12))
+            for cx, cy, lean in ((3.5, 3.5, 1), (11.5, 3.5, -1), (3.5, 11.5, -1), (11.5, 11.5, 1)):
+                along, over = (u - cx) + lean * (v - cy), (v - cy) - lean * (u - cx)
+                if abs(along) <= 4 and abs(over) <= 1.6 - abs(along) / 8:
+                    f.set(x, y, STEEL, 6 if over < 0 else 4 if over < 1 else 1)
 
 
 def white_tiles(f):
@@ -1061,22 +1061,22 @@ def circuit_wall(f):
         for x in range(32):
             if f.rnd.random() < 0.1:
                 f.set(x, y, "board rich", 2)
-    gold = (FOIL, 4)
+    trace = ("board rich", 4)
     for y0, path in ((3, (6, 4, -3)), (9, (9, 6, 5)), (14, (4, 8, -4)), (19, (12, 5, 4)), (26, (7, 9, 3))):
         x, y = 0, y0
         for leg in range(3):
             for _ in range(path[0] if leg == 0 else path[1]):
-                f.set(x, y, *gold)
+                f.set(x, y, *trace)
                 x += 1
             if leg == 0:
                 for _ in range(abs(path[2])):
-                    f.set(x, y, *gold)
+                    f.set(x, y, *trace)
                     x += 1
                     y += 1 if path[2] > 0 else -1
-        f.rect(x, y - 1, 3, 3, FOIL, 5)
+        f.rect(x, y - 1, 3, 3, FOIL, 2)
         f.set(x + 1, y, "board rich", 0)
-        f.rect(29, y0, 3, 1, *gold)
-        f.rect(27, y0 - 1, 2, 3, FOIL, 5)
+        f.rect(29, y0, 3, 1, *trace)
+        f.rect(27, y0 - 1, 2, 3, FOIL, 2)
     f.rect(17, 11, 9, 7, CHIP, 1)
     f.rect(18, 12, 7, 5, CHIP, 3)
     for x in range(17, 26, 2):
@@ -1111,14 +1111,14 @@ def padded(f):
 
 
 def foil(f):
-    """Gold foil: creased, each fold a flat bright or dark patch, whole across the edges."""
+    """Gold foil: creased, each fold slanting from light to dark, whole across the edges."""
     rnd, n = f.rnd, 32
-    seeds = [(rnd.random() * n, rnd.random() * n, rnd.choice((2, 3, 3, 4, 4, 5, 6))) for _ in range(34)]
-    far = lambda a, b: min(abs(a - b), n - abs(a - b))
+    seeds = [(rnd.random() * n, rnd.random() * n, rnd.random() * math.tau) for _ in range(22)]
+    off = lambda a, b: (a - b + n / 2) % n - n / 2
     for y in range(n):
         for x in range(n):
-            d = sorted((far(x, a) + far(y, b) * 0.8, k) for a, b, k in seeds)
-            f.set(x, y, FOIL, d[0][1] + (d[1][0] - d[0][0] < 0.7))
+            _, a, b, way = min((abs(off(x, a)) + abs(off(y, b)), a, b, way) for a, b, way in seeds)
+            f.set(x, y, FOIL, max(2, min(7, round(4.2 + 0.55 * (off(x, a) * math.cos(way) + off(y, b) * math.sin(way))))))
 
 
 def deck(f):

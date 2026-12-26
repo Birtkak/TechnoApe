@@ -139,6 +139,17 @@ Moved out of CLAUDE.md (principle 15) so a feature's keys do not touch the file 
   (`SSS / FFF / FFF` sticks over plant fibre, 2; on the wall you face), `flag` (`SFF / SFF / S__`; a pole nearly
   two blocks tall), `curtain` (`SSS / F F / F F`, 2; right click draws it open or shut, shut it stops you),
   `awning` (`FFF / S S`, 2; out from the wall you face), `bunting` (`F F / _F_ / F F`, 4; a cord of pennants).
+  By age ([draft], 2026-12-26), 65 blocks in the tabs Building and Decoration, each of what its age makes at a workbench (the recipes are in
+  the item list, R over an item). None is a machine, takes power or wears out; the lamps burn by themselves.
+  Camp: `thatch`, `daub wall`, `cobblestone`, `log seat`, `stone table`, `standing torch`, `clay lamp`, `clay jar`, `hide rug`, `drying rack`,
+  `hide screen`, `cairn`. Steam: `red bricks`, `checkered floor`, `bronze wall`, `bronze railing`, `iron window`, `gas lamp`, `turning gears`,
+  `puffing pipes`, `bronze stool`, `riveted table`, `globe`, `small beam engine`. Electric: `concrete`, `tread plate`, `white tiles`,
+  `red neon tube`, `blue neon tube`, `green neon tube`, `shade lamp` (hangs), `warning light`, `tesla coil` (sparks, harmless), `desk fan`,
+  `radio`, `swivel chair`, `steel desk`, `chain-link fence`, `traffic cone`, `cable reel table`. Compute: `light panel` (a block that is a
+  lamp), `circuit wall`, `data floor`, `glass railing`, `server rack`, `hologram globe`, `wall screen`, `console desk`, `operator chair`,
+  `blue light strip`, `violet light strip`, `cable tray`, `office plant`. Space: `padded wall`, `gold foil wall`, `deck plate`,
+  `regolith bricks`, `porthole`, `orrery`, `flight chair`, `cabin table`, `plant tube`, `landing light`, `moon flag`, `dish antenna`.
+  The seat, the stool and the three chairs are sat on with right click.
 - Bots (`technoape-bot`): `report` carries `"shown"`, what it was told lies or is shown in cells: `{"at":[i,j,layer],"is":"1 oak sapling"}` a pile or a holder, a sign its lines (`"Hello|from a bot||"`; ADR 0419). `look dx dy dz` looks at the middle of the block there until the next walk; `report` carries `"journal":{"flint":"known",..}` (the entries it has done, the book's ticks: ADR 0405). `eat` eats one of the food in hand (ADR 0210); `hit` hits the nearest animal it knows (ADR 0211); `report` carries
   `"vitals":[health,hunger,breath]`, `"death"` and `"home"` the centres of its death pile's cell and its sleeping place (null without); `use dx dy dz` on a bed claims it. `prospect dx dy dz` strikes the prospecting tool in hand on that block and prints the answer
   as one JSON line, `{"bot":..,"prospect":["Iron 200m EAST, 21m DOWN",..],"reach":1280,"way":90}` (empty: nothing within `reach` m; `"way":null`: right under or over it); `prospect dx dy dz iron` asks about one ore; `hold k` first.
