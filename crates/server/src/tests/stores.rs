@@ -255,3 +255,55 @@ fn only_sound_names_are_read() {
     let l = l.sound(|b| b.body == 0);
     assert_eq!((l.cells.len(), l.aboard.len()), (1, 0));
 }
+
+/// The bin holds the last thing put in, more of the same as far as a stack goes; another thing takes its place and is what comes back. What it
+/// lost is booked as gone, what comes back as made, and it goes with nobody through a drone or a save.
+#[test]
+fn the_bin_gives_the_last_thing_back() {
+    let (mut s, links) = server_with(1);
+    let l = &links[0];
+    s.tick();
+    let [stick, flint] = ["stick", "flint"].map(|n| ITEMS.named(n).unwrap());
+    s.clients[0].slots[0] = Some(Stack::new(stick, 10));
+    s.clients[0].slots[1] = Some(Stack::new(flint, 3));
+    let held = |s: &Server, i: u16| items::count(&s.clients[0].slots, i) as i64;
+    let booked = |s: &Server, i: u16| s.item_made.get(&i).copied().unwrap_or(0);
+    let was = [stick, flint].map(|i| held(&s, i) - booked(&s, i));
+    // (and a full bucket, whose water goes with it)
+    let bucket = Stack { payload: engine::liquid::U as u64, ..Stack::new(ITEMS.named("water bucket").unwrap(), 1) };
+    s.clients[0].slots[2] = Some(bucket);
+    let water = s.water_ledger();
+    drain(l);
+    let go = |s: &mut Server, from: (Holder, u16), to: (Holder, u16), n: u16| {
+        l.send(ToServer::Items { seq: 1, from, to, n });
+        s.tick();
+        assert_eq!([stick, flint].map(|i| held(s, i) - booked(s, i)), was, "the books agree");
+        assert_eq!(s.water_ledger(), water, "and the water's");
+        drain(l).into_iter().filter_map(|m| if let ToClient::Bin(b) = m { Some(b.map(|b| (b.item, b.n))) } else { None }).last()
+    };
+    let bin = (Holder::Bin, 0);
+    assert_eq!(go(&mut s, (Holder::Ape, 0), bin, 4), Some(Some((stick, 4))));
+    assert_eq!(go(&mut s, (Holder::Ape, 0), bin, 6), Some(Some((stick, 10))), "more of the same lies with it");
+    assert_eq!(go(&mut s, bin, (Holder::Ape, 0), 10), Some(None), "all of it back");
+    assert_eq!(held(&s, stick), 10);
+    go(&mut s, (Holder::Ape, 0), bin, 10);
+    assert_eq!(go(&mut s, (Holder::Ape, 1), bin, 3), Some(Some((flint, 3))), "the sticks are gone");
+    // refused: more than there is, a slot it has not, its own slot; it is told again what lies there
+    for (from, to, n) in [((Holder::Ape, 1), bin, 1), (bin, (Holder::Ape, 0), 4), (bin, bin, 3), (bin, (Holder::Ape, 9999), 3), (bin, (Holder::Ape, 2), 3)] {
+        assert_eq!(go(&mut s, from, to, n), Some(Some((flint, 3))), "{from:?} {to:?} {n}");
+    }
+    assert_eq!((held(&s, stick), held(&s, flint)), (0, 0));
+    // a full bucket and back, and lost for good; more than a stack: what is over is lost
+    for (from, to) in [((Holder::Ape, 2), bin), (bin, (Holder::Ape, 2)), ((Holder::Ape, 2), bin)] {
+        go(&mut s, from, to, 1);
+    }
+    let most = ITEMS.stack(stick);
+    (0..2).for_each(|k| s.clients[0].slots[k] = Some(Stack::new(stick, most)));
+    let was = held(&s, stick) - booked(&s, stick);
+    for k in 0..2 {
+        l.send(ToServer::Items { seq: 1, from: (Holder::Ape, k), to: bin, n: most });
+        s.tick();
+    }
+    assert_eq!((s.clients[0].bin, held(&s, stick) - booked(&s, stick)), (Some(Stack::new(stick, most)), was));
+    assert_eq!(s.water_ledger(), water);
+}

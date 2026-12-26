@@ -301,7 +301,7 @@ impl Server {
     /// Whether message m of client i is refused for a body with no ground yet (an edit, dig, bucket, pick-up, strike,
     /// use, items). A refused `seq` gets `Done` false; told once a tick (`told`).
     pub(super) fn refused_on_a_stub(&mut self, i: usize, m: &ToServer, told: &mut bool) -> bool {
-        let world_side = |h: &(Holder, u16)| !matches!(h.0, Holder::Ape | Holder::Grid);
+        let world_side = |h: &(Holder, u16)| !matches!(h.0, Holder::Ape | Holder::Grid | Holder::Bin);
         let seq = match m {
             ToServer::Edit { seq, .. } | ToServer::Bucket { seq, .. } | ToServer::Take { seq, .. } => Some(*seq),
             ToServer::Items { seq, from, to, .. } if world_side(from) || world_side(to) => Some(*seq),
@@ -315,7 +315,7 @@ impl Server {
         let c = &mut self.clients[i];
         if let Some(seq) = seq {
             c.done.push((seq, false));
-            c.inv_dirty = true;
+            (c.inv_dirty, c.bin_told) = (true, None);
         }
         if !std::mem::replace(told, true) {
             c.tell(Notice::new(Tone::Care, "world", format!("{} is still being made", self.world.bodies[b].name), "You cannot build there yet"));

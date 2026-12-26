@@ -567,6 +567,8 @@ pub enum ToClient {
     Stores(crate::stores::Told),
     /// What this player did in this world ([draft], `tally`), as asked.
     Tally(crate::tally::Tally),
+    /// What lies in this player's bin ([draft], `Holder::Bin`), as it changes.
+    Bin(crate::items::Slot),
     /// The world's own rules (`rules`): on join and as they change.
     Rules(crate::rules::Rules),
     /// The upgrades this player made for itself (`boosts`): once it has its name, and as they change.
@@ -899,6 +901,7 @@ pub fn fits(world: &crate::world::World, m: &ToClient) -> bool {
         ToClient::Danger(d) => d.as_ref().is_none_or(|d| d.fits()),
         ToClient::Spectator(_) | ToClient::Near(_) | ToClient::Looks(_) | ToClient::Seat(_) | ToClient::Helm(_) | ToClient::LiftOff(_) | ToClient::Ways(_) | ToClient::Airship { .. } | ToClient::Burns(_) => true,
         ToClient::Signal(t) => ok(&t.at) && t.full.is_finite() && t.set.goods.iter().map(|g| g.0).chain(t.has.iter().copied()).all(|i| crate::items::ITEMS.known(i)),
+        ToClient::Bin(s) => s.is_none_or(|s| crate::items::ITEMS.known(s.item)),
         ToClient::Held(v) => v.iter().all(|h| ok(&h.0)),
         ToClient::Stores(t) => t.fits(world.bodies.len()) && !matches!(t, crate::stores::Told::Found(f) if !f.spots.iter().all(|s| ok(&s.0))),
         ToClient::Boosts(b) => b.fits(),

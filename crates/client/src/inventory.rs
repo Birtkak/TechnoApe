@@ -227,7 +227,11 @@ const APE_W: f32 = 2.0 * (SIZE + GAP) + 100.0;
 const APE_H: f32 = 4.0 * (SIZE + GAP) - GAP;
 /// The hints' text size, and each screen's (short enough to fit its window).
 const HINT_PX: f32 = hud::SMALL;
-const HINT_SURVIVAL: &str = "Click: lift, put, swap   Right: half, put one   Shift: across (held: every slot passed)   Wheel: one across   Q: drop";
+const HINT_SURVIVAL: &str = "Click: lift, put, swap   Right: half, put one   Shift: across (held: every slot passed)   Wheel: one across   Q: drop   Del: bin";
+/// Over the empty bin.
+const BIN_SAYS: &str = "Bin: throw a stack away";
+/// Over what lies in it.
+const BIN_HOLDS: &str = "Gone when something else goes in";
 const HINT_BLOCK: &str = "Click: lift, put  Right: half, put one  Shift: across  Wheel: one across";
 /// The crafting grid's room with its arrow and output: the workbench's 3 x 3 (also a furnace's top part's
 /// width), the inventory's 2 x 2.
@@ -747,6 +751,8 @@ pub(crate) fn layout(lw: f32, lh: f32, screen: Screen, (grid, scroll): (&[u16], 
                 l.spots.push((Holder::Ape, (items::CRAFT_AT + k) as u16, [cx + (n % 2) as f32 * step, l.craft[1] + (n / 2) as f32 * step, SIZE, SIZE]));
             }
             l.out = [cx + 2.0 * step - GAP + 34.0, l.craft[1] + (l.craft[3] - SIZE) / 2.0, SIZE, SIZE];
+            // the bin in the corner under the output, level with the hotbar
+            l.spots.push((Holder::Bin, 0, [l.out[0], hot_y, SIZE, SIZE]));
         }
         _ => {
             top(screen, x0 + ((wide - tw) / 2.0).floor(), ct + INSET_PAD, &mut l);
@@ -1212,6 +1218,7 @@ fn the_screens_put_every_slot_apart_and_inside_the_panel() {
             assert_eq!(l.ape[2] > 0.0, matches!(screen, Screen::Inventory | Screen::Creative), "{at}: the ape");
             let clothes: Vec<[f32; 4]> = l.spots.iter().filter(|s| s.0 == Holder::Ape && items::worn_slots().contains(&(s.1 as usize))).map(|s| s.2).collect();
             assert_eq!(has(&|s| (s.0, s.1 as usize) == (Holder::Ape, items::OFFHAND)), matches!(screen, Screen::Inventory | Screen::Creative), "{at}: the offhand (ADR 0321)");
+            assert_eq!(has(&|s| s.0 == Holder::Bin), screen == Screen::Inventory, "{at}: the bin");
             assert_eq!(clothes.len(), if matches!(screen, Screen::Inventory | Screen::Creative) { items::WEAR.len() } else { 0 }, "{at}: the clothes slots");
             if let Some(&(_, _, wb)) = l.spots.iter().find(|s| (s.0, s.1 as usize) == (Holder::Ape, items::WORN)) {
                 // round the ape (ADR 0479, 0481): every worn slot inside its box, in a column at either side, the figure's middle clear; the
@@ -1234,7 +1241,7 @@ fn the_screens_put_every_slot_apart_and_inside_the_panel() {
             };
             let want = match screen {
                 Screen::Creative => grid.len().min(GRID_ROWS * COLS) + 9 + 2 + items::WEAR.len() + (open - items::ROWS_AT),
-                Screen::Inventory => 9 + 1 + (open - items::ROWS_AT) + pile.map_or(0, |_| 4) + cells + items::WEAR.len() + 1,
+                Screen::Inventory => 9 + 1 + (open - items::ROWS_AT) + pile.map_or(0, |_| 4) + cells + items::WEAR.len() + 1 + 1,
                 _ => 9 + (open - items::ROWS_AT) + cells,
             };
             assert_eq!(l.spots.len(), want, "{at}");
@@ -2305,7 +2312,7 @@ fn a_shift_click_sends_logs_to_char_once_the_fire_has_fuel() {
 /// where it lies until it is put down (the ape's own slots, a pile, no room).
 fn rests(h: Holder, i: u16, inv: &[Slot]) -> Option<usize> {
     let station = match h {
-        Holder::Furnace(_) | Holder::Chest(_) => true,
+        Holder::Furnace(_) | Holder::Chest(_) | Holder::Bin => true,
         Holder::Ape => (items::CRAFT_AT..items::CRAFT_AT + items::CRAFT).contains(&(i as usize)),
         _ => false,
     };
@@ -2548,6 +2555,19 @@ impl App {
         }
     }
 
+    /// Delete over a slot of the inventory: its stack into the bin.
+    pub(crate) fn bin_key(&mut self) {
+        let l = self.inv_layout();
+        let p = self.inv_pointer(&l);
+        if self.lifted.is_some() || self.inv_drag.is_some() || self.recipe_view.open || !l.spots.iter().any(|s| s.0 == Holder::Bin) {
+            return;
+        }
+        let Some(&(h, i, _)) = l.spots.iter().find(|s| inside(s.2, p) && s.0 != Holder::Bin) else { return };
+        if let Some(st) = self.slot_at(h, i) {
+            self.put_items((h, i), (Holder::Bin, 0), st.n);
+        }
+    }
+
     /// A hotbar key over a slot (the developer, 2026-11-30): the slot under the pointer and hotbar slot `k` swap
     /// (one empty: the other's stack moves over; the same item: as much as fits goes onto the hotbar's). Not
     /// with a stack lifted, nor over creative's grid or under the recipe window.
@@ -2563,6 +2583,8 @@ impl App {
             return;
         }
         match (self.slot_at(h, i), self.inv[k]) {
+            // (nothing goes into the bin by it: it only gives back)
+            (st, had) if h == Holder::Bin && (st.is_none() || had.is_some()) => {}
             (Some(st), _) => self.put_items((h, i), hot, st.n),
             (None, Some(st)) => self.put_items(hot, (h, i), st.n),
             (None, None) => {}
@@ -2602,14 +2624,15 @@ impl App {
             return false;
         }
         let Some(&(h, i, _)) = l.spots.iter().find(|s| inside(s.2, p)) else { return false };
-        let Some(st) = self.slot_at(h, i) else { return true };
+        // (a wheel turned a notch too far throws nothing away)
+        let Some(st) = self.slot_at(h, i).filter(|_| h != Holder::Bin || d > 0) else { return true };
         if d > 0 {
             if let Some(to) = self.across(h, i, Stack { n: 1, ..st }) {
                 self.put_items((h, i), to, 1);
             }
             return true;
         }
-        let own = |fh: Holder, fi: u16| fh != Holder::Ape || fi as usize >= CRAFT_AT || items::usable(&self.inv).any(|k| k == fi as usize);
+        let own = |fh: Holder, fi: u16| !matches!(fh, Holder::Ape | Holder::Bin) || fh == Holder::Ape && (fi as usize >= CRAFT_AT || items::usable(&self.inv).any(|k| k == fi as usize));
         let from = l.spots.iter().map(|s| (s.0, s.1)).filter(|&s| s != (h, i) && own(s.0, s.1)).find(|&(fh, fi)| {
             self.slot_at(fh, fi).is_some_and(|t| t.item == st.item && t.payload == st.payload && wheel_pulls((fh, fi), self.across(fh, fi, t), (h, i)))
         });
@@ -2637,7 +2660,8 @@ impl App {
         let Some(&(h, i, _)) = l.spots.iter().find(|s| inside(s.2, p)) else { return };
         // (Mouse Tweaks' right drag: a slot gone over again gets one more)
         let new = if *right { over.last() != Some(&(h, i)) } else { !over.contains(&(h, i)) };
-        if h != Holder::Grid && (h, i) != (fh, fi) && new {
+        // (nor into the bin: a sweep over it would throw things away)
+        if !matches!(h, Holder::Grid | Holder::Bin) && (h, i) != (fh, fi) && new {
             self.inv_drag.as_mut().unwrap().1.push((h, i));
         }
     }
@@ -2939,6 +2963,8 @@ impl App {
             Holder::Pile(b) => self.piles.get(&b).and_then(|p| p.get(i as usize).copied().flatten()),
             Holder::Grid => Some(Stack::new(i, ITEMS.stack(i))),
             Holder::Ground => None,
+            Holder::Bin if i == 0 => self.bin,
+            Holder::Bin => None,
             Holder::Furnace(b) => self.furnace.as_ref().filter(|f| f.0 == b).and_then(|f| f.1.slots.get(i as usize).copied().flatten()),
             Holder::Chest(b) => self.chest.as_ref().filter(|c| c.0 == b).and_then(|c| c.1.get(i as usize).copied().flatten()),
         }
@@ -3140,6 +3166,13 @@ impl App {
                     self.lifted = None;
                     return;
                 }
+                // the bin: gone there at once, a right click one
+                if h == Holder::Bin {
+                    let k = if right { 1 } else { n };
+                    self.put_items((fh, fi), (h, i), k);
+                    self.lifted = (n > k).then_some((fh, fi, n - k));
+                    return;
+                }
                 // a double-click on a crafting cell, whose stack the first click took into the pack: put back, the others gathered
                 if h == Holder::Ape && !right && self.lift_at.take().is_some_and(|(lh, li, t)| (lh, li) == (h, i) && t.elapsed().as_secs_f32() < DOUBLE_S) {
                     self.put_items((fh, fi), (h, i), n);
@@ -3308,7 +3341,7 @@ impl App {
         self.items_pending.push(seq);
         self.link.send(ToServer::Items { seq, from, to, n });
         self.audio.play(if to.0 == Holder::Ground { "drop.toss" } else { "ui.tick" }, None, 1.0, 1.0, false);
-        let mut s = self.inv.clone();
+        let (mut s, mut bin) = (self.inv.clone(), self.bin);
         let (fi, ti) = (from.1 as usize, to.1 as usize);
         let ok = match (from.0, to.0) {
             (Holder::Ape, Holder::Ape) => items::shift(&mut s, fi, None, ti, n),
@@ -3321,8 +3354,18 @@ impl App {
                 }
                 items::rule(&mut Some(Stack::new(from.1, ITEMS.stack(from.1))), &mut s[ti], n)
             }
-            (Holder::Ape, Holder::Grid | Holder::Ground) => match s.get_mut(fi) {
-                Some(Some(st)) if n <= st.n => {
+            (Holder::Bin, Holder::Ape) if s.get(ti).is_some_and(|t| t.is_none()) => {
+                let mut b = [bin];
+                let ok = items::shift(&mut b, fi, Some(&mut s), ti, n);
+                bin = b[0];
+                ok
+            }
+            (Holder::Ape, Holder::Grid | Holder::Ground | Holder::Bin) => match s.get_mut(fi) {
+                Some(Some(st)) if n <= st.n && !items::fixed(Some(*st)) => {
+                    if to.0 == Holder::Bin {
+                        let had = bin.filter(|b| b.item == st.item && b.payload == st.payload).map_or(0, |b| b.n);
+                        bin = Some(Stack { n: (had + n).min(ITEMS.stack(st.item)), ..*st });
+                    }
                     st.n -= n;
                     if st.n == 0 {
                         s[fi] = None;
@@ -3334,7 +3377,7 @@ impl App {
             _ => false,
         };
         if ok && items::ape_fits(&s) {
-            self.inv = s;
+            (self.inv, self.bin) = (s, bin);
         }
     }
 
@@ -3512,6 +3555,10 @@ impl App {
         if let Some(&(_, _, ob)) = l.spots.iter().find(|s| (s.0, s.1 as usize) == (Holder::Ape, items::OFFHAND)) {
             head_icon(p, ob[0], ob[1], HAND);
         }
+        // (over the bin too: with something in it, it looks like any slot)
+        if let Some(&(_, _, bb)) = l.spots.iter().find(|s| s.0 == Holder::Bin) {
+            head_icon(p, bb[0], bb[1], BIN);
+        }
         // the player drone worked through: it, its name and its pack's slot, no body with clothes, warmth and hunger
         if let Some(w) = self.avatar.as_ref().filter(|_| l.ape[2] > 0.0) {
             self.drone_draw(p, l, season);
@@ -3595,6 +3642,12 @@ impl App {
             if let Some(k) = (h == Holder::Ape && self.slot_at(h, i).is_none()).then(|| worn_icon(i as usize)).flatten() {
                 pictogram(p, b, k);
             }
+            if h == Holder::Bin && self.slot_at(h, i).is_none() && lit && self.lifted.is_none() {
+                let w = hud::text_width(BIN_SAYS) + 12.0;
+                let at = [b[0] + b[2] - w, b[1] - 48.0];
+                hud::cut(p, at[0], at[1], w, 20.0, [0.03, 0.05, 0.08, 0.96]);
+                p.text_px(at[0] + 6.0, at[1] + 6.0, BIN_SAYS, [0.62, 0.72, 0.82, 0.95], HINT_PX);
+            }
             let mut st = self.slot_at(h, i);
             if let (Some((fh, fi, n)), Some(s)) = (self.lifted, st.as_mut()) {
                 if (fh, fi) == (h, i) && h != Holder::Grid {
@@ -3664,6 +3717,7 @@ impl App {
                 (g, j) => g.or(j),
             };
             let more = tip(h, s);
+            let binned = (h == Holder::Bin).then_some(BIN_HOLDS);
             // (beside those that dig now: a drill without steam or charge is a bare hand)
             let digs = tool_says(s, (0..self.inv.len()).filter(|k| items::tool_at(&self.inv, *k).is_some()).filter_map(|k| self.inv[k].as_ref()));
             let stored = self.stores_on() && l.list.iter().any(|v| inside(v.1, pointer));
@@ -3678,7 +3732,7 @@ impl App {
                 (true, false) => HintOf::Unmade,
             }).map(click_hint);
             // the row's own lines (its `tip`, each in its colour), then what the slot says, then the click after a gap
-            let lines: Vec<([f32; 4], &str)> = ITEMS.tip(s.item).iter().map(|t| items::tip_line(t)).map(|(c, t)| ([c[0], c[1], c[2], 1.0], t)).chain(digs.iter().map(|(good, t)| (if *good { BETTER } else { dim }, t.as_str()))).chain(kept.as_deref().map(|m| (dim, m))).chain(said.map(|m| ([1.0, 0.72, 0.30, 1.0], m))).chain(more.as_deref().map(|m| (wear_colour(s).unwrap_or(dim), m))).chain(guide.as_deref().map(|g| ([1.0, 0.82, 0.35, 1.0], g))).collect();
+            let lines: Vec<([f32; 4], &str)> = ITEMS.tip(s.item).iter().map(|t| items::tip_line(t)).map(|(c, t)| ([c[0], c[1], c[2], 1.0], t)).chain(digs.iter().map(|(good, t)| (if *good { BETTER } else { dim }, t.as_str()))).chain(kept.as_deref().map(|m| (dim, m))).chain(said.map(|m| ([1.0, 0.72, 0.30, 1.0], m))).chain(more.as_deref().map(|m| (wear_colour(s).unwrap_or(dim), m))).chain(guide.as_deref().map(|g| ([1.0, 0.82, 0.35, 1.0], g))).chain(binned.map(|t| ([1.0, 0.72, 0.3, 1.0], t))).collect();
             const HINT_GAP: f32 = 6.0;
             // (a letter is 16 high: closer lines touched)
             const ROW: f32 = 20.0;
@@ -4733,6 +4787,7 @@ pub(crate) fn inv_key_acts(code: winit::keyboard::KeyCode, text: Option<&str>, f
         K::Escape => act("esc"),
         K::Backspace if focused => act("back"),
         K::Backspace if window => act("viewback"),
+        K::Delete if !focused && !window && !repeat => act("bin"),
         // (held, a key only types on: its own key would shut the screen it just opened)
         _ if repeat && !(focused && typed.is_some()) => Vec::new(),
         // its key closes it, unless it types a letter into the focused search
@@ -4763,6 +4818,8 @@ fn the_search_takes_the_keys_only_while_focused_and_r_u_a_act_otherwise() {
     use winit::keyboard::KeyCode as K;
     // creative's search tab or survival's list alike: unfocused, R, U and A act over the hovered item
     assert_eq!(inv_key_acts(K::KeyR, Some("r"), false, false, false, &[Act::Recipes]), ["recipes"]);
+    assert_eq!(inv_key_acts(K::Delete, None, false, false, false, &[]), ["bin"]);
+    assert!(inv_key_acts(K::Delete, None, true, false, false, &[]).is_empty() && inv_key_acts(K::Delete, None, false, false, true, &[]).is_empty(), "not while one types, nor held");
     assert_eq!(inv_key_acts(K::KeyU, Some("u"), false, true, false, &[Act::Uses]), ["uses"]);
     assert_eq!(inv_key_acts(K::KeyA, Some("a"), false, false, false, &[Act::Left, Act::Favourite]), ["favourite"]);
     assert_eq!(inv_key_acts(K::KeyS, Some("s"), false, false, false, &[Act::Back, Act::Sort]), ["sort"]);
@@ -4894,12 +4951,13 @@ const GROUND: usize = 15;
 const CRAFTING: usize = 16;
 const MOUSE: usize = 17;
 const PACK: usize = 8;
+const BIN: usize = 18;
 const SHIRT: usize = 1;
 const PLATE: usize = 4;
 
 /// Outline `k`, ten by nine cells of `cell` pixels, its top left at (x, y), in `c`.
 fn glyph(p: &mut hud::Paint, x: f32, y: f32, k: usize, c: [f32; 4], cell: f32) {
-    const ICONS: [[&str; 9]; 18] = [
+    const ICONS: [[&str; 9]; 19] = [
         ["..........", "...####...", "..######..", "..######..", ".########.", "##########", "..........", "..........", ".........."],
         ["...#..#...", ".###..###.", "##########", "##.####.##", "#..####..#", "...####...", "...####...", "...####...", ".........."],
         ["..######..", "..######..", "..##..##..", "..##..##..", "..##..##..", "..##..##..", "..##..##..", ".###..###.", ".........."],
@@ -4918,6 +4976,7 @@ fn glyph(p: &mut hud::Paint, x: f32, y: f32, k: usize, c: [f32; 4], cell: f32) {
         ["..........", "....##....", "...####...", "..##.###..", ".########.", "##########", "..........", "##########", ".........."],
         ["####.####.", "#..#.#..#.", "#..#.#..#.", "####.####.", "..........", "####.####.", "#..#.#..#.", "#..#.#..#.", "####.####."],
         ["..######..", ".#..#...#.", ".#..#...#.", ".########.", ".#......#.", ".#......#.", ".#......#.", "..######..", ".........."],
+        ["...####...", "##########", "..........", ".########.", ".#.#..#.#.", ".#.#..#.#.", ".#.#..#.#.", ".#.#..#.#.", ".########."],
     ];
     for (j, row) in ICONS[k].iter().enumerate() {
         for (i, _) in row.chars().enumerate().filter(|(_, ch)| *ch == '#') {

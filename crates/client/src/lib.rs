@@ -1422,6 +1422,7 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, mut window: O
         recipe_view: Default::default(),
         favs,
         locks,
+        bin: None,
         favs_unknown,
         favs_file,
         pins,

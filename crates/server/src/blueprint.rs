@@ -670,7 +670,7 @@ impl Server {
         } else if n == 0 {
             self.plan_says(i, "It stands there already", "");
         } else {
-            self.plan_done(i, &format!("{n} blocks {what}"), &line);
+            self.plan_done(i, &format!("{n} block{} {what}", if n == 1 { "" } else { "s" }), &line);
         }
         self.keep_act(self.clients[i].player.id, d.before);
     }
