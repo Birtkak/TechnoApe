@@ -1543,8 +1543,9 @@ impl Server {
         let not = match self.to_body(s, body, 0, None, false) {
             // (from another world every place there is as far, `throw_cost`: any of them stands for one's base)
             Ok(p) if p.to == Some(0) => {
-                let but = if self.to_body(s, body, 0, Some(DVec3::Z), false).is_ok() { "" } else { ", but not to a place you pick there" };
-                return Some(Check::new("Way home", Go::Go, format!("enough fuel to fly to {home}{but}")));
+                // (a pilot reads only what is not all right)
+                let (go, but) = if self.to_body(s, body, 0, Some(DVec3::Z), false).is_ok() { (Go::Go, "") } else { (Go::Care, ", but not to a place you pick there") };
+                return Some(Check::new("Way home", go, format!("enough fuel to fly to {home}{but}")));
             }
             Ok(_) => return Some(Check::new("Way home", Go::Go, format!("enough fuel to fly to {home}, with a stop at the station"))),
             Err(not) => not,
@@ -1954,6 +1955,7 @@ impl Server {
         // (a carried ship after the one that carries it: it stands where that one is now)
         self.ships.sort_by_key(|s| s.aboard.is_some());
         self.loose_berths();
+        self.stow();
         // (who floated into a ship is aboard it from here on, before any ship moves: moved with it once)
         for c in self.clients.iter_mut().filter(|c| c.phys.beside.is_some()) {
             if let Some(d) = self.world.rigid.deck(c.phys.pos).map(|b| b.id) {
@@ -2109,6 +2111,7 @@ impl Server {
             self.tell_helm(k);
             k += 1;
         }
+        self.carry_stowed();
         self.gaze_ahead();
         self.tell_burns();
     }
@@ -3004,6 +3007,14 @@ impl Server {
                 self.stand_by(i, self.world.block_centre(b));
             }
         }
+        // what lay loose in it lies in the same cell (by the grid: its columns are not a metre wide everywhere)
+        let turn = rot * DQuat::from_rotation_z(quarter as f64 * std::f64::consts::FRAC_PI_2);
+        let spots: HashMap<IVec3, DVec3> = self.stowed.iter().filter(|t| t.ship == s.body).map(|t| t.at.floor().as_ivec3()).filter_map(|c| Some((c, self.world.block_centre(step(&self.world, helm, across(c - s.helm))?)))).collect();
+        let mid = self.world.block_centre(helm);
+        self.unstow(s.body, DVec3::ZERO, |l| {
+            let c = l.floor();
+            spots.get(&c.as_ivec3()).map_or(mid, |m| *m + turn * (l - c - 0.5))
+        });
         // the rovers lashed down in it stand where they stood
         let (mid, q) = (self.world.block_centre(helm), rot * DQuat::from_rotation_z(quarter as f64 * std::f64::consts::FRAC_PI_2));
         self.unload_rovers(s.body, |l| mid + q * (l - (s.helm.as_dvec3() + 0.5)), q);

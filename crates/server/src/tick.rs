@@ -611,6 +611,9 @@ impl Server {
                         // (on a world whose ground is not in yet it cannot be looked at: kept for the next time)
                         let away = claimed.filter(|b| !self.world.loaded(b.body as usize) && !self.loads.failed.contains(&(b.body as usize)));
                         let home = claimed.filter(|b| away.is_none() && vitals::sleeping_place(&self.world, *b));
+                        // (a bed whose room lost its air would only kill it again and again: it stays home, for when it is mended)
+                        let (deadly, kept) = home.map_or((false, false), |b| self.bed_air(b));
+                        let (airless, home) = if deadly && !kept { (home, None) } else { (None, home) };
                         {
                             let p = match home { Some(b) => vitals::wake_at(&self.world, b), None => self.wake_point(&mut changed) };
                             // what it carried stays where it died, marked until the pile is empty (ADR 0047, 0074,
@@ -638,6 +641,11 @@ impl Server {
                             }
                             self.clients[i].inv_dirty = true;
                             let why = match (away, home) {
+                                _ if airless.is_some() => {
+                                    let on = airless.map_or("", |b| self.world.bodies[b.body as usize].name.as_str());
+                                    Some(("You woke at the start", format!("There is no air to breathe at your bed on {on}. It stays your home.")))
+                                }
+                                (_, Some(_)) if deadly => Some(("You have no suit on", "There is no air to breathe outside. Put on another suit before you fetch your things.".into())),
                                 (Some(b), _) => Some(("You woke at the start", format!("Your bed on {} was still loading. It stays your home.", self.world.bodies[b.body as usize].name))),
                                 (_, None) if claimed.is_some() => Some(("You could not wake at your bed", "It is gone, blocked or unlit. Use a bed to set a new home.".into())),
                                 _ => None,
@@ -645,7 +653,7 @@ impl Server {
                             if let Some((title, todo)) = why {
                                 self.clients[i].tell(Notice::new(Tone::Info, "home", title, todo));
                             }
-                            self.clients[i].marks.home = home.or(away);
+                            self.clients[i].marks.home = home.or(away).or(airless);
                             self.put(i, p, DVec3::X);
                             self.clients[i].vitals = Vitals::default();
                             self.clients[i].breath = vitals::Breath::default();
@@ -929,7 +937,8 @@ impl Server {
         lap.mark("burn_meteors");
         let mut rigid = std::mem::take(&mut self.world.rigid);
         let (flying, balloons, mills, ships) = (&self.flying, &self.balloons, &self.mills, &self.ships);
-        let aloft: Vec<_> = rigid.list.extract_if(.., |b| flying.iter().any(|f| f.0 == b.id) || balloons.iter().any(|f| f.body == b.id) || mills.iter().any(|m| m.body == b.id) || self.is_rocket(b.id) || ships.iter().any(|s| s.body == b.id) || self.is_yard(b.id)).collect();
+        let stowed: HashSet<u32> = self.stowed.iter().map(|t| t.stack).collect();
+        let aloft: Vec<_> = rigid.list.extract_if(.., |b| flying.iter().any(|f| f.0 == b.id) || balloons.iter().any(|f| f.body == b.id) || mills.iter().any(|m| m.body == b.id) || self.is_rocket(b.id) || ships.iter().any(|s| s.body == b.id) || self.is_yard(b.id) || stowed.contains(&b.id)).collect();
         for (b, _) in &changed {
             rigid.wake_near(&self.world, *b);
         }

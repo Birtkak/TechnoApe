@@ -147,7 +147,7 @@ impl Server {
     }
 
     /// What the machine `m` at `k` makes: its chosen recipe, else what it made last.
-    fn makes_now(&self, k: PileKey, m: u16) -> &[u16] {
+    pub(super) fn makes_now(&self, k: PileKey, m: u16) -> &[u16] {
         let chosen = RECIPES.furnace(m).filter(|d| d.assembles).and_then(|_| self.furnaces.get(&k)?.choice.as_ref()).and_then(|c| RECIPES.assembly.get(c)?.first());
         match chosen {
             Some(w) => std::slice::from_ref(&w.out.0),

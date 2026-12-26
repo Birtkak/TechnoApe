@@ -6,7 +6,7 @@ fn told(l: &Link<ToServer, ToClient>) -> Told {
 }
 
 /// The chests of the player's world counted together, and one item's chests, the nearest first; a sign's text, what a request chest asks for
-/// and what lies on another world are none of them.
+/// and what lies on another world are none of them. A machine that holds some is found with them.
 #[test]
 fn the_stores_are_counted_and_an_item_is_found_the_nearest_first() {
     let (mut s, links) = server_with(1);
@@ -28,15 +28,23 @@ fn the_stores_are_counted_and_an_item_is_found_the_nearest_first() {
     let far = Block { body: 1, face: 0, pos: glam::IVec3::new(4, 4, 40) };
     s.world.set_block(far, BLOCKS.id("chest"));
     s.chests.insert(key(far), full(&[Stack::new(stick, 30)]));
+    // and one stands on a shelf, which has no window
+    s.world.set_block(at(8), BLOCKS.id("wall shelf"));
+    s.chests.insert(key(at(8)), vec![Some(Stack::new(stick, 1)), None, None]);
+    // a machine holds some too: found, but not in the list of what the chests hold
+    s.world.set_block(at(6), BLOCKS.id("bloomery"));
+    let mut fire = engine::furnace::Furnace::default();
+    fire.slots[0] = Some(Stack::new(stick, 6));
+    s.furnaces.insert(key(at(6)), fire);
     l.send(ToServer::Stores(None));
     (0..5).for_each(|_| s.tick());
     let all = told(l);
-    assert_eq!(all, Told::All { body: feet.body, items: vec![(stick, 11), (flint, 9)] });
+    assert_eq!(all, Told::All { body: feet.body, items: vec![(stick, 12), (flint, 9)] });
     assert!(engine::net::fits(&s.world, &ToClient::Stores(all)));
     l.send(ToServer::Stores(Some(stick)));
     (0..5).for_each(|_| s.tick());
     let found = told(l);
-    assert_eq!(found, Told::Found(Found { item: stick, spots: vec![(at(3), 4), (at(9), 7)], chests: 2, n: 11, away: vec![(1, 30)], aboard: 0 }));
+    assert_eq!(found, Told::Found(Found { item: stick, spots: vec![(at(3), 4), (at(6), 6), (at(8), 1), (at(9), 7)], chests: 4, n: 18, away: vec![(1, 30)], aboard: 0 }));
     assert!(engine::net::fits(&s.world, &ToClient::Stores(found)));
     // an item there is not: no answer, and no harm
     drain(l);

@@ -115,6 +115,23 @@ impl Server {
         Outside { harms, pa, felt: felt.temp, pull: self.world.gravity(p).length() / g }
     }
 
+    /// Whether the open air over `bed` kills who wakes there with nothing on, and whether a room, a ship or a station keeps better air round it.
+    pub(super) fn bed_air(&self, bed: Block) -> (bool, bool) {
+        // (by the free cell over it: deep in a small world the cells are thin, and the eyes of who stands on it touch the roof)
+        let over = Block { pos: bed.pos + glam::IVec3::Z, ..bed };
+        let eye = self.world.block_centre(over);
+        let kept = self.world.rooms.contains(&over) || self.room_waits(over) || self.ship_air(eye) || self.yard_air(eye) || self.in_station(eye).is_some_and(|s| s.0);
+        (self.outside(eye).harms.iter().any(|h| h.1 == Level::Deadly), kept)
+    }
+
+    /// What one is told who makes `bed` its home.
+    pub(super) fn home_line(&self, bed: Block) -> &'static str {
+        match self.bed_air(bed) {
+            (true, false) => "This is your home now, but there is no air to breathe: you wake here only once a room keeps some",
+            _ => "This is your home now: you wake here if you die",
+        }
+    }
+
     /// Whether nobody of this world has been at body `b` yet, on its `ground` or no nearer than round it: no ship was noted there, and no journal, here or away, knows
     /// it (worlds of before the note).
     pub(super) fn untrodden(&self, b: usize, ground: bool) -> bool {

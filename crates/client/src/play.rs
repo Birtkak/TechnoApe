@@ -232,7 +232,8 @@ pub(crate) fn looked(w: &World, look: edit::Look, live: Option<f64>) -> Looked {
             // tip are the item's, not the aim's; its heat only when it is hot to the touch
             // (what it needs first, before any number: why it stands still, as the server told it; an unfinished one wants its blocks first)
             let needs = w.told_needs.filter(|n| n.0 == look_cell(look) && wants.is_empty()).map_or(String::new(), |(_, why, item)| {
-                why.needs((item != 0).then(|| engine::items::ITEMS.name(item))) + ", "
+                let needs = if why == engine::factory::Why::NoSun { engine::power::no_sun(w, b) } else { why.needs((item != 0).then(|| engine::items::ITEMS.name(item))) };
+                needs + ", "
             });
             let mut note = format!("{wants}{needs}{power}{wire}{steam}{risk}{water}");
             // (a machine's reading, [draft]: its casing's heat and how it slows it, its vacuum, a chip fab's air)
@@ -4321,7 +4322,7 @@ impl App {
                     }
                     (self.ground_label.0, self.ground_label.1) = (col, name);
                 }
-                if let Some(n) = self.vent_ground().or_else(|| self.flood_ground().map(Into::into)) {
+                if let Some(n) = self.vent_ground().or_else(|| self.flood_ground()).or_else(|| self.geyser_ground()) {
                     hud::ground_tag(&mut paint, &n, 1.0);
                 } else if let Some(n) = self.ground_label.1 {
                     let since = self.ground_label.2.elapsed().as_secs_f32();
@@ -4366,6 +4367,7 @@ impl App {
             crate::rovers::draw(self, &mut paint);
             crate::strikes::draw(self, &mut under.marks, &vp, eye);
             crate::signals::draw(self, &mut under.marks, &vp, eye);
+            crate::stores::draw(self, &mut under.marks, &vp, eye);
             self.signs(&mut under.world, &vp, eye);
             // 4. the nearest sixteen are drawn: more would crowd the view and the HUD's room for rectangles
             let mut here = here;
