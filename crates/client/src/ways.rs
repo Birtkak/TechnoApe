@@ -273,8 +273,9 @@ pub(crate) fn under(p: &mut Paint, line: &str, y: f32) {
     p.text(x + 14.0, y + 6.0, line, GREY);
 }
 
-/// What an airship does, the one thing its pilot has to know now and whether that is a warning, `jump`, `sink` and `out` its keys' names.
-fn afloat(h: &Helm, b: &Reading, [jump, sink, out]: [&str; 3]) -> (&'static str, String, [f32; 4]) {
+/// What an airship does, the one thing its pilot has to know now and whether that is a warning; "" with nothing the matter (its keys
+/// stand at the left, `modes`), `jump` the name of the key that climbs.
+fn afloat(h: &Helm, b: &Reading, jump: &str) -> (&'static str, String, [f32; 4]) {
     let up = b.ground > 1.0;
     let state = match h.climb {
         _ if h.landing => "Coming down",
@@ -297,24 +298,22 @@ fn afloat(h: &Helm, b: &Reading, [jump, sink, out]: [&str; 3]) -> (&'static str,
         ("The bag has holes: it burns more to stay up".into(), AMBER)
     } else if b.props > 0 && b.turned == 0 {
         ("Nothing turns the propellers: fuel for the engine, or charge".into(), AMBER)
-    } else if b.props == 0 {
-        (format!("{jump} climbs, {sink} sinks, {out} gets out. It goes with the wind"), GREY)
     } else {
-        (format!("{jump} climbs, {sink} sinks, walk keys push and turn, {out} gets out"), GREY)
+        (String::new(), GREY)
     };
     (state, line, colour)
 }
 
 /// An airship pilot's strip (ADR 0612): what it does, how high and fast, how full its bag is of what lifts it and how long its fuel lasts.
-pub(crate) fn float_strip(p: &mut Paint, h: &Helm, b: &Reading, keys: [&str; 3]) {
-    let (state, line, colour) = afloat(h, b, keys);
+pub(crate) fn float_strip(p: &mut Paint, h: &Helm, b: &Reading, jump: &str) {
+    let (state, line, colour) = afloat(h, b, jump);
     let right = format!("{:.0} m over the ground  {:.0} m/s", b.ground.max(0.0), h.speed);
     let left = b.left.map_or(String::new(), |l| if l >= 5940.0 { "fuel for hours".into() } else { format!("fuel for {}", clock(l)) });
     let w = (hud::text_width(state) + hud::text_width(&right) + 60.0).max(hud::text_width(&line) + 28.0).max(STRIP_W).min(p.w - 8.0);
     let (x, y) = (((p.w - w) / 2.0).round(), STRIP_Y);
     // (a small screen takes the advice in two lines)
-    let lines = hud::wrap(&line, ((w - 28.0) / hud::text_width("m")) as usize);
-    hud::glass(p, x, y, w, LINE * (1 + lines.len()) as f32 + 30.0);
+    let lines = if line.is_empty() { Vec::new() } else { hud::wrap(&line, ((w - 28.0) / hud::text_width("m")) as usize) };
+    hud::glass(p, x, y, w, LINE * (1 + lines.len()) as f32 + if lines.is_empty() { LINE + 12.0 } else { 30.0 });
     p.text(x + 14.0, y + 8.0, state, WHITE);
     p.text(x + w - 14.0 - hud::text_width(&right), y + 8.0, &right, CYAN);
     let word = if b.hydrogen { "Hydrogen " } else { "Hot air " };
@@ -361,7 +360,7 @@ impl App {
         let name = |b: usize| self.world.rows.get(b).map_or("?".to_string(), |r| r.name.clone());
         let key = |k: &str| crate::guide::keyed(k, &self.settings);
         if let Some(b) = &h.bag {
-            return float_strip(p, h, b, [&key("{jump}"), &key("{sprint}"), &key("{down}")]);
+            return float_strip(p, h, b, &key("{jump}"));
         }
         strip(p, &self.landing.over_ground(h), &name(self.world.near(self.me.pos)), |b| name(b as usize), [&key("{map}"), &key("{jump}"), &key("{match_speed}"), &key("{down}"), &key("{manual_flight}")]);
     }
@@ -454,19 +453,20 @@ pub(crate) mod tests {
     #[test]
     fn an_airships_strip_says_what_to_do() {
         let b = Reading { full: 80, hydrogen: false, left: Some(600.0), leaks: false, props: 2, turned: 2, ground: 40.0 };
-        let say = |b: Reading, h: Helm| afloat(&h, &b, ["Space", "Ctrl", "Shift"]).1;
-        assert!(say(b, helm()).contains("push and turn"));
-        assert!(say(Reading { props: 0, turned: 0, ..b }, helm()).contains("goes with the wind"));
+        let say = |b: Reading, h: Helm| afloat(&h, &b, "Space").1;
+        // (nothing the matter: its keys stand at the left, `modes`)
+        assert_eq!(say(b, helm()), "");
+        assert_eq!(say(Reading { props: 0, turned: 0, ..b }, helm()), "");
         assert!(say(Reading { turned: 0, ..b }, helm()).starts_with("Nothing turns"));
         assert!(say(Reading { left: Some(30.0), leaks: true, ..b }, helm()).contains("almost empty"));
         assert!(say(Reading { left: Some(0.0), ground: 0.0, ..b }, helm()).starts_with("The burner is out: put"));
         let warm = |full| say(Reading { full, ground: 0.0, ..b }, Helm { lift: 1.4, ..helm() });
-        assert!(warm(20).contains("heating up") && warm(75).contains("push and turn"), "{} {}", warm(20), warm(75));
-        assert_eq!(afloat(&helm(), &b, ["Space", "Ctrl", "Shift"]).0, "Hanging in the air");
+        assert!(warm(20).contains("heating up") && warm(75).is_empty(), "{} {}", warm(20), warm(75));
+        assert_eq!(afloat(&helm(), &b, "Space").0, "Hanging in the air");
         for (_, _, _, w, h) in crate::ui_fit::ui_sizes() {
             for r in [b, Reading { left: Some(30.0), ground: 300.0, ..b }, Reading { hydrogen: true, left: None, ..b }] {
                 let mut p = Paint::new(w, h);
-                float_strip(&mut p, &Helm { speed: 12.0, ..helm() }, &r, ["Space", "Right Ctrl", "Right Shift"]);
+                float_strip(&mut p, &Helm { speed: 12.0, ..helm() }, &r, "Right Shift");
                 assert!(p.out.iter().all(|r| r.xy.iter().all(|c| (-1.0..=1.0).contains(c)) && (1.0 - r.xy[1]) / 2.0 * h <= 180.0), "{w} x {h}");
             }
         }

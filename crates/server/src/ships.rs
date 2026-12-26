@@ -669,7 +669,7 @@ impl Server {
             s.still = self.dt;
             let body = self.world.rigid.get(s.body).expect("just spawned");
             self.bags.insert(s.body, airships::Aloft::of(body, s.helm, kept));
-            return Ok((k, Some(words)));
+            return Ok((k, words));
         }
         let (craft, kind) = fitted(&blocks)?;
         let creative = self.clients[i].creative;
@@ -3038,7 +3038,7 @@ impl Server {
         let eta = s.cross.map_or(0.0, |c| ((c.all - c.gone) / s.hurts.slow()) as f32);
         let bag = self.bags.get(&s.body).map(|a| {
             let rho = self.air_at(b.pos).map_or(0.0, |a| a.rho);
-            (a.reading(s, rho, self.free_fire(s)), a.rig.lifts(rho, a.rig.heats <= 0.0) / a.rig.kg.max(1.0))
+            (a.reading(s, rho, self.air_burns(self.world.nearest(b.pos)), self.free_fire(s)), a.rig.lifts(rho, a.rig.heats <= 0.0) / a.rig.kg.max(1.0))
         });
         c.link.send(ToClient::Helm(Some(Helm {
             body: s.body,
