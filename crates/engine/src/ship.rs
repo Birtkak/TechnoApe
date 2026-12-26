@@ -36,6 +36,9 @@ pub struct Part {
     /// The seat it is flown from.
     #[serde(default)]
     pub helm: bool,
+    /// A seat that sees all its pilot sees and flies nothing.
+    #[serde(default)]
+    pub mate: bool,
     /// Holds the air for those aboard (life support).
     #[serde(default)]
     pub air: bool,
@@ -162,6 +165,11 @@ pub fn is_loader(m: u16) -> bool {
 
 pub fn is_helm(m: u16) -> bool {
     SHIPS.of(m).is_some_and(|p| p.helm)
+}
+
+/// Whether `m` is a copilot's seat: who sits in it aboard reads the helm (`Helm::mate`), and flies nothing.
+pub fn is_mate(m: u16) -> bool {
+    SHIPS.of(m).is_some_and(|p| p.mate)
 }
 
 /// Whether `m` is a ship's life support: with oxygen tanks in it, it keeps the sealed cabin it stands in fit to breathe.
@@ -900,6 +908,8 @@ pub enum Pad {
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Helm {
     pub body: u32,
+    /// Told to a copilot, whose seat this is: the same to read, nothing to fly.
+    pub mate: bool,
     pub seat: [f64; 3],
     pub fuel: f32,
     pub tank: f32,
