@@ -84,7 +84,7 @@ impl Server {
     pub(super) fn sites(&mut self) {
         let ships = &self.ships;
         self.sites.retain(|body, _| ships.iter().any(|s| s.body == *body && s.aim.is_some()));
-        let n = self.ships.iter().filter(|s| s.aim.is_some()).count();
+        let n = self.ships.iter().filter(|s| s.aim.is_some() && s.goes.is_none()).count();
         for k in 0..self.ships.len() {
             let s = &self.ships[k];
             // (on a cargo run it goes back to its pad, whatever is even beside it)

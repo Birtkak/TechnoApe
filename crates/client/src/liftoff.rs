@@ -44,6 +44,8 @@ pub(crate) struct LiftOff {
     looked: u32,
     /// The ship it is about, and since when it stands there.
     shown: Option<(u32, Shown, Instant)>,
+    /// The ship near by that last lit its engines to fly by itself, and when.
+    quiet: Option<(u32, Instant)>,
     /// How loud the engines of the ships nearby are here, 0 to 1 (`rigid::exhaust`, each frame).
     pub(crate) roar: f32,
     /// How hard the air roars round what comes in fast near by, or round the ship this player is in, 0 to 1 (`entry`, each frame).
@@ -69,6 +71,10 @@ impl LiftOff {
 
     /// How far the engines of ship `body` have come up while the pad still holds it, 0 to 1.
     pub(crate) fn lit(&self, body: u32, now: Instant) -> f32 {
+        if let Some((_, t)) = self.quiet.filter(|q| q.0 == body) {
+            let s = now.saturating_duration_since(t).as_secs_f32();
+            return if s <= LIT_S as f32 + COUNT_S { (s / LIT_S as f32).min(1.0) } else { 0.0 };
+        }
         match &self.shown {
             // (no news of how it ended: out, not lit for ever)
             Some((b, Shown::Count(n), t)) if *b == body && *n <= LIT_S && now.saturating_duration_since(*t).as_secs_f32() <= COUNT_S => {
@@ -104,6 +110,10 @@ impl LiftOff {
             Told::Count { body, left } => {
                 self.shown = Some((body, Shown::Count(left), now));
                 Some(("count.tick", if left <= LIT_S { 1.5 } else { 1.0 }))
+            }
+            Told::Lit { body } => {
+                self.quiet = Some((body, now));
+                None
             }
             Told::Stopped { body, why } => {
                 // (a lift-off refused before any count: what is in the way, not that a count stopped)
@@ -343,7 +353,7 @@ pub(crate) fn shake(loud: f32, t: f64) -> [f64; 2] {
 impl App {
     pub(crate) fn told_liftoff(&mut self, t: Told) {
         // (its engines catch as the last seconds begin)
-        if let Told::Count { body, left: LIT_S } = t {
+        if let Told::Count { body, left: LIT_S } | Told::Lit { body } = t {
             if let Some(s) = self.rigid.get(&body) {
                 // (in its own cabin through the hull, where no air carries it)
                 let aboard = self.aboard.is_some_and(|a| a.0 == body);
@@ -383,6 +393,10 @@ mod tests {
         l.told(Told::Count { body: 4, left: 1 }, t);
         assert!(half > 0.1 && l.lit(4, t) > half && l.lit(4, t + Duration::from_secs(2)) == 1.0 && l.lit(5, t) == 0.0);
         assert_eq!(l.lit(4, t + Duration::from_secs(9)), 0.0, "out of hearing of how it ended");
+        // (a ship that flies by itself: its engines light, and what stands on the screen stays)
+        l.told(Told::Lit { body: 7 }, t);
+        assert!(matches!(l.shown, Some((4, Shown::Count(1), _))) && l.lit(4, t) > 0.0);
+        assert!(l.lit(7, t) == 0.0 && l.lit(7, t + Duration::from_secs(2)) > 0.5 && l.lit(7, t + Duration::from_secs(9)) == 0.0);
         l.told(Told::Stopped { body: 4, why: "x".into() }, t);
         assert_eq!(l.lit(4, t), 0.0);
         assert_eq!(l.shown.as_ref().unwrap().1, Shown::Stopped("Countdown stopped: x".into()));

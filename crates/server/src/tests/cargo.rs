@@ -153,8 +153,12 @@ fn a_ship_carries_cargo_between_two_pads_by_itself() {
     until(&mut s, 5.0, "blocks again", |s| s.ships.is_empty());
     s.clients[0].spectator = true;
     full(&mut s);
+    s.clients[0].phys.pos += DVec3::X * 60.0;
     chat(&l);
     let t = until(&mut s, 60.0, "leaves the second pad", |s| s.ships.first().is_some_and(|k| k.flew));
+    // (it goes all day: its engines light, and nobody gets a count or a line on the screen)
+    let told: Vec<_> = drain(&l).into_iter().filter(|m| matches!(m, ToClient::LiftOff(_)) || m.told().is_some()).collect();
+    assert!(matches!(told[..], [ToClient::LiftOff(engine::liftoff::Told::Lit { .. })]), "{told:?}");
     println!("off after {t} s, {}", state(&s));
     let t = until(&mut s, 400.0, "lands on the first", |s| s.ships.is_empty());
     println!("there after {t} s");
@@ -225,10 +229,24 @@ fn what_keeps_a_cargo_ship_is_said() {
     s.clients[0].phys.pos = s.world.block_centre(Block { pos: b.pos - IVec3::X, ..b }) - up * 0.49;
     s.clients[0].spectator = false;
     run(&mut s, 15.0);
-    assert!(s.ships.is_empty() && says(&s) == "Someone is still inside the ship", "{}", state(&s));
+    assert!(s.ships.is_empty() && says(&s) == "Someone is still in the ship", "{}", state(&s));
     s.clients[0].spectator = true;
     s.clients[0].phys.pos = out;
-    until(&mut s, 15.0, "goes at last", |s| s.ships.first().is_some_and(|k| k.flew));
+    // a lamp hung over it
+    let over = Block { pos: b.pos + IVec3::new(0, 0, 40), ..b };
+    s.world.set_block(over, BLOCKS.id("stone"));
+    run(&mut s, 12.0);
+    assert!(s.ships.is_empty() && says(&s).starts_with("Something is in its way"), "{}", state(&s));
+    s.world.set_block(over, engine::blocks::AIR);
+    // who climbs aboard in the count stops it, and is not flown off
+    until(&mut s, 15.0, "counts", |s| !s.ships.is_empty());
+    s.clients[0].phys.pos = s.world.block_centre(Block { pos: b.pos - IVec3::X, ..b }) - up * 0.49;
+    s.clients[0].spectator = false;
+    until(&mut s, 5.0, "blocks once more", |s| s.ships.is_empty());
+    assert!(says(&s).starts_with("Crew: someone is in the ship"), "{}", state(&s));
+    s.clients[0].spectator = true;
+    s.clients[0].phys.pos = out;
+    until(&mut s, 25.0, "goes at last", |s| s.ships.first().is_some_and(|k| k.flew));
     assert_eq!(s.cargo_line(there[1]), "Its ship is away");
     // brought down elsewhere it is no more on its run, and that is told
     chat(&l);
@@ -295,7 +313,7 @@ fn cost_of_cargo_runs() {
         edits.iter().for_each(|(b, m)| s.world.set_block(*b, *m));
         s.note_loaders(&edits);
         let ends = vec![run_of.ends[0], (up(b), run_of.ends[1].1)];
-        runs.standing.push((up(b), crate::cargo::Run { ends, on: true }));
+        runs.standing.push((up(b), crate::cargo::Run { ends, on: true, emptied: true }));
     }
     s.load_runs(&runs);
     full(&mut s);
@@ -330,4 +348,81 @@ fn cost_of_cargo_runs() {
         }
     }
     println!("one leaves: {:.2} ms ({})", most.0, most.1);
+}
+
+/// At a pad where it is emptied and filled, a restart or a pilot who sits down for a moment does not have it emptied again of what it is to take; a
+/// request chest's samples are no cargo; and a pilot who takes the ship elsewhere has it land as any other.
+#[test]
+fn a_cargo_ship_keeps_what_it_is_to_take() {
+    let (mut s, l, _, (b, there)) = sent(&["cargo unloader", "cargo loader"]);
+    let hold = hull(&s, b).into_iter().find(|c| engine::belt::stores(c.1)).expect("a chest aboard").0;
+    s.world.set_block(hold, BLOCKS.id("request chest"));
+    let mut slots = vec![None; items::CHEST_SLOTS];
+    slots[0] = Some(Stack::new(ITEMS.named("stone").unwrap(), 1));
+    s.chests.insert(key(hold), slots);
+    run(&mut s, 12.0);
+    assert_eq!(s.runs[&key(b)].says, "Waiting for more cargo");
+    put_in(&mut s, there[1], "iron plate", 2);
+    until(&mut s, 5.0, "loaded", |s| held(s, there[1], "iron plate") == 0);
+    let has = held(&s, hold, "iron plate");
+    let mut s2 = Server::from_save(Save::from_bytes(&s.snapshot().to_bytes()).unwrap(), channel().1);
+    run(&mut s2, 5.0);
+    assert_eq!((held(&s2, there[0], "iron plate"), held(&s2, hold, "iron plate")), (0, has));
+    s.clients[0].spectator = false;
+    sits(&mut s, &l, b);
+    let line = s.run_check(&s.ships[0]).unwrap();
+    assert_eq!(line.say, "stop the cargo run");
+    goes_off(&mut s, b);
+    s.clients[0].spectator = true;
+    until(&mut s, 5.0, "blocks", |s| s.ships.is_empty());
+    run(&mut s, 5.0);
+    assert_eq!((held(&s, there[0], "iron plate"), held(&s, hold, "iron plate")), (0, has));
+    // off by itself, and taken over
+    until(&mut s, 90.0, "leaves", |s| s.ships.first().is_some_and(|k| k.flew));
+    s.clients[0].spectator = false;
+    let id = s.clients[0].player.id;
+    (s.ships[0].pilot, s.clients[0].rides) = (Some(id), true);
+    s.tick();
+    assert!(s.ships[0].goes.is_some(), "only sat down in: it goes on");
+    s.ships[0].aim = Some((0, DVec3::Z));
+    s.tick();
+    assert!(s.ships[0].goes.is_none());
+}
+
+/// A world to look at in the game: a ship about to leave its second pad by itself, a player beside it. `SAVE_TO=/tmp/x.sav cargo test -p server --lib
+/// a_cargo_run_to_look_at -- --ignored`, then `run=play save=/tmp/x.sav`.
+#[test]
+#[ignore]
+fn a_cargo_run_to_look_at() {
+    let Ok(to) = std::env::var("SAVE_TO") else { return };
+    let (mut s, l, (_, here), (b, there)) = sent(&["cargo unloader", "fuel loader", "cargo loader"]);
+    for (b, name, n) in [(there[2], "iron plate", 20), (here[0], "steel ingot", 20), (there[1], "propellant canister", 12), (here[1], "propellant canister", 12)] {
+        if std::env::var("EMPTY").is_err() || name.contains("canister") {
+            put_in(&mut s, b, name, n);
+        }
+    }
+    if std::env::var("SEATED").is_ok() {
+        s.clients[0].spectator = false;
+        sits(&mut s, &l, b);
+        s.match_speed(0);
+    }
+    s.clients[0].spectator = false;
+    // (over the pad's near side, looking at the ship, and two more loaders on that side)
+    let (at, up) = (s.world.block_centre(b), phys::up(&s.world, s.world.block_centre(b)));
+    let from = at - DQuat::from_axis_angle(up, 0.8) * (DVec3::Y - up * up.y).normalize() * 15.0 + up * 1.5;
+    let look = phys::tangent(at - from, up, DVec3::X);
+    let z = there[0].pos.z;
+    let pad = s.pad_from(Block { pos: there[1].pos - IVec3::X, ..b });
+    let beside = pad.iter().flat_map(|c| [(1, 0), (-1, 0), (0, 1), (0, -1)].map(|d| (c.0 + d.0, c.1 + d.1))).filter(|c| !pad.contains(c));
+    let mut beside: Vec<Block> = beside.map(|c| Block { pos: IVec3::new(c.0, c.1, z), ..b }).collect();
+    beside.sort_by(|a, b| s.world.block_centre(*a).distance(from).total_cmp(&s.world.block_centre(*b).distance(from)));
+    beside.dedup();
+    let more = [(beside[0], BLOCKS.id("cargo loader")), (beside[2], BLOCKS.id("cargo unloader"))];
+    more.iter().for_each(|(b, m)| s.world.set_block(*b, *m));
+    s.note_loaders(&more);
+    let c = &mut s.clients[0];
+    (c.phys.pos, c.phys.fwd) = (from, look);
+    // (the game's own player, as it calls itself without a name)
+    (c.player.name, c.player.pos, c.player.fwd) = ("player".into(), from.to_array(), look.as_vec3().to_array());
+    std::fs::write(to, s.snapshot().to_bytes()).unwrap();
 }

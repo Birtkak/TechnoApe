@@ -16,7 +16,7 @@ const CLEAR_M: f64 = 30.0;
 /// One that has not moved this long after its count is held fast: it stands before its lift-off again, s.
 const STUCK_S: f64 = 3.0;
 /// What stands this far over a ship is in its way, m.
-const SKY_M: i32 = 64;
+pub(super) const SKY_M: i32 = 64;
 /// Who is within this of it hears the count, m.
 const NEAR_M: f64 = 400.0;
 /// Who stands this near a ship but not in it is told of on its list, m from its hull.
@@ -271,6 +271,8 @@ impl Server {
         let beside: Vec<String> = self.clients.iter().filter(|c| !c.spectator && c.vitals.dead.is_none() && c.phys.pos.distance(body.pos) < near && !crew.iter().any(|k| k.player.id == c.player.id)).map(|c| name(&c)).collect();
         let said = |v: &[String]| names(&v.iter().map(String::as_str).collect::<Vec<_>>());
         list.push(match beside.len() {
+            // (on a cargo run it takes nobody along who did not ask for it)
+            _ if s.goes.is_some() && s.pilot.is_none() && self.someone_aboard(body) => Check::new("Crew", Go::No, "someone is in the ship, and it flies by itself"),
             0 if aboard.is_empty() => Check::new("Crew", Go::Go, "nobody on the ship: it flies by itself"),
             0 => Check::new("Crew", Go::Go, format!("{} on the ship", said(&aboard))),
             n => Check::new("Crew", Go::Care, format!("{} {} still standing next to the ship", said(&beside), if n == 1 { "is" } else { "are" })),
@@ -325,7 +327,7 @@ impl Server {
                 None if begin => {
                     let left = if s.launch.first { FIRST_S } else { AGAIN_S };
                     s.launch.phase = Phase::Count { left: left as f64, picked: s.to.is_some() };
-                    self.tell_near(body, Told::Count { body: s.body, left });
+                    self.tell_near(s, body, Told::Count { body: s.body, left });
                     if self.news(s, body) && !std::mem::replace(&mut s.launch.said, true) {
                         s.launch.loud = true;
                         self.tell_far(body, Notice::new(Tone::Info, "liftoff", format!("Lift-off from {} soon", self.world.rows[self.world.near(body.pos)].name), format!("In {left} s, with {} aboard", self.crew_names(s))));
@@ -350,7 +352,7 @@ impl Server {
             if std::mem::take(&mut s.launch.loud) {
                 self.tell_far(body, Notice::new(Tone::Info, "liftoff", "The countdown is stopped", why.as_str()));
             }
-            self.tell_near(body, Told::Stopped { body: s.body, why });
+            self.tell_near(s, body, Told::Stopped { body: s.body, why });
             return true;
         }
         let now = left - self.dt;
@@ -359,7 +361,7 @@ impl Server {
             s.flight.burn = (1.0 - now / LIT_S as f64).max(0.0);
             s.launch.phase = Phase::Count { left: now, picked };
             if now.ceil() < left.ceil() {
-                self.tell_near(body, Told::Count { body: s.body, left: now.ceil() as u8 });
+                self.tell_near(s, body, Told::Count { body: s.body, left: now.ceil() as u8 });
             }
             return true;
         }
@@ -374,8 +376,8 @@ impl Server {
         let off = Told::Off { body: s.body, line: line.clone() };
         if self.news(s, body) {
             self.clients.iter().for_each(|c| c.link.send(ToClient::LiftOff(off.clone())));
-        } else {
-            self.tell_near(body, off);
+        } else if !self.plies(s) {
+            self.tell_near(s, body, off);
         }
         false
     }
@@ -410,9 +412,15 @@ impl Server {
         self.clients.iter().filter(|c| c.phys.pos.distance(body.pos) >= NEAR_M).for_each(|c| c.tell(n.clone()));
     }
 
-    fn tell_near(&self, body: &Rigid, t: Told) {
-        for c in self.clients.iter().filter(|c| c.phys.pos.distance(body.pos) < NEAR_M) {
-            c.link.send(ToClient::LiftOff(t.clone()));
+    /// (A ship that plies comes and goes all day: its count is for who stands beside it, others see and hear its engines light.)
+    fn tell_near(&self, s: &Ship, body: &Rigid, t: Told) {
+        let beside = if self.plies(s) { body.dims.as_dvec3().length() / 2.0 + BESIDE_M } else { NEAR_M };
+        for c in self.clients.iter() {
+            match c.phys.pos.distance(body.pos) {
+                d if d < beside => c.link.send(ToClient::LiftOff(t.clone())),
+                d if d < NEAR_M && matches!(t, Told::Count { left: LIT_S, .. }) => c.link.send(ToClient::LiftOff(Told::Lit { body: s.body })),
+                _ => {}
+            }
         }
     }
 }

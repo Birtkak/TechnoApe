@@ -207,6 +207,8 @@ pub(super) struct Ship {
     /// Its cargo run, and where on it it comes down next, once it left by itself (`cargo`, saved with the runs).
     pub(super) run: cargo::Run,
     pub(super) goes: Option<cargo::Spot>,
+    /// What was said of it on the pad it left by itself, for should it come to nothing (not saved).
+    pub(super) stood: Option<cargo::Stand>,
     /// Whether it has left the ground since it was gathered: only then, or with nobody at the helm, it settles.
     pub(super) flew: bool,
     /// Told that something over it holds it, once a flight.
@@ -553,7 +555,7 @@ impl Ship {
     pub(super) fn new(body: &Rigid, craft: Craft, fuel: f64, helm: IVec3, nose: DVec3, flip: bool) -> Ship {
         let shell = ship::shell(body);
         let (bow, craft) = (bow(&shell, nose), Craft { area: ship::area(body), trim: Trim::of(body, flip), ..craft });
-        Ship { body: body.id, pilot: None, flight: Flight { fuel, ..Default::default() }, craft, shell, bow, asked: 0, helm, nose, flip, chests: Vec::new(), furnaces: Vec::new(), charge: Vec::new(), riders: BTreeMap::new(), to: None, landing: false, cross: None, ends: None, auto: None, mark: None, dock: Dock::Away, spot: None, aim: None, run: Default::default(), goes: None, flew: false, still: 0.0, told: false, drawn: false, held: false, cabin: HashSet::new(), airs: None, launch: Default::default(), hurts: Default::default(), beside: None, steer: None, idle: false, short: false, spin: DVec3::ZERO, left: 0.0, caught: false, sunk: false, doomed: false, yard: None, aboard: None, clamps: if craft.orbit { carried::clamps(body) } else { Vec::new() }, works: Default::default(), trip: Default::default(), came: None }
+        Ship { body: body.id, pilot: None, flight: Flight { fuel, ..Default::default() }, craft, shell, bow, asked: 0, helm, nose, flip, chests: Vec::new(), furnaces: Vec::new(), charge: Vec::new(), riders: BTreeMap::new(), to: None, landing: false, cross: None, ends: None, auto: None, mark: None, dock: Dock::Away, spot: None, aim: None, run: Default::default(), goes: None, stood: None, flew: false, still: 0.0, told: false, drawn: false, held: false, cabin: HashSet::new(), airs: None, launch: Default::default(), hurts: Default::default(), beside: None, steer: None, idle: false, short: false, spin: DVec3::ZERO, left: 0.0, caught: false, sunk: false, doomed: false, yard: None, aboard: None, clamps: if craft.orbit { carried::clamps(body) } else { Vec::new() }, works: Default::default(), trip: Default::default(), came: None }
     }
 }
 
@@ -2397,6 +2399,9 @@ impl Server {
             }
             return 0.0;
         }
+        if self.taken_over(s, body) {
+            s.goes = None;
+        }
         let stood = s.launch.stands();
         if self.count_down(s, body) {
             return 0.0;
@@ -3015,6 +3020,7 @@ impl Server {
         // (on its cargo run it stands where it stood, not a hand's breadth beside)
         (body.pos, body.rot) = self.rests_by(&s, &body).unwrap_or((body.pos, body.rot));
         let at = self.world.block_at(body.to_world(s.helm.as_dvec3() + 0.5));
+        let snapped = self.rests_by(&s, &body).is_some();
         let (rot, flip) = cell_turn(&self.world, at);
         let q = rot.inverse() * body.rot;
         let quarter = (2.0 * q.z.atan2(q.w) / std::f64::consts::FRAC_PI_2).round().rem_euclid(4.0) as usize;
@@ -3036,6 +3042,11 @@ impl Server {
         let off = if self.bags.contains_key(&s.body) { 2 } else { 0 };
         let aside = std::iter::once(IVec3::ZERO).chain((1..=off).flat_map(|k| sides.map(|d| d * k)));
         let Some(to) = aside.flat_map(|d| (0..=lift).map(move |l| d + IVec3::Z * l)).find_map(|by| place(self, by)) else {
+            if snapped {
+                // (its place is taken: then where it lies)
+                self.ships[k].goes = None;
+                return false;
+            }
             if !self.ships[k].told {
                 self.ships[k].told = true;
                 if let Some(c) = self.clients.iter().find(|c| Some(c.player.id) == s.pilot) {
@@ -3325,7 +3336,7 @@ impl Server {
             let flight = Flight { fuel: s.flight.fuel.clamp(0.0, craft.tank), ..s.flight };
             let shell = ship::shell(b);
             let bow = bow(&shell, s.nose);
-            self.ships.push(Ship { body: s.body, pilot: None, flight, craft, shell, bow, asked: 0, helm, nose: s.nose, flip: s.flip, chests: s.chests.clone(), furnaces: s.furnaces.clone(), charge: s.charge.clone(), riders: s.riders.clone(), to: s.to, landing: s.landing || s.to.is_none() && s.riders.is_empty() && low, cross: s.cross, ends: None, auto: None, mark: None, dock: Dock::Away, spot: None, aim: None, run: Default::default(), goes: None, flew: true, still: 0.0, told: false, drawn: b.cells.iter().any(|m| ship::let_down(*m) != *m), held: false, beside: None, steer: None, idle: false, short: false, spin: DVec3::ZERO, left: 0.0, caught: false, sunk: false, doomed: false, cabin: HashSet::new(), airs: Some(Airs::Good), launch: Default::default(), hurts: Default::default(), yard: None, aboard: None, clamps: carried::clamps(b), works: Default::default(), trip: Default::default(), came: None });
+            self.ships.push(Ship { body: s.body, pilot: None, flight, craft, shell, bow, asked: 0, helm, nose: s.nose, flip: s.flip, chests: s.chests.clone(), furnaces: s.furnaces.clone(), charge: s.charge.clone(), riders: s.riders.clone(), to: s.to, landing: s.landing || s.to.is_none() && s.riders.is_empty() && low, cross: s.cross, ends: None, auto: None, mark: None, dock: Dock::Away, spot: None, aim: None, run: Default::default(), goes: None, stood: None, flew: true, still: 0.0, told: false, drawn: b.cells.iter().any(|m| ship::let_down(*m) != *m), held: false, beside: None, steer: None, idle: false, short: false, spin: DVec3::ZERO, left: 0.0, caught: false, sunk: false, doomed: false, cabin: HashSet::new(), airs: Some(Airs::Good), launch: Default::default(), hurts: Default::default(), yard: None, aboard: None, clamps: carried::clamps(b), works: Default::default(), trip: Default::default(), came: None });
             // (a deck from the start: who comes back in the first tick stands in it, not beside it)
             if !self.world.rigid.decks.contains(&s.body) {
                 self.world.rigid.decks.push(s.body);

@@ -21,6 +21,8 @@ const DRY_S: u32 = 5;
 const LOOK_S: u32 = 10;
 /// Trouble is told on a card after this long, s.
 const TELL_S: u32 = 60;
+/// The most letters of a card's line.
+const LINE: usize = 60;
 /// One this near its place as it comes to rest stands on exactly the cells it had there, m.
 const NEAR: f64 = 4.0;
 /// Two places nearer to each other than this are one pad, m.
@@ -34,6 +36,8 @@ pub type Spot = (Block, u16);
 pub struct Run {
     pub ends: Vec<Spot>,
     pub on: bool,
+    /// Emptied on the pad it stands on: what is aboard since then goes along.
+    pub emptied: bool,
 }
 
 /// The runs as saved: of the ships that stand, by their cockpits, and of those in flight, by their bodies, with where each comes down.
@@ -53,7 +57,7 @@ impl RunsFile {
 }
 
 /// What stands round a ship on its pad.
-#[derive(Clone, Default)]
+#[derive(Clone, Debug, Default)]
 struct Look {
     chests: Vec<Block>,
     loaders: Vec<Block>,
@@ -65,23 +69,22 @@ struct Look {
 }
 
 /// A ship that stands, with its run.
-#[derive(Default)]
+#[derive(Clone, Debug, Default)]
 pub(super) struct Stand {
     pub(super) run: Run,
     look: Option<Look>,
     /// Seconds until the next look, and until it tries again to leave.
     again: u32,
     tries: u32,
-    /// Emptied here; and the seconds since something was loaded.
-    emptied: bool,
+    /// The seconds since something was loaded.
     quiet: u32,
     /// What its tanks held a second ago, kg, and the seconds since that rose: a fuel loader may be stuck itself.
     has: f64,
     dry: u32,
-    /// What it does or waits for, whether that is trouble, for how many seconds, and whether that was told.
+    /// What it does or waits for, for how many seconds that has been trouble, and which trouble was told last.
     pub(super) says: String,
     trouble: u32,
-    told: bool,
+    told: String,
 }
 
 pub(super) type Stands = BTreeMap<PileKey, Stand>;
@@ -109,6 +112,9 @@ impl Server {
     pub(super) fn takes_run(&mut self, at: Block) -> Run {
         let mut run = self.runs.remove(&key(at)).map_or_else(Run::default, |s| s.run);
         let m = self.world.block(at);
+        if run.on && run.ends.first().is_some_and(|e| e.0 == at) {
+            run.ends.reverse();
+        }
         if run.on || !ship::is_helm(m) || self.pad_of(at).is_none() {
             return run;
         }
@@ -132,16 +138,17 @@ impl Server {
         if run.ends.is_empty() {
             return;
         }
-        let mut stand = Stand::default();
+        let mut stand = s.stood.clone().filter(|_| !s.flew).unwrap_or_default();
+        run.emptied &= !s.flew;
         if run.on && run.other(at).is_none() {
             run.on = false;
             let line = "It is not on its pad. Fly it there and switch it on again";
             let name = &self.world.rows[at.body as usize].name;
             self.clients.iter().for_each(|c| c.tell(Notice::new(Tone::Care, "cargo", format!("Cargo run off: {name}"), line)));
-        } else if let Some(no) = s.goes.filter(|_| !s.flew).and_then(|_| s.launch.no()) {
-            // (it never left: what its checklist said)
-            (stand.says, stand.trouble, stand.tries) = (no, 1, LOOK_S);
-            stand.emptied = true;
+        } else if s.goes.is_some() && !s.flew {
+            // (it never left: what its checklist said, or it was held fast)
+            stand.tries = LOOK_S;
+            self.run_says(at, &mut stand, Waits::Trouble(s.launch.no().unwrap_or_else(|| "It could not lift off".into())));
         }
         stand.run = run;
         self.runs.insert(key(at), stand);
@@ -149,6 +156,7 @@ impl Server {
 
     /// The pilot, client `i`, of ship `k` on its pad switches its cargo run on or off.
     pub(super) fn switch_run(&mut self, i: usize, k: usize) {
+        let there = self.other_pad(&self.ships[k]).is_some();
         let s = &mut self.ships[k];
         let tell = |c: &Client, tone, title: &str, line: &str| c.tell(Notice::new(tone, "cargo", title, line));
         let c = &self.clients[i];
@@ -159,18 +167,24 @@ impl Server {
             s.run.on = false;
             return tell(c, Tone::Info, "Cargo run off", "It stays here until you fly it");
         }
-        if s.run.ends.len() < 2 {
+        if !there {
             return tell(c, Tone::Care, "No cargo run yet", "First fly it from one launch pad to another");
         }
         s.run.on = true;
         tell(c, Tone::Good, "Cargo run on", "Get out: it leaves by itself once it is loaded");
     }
 
-    /// The checklist's line of the run of ship `s`, standing with its cockpit on body `here`; what the key at the helm does about it.
+    /// The other end of the run of ship `s`, standing on a pad of it: that one, and where it stands.
+    fn other_pad(&self, s: &Ship) -> Option<(Block, Block)> {
+        let b = self.world.rigid.get(s.body)?;
+        let at = self.world.block_at(b.to_world(s.helm.as_dvec3() + 0.5));
+        s.run.other(at).filter(|_| !s.craft.orbit).map(|e| (e.0, at))
+    }
+
+    /// The checklist's line of the run of ship `s`, standing on its pad: what the key at the helm does about it.
     pub(super) fn run_check(&self, s: &Ship) -> Option<engine::liftoff::Check> {
-        // (gathered here, this pad is the last of its ends, unless it is on)
-        let there = s.run.ends.first().filter(|_| s.run.ends.len() == 2 && !s.craft.orbit)?;
-        let say = if s.run.on { "stop the cargo run".into() } else { format!("cargo run to {}", self.pad_name(there.0, s.run.ends[1].0)) };
+        let (there, here) = self.other_pad(s)?;
+        let say = if s.run.on { "stop the cargo run".into() } else { format!("cargo run to {}", self.pad_name(there, here)) };
         Some(engine::liftoff::Check::new(engine::liftoff::CARGO, engine::liftoff::Go::Go, say))
     }
 
@@ -241,17 +255,20 @@ impl Server {
             Waits::Trouble(w) => (w, true),
         };
         if !bad {
-            (s.trouble, s.told) = (0, false);
+            s.trouble = 0;
         } else if s.says != says {
-            (s.trouble, s.told) = (1, false);
+            s.trouble = 1;
         } else {
             s.trouble += 1 + if s.tries == LOOK_S { LOOK_S } else { 0 };
         }
         s.says = says;
-        if s.trouble >= TELL_S && !s.told {
-            s.told = true;
+        // (the same trouble that comes and goes is told once while it stands there)
+        if s.trouble >= TELL_S && s.told != s.says {
+            s.told.clone_from(&s.says);
             let title = format!("Cargo ship waits on {}", self.world.rows[at.body as usize].name);
-            self.clients.iter().for_each(|c| c.tell(Notice::new(Tone::Care, "cargo", title.as_str(), s.says.as_str())));
+            // (what is wrong with the ship itself can take many words: its checklist has room for them)
+            let say = if s.says.chars().count() <= LINE { s.says.as_str() } else { "Sit down at its helm to see what is wrong with it" };
+            self.clients.iter().for_each(|c| c.tell(Notice::new(Tone::Care, "cargo", title.as_str(), say)));
         }
     }
 
@@ -295,14 +312,9 @@ impl Server {
         out.into_values().collect()
     }
 
-    /// Whether anyone is inside the ship `steps` round `at`: it does not take along who only came to look.
-    fn inside(&self, at: Block, steps: &[IVec3]) -> bool {
-        let (lo, hi) = steps.iter().fold((IVec3::MAX, IVec3::MIN), |(lo, hi), o| (lo.min(*o), hi.max(*o)));
-        self.clients.iter().filter(|c| !c.spectator && c.vitals.dead.is_none()).any(|c| {
-            let b = self.world.block_at(c.phys.pos + phys::up(&self.world, c.phys.pos) * 0.5);
-            let o = b.pos - at.pos;
-            (b.body, b.face) == (at.body, at.face) && o.cmpge(lo).all() && o.cmple(hi + IVec3::Z).all()
-        })
+    /// Whether anyone stands in or on the ship `body`: it does not take along who only came to look.
+    pub(super) fn someone_aboard(&self, body: &Rigid) -> bool {
+        self.clients.iter().any(|c| !c.spectator && c.vitals.dead.is_none() && body.aboard(body.to_local(c.phys.pos)))
     }
 
     /// The stacks in `from` that may go, but for `keeps`, into `to`: at most `most` of them. How many went, and whether any is left.
@@ -329,8 +341,12 @@ impl Server {
                 }
             }
         }
-        let any = from.iter().any(|f| self.chests.get(&key(*f)).is_some_and(|v| v.iter().flatten().any(|s| Some(s.item) != keeps && !engine::signs::is_text(s))));
-        (went, any)
+        (went, from.iter().any(|f| self.has_cargo(*f, keeps)))
+    }
+
+    /// Whether the chest `b` holds anything that may leave it, but for `keeps`.
+    fn has_cargo(&self, b: Block, keeps: Option<u16>) -> bool {
+        self.chests.get(&key(b)).is_some_and(|v| self.may_leave(b).into_iter().filter_map(|k| v[k]).any(|s| Some(s.item) != keeps && !engine::signs::is_text(&s)))
     }
 
     /// A second of the ship at `at`; None: it is ready to go.
@@ -353,7 +369,7 @@ impl Server {
         if l.chests.is_empty() {
             return Some(Waits::Trouble("There is no chest aboard for its cargo".into()));
         }
-        if !s.emptied && !l.unloaders.is_empty() {
+        if !s.run.emptied && !l.unloaders.is_empty() {
             let (went, any) = self.shift(&l.chests, &l.unloaders, l.keeps, STACKS * l.unloaders.len());
             if went > 0 {
                 return Some(Waits::Busy("Unloading"));
@@ -362,7 +378,7 @@ impl Server {
                 return Some(Waits::Trouble("The cargo unloader is full".into()));
             }
         }
-        s.emptied = true;
+        s.run.emptied = true;
         if !l.loaders.is_empty() {
             let (went, any) = self.shift(&l.loaders, &l.chests, None, STACKS * l.loaders.len());
             s.quiet = if went > 0 { 0 } else { s.quiet + 1 };
@@ -373,7 +389,7 @@ impl Server {
             if !any && s.quiet < QUIET_S {
                 return Some(Waits::Busy("Waiting for more cargo"));
             }
-            if !any && l.chests.iter().all(|c| self.chests.get(&key(*c)).is_none_or(|v| v.iter().flatten().all(|s| Some(s.item) == l.keeps))) {
+            if !any && !l.chests.iter().any(|c| self.has_cargo(*c, l.keeps)) {
                 return Some(Waits::Busy("Waiting for cargo"));
             }
         }
@@ -389,9 +405,6 @@ impl Server {
     /// The ship at `at` off to `to` with nobody aboard, or why it stays.
     fn sets_out(&mut self, at: Block, to: Spot, changed: &mut Vec<(Block, u16)>) -> Result<(), String> {
         let steps = self.hull(at)?;
-        if self.inside(at, &steps) {
-            return Err("Someone is still inside the ship".into());
-        }
         // (all is asked of a picture of it first: nothing is taken out of the ground for a ship that stays)
         let cell = |o: &IVec3| Block { pos: at.pos + *o, ..at };
         let blocks: Vec<u16> = steps.iter().map(|o| self.world.block(cell(o))).collect();
@@ -406,35 +419,53 @@ impl Server {
         let mut body = Rigid::new(0, dims, cells, DVec3::ZERO, rot);
         let helm = local(IVec3::ZERO);
         body.pos = self.world.block_centre(at) - body.to_world(helm.as_dvec3() + 0.5);
+        if self.someone_aboard(&body) {
+            return Err("Someone is still in the ship".into());
+        }
+        if let Some(h) = self.over_cells(at, &steps) {
+            return Err(format!("Something is in its way, {h} m over the ship"));
+        }
         let fuel = steps.iter().filter_map(|o| self.tanks.get(&key(cell(o)))).sum::<f64>().min(craft.tank);
         let nose = looks(self.world.block(at), flip).as_dvec3();
         let mut ghost = Ship::new(&body, craft, fuel, helm, nose, flip);
         ghost.chests = steps.iter().filter_map(|o| self.chests.get(&key(cell(o))).map(|s| (local(*o), s.clone()))).collect();
         self.may_come_down(&ghost, &body, to, at)?;
-        let there = to.0.body as usize;
-        let dir = (self.stands_at(&ghost, &body, to).0 - self.world.bodies[there].centre).normalize();
-        let say = |n: Not| format!("{}. {}", n.short, n.say);
-        let plan = self.to_body(&ghost, &body, there, Some(dir), false).map_err(say)?;
-        if plan.to != Some(to.0.body) {
-            return Err("Too little fuel. Fill its tanks".into());
-        }
-        // (one that could not come back would wait there for ever, unless it is filled there)
-        let back = if there == at.body as usize {
-            // (what the way there leaves, as `to_body` reckons it for another world)
-            let (mass, ve) = (craft.dry + fuel, craft.thrust / craft.flow);
-            let need = self.cost(&ghost.craft, mass, body.pos, there) + self.throw_cost(there, body.pos, dir) * crate::ships::SPARE;
-            ghost.flight.fuel = (mass * (-need / 1.2 / ve).exp() - craft.dry).max(0.0);
-            self.to_body(&ghost, &body, there, Some(dir), false).is_ok_and(|p| p.to == plan.to)
-        } else {
-            plan.back
+        // (its middle as the way there from that of the body it is on)
+        let way = |b: Block, p: DVec3| (b.body, (p - self.world.bodies[b.body as usize].centre).normalize());
+        let mut over = body.clone();
+        (over.pos, over.rot) = self.stands_at(&ghost, &body, to);
+        let aim = way(to.0, over.pos);
+        let plan = |s: &Ship, b: &Rigid, (t, dir): (u16, DVec3)| match self.to_body(s, b, t as usize, Some(dir), false) {
+            Ok(p) if p.to == Some(t) => Ok(()),
+            Ok(_) => Err("Too little fuel. Fill its tanks".to_string()),
+            Err(Not { short, say }) => Err(format!("{short}. {say}")),
         };
-        if !back && !self.pad_of(to.0).is_some_and(|p| self.edge_of(p).iter().any(|e| e.1 == 2)) {
+        plan(&ghost, &body, aim)?;
+        // (one that could not come back would wait there for ever, unless it is filled there: asked as it will be there, with what the way there leaves)
+        let (mass, ve) = (craft.dry + fuel, craft.thrust / craft.flow);
+        let need = self.cost(&ghost.craft, mass, body.pos, aim.0 as usize) + self.throw_cost(aim.0 as usize, body.pos, aim.1) * crate::ships::SPARE;
+        ghost.flight.fuel = (mass * (-need / 1.2 / ve).exp() - craft.dry).max(0.0);
+        if plan(&ghost, &over, way(at, body.pos)).is_err() && !self.pad_of(to.0).is_some_and(|p| self.edge_of(p).iter().any(|e| e.1 == 2)) {
             return Err("Too little fuel for both ways. Put a fuel loader there".into());
         }
+        let stood = self.runs.get(&key(at)).cloned();
         let (k, _) = self.gather(None, at, changed).map_err(|e| e.why)?;
         let s = &mut self.ships[k];
-        (s.to, s.aim, s.goes) = (plan.to, Some((to.0.body, dir)), Some(to));
+        (s.to, s.aim, s.goes, s.stood) = (Some(aim.0), Some(aim), Some(to), stood);
         Ok(())
+    }
+
+    /// How far over the ship `steps` round `at`, still blocks, the nearest thing is in its way up, m (`over_ship`, by the grid's own columns).
+    fn over_cells(&self, at: Block, steps: &[IVec3]) -> Option<i32> {
+        let ours: HashSet<IVec3> = steps.iter().copied().collect();
+        let open = steps.iter().filter(|o| !ours.contains(&(**o + IVec3::Z)));
+        let blocks = |o: IVec3| step(&self.world, at, o).is_some_and(|b| self.bars_ship(b));
+        open.filter_map(|o| (1..=crate::liftoff::SKY_M).take_while(|h| !ours.contains(&(*o + IVec3::Z * *h))).find(|h| blocks(*o + IVec3::Z * *h))).min()
+    }
+
+    /// Whether what stands in `b` stops a ship: leaves give way.
+    fn bars_ship(&self, b: Block) -> bool {
+        BLOCKS.get(self.world.block(b)).is_some_and(|d| d.solid && d.fluff.is_none())
     }
 
     /// Whether ship `s` can come down at `to`: its pad is there, and nothing stands on it or is on its way to it.
@@ -447,7 +478,7 @@ impl Server {
         if self.pad_of(to.0).is_none() {
             return Err(format!("Its launch pad is gone: {name}"));
         }
-        let (pos, rot) = self.stands_at(s, body, to);
+        let (pos, _) = self.stands_at(s, body, to);
         let r = body.reach();
         let taken = self.ships.iter().any(|o| {
             let here = self.world.rigid.get(o.body).is_some_and(|b| b.pos.distance(pos) < r + b.reach());
@@ -456,13 +487,13 @@ impl Server {
         if taken {
             return Err(format!("Another ship is on its pad: {name}"));
         }
-        let mut there = body.clone();
-        (there.pos, there.rot) = (pos, rot);
-        let d = there.dims;
-        let full = (0..there.cells.len() as i32).filter(|j| there.cells[*j as usize] != AIR).any(|j| {
-            let c = IVec3::new(j % d.x, j / d.x % d.y, j / (d.x * d.y));
-            let m = self.world.block(self.world.block_at(there.to_world(c.as_dvec3() + 0.5)));
-            BLOCKS.get(m).is_some_and(|b| b.solid && b.fluff.is_none())
+        // (its cells there by the grid, as `settle_ship` lays them)
+        let (d, flip) = (body.dims, cell_turn(&self.world, to.0).1);
+        let nose = looks(to.1, flip).as_dvec3();
+        let turn = DQuat::from_rotation_z(nose.y.atan2(nose.x) - s.nose.y.atan2(s.nose.x));
+        let full = (0..body.cells.len() as i32).filter(|j| body.cells[*j as usize] != AIR).any(|j| {
+            let o = (turn * (IVec3::new(j % d.x, j / d.x % d.y, j / (d.x * d.y)) - s.helm).as_dvec3()).round().as_ivec3();
+            step(&self.world, to.0, IVec3::new(o.x, if flip { -o.y } else { o.y }, o.z)).is_none_or(|b| self.bars_ship(b))
         });
         if full { Err(format!("Something stands on its pad: {name}")) } else { Ok(()) }
     }
@@ -477,13 +508,28 @@ impl Server {
             let to = s.run.other(unkey(*k)).map_or(String::new(), |t| format!(" to {}", self.pad_name(t.0, b)));
             return format!("Ship{to}: {}", s.says);
         }
-        // (its ship is away: the one with an end by this pad)
-        let near = |e: &Spot| e.0.body == b.body && self.world.block_centre(e.0).distance(self.world.block_centre(b)) < 2.0 * ship::LONGEST as f64;
-        match self.ships.iter().find(|s| s.run.on && s.run.ends.iter().any(near)) {
-            Some(s) if s.goes.as_ref().is_some_and(near) => "Its ship is on its way here".into(),
-            Some(_) => "Its ship is away".into(),
+        // (its ship is away: the one whose nearest end is by this pad)
+        let far = |e: &Spot| self.world.block_centre(e.0).distance(self.world.block_centre(b));
+        let by = |s: &&Ship| s.run.ends.iter().filter(|e| e.0.body == b.body).min_by(|x, y| far(x).total_cmp(&far(y))).copied().filter(|e| far(e) < 2.0 * ship::LONGEST as f64);
+        match self.ships.iter().filter(|s| s.run.on).find_map(|s| by(&s).map(|e| s.goes == Some(e))) {
+            Some(true) => "Its ship is on its way here".into(),
+            Some(false) => "Its ship is away".into(),
             None => "Waits for a ship on a cargo run: switch one on at its helm".into(),
         }
+    }
+
+    /// Ship `s` broke up at `p`: that its run is over is told to all, for nobody may have seen it.
+    pub(super) fn run_lost(&self, s: &Ship, p: DVec3) {
+        if s.run.on {
+            let name = &self.world.rows[self.world.near(p)].name;
+            self.clients.iter().for_each(|c| c.tell(Notice::new(Tone::Bad, "cargo", format!("Cargo ship lost: {name}"), "It broke up. Its cargo lies there")));
+        }
+    }
+
+    /// Whether whoever sits in ship `s` sent it elsewhere than on its run: then it is theirs, and comes down as any other.
+    pub(super) fn taken_over(&self, s: &Ship, body: &Rigid) -> bool {
+        let on = |g: Spot| s.aim.is_some_and(|a| a.0 == g.0.body && (self.stands_at(s, body, g).0 - self.world.bodies[a.0 as usize].centre).normalize().distance(a.1) < 1e-9);
+        s.pilot.is_some() && s.still == 0.0 && s.goes.is_some_and(|g| !on(g))
     }
 
     pub(super) fn runs_file(&self) -> RunsFile {
@@ -493,7 +539,7 @@ impl Server {
         }
     }
 
-    /// (After the ships and their landing places: one saved in its count keeps neither.)
+    /// (After the ships and their landing places, of which one saved in its count has none: it comes down where it stood.)
     pub(super) fn load_runs(&mut self, f: &RunsFile) {
         self.runs = f.standing.iter().map(|(b, r)| (key(*b), Stand { run: r.clone(), ..Default::default() })).collect();
         for (id, run, goes) in &f.flying {

@@ -789,7 +789,7 @@ Moved out of CLAUDE.md (principle 15) so a feature's keys do not touch the file 
   **A cargo run** ([draft], 2026-12-26, `server::cargo`): a ship remembers the last two launch pads it left from. At its helm on the second one the match speed key (X) makes
   it fly between the two by itself, with nobody aboard; the same key stops it, and flying it down anywhere else does too. Get out: a `cargo unloader` against the edge of the
   pad empties its chests, a `cargo loader` there fills them (belts feed and empty both; four stacks a second each), it waits for a `fuel loader` with fuel beside the pad, and
-  leaves when it is full, or a minute after the last thing was loaded. It comes down on the very cells it stood on. It does not leave with someone inside, with something on its
+  leaves when it is full, or a minute after the last thing was loaded. It comes down on the very cells it stood on. It does not leave with someone in or on it, with something over it, with something on its
   other pad, or without fuel for both ways (for one way, if a fuel loader stands at the other pad). What it waits for stands over the loaders' windows, and trouble that lasts a
   minute is told on a card. It carries what lies in chests, fridges and silos. Not for airships, nor for ships too big to land. Check: `cargo test -p server tests::cargo`.
   A larger engine, 3 x 3 x 3 with its interface at the middle of the bottom: 26 `engine frame`s make the `large ship engine` (7.77 MN). It
