@@ -1,6 +1,7 @@
 //! A long trip in a ship as its crew sees it (`engine::voyage`; the server's part is crates/server/src/voyage.rs): the seat or pod one is in, how
 //! many of the crew lie in theirs, the view going dark while the trip goes by, and what aboard the place button works on.
 use super::*;
+use engine::rigid::Rigid;
 use engine::voyage::{is_pod, Berth};
 use glam::IVec3;
 
@@ -20,6 +21,12 @@ pub(crate) fn pods_line(pace: f32, pods: [u8; 2], mine: bool, up: &str) -> Optio
         (_, true) => Some(format!("{up} gets you up")),
         (_, false) => Some(format!("{lie} of {all} in a pod: lie down in one too to skip the trip")),
     }
+}
+
+/// `Rigid::aim` at body `b` drawn at `at` and so turned.
+fn aim_drawn(b: &Rigid, at: (DVec3, DQuat), eye: DVec3, fwd: DVec3, reach: f64) -> Option<(f64, IVec3, IVec3)> {
+    let turn = b.rot * at.1.inverse();
+    b.aim(b.pos + turn * (eye - at.0), turn * fwd, reach)
 }
 
 impl App {
@@ -45,7 +52,7 @@ impl App {
         let ahead = self.voyage.filter(|_| name == "ahead").and_then(|v| engine::ship::Goal::of(v.0).body()).map(|b| self.world.place(b as usize, self.world.frame_at(eye)).1);
         // (one with something in front of it only when none is in sight)
         let hid = |p: DVec3| self.world.rigid.aim(eye, (p - eye).normalize(), 8.0).is_some_and(|h| h.1 < p.distance(eye) - 0.9);
-        let Some(to) = ahead.or(near.min_by(|a, b| hid(*a).cmp(&hid(*b)).then(a.distance(eye).total_cmp(&b.distance(eye))))).map(|p| (p - eye).normalize()) else { return self.note(format!("no {name} aboard")) };
+        let Some(to) = ahead.or(near.min_by(|a, b| hid(*a).cmp(&hid(*b)).then(a.distance(eye).total_cmp(&b.distance(eye))))).map(|p| (p - eye).normalize()).filter(|d| d.is_finite()) else { return self.note(format!("no {name} aboard")) };
         let (f, d) = (phys::tangent(self.me.fwd, up, self.me.fwd), phys::tangent(to, up, self.me.fwd));
         (self.turn, self.pitch) = (f.cross(d).dot(up).atan2(f.dot(d)), to.dot(up).clamp(-1.0, 1.0).asin());
     }
@@ -65,6 +72,26 @@ impl App {
         let s = self.rigid.get(&id)?;
         let (at, rot) = s.pose(self.posed_at);
         Some((at - rot * s.body.shape.as_ref()?.com, rot))
+    }
+
+    /// Where body `b`'s middle is drawn this frame, and its turn: up to a tick behind its newest place, 12 m on a ship at 250 m/s.
+    pub(crate) fn drawn(&self, b: &Rigid) -> (DVec3, DQuat) {
+        self.rigid.get(&b.id).map_or((b.pos, b.rot), |s| s.pose(self.posed_at))
+    }
+
+    /// What the look from the frame's eye meets of the bodies as they are drawn (`Bodies::aim`, which knows their newest places alone): aboard a
+    /// ship under way the eye is drawn with it.
+    pub(crate) fn aim_bodies(&self, eye: DVec3, fwd: DVec3, reach: f64) -> Option<(u32, f64, IVec3, IVec3)> {
+        // (a loose stack is taken by walking over it, not built on or dug)
+        let builds = self.world.rigid.list.iter().filter(|b| b.loose.is_none());
+        let hits = builds.filter_map(|b| aim_drawn(b, self.drawn(b), eye, fwd, reach).map(|(d, c, n)| (b.id, d, c, n)));
+        hits.min_by(|a, b| a.1.total_cmp(&b.1))
+    }
+
+    /// The middle of cell `c` of body `id` as it is drawn this frame.
+    pub(crate) fn ship_cell(&self, id: u32, c: IVec3) -> Option<DVec3> {
+        let (o, rot) = self.drawn_deck(id)?;
+        Some(o + rot * (c.as_dvec3() + 0.5))
     }
 
     /// Another player aboard this one's ship as drawn at `now`: as far as it got in there, where the ship is drawn, and its speed in it.
@@ -165,6 +192,22 @@ impl App {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Aboard a ship at 5 km/s the eye is drawn up to 250 m behind the ship's newest place, and the ship has turned since: the look still meets the
+    /// block it is on, for `Rigid::aim` alone there is nothing there.
+    #[test]
+    fn the_look_meets_a_fast_ship_where_it_is_drawn() {
+        let mut bodies = engine::rigid::Bodies::default();
+        let stone = engine::blocks::BLOCKS.id("stone");
+        let id = bodies.spawn(IVec3::splat(3), vec![stone; 27], DVec3::new(1e6, 250.0, 0.0), DQuat::from_rotation_z(0.2), false);
+        let b = bodies.get(id).unwrap();
+        let at = (DVec3::new(1e6, 0.0, 0.0), DQuat::from_rotation_z(0.1));
+        let (eye, fwd) = (at.0 + at.1 * DVec3::X * 5.0, at.1 * -DVec3::X);
+        assert_eq!(b.aim(eye, fwd, 10.0), None);
+        let (far, cell, before) = aim_drawn(b, at, eye, fwd, 10.0).unwrap();
+        assert!((far - 3.5).abs() < 1e-6 && cell == IVec3::new(2, 1, 1) && before == IVec3::new(3, 1, 1), "{far} {cell} {before}");
+        assert_eq!(aim_drawn(b, (b.pos, b.rot), eye, fwd, 10.0), None);
+    }
 
     /// The line says what to do next, and nothing while nobody uses a pod; at every size of the screen it fits.
     #[test]

@@ -648,9 +648,8 @@ impl App {
     pub(crate) fn holes_seen(&self) -> Vec<(IVec3, DVec3, crate::hud::Mark)> {
         use crate::hud::Mark;
         let Some((d, _)) = &self.danger else { return Vec::new() };
-        let Some(b) = self.world.rigid.get(d.body) else { return Vec::new() };
         let marks = d.holes.iter().map(|h| (*h, Mark::Hole)).chain(d.coming.map(|c| (c.2, Mark::Coming))).chain(d.faults.iter().map(|f| (f.at, Mark::Fault(*f))));
-        marks.map(|(h, m)| (IVec3::from_array(h), m)).map(|(c, m)| (c, b.to_world(c.as_dvec3() + 0.5), m)).collect()
+        marks.map(|(h, m)| (IVec3::from_array(h), m)).filter_map(|(c, m)| Some((c, self.ship_cell(d.body, c)?, m))).collect()
     }
 
     /// The hiss of the cabin's air at its holes, once a second; and a beep for each of a meteoroid's last ten seconds, and one as it is told.

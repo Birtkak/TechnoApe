@@ -233,8 +233,8 @@ pub enum ToServer {
     Rows { back: bool },
     /// Asks what it did in this world so far ([draft], `tally`): answered by `ToClient::Tally`.
     Tally,
-    /// This player shows the others the block it looks at, `PING_M` away at most ([draft]): passed on as `ToClient::Ping`.
-    Ping(Block),
+    /// This player shows the others what it looks at, `PING_M` away at most ([draft]): passed on as `ToClient::Ping`.
+    Ping(PingAt),
     /// This player shares a waypoint with everyone playing ([draft]): passed on as `ToClient::Shared`.
     Share(Spot),
     /// This player gives a blueprint or a book of them to everyone playing ([draft]): passed on as `ToClient::SharedPlan`. Last variant.
@@ -560,8 +560,8 @@ pub enum ToClient {
     Stores(crate::stores::Told),
     /// What this player did in this world ([draft], `tally`), as asked.
     Tally(crate::tally::Tally),
-    /// Player `id`, called `name`, shows everyone the block at `at` ([draft]), its own ping told back to it too.
-    Ping { id: u32, name: String, at: Block },
+    /// Player `id`, called `name`, shows everyone what is at `at` ([draft]), its own ping told back to it too.
+    Ping { id: u32, name: String, at: PingAt },
     /// The player called `by` shares a waypoint ([draft]): it is this player's own from now on.
     Shared { by: String, spot: Spot },
     /// The player called `by` gives this player a blueprint or a book of them ([draft]), to keep. Last variant.
@@ -714,6 +714,13 @@ impl Spot {
         let i = self.body as usize;
         world.bodies.get(i).is_some_and(|b| r.is_finite() && r > 0.0 && r < (1.5 * world.soi(i)).max(4.0 * b.radius)) && self.name.chars().count() <= Spot::NAME && !self.name.chars().any(|c| c.is_control())
     }
+}
+
+/// What a ping shows: a block of a world, or a cell of a body that moves (a ship in flight, `rigid::Rigid::id`), which it goes along with.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+pub enum PingAt {
+    Block(Block),
+    Ship(u32, [i32; 3]),
 }
 
 /// How far off a player can ping a place (`ToServer::Ping`), m, and the least time between two of its pings, s.
@@ -879,7 +886,7 @@ pub fn fits(world: &crate::world::World, m: &ToClient) -> bool {
         ToClient::Held(v) => v.iter().all(|h| ok(&h.0)),
         ToClient::Stores(t) => t.fits(world.bodies.len()) && !matches!(t, crate::stores::Told::Found(f) if !f.spots.iter().all(|s| ok(&s.0))),
         ToClient::Tally(t) => t.secs.is_finite() && t.walked.is_finite(),
-        ToClient::Ping { at, .. } => ok(at),
+        ToClient::Ping { at: PingAt::Block(b), .. } => ok(b),
         ToClient::Shared { spot, .. } => spot.fits(world),
         ToClient::SharedPlan { item, .. } => item.may_pass().is_ok(),
         ToClient::Aways(v) => v.iter().all(|a| ok(&a.pad) && a.from.as_ref().is_none_or(ok) && a.fits()),
