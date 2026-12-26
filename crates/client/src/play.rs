@@ -127,7 +127,7 @@ pub(crate) struct Sensed {
     pub(crate) felt: Option<engine::world::Felt>,
     pub(crate) looked: Option<Looked>,
     /// When the value and the lines were made, and for which aimed cell and its block.
-    at: Option<(Instant, (Option<(Block, u16)>, Option<(Block, usize)>, Option<(Block, u16, u16)>))>,
+    pub(crate) at: Option<(Instant, (Option<(Block, u16)>, Option<(Block, usize)>, Option<(Block, u16, u16)>))>,
     /// The eye and where it looks, every frame of every run: the run's last line works its felt temperature and
     /// lines out from it once.
     pub(crate) eye: Option<(DVec3, DVec3)>,
@@ -248,6 +248,10 @@ pub(crate) fn looked(w: &World, look: edit::Look, live: Option<f64>) -> Looked {
             }
             if let Some(g) = gauge {
                 note += &gauge_note(&g);
+            }
+            // (a chest: what is in it)
+            if let Some((_, inside)) = w.told_inside.as_ref().filter(|n| n.0 == look_cell(look) && engine::stores::is_chest(m)) {
+                note += &inside.words();
             }
             // a dial (ADR 0614): its number in words
             if let Some((k, v)) = engine::dials::of(m).zip(w.told_dials.walls.get(&b)) {
@@ -584,7 +588,7 @@ impl App {
         self.world.meter = self.inv.get(self.slot).copied().flatten().is_some_and(|s| engine::items::ITEMS.named("multimeter") == Some(s.item));
         let meter = self.world.meter;
         // (and a machine's own reading, [draft]: its casing's heat, its vacuum, a chip fab's air; a fab's body reads as the fab)
-        let read = |m: u16| matches!(engine::power::MACHINES.of(m).map(|m| m.kind), Some(engine::power::Kind::Use { .. } | engine::power::Kind::Dynamo { .. } | engine::power::Kind::Panel { .. })) || matches!(engine::shaft::SHAFTS.of(m).map(|p| p.kind), Some(engine::shaft::Kind::Load { .. })) || BLOCKS.get(m).is_some_and(|d| d.name == "chip fab body") || engine::recipes::RECIPES.furnace(m).is_some() || engine::boiler::formed(m) || engine::multiblocks::formed(m).is_some();
+        let read = |m: u16| matches!(engine::power::MACHINES.of(m).map(|m| m.kind), Some(engine::power::Kind::Use { .. } | engine::power::Kind::Dynamo { .. } | engine::power::Kind::Panel { .. })) || matches!(engine::shaft::SHAFTS.of(m).map(|p| p.kind), Some(engine::shaft::Kind::Load { .. })) || BLOCKS.get(m).is_some_and(|d| d.name == "chip fab body") || engine::recipes::RECIPES.furnace(m).is_some() || engine::boiler::formed(m) || engine::multiblocks::formed(m).is_some() || engine::stores::is_chest(m);
         let cable = self.aim.map(|(b, _)| b).filter(|b| read(self.world.block(*b)) || engine::power::MACHINES.of(self.world.block(*b)).is_some_and(|m| meter || matches!(m.kind, engine::power::Kind::Wire { .. })));
         // (a pole line, [draft]: read as its own span, the reading told at its first pole)
         let cable = self.aim_line.map(|l| l.0).or(cable);
@@ -604,6 +608,9 @@ impl App {
             }
             if self.world.told_needs.is_some_and(|c| Some(c.0) != cable) {
                 self.world.told_needs = None;
+            }
+            if self.world.told_inside.as_ref().is_some_and(|c| Some(c.0) != cable) {
+                self.world.told_inside = None;
             }
         }
         let key = (self.aim.map(|(b, _)| (b, self.world.block(b))), self.aim_thing.map(|(b, th)| (b, th.row)), pile.map(|(b, s)| (b, s.item, s.n)));
@@ -2003,6 +2010,12 @@ impl App {
                 self.lack.clear();
             }
             "fill" if self.menu == Some(Menu::Inventory) => self.fill(),
+            // (as with Shift held)
+            "fillmost" if self.menu == Some(Menu::Inventory) => {
+                let was = std::mem::replace(&mut self.shift, true);
+                self.fill();
+                self.shift = was;
+            }
             "sort" if self.menu == Some(Menu::Inventory) => self.sort_key(),
             // a held press by script (2026-11-30): point_slot:k puts the pointer on the ape's slot k (a held press
             // drags over it), press presses the left button there, rpress the right, release lets go
@@ -4183,7 +4196,9 @@ impl App {
             let told = if self.menu.is_none() && !self.f3 { crate::signals::words(self, &mut paint).or_else(|| self.print_draw(&mut paint, season)) } else { None };
             // (nor over the word beside the core's sign)
             let word = if self.creative || self.spectator || self.avatar.is_some() { None } else { hud::core_word_at(lw, self.core.0, self.breath < engine::vitals::MAX) };
-            let clear = |right: f32| crate::notices::clear_of(told, right).max(crate::notices::clear_of(word, right));
+            // (nor over the dial of the craft one sits in)
+            let dial = self.dial_box(lw);
+            let clear = |right: f32| crate::notices::clear_of(told, right).max(crate::notices::clear_of(dial, right)).max(crate::notices::clear_of(word, right));
             let over = clear(crate::notices::card_right());
             let lift = if self.typing.is_some() { 0.0 } else { self.notices_draw(&mut paint, p.fwd, over) };
             cards = if lift > 0.0 { crate::notices::FOOT.max(over) + lift } else { 0.0 };

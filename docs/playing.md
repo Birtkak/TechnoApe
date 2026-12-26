@@ -97,7 +97,7 @@ Moved out of CLAUDE.md (principle 15) so a feature's keys do not touch the file 
   unharmed. Off-screen: `/give player drone`, `/give robot station`, `/give drone console`.
 - The rover (ADR 0627, Space Age): put it down with the place button where three by two blocks are free, right click to get in; a friend takes the other
   seat. The walk keys drive, jump brakes, left click is its lamps, crouch gets out, F5 shows it from outside. The keys of whatever you drive, fly or steer stand at the left while you do. Right click on the crate on its back
-  opens it (27 slots); left click takes the rover up when the crate is empty. It drives up one block, not two. 12 km on a full battery; its roof fills that in
+  opens it (27 slots); left click takes the rover up when the crate is empty. It drives up one block, not two. 12 km on a full battery (over the hotbar stand how far it still goes and how fast it drives); its roof fills that in
   the sun, a `rover charger` (2 kW by wire) within 5 m in a minute and a half, and an empty one still crawls. Park it in a ship's cabin to take it along.
   Off-screen: `/give rover`, then `acts=` with `R` on the ground, `R` on the rover, `walk`, `jump` to brake and `steer:0.5` (left).
 - A flat-world scene of pipes, cables, clear pipe states or boiler parts, framed and scored (a sheet with only grass fails rather than
@@ -1057,7 +1057,8 @@ ordinary and `play` builds have no hooks at all.
 - Copy settings (2026-12-26): `I` on a machine or a ghost copies what it is set to, `O` on another gives it that; `O` held does every machine you sweep over. An assembler's recipe goes on any
   assembler; a sorter's filter, a request chest's asks, a sign's or dial's writing and what an automatic switch goes by go on another of the same kind. What it was set to with goes to your pack, what it
   needs comes out of your pack or the robots' chests. Off-screen `sets`, `setput`, `setput-`.
-- The `+` of a recipe (2026-12-26) brings what your pack lacks for it out of the chests within 16 m, the nearest first, and lays it out: all of it, or nothing and a card with what is missing.
+- Look at a chest within reach (2026-12-26) and the panel at the top says what is in it: the four things it has most of, how many kinds more, and its free slots.
+- The `+` of a recipe (2026-12-26) brings what your pack lacks for it out of the chests within 16 m, the nearest first, and lays it out: all of it, or nothing and a card with what is missing. With Shift it lays the recipe out for as many as your pack makes, so Shift and a click on the result makes them all.
 - Stack nearby (2026-12-26): the button beside Sort in the inventory puts what the pack's rows hold into the chests within 16 m that hold the same already, the nearest first;
   a card says what went. The hotbar stays; request chests, machines and chests aboard a flying ship get nothing. Off-screen `stash`.
 - Pick block in survival (2026-12-26): the middle mouse button on a block takes the same block in hand: from the hotbar, else out of the pack into an empty hotbar slot (none empty:

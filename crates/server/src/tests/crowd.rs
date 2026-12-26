@@ -142,12 +142,12 @@ fn a_crowds_heap_falls_when_its_floor_is_dug() {
     assert_eq!(s.item_ledger(), vec![]);
 }
 
-/// How many stacks lie on nothing: no ground and no other stack close under them.
+/// How many stacks sleep on nothing: no ground and no other stack close under them (one awake is on its way down).
 fn hanging(s: &Server) -> usize {
     let list = &s.world.rigid.list;
     let up = |p: DVec3| phys::up(&s.world, p);
     let on = |p: DVec3| BLOCKS.solid(s.world.block(s.world.block_at(p))) || list.iter().any(|o| o.loose.is_none() && o.solid(o.to_local(p).floor().as_ivec3()));
-    list.iter().filter(|b| b.loose.is_some() && !on(b.pos - up(b.pos) * 0.45) && !list.iter().any(|o| o.id != b.id && o.pos.distance(b.pos) < 0.7 && (o.pos - b.pos).dot(up(b.pos)) < -0.02)).count()
+    list.iter().filter(|b| b.asleep && b.loose.is_some() && !on(b.pos - up(b.pos) * 0.45) && !list.iter().any(|o| o.id != b.id && o.pos.distance(b.pos) < 0.7 && (o.pos - b.pos).dot(up(b.pos)) < -0.02)).count()
 }
 
 /// A player who takes all it can reach of a crowd's heap leaves none of the rest in the air.
@@ -302,8 +302,8 @@ fn rubble_on_a_heap_leaves_no_stack_in_rock() {
     assert_eq!((buried, hanging(&s), s.world.rigid.awake()), (0, 0, 0), "(in rock, hanging, awake)");
 }
 
-/// The most contacts a tick the solver may be given for stacks in one place: some 50 ms in the test build.
-const LOAD: u64 = 22_000;
+/// The most contacts a tick the solver may be given for stacks in one place: some 12 ms in the test build, a quarter of a tick.
+const LOAD: u64 = 6_000;
 
 /// `ticks` ticks watched: the most contacts a tick, how many are awake at the end.
 fn watch(s: &mut Server, links: &[Link<ToServer, ToClient>], ticks: usize, what: &str) -> (u64, usize) {
@@ -333,7 +333,7 @@ fn some(s: &mut Server, n: usize) -> Vec<Stack> {
 #[test]
 fn stacks_just_under_a_crowd_hold_the_tick() {
     let mut bad = Vec::new();
-    for (n, one_point) in [(18, true), (36, true), (48, true), (36, false), (48, false)] {
+    for (n, one_point) in [(18, true), (36, true), (48, true), (12, false), (18, false), (24, false), (36, false), (48, false)] {
         let (mut s, links, at) = spot();
         let all = some(&mut s, n);
         if one_point {

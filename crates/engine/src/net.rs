@@ -533,6 +533,8 @@ pub enum ToClient {
     /// Why the machine this player looks at (`ToServer::Look`) stands still and the item it is about (0: none), None while it works; to
     /// that player only, as it changes.
     Needs { at: Block, why: Option<(crate::factory::Why, u16)> },
+    /// What the chest this player looks at (`ToServer::Look`) holds ([draft]), to that player only, as it changes: see `stores::Inside`.
+    Inside { at: Block, inside: crate::stores::Inside },
     /// The automatic switch whose page this player opened ([draft], `signal`), and as it changes while they are near.
     Signal(crate::signal::Told),
     /// What stands still because a switch says so, from now (true) or no longer: all on join, then as it changes.
@@ -841,6 +843,7 @@ pub fn fits(world: &crate::world::World, m: &ToClient) -> bool {
         ToClient::Cable { at, flow, limit, loss, heat, leak } => ok(at) && [flow, limit, loss, leak].iter().all(|x| x.is_finite() && **x >= 0.0) && *heat <= 100,
         ToClient::Unedit(v) | ToClient::Rooms(v) => v.iter().all(ok),
         ToClient::Needs { at, .. } => ok(at),
+        ToClient::Inside { at, inside } => ok(at) && inside.fits(),
         ToClient::Overlay(t) => t.fits() && t.marks.iter().all(|m| ok(&m.1)),
         ToClient::Gauge { at, gauge } => ok(at) && gauge.fits(),
         ToClient::Dials { ships, walls } => ships.iter().all(|s| s.1.is_none_or(|r| r.fits())) && walls.iter().all(|(b, v)| ok(b) && v.is_none_or(|v| v.0.is_finite())),

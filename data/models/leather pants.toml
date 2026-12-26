@@ -1,7 +1,7 @@
-# A draft leather pants (Claude's, listed in data/drafts.txt): clutter, ADR 0082. Painted
-# boxes at 32 px a metre (a pair of pants of leather).
-colours = ["mud"]
-item = 0.6
+# leather pants (a draft of Claude's, listed in data/drafts.txt; drawn by tools/item-models.py), painted boxes at 32 px a metre:
+# leather trousers with patched knees and a buckle
+colours = []
+item = 0.632
 
 [[part]]
 name = "body"
@@ -9,21 +9,121 @@ box = [1, 1, 1]
 voxels = "."
 
 [[part.boxes]]
-at = [10.0, 15.0, 14.0]
-size = [12, 3, 4]
+at = [11.0, 13.0, 12.0]
+size = [10, 6, 8]
+uv = [140, 0]
+
+[[part.boxes]]
+at = [10.0, 13.0, 13.0]
+size = [1, 7, 6]
+uv = [176, 0]
+
+[[part.boxes]]
+at = [21.0, 13.0, 13.0]
+size = [1, 7, 6]
+uv = [190, 0]
+
+[[part.boxes]]
+at = [9.0, 13.0, 14.0]
+size = [1, 7, 4]
+uv = [204, 0]
+
+[[part.boxes]]
+at = [22.0, 13.0, 14.0]
+size = [1, 7, 4]
+uv = [214, 0]
+
+[[part.boxes]]
+at = [14.0, 17.0, 20.0]
+size = [4, 2, 1]
+uv = [224, 0]
+
+[[part.boxes]]
+at = [11.0, 19.0, 12.0]
+size = [10, 1, 1]
+uv = [0, 22]
+
+[[part.boxes]]
+at = [11.0, 19.0, 13.0]
+size = [2, 1, 1]
+uv = [22, 22]
+
+[[part.boxes]]
+at = [19.0, 19.0, 13.0]
+size = [2, 1, 1]
+uv = [28, 22]
+
+[[part.boxes]]
+at = [11.0, 19.0, 18.0]
+size = [2, 1, 2]
+uv = [234, 0]
+
+[[part.boxes]]
+at = [19.0, 19.0, 18.0]
+size = [2, 1, 2]
+uv = [242, 0]
+
+[[part.boxes]]
+at = [13.0, 19.0, 19.0]
+size = [6, 1, 1]
+uv = [34, 22]
+
+[[part.boxes]]
+at = [10.39, 0.018, 12.0]
+size = [3, 14, 8]
+turn = [0, 0, -5]
 uv = [0, 0]
 
 [[part.boxes]]
-at = [10.0, 0.0, 14.0]
-size = [5, 15, 4]
-uv = [32, 0]
+at = [9.397, 0.192, 13.0]
+size = [1, 14, 6]
+turn = [0, 0, -5]
+uv = [44, 0]
 
 [[part.boxes]]
-at = [17.0, 0.0, 14.0]
-size = [5, 15, 4]
-uv = [0, 19]
+at = [13.382, -0.156, 13.0]
+size = [1, 14, 6]
+turn = [0, 0, -5]
+uv = [58, 0]
 
 [[part.boxes]]
-at = [9.5, 17.25, 13.5]
-size = [13, 1, 5]
-uv = [18, 19]
+at = [8.401, 0.279, 14.0]
+size = [1, 14, 4]
+turn = [0, 0, -5]
+uv = [100, 0]
+
+[[part.boxes]]
+at = [14.378, -0.244, 14.0]
+size = [1, 14, 4]
+turn = [0, 0, -5]
+uv = [110, 0]
+
+[[part.boxes]]
+at = [18.61, 0.018, 12.0]
+size = [3, 14, 8]
+turn = [0, 0, 5]
+uv = [22, 0]
+
+[[part.boxes]]
+at = [17.618, -0.156, 13.0]
+size = [1, 14, 6]
+turn = [0, 0, 5]
+uv = [72, 0]
+
+[[part.boxes]]
+at = [21.603, 0.192, 13.0]
+size = [1, 14, 6]
+turn = [0, 0, 5]
+uv = [86, 0]
+
+[[part.boxes]]
+at = [16.622, -0.244, 14.0]
+size = [1, 14, 4]
+turn = [0, 0, 5]
+uv = [120, 0]
+
+[[part.boxes]]
+at = [22.599, 0.279, 14.0]
+size = [1, 14, 4]
+turn = [0, 0, 5]
+uv = [130, 0]
