@@ -2304,6 +2304,8 @@ impl Server {
         let pilot = s.pilot.and_then(|r| self.clients.iter().find(|c| c.player.id == r && c.rides && c.vitals.dead.is_none()));
         s.pilot = pilot.map(|c| c.player.id);
         if s.cross.is_some() {
+            // (still held from a boost as the way ends, jump is no hand on the stick: the computer lands the ship, as after a lift-off)
+            s.launch.keeps = pilot.is_some_and(|c| c.last.jump);
             if let Some((to, why)) = self.cross(s, body) {
                 self.arrived(s, to, None, why);
             }
@@ -2804,9 +2806,12 @@ impl Server {
             let ((g, r), (gt, rt)) = (self.ball(c.from as usize), self.ball(t));
             let out = if ends.go == DVec3::ZERO { ship::escape(g, r, c.off.length().max(r + ship::CLEAR)) } else { 0.0 };
             let caught = if ends.came == DVec3::ZERO { ship::away(gt, rt) * (1.0 - to_go) } else { 0.0 };
-            let throw = s.aim.filter(|a| a.0 == c.to).map_or(0.0, |a| self.throw_cost(t, body.pos, a.1));
-            let ahead = (out * to_go + self.arrives(&s.craft, mass, t) - caught + throw) * SPARE;
-            self.boost(s, &c, ahead);
+            // (from half way round: where it arrives is not known; and up to a station there, `cost_up`)
+            let throw = s.aim.filter(|a| a.0 == c.to).map_or(0.0, |_| ship::throw(gt, rt, std::f64::consts::PI) * if self.thick(t) { 1.0 } else { 2.0 });
+            let up = if docks { self.goal_berth(s, body).map_or(0.0, |b| ship::lift(gt, rt, rt + ship::CLEAR, self.from_middle(b.over, b.at).length())) } else { 0.0 };
+            let ahead = (out * to_go + self.arrives(&s.craft, mass, t) - caught + throw + up) * SPARE;
+            let back = (self.way_back(&s.craft, c.from as usize, t), world.bodies[t].gas || s.craft.orbit);
+            self.boost(s, &c, ahead, back);
         }
         // (one that will circle a body with ground ends its way over the air)
         let circles = !docks && s.craft.orbit && !world.bodies[c.to as usize].gas;
@@ -3063,7 +3068,7 @@ impl Server {
         let (Some(c), Some(b)) = (s.pilot.and_then(|p| self.clients.iter().find(|c| c.player.id == p)), self.world.rigid.get(s.body)) else { return };
         // (a pilot who boosts watches a needle)
         let boost = self.boosts(s);
-        if !self.tick.is_multiple_of(if boost.is_some() { 2 } else { TICK_HZ as u64 / 4 }) {
+        if !self.tick.is_multiple_of(if boost.is_some_and(|b| b.on()) { 2 } else { TICK_HZ as u64 / 4 }) {
             return;
         }
         // (aboard, up is the way its floor points: what its height changes by is another)

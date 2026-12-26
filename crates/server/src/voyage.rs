@@ -76,8 +76,8 @@ impl Server {
     }
 
     /// The engine boost of ship `s` a tick on, on its crossing `c` between two worlds; `ahead`: the change of speed the rest of the way and the landing take,
-    /// m/s. It lets go by itself while nobody is at the helm, or its pilot works through a drone.
-    pub(super) fn boost(&self, s: &mut Ship, c: &ship::Crossing, ahead: f64) {
+    /// m/s; `back`: what the way back takes, kg, and whether that must stay in the tanks, for nothing fills them there. It lets go by itself while nobody is at the helm, or its pilot works through a drone.
+    pub(super) fn boost(&self, s: &mut Ship, c: &ship::Crossing, ahead: f64, (back, keep): (f64, bool)) {
         let pilot = s.pilot.and_then(|p| self.clients.iter().find(|c| c.player.id == p)).filter(|c| c.avatar.is_none() && c.drone.is_none());
         let asks = pilot.is_some_and(|c| c.last.jump);
         s.trip.free |= !asks;
@@ -90,7 +90,7 @@ impl Server {
         // (what is in the tanks once it has landed)
         let mass = s.craft.dry + s.flight.fuel;
         let lands = |mass: f64| mass * (-ahead / ve).exp() - s.craft.dry;
-        let spare = lands(mass);
+        let spare = lands(mass) - if keep { back } else { 0.0 };
         let t = &mut s.trip;
         t.shut = if t.boost.rest > 0.0 {
             Some(Shut::Rests)
@@ -103,16 +103,15 @@ impl Server {
         } else {
             None
         };
-        let holds = asks && t.shut.is_none() && t.pace == 1.0;
+        let holds = asks && t.shut.is_none() && t.pace == 1.0 && self.world.loaded(c.to as usize);
         let thrust = s.craft.thrust / ((s.craft.dry + s.craft.tank) * 9.81);
         t.burst = t.boost.step(self.dt, holds, thrust);
         t.boost.brake(left);
-        let burnt = (mass * VOYAGE.boost.spend * t.boost.flow * self.dt).min(spare.max(0.0));
+        let burnt = (mass * (1.0 - (-VOYAGE.boost.spend * t.boost.flow * self.dt / ve).exp())).min(spare.max(0.0));
         s.flight.fuel -= burnt;
         // (told once a trip, as it happens: what is left was enough to come back on, and is no longer)
-        let back = if t.boost.flow <= 0.0 { 0.0 } else { self.way_back(&s.craft, c.from as usize, c.to as usize) };
-        t.returns |= back > 0.0 && spare >= back;
-        if t.returns && lands(mass - burnt) < back {
+        t.returns |= back > 0.0 && lands(mass) >= back;
+        if t.returns && !keep && lands(mass - burnt) < back {
             t.returns = false;
             if let Some(p) = pilot {
                 p.link.send(card(Tone::Care, "No fuel left for the way back", "Let go, or fill up there"));
@@ -120,10 +119,10 @@ impl Server {
         }
     }
 
-    /// What the pilot of ship `s` is shown of its boost.
+    /// What the pilot of ship `s` is shown of its boost, wherever there may be one: not on the way to a station or down, nor to a world not made yet.
     pub(super) fn boosts(&self, s: &Ship) -> Option<Shown> {
         let b = &s.trip.boost;
-        s.cross.filter(|c| c.from != c.to && (!b.over() || s.trip.shut.is_some()))?;
+        s.cross.filter(|c| c.from != c.to && (!b.over() || s.trip.shut.is_some() || Boost::may(c.all - c.gone) && self.world.loaded(c.to as usize)))?;
         Some(Shown { heat: b.heat as f32, red: b.red() as f32, pace: b.pace as f32, shut: s.trip.shut })
     }
 

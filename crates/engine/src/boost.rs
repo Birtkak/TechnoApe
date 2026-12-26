@@ -69,6 +69,13 @@ impl Default for Boost {
     }
 }
 
+impl Shown {
+    /// Whether the engines are hot, or the ship still fast from it: else it is only offered.
+    pub fn on(&self) -> bool {
+        self.heat >= OVER as f32 || self.pace >= 1.0 + OVER as f32
+    }
+}
+
 impl Boost {
     /// Where the red begins now: wandering as the ship turns through the sunlight, never by a rhythm one can hold to with the eyes shut.
     pub fn red(&self) -> f64 {
@@ -91,9 +98,13 @@ impl Boost {
         let want = if held && self.rest <= 0.0 { 1.0 } else { 0.0 };
         self.flow += (want - self.flow).clamp(-dt / VALVE_S, dt / VALVE_S);
         self.heat = (self.heat + (self.flow / (b.heat_s * eased(spare)) - self.heat / b.cool_s) * dt).clamp(0.0, 1.0);
-        // (hot by itself is no harm: only engines that burn wear out)
-        let red = self.heat > self.red() && self.rest <= 0.0;
-        self.strain = (self.strain + if red { dt } else { -2.0 * dt } / b.bear_s).clamp(0.0, 1.0);
+        // (only engines that burn wear out: who lets go in the red is safe, and one who taps there is not)
+        let worn = match self.heat > self.red() && self.rest <= 0.0 {
+            true if self.flow > 0.0 => dt,
+            true => 0.0,
+            false => -2.0 * dt,
+        };
+        self.strain = (self.strain + worn / b.bear_s).clamp(0.0, 1.0);
         let to = if self.rest > 0.0 { 1.0 } else { 1.0 + (b.most - 1.0) * self.heat * self.heat };
         // (stopped engines give it back at once, or it would pay to run into the red)
         let over = if self.rest > 0.0 { 1.0 } else if to > self.pace { b.gain_s } else { b.ebb_s };
@@ -208,6 +219,19 @@ mod tests {
         (0..3000).for_each(|_| { b.step(DT, false, 1.3); });
         assert!(b.over() && b.pace == 1.0, "{b:?}");
         assert_eq!(b.takes(left), left);
+    }
+
+    /// Who lets go in the red is safe; who taps on in it is not.
+    #[test]
+    fn letting_go_saves_them() {
+        let red = |tap: bool| {
+            let mut b = Boost::default();
+            while b.strain < 0.8 {
+                assert!(!b.step(DT, true, 1.3));
+            }
+            (0..400).any(|k| b.step(DT, tap && k % 20 < 14, 1.3))
+        };
+        assert!(!red(false) && red(true));
     }
 
     /// The edge stays where the numbers have it, and moves.

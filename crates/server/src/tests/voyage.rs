@@ -520,6 +520,16 @@ fn too_hot_breaks_and_a_landing_is_never_burnt() {
     let fuel = s.ships[0].flight.fuel;
     run(&mut s, 5.0);
     assert!(s.ships[0].trip.shut == Some(engine::boost::Shut::Dry) && s.ships[0].flight.fuel == fuel);
+    // one that lands nowhere finds no propellant there: what brings it back is kept
+    let k = &s.ships[0];
+    let back = s.way_back(&engine::ship::Craft { orbit: true, ..k.craft.clone() }, 0, 1);
+    s.ships[0].craft.orbit = true;
+    s.ships[0].flight.fuel = back;
+    run(&mut s, 1.0);
+    assert!(s.ships[0].trip.shut == Some(engine::boost::Shut::Dry) && s.ships[0].flight.fuel == back, "{back} kg");
+    s.ships[0].flight.fuel = 40e3;
+    run(&mut s, 1.0);
+    assert!(s.ships[0].trip.shut.is_none(), "{:?}", s.ships[0].trip);
 }
 
 /// The key held on from a burn by hand heats nothing, and a real trip of the ready-made ship boosted all the way still lands.

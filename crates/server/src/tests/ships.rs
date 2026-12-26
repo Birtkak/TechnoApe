@@ -1176,6 +1176,20 @@ fn a_boost_leaves_what_the_landing_takes() {
 /// Venus's air is 90 times Terra's: the ready-made fusion ship climbs out of it slowly, and comes back as the autopilot said it would.
 #[test]
 fn a_fusion_ship_comes_back_from_venus() {
+    venus_and_back(false);
+}
+
+/// Boosted all the way there and back as well, its tanks small for what it weighs: sooner, on hardly more.
+#[test]
+fn a_boosted_fusion_ship_comes_back_from_venus() {
+    let (t, left) = venus_and_back(true);
+    let (slow, more) = venus_and_back(false);
+    assert!(t < slow - 60.0 && left > 0.9 * more, "{t} of {slow} s, {left} of {more} kg left");
+}
+
+/// The seconds in flight, both ways, and the propellant left at home.
+fn venus_and_back(boost: bool) -> (f64, f64) {
+    let mut both = 0.0;
     let (tx, rx) = channel();
     let mut s = Server::with_world(World::with_grid(12288, 256, 1, None, None, 0.0, engine::world::GENERATION), 1, rx);
     let (l, sv) = local();
@@ -1207,7 +1221,13 @@ fn a_fusion_ship_comes_back_from_venus() {
         assert!(s.ships[0].to.is_some() && (to == 0 || !lines.iter().any(|t| t.contains("One way"))), "{lines:?}");
         let mut t = 0.0;
         while !s.ships.is_empty() && t < 1500.0 {
-            run(&mut s, 1.0);
+            for _ in 0..5 {
+                let hot = |k: &crate::ships::Ship| k.cross.is_some() && k.trip.boost.heat < k.trip.boost.red() - 0.08;
+                if boost {
+                    l.send(ToServer::Input(Input { jump: s.ships.first().is_some_and(hot), ..Default::default() }));
+                }
+                run(&mut s, 0.2);
+            }
             t += 1.0;
             // (as above: no meteoroids)
             s.ships.iter_mut().for_each(|k| k.hurts = Default::default());
@@ -1221,7 +1241,9 @@ fn a_fusion_ship_comes_back_from_venus() {
         let c = &s.clients[0];
         println!("to {to} in {t} s: {:.0} kg left, rho {:?}, {:?} C, health {}", s.tanks.values().sum::<f64>(), s.air_at(c.phys.pos).map(|a| a.rho), c.felt, c.vitals.health);
         assert!(s.ships.is_empty() && s.world.nearest(c.phys.pos) == to && c.vitals.health == engine::vitals::MAX, "{t} s, {:?}", chat(&l));
+        both += t;
     }
+    (both, s.tanks.values().sum())
 }
 
 /// A ship with a block over it gets no count, and its pilot is told why; the block gone, it rises. Shut in once it has left, it says so.

@@ -23,8 +23,6 @@ const FAST: f32 = 20.0;
 const NEAR_M: f32 = 400.0;
 /// A burner with fuel for less than this is called almost empty, s.
 const LEFT_S: f32 = 60.0;
-/// Nearer to its end than this a trip is not boosted any more, s, and the key not named.
-const BOOSTS_S: f32 = 60.0;
 /// The strip's place and width: under the compass, clear of the lift-off's checklist and count (`liftoff.rs`).
 pub(crate) const STRIP_Y: f32 = 92.0;
 /// Where the next thing under the strip goes, at its tallest.
@@ -143,7 +141,7 @@ fn advice(h: &Helm, [map, jump, still, out, turn]: [&str; 5]) -> (String, [f32; 
             Some(Shut::Leaks) => ("Mend the coolant leak to boost".into(), AMBER),
             Some(Shut::Dry) => ("The rest of the fuel is for the landing".into(), AMBER),
             Some(Shut::Near) => (format!("Almost there: no more boost   {out}: get up"), GREY),
-            None if h.eta < BOOSTS_S => (format!("{out}: get up"), GREY),
+            None if h.boost.is_none() => (format!("{out}: get up"), GREY),
             None => (format!("{jump}: boost   {out}: get up"), GREY),
         };
     }
@@ -219,7 +217,7 @@ pub(crate) fn strip(p: &mut Paint, h: &Helm, here: &str, name: impl Fn(u16) -> S
     p.text(x + 14.0, by - 4.0, "Fuel", GREY);
     p.rect(bx, by, x + w - 14.0 - bx, 6.0, [0.14, 0.17, 0.22, 0.95], 0);
     p.rect(bx, by, (x + w - 14.0 - bx) * share, 6.0, c, 0);
-    match h.boost.filter(|b| b.shut.is_none()) {
+    match h.boost.filter(|b| b.on() && b.shut.is_none()) {
         Some(b) => heat(p, &b, (x + 14.0, by + 14.0), w - 28.0),
         None => p.text(x + 14.0, by + 14.0, &line, colour),
     }
@@ -439,8 +437,9 @@ pub(crate) mod tests {
         assert_eq!(say(Helm { climb: -30.0, high: 200.0, landing: true, ..helm() }), "M: pick a world   Shift: get out", "the computer lands it");
         assert_eq!(say(Helm { fuel: 10.0, ..helm() }), "Low fuel: land");
         assert_eq!(say(Helm { fuel: 10.0, pad: Pad::Stands, ..helm() }), "Low fuel: fill up");
-        assert_eq!(say(Helm { to: Some(1), eta: 90.0, fuel: 10.0, ..helm() }), "Space: boost   Shift: get up");
-        assert_eq!(say(Helm { to: Some(1), eta: 50.0, ..helm() }), "Shift: get up", "too near its end to boost");
+        let cold = Some(Shown { heat: 0.0, red: 0.8, pace: 1.0, shut: None });
+        assert_eq!(say(Helm { to: Some(1), eta: 90.0, fuel: 10.0, boost: cold, ..helm() }), "Space: boost   Shift: get up");
+        assert_eq!(say(Helm { to: Some(1), eta: 50.0, ..helm() }), "Shift: get up", "on the way to a station, or near the end of a trip");
         let shut = |s| say(Helm { to: Some(1), eta: 90.0, boost: Some(Shown { heat: 0.4, red: 0.8, pace: 1.0, shut: Some(s) }), ..helm() });
         assert_eq!([Shut::Rests, Shut::Leaks, Shut::Dry].map(shut), ["The engines cool down", "Mend the coolant leak to boost", "The rest of the fuel is for the landing"]);
         assert_eq!(say(Helm { dock: Dock::Full, fuel: 10.0, ..helm() }), "M: fly on, or step inside   Shift: get out");
