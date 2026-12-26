@@ -78,7 +78,8 @@ Moved out of CLAUDE.md (principle 15) so a feature's keys do not touch the file 
   "Materials" on an item's page: set how many you want a minute with - and +, and it lists the materials that takes a minute, step by step down to the ore.
   It goes by the machines you already use; fuel and power are not in it.
   "Lay out" at the item or at one of its rows ([draft]) puts the machines you still miss for it in your hand as a blueprint, in a line with chests, belts and sorters: set it down as
-  ghosts, build them, bring one cable to it and fill the chests at its start. Not for fires, sun
+  ghosts, build them, bring one cable to it and fill the chests it names. The missing steps before it come along, a line each, the belt of one feeding the next:
+  copper wire is five lines from chalcopyrite rubble on. Where two missing things meet, one is made there and the other goes in a chest. Not for fires, sun
   furnaces and what wants water to cool it, a vacuum pump or another world's air. It can be turned, not flipped: a sorter only gives to its left.
   Off-screen: `acts="1:say:/start compute,6:factory"`, `globe:mode:factory`; `factory:plan:9` the open item's plan at 60 a minute, `factory:lay:1` its second row laid out; `factory:0` clicks the first row,
   `factory:item:iron ingot` opens an item and `factory:item:power` the power, `factory:span:1` shows its hour, `factory:rows:8` turns the list.
@@ -948,6 +949,7 @@ Moved out of CLAUDE.md (principle 15) so a feature's keys do not touch the file 
 - `Ctrl+X` copies and marks what stands there to go; `Delete` only marks it, and drops ghosts.
 - **Upgrade in one sweep**: `Ctrl+U` and two corners lays out the better kind of every machine there (`Ctrl+Shift+U` the plainer); a robot
   swaps each in place, contents and settings kept. What is better than what: `data/upgrades.toml`.
+- **What the ghosts take** (2026-12-26): with ghosts within 32 m, a card at the right counts them and shows each thing they are built of as "you hold/needed", what you are short of first. It goes with the last ghost. Not in creative.
 - `Ctrl+Z` takes back what you laid out, `Ctrl+Y` lays it out again.
 - **From a ship on its way**: `Lay out a base` on the map, see the ships above.
 - **The window** (`L`): keep, name, delete; books hold 64 each (`Shift`+wheel in hand turns the page); Share gives the chosen blueprint or

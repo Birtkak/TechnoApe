@@ -1683,15 +1683,25 @@ The plan said "9 x induction furnace, have 3", and then the player set each furn
 choice in the swarm round, not judged by the developer yet.
 - "Lay out" at a row of the plan gives the machines still missing as a blueprint in the hand (`engine::lineup`): turned, set down, kept, shared and undone like a
   copied one. It only makes ghosts: every block is paid for, by the player's own hand or by robots.
-- One step at a time, in one shape: up to two ingredients come along one belt, a lane each, past a sorter at every machine, and what is made leaves on a belt
+- Since the same day a step brings the missing steps before it along ("A plan laid out from the ore on"). Each line has one shape: up to two ingredients come along one belt, a lane each, past a sorter at every machine, and what is made leaves on a belt
   behind them; with three or more each machine has a chest of its own before and behind it. The chests stand at the ends, so a belt of the player's own can take
-  their place. An assembler has its recipe set. A whole chain in one go would choose the player's factory for them.
+  their place. An assembler has its recipe set.
 - All of it touches, so one cable powers it, and nothing lies under the ground, where ghosts would meet rock.
 - At most as many machines as one belt feeds and empties, or as fit in a blueprint, and sixteen where each has its own
   chests to fill; the rest is a second line.
 - Only what runs wherever it stands: nothing for fires, sun furnaces, machines tied to a place or to one kind of air, or those that want a
   water loop, a vacuum pump or a clean room.
 - No blueprint with a sorter can be flipped any more: a sorter gives to its left alone, so a mirrored one turned its back on its machine and fed nothing.
+
+### A plan laid out from the ore on (ADR 0746, 2026-12-26)
+"Lay out" gave one step, so a plan of five steps was five blueprints and four belts by hand. Claude's choice in the swarm round, not judged by the developer
+yet; it takes back "a whole chain in one go would choose the player's factory for them": it is still only ghosts, and a lower row still gives a shorter chain.
+- The lines stand one behind the other. The belt that empties one runs back to its start and is the next one's belt, so nothing crosses and nothing is
+  under the ground (`engine::lineup::chain`).
+- One thing is handed on per line. Of two missing ingredients it is the one that takes more machines, the first of two alike; the other goes in a chest.
+- Only what is missing: a step with machines enough standing is brought from there, and so is one of which some stand, for what those make has no way into the
+  new line. No more machines of a step than keep the next line at work, nor than the one before feeds by one lane.
+- What gives a second thing beside its own (a tank handed back, naphtha beside diesel) is never handed on: the second thing would stop the belt.
 
 ### An item's plan: how many machines for so many a minute (ADR 0732, 2026-12-26)
 Changed by the developer the same day, on a picture of it: "Too much text. dont say the machine u need just materials u need". The page lists only materials
