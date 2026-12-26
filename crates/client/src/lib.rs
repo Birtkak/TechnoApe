@@ -17,6 +17,7 @@ mod falls;
 mod ball;
 mod path;
 mod signals;
+mod signs;
 mod watch;
 mod body;
 mod book;
@@ -286,6 +287,13 @@ impl ApplicationHandler for App {
                 let types = text.as_ref().is_some_and(|t| !t.chars().any(char::is_control));
                 if (self.menu.is_some() || self.texting()) && !types && self.rebind.is_none() && self.settings.acts_of(Bind::Key(code)).any(|a| a == settings::Act::Shot) {
                     self.photo_grab |= state == ElementState::Pressed && !repeat && self.loaded_at.is_some();
+                    return;
+                }
+                // (held since before a line was opened, a walking key would fill it)
+                if state == ElementState::Pressed && !repeat {
+                    self.text_key = self.texting().then_some(code);
+                }
+                if self.texting() && repeat && self.text_key != Some(code) {
                     return;
                 }
                 if self.texting() {
@@ -1254,6 +1262,7 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, mut window: O
         blades_at: std::time::Instant::now(),
         shipcheck: Default::default(),
         landing: Default::default(),
+        side_taken: false,
         mirror: None,
         print_eye: (DVec3::ZERO, DVec3::X),
         ghost_mirror: None,
@@ -1353,6 +1362,8 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, mut window: O
         store: None,
         drill: None,
         signals: Default::default(),
+        signs: Default::default(),
+        text_key: None,
         screen: None,
         cutter: None,
         designs: Vec::new(),

@@ -144,7 +144,6 @@ pub(crate) fn draw(app: &App, paint: &mut hud::Paint, marks: &mut hud::Paint, vp
         paint.rect(x, y, w, h, ink, 0);
     }
     let line = |paint: &mut hud::Paint, y: f32, s: &str, c: [f32; 4]| paint.text_px(cx - hud::text_width(s) / 2.0, y, s, c, hud::SMALL);
-    line(paint, lh - 160.0, "Star telescope: the wheel zooms, right click or Esc leaves", [1.0, 1.0, 1.0, 0.7]);
     // (a band at the foot of the view, clear of Luna's disc at any zoom)
     if let Some((s, k)) = app.luna_sight(eye, fwd) {
         line(paint, lh - 196.0, &s, [1.0, 0.85, 0.45, 1.0]);

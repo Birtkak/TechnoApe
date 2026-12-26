@@ -1840,6 +1840,17 @@ bring = [["hard suit", 1]]
 group = "space"
 
 [[entry]]
+name = "acid-rain"
+age = "Venus"
+title = "Acid rain"
+question = "Her clouds are sulfuric acid. What happens when one lets go?"
+text = "Once in about half an hour of play it rains acid for two and a half minutes. You are told 90 seconds ahead. Out in it you lose health, whatever you wear, so get under a roof of blocks or glass. It stops machines without a roof, at most three in one rain, only your own and near you: right click one with a steel plate in hand to mend it. A solar furnace and a reactor stand it. Nothing happens to your base while you are away."
+known_by = ["at:Venus"]
+icon = "steel plate"
+group = "space"
+at = [1, 1]
+
+[[entry]]
 name = "metal-frost"
 at = [2, 0]
 age = "Venus"

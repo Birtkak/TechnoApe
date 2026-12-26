@@ -52,6 +52,7 @@ pub mod output;
 pub mod survey;
 pub mod creatures;
 pub mod dangers;
+pub mod acidrain;
 pub mod duststorm;
 pub mod drone;
 pub mod edit;

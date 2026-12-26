@@ -189,8 +189,15 @@ impl Server {
             engines(&s.craft, s.flight.fuel, world.gravity(body.pos).length()),
             fuel(&s.craft, s.flight.fuel),
             balance(&s.craft.trim, s.nose()),
-            reach(self.reaches(s, body, here)),
         ];
+        // (away from home the first thing to know is whether it gets back; "no other world" says no more than that then)
+        let creative = crew.iter().any(|c| c.creative && s.pilot == Some(c.player.id));
+        let back = self.way_home(s, body).filter(|_| !creative);
+        let worlds = self.reaches(s, body, here);
+        if back.is_none() || worlds != (0, 0) {
+            list.push(reach(worlds));
+        }
+        list.extend(back);
         if s.launch.left > 0 {
             let n = match s.launch.left {
                 1 => "1 block next to it stands".to_string(),
@@ -230,7 +237,7 @@ impl Server {
         let moon = self.moon(here);
         if here == 0 && moon != 0 {
             let luna = &world.rows[moon].name;
-            list.push(if crew.iter().any(|c| c.creative && s.pilot == Some(c.player.id)) {
+            list.push(if creative {
                 Check::new(&format!("Map of {luna}"), Go::Go, "not needed in creative")
             } else if self.mapped(moon) {
                 Check::new(&format!("Map of {luna}"), Go::Go, "the probe there made one")

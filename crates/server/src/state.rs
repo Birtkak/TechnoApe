@@ -106,6 +106,7 @@ impl Server {
             tick0: 0,
             storm_phase: None,
             dust_phase: Default::default(),
+            acid: Default::default(),
             vent_phase: Default::default(),
             flood_phase: Default::default(),
             sleep_vote: Vec::new(),
@@ -515,6 +516,12 @@ impl Server {
         s.load_ships(&save.ships);
         s.load_holes(&save.holes);
         s.load_faults(&save.faults);
+        for (b, own, eaten) in &save.acid {
+            s.acid.own.insert(key(*b), own.clone());
+            if *eaten {
+                s.acid.eaten.insert(key(*b));
+            }
+        }
         s.load_airships(&save.airships);
         s.load_yards(&save.yards);
         // (their frames before anyone steps: a client has them as it joins)
@@ -742,6 +749,7 @@ impl Server {
             ships: self.ships_file(),
             holes: self.holes_file(),
             faults: self.faults_file(),
+            acid: self.acid.own.iter().map(|(k, own)| (unkey(*k), own.clone(), self.acid.eaten.contains(k))).collect(),
             airships: self.airships_file(),
             spans: self.span_list(),
             elevators: self.elevators_file(),
@@ -910,6 +918,9 @@ impl Server {
         let holes = self.holes_file();
         if !holes.is_empty() {
             h = fnv(h, &postcard::to_allocvec(&holes).unwrap());
+        }
+        for (k, own) in &self.acid.own {
+            h = fnv(h, &postcard::to_allocvec(&(unkey(*k), own, self.acid.eaten.contains(k))).unwrap());
         }
         let faults = self.faults_file();
         if !faults.is_empty() {
