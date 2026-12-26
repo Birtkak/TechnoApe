@@ -1263,6 +1263,11 @@ impl Server {
         self.space.kept.sats.iter().any(|s| s.kind == Does::Relay && s.orbit.body == body)
     }
 
+    /// Whether a power satellite works over `body`, in sight of a rectenna or not.
+    pub(super) fn beamed(&self, body: u16) -> bool {
+        self.space.kept.sats.iter().any(|s| s.kind == Does::Power && s.orbit.body == body)
+    }
+
     /// The satellites up told to client `i`, or to everyone.
     pub(super) fn tell_satellites(&self, i: Option<usize>) {
         for c in self.clients.iter().enumerate().filter(|c| i.is_none_or(|i| i == c.0)).map(|c| c.1) {

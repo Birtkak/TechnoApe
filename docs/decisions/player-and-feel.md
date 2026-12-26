@@ -858,6 +858,19 @@ only out of them, no depth of snow and no voltage of a pole line; a steel boiler
 - Not done: a tick by looking (`look:` in `known_by`; no row has one), a notice or sound when an entry is done,
   rewards.
 
+### Friends share the journal (ADR 0745, 2026-12-26)
+- Claude's pick (the coordinator's go-ahead), not judged by the developer yet; amends 0405.
+- What one of a world's players has done is ticked for all of them, here, away or new: the next goal follows the base, not
+  who held the item. It opens the small upgrades for everybody too; an upgrade is still paid for and owned by each.
+- Each their own stays what hangs on what one carries: the rare finds (0729) go by a player's own journal, for they need the
+  pick, and a page one tracks stays tracked until one holds its thing.
+- `Server::pages` is everybody's journals put together (`share_pages`), and what a client is told. It is worked out, never
+  saved: a save keeps each player's own as before, so going back to a journal each is telling `Client::journal` again and
+  asking it in `boost`.
+- `/start` moves the journal of the whole world on, as its camp stands there for all; one of an earlier age opens again only
+  what no other player has done.
+- Not taken: only friends nearby (who was away would be asked for machines the base has), and a journal each (the same).
+
 ### The journal's book is drawn half as large again [0406, 2026-12-09]
 - The developer's call, on seeing the quest book: "Make a bit bigger and the texts even more clear".
 - On a UI of 1920 x 1080 or more the book is laid out for a UI 1.5 times smaller and drawn that much larger
@@ -1115,7 +1128,7 @@ out in space there is none.
 - Built pages: Display (resolution, monitor, mode, max FPS, background max FPS, VSync, field of
   view, brightness), Graphics (preset, detail, sun shadows, bounce light, reflections, lamp light, block textures,
   stars), Controls (sensitivity, zoomed sensitivity, invert look, zoom held or pressed once, the double tap's time), Keys,
-  Accessibility (interface scale, high contrast, `waypoints_shown`, and rows shared with other pages). Window resolution
+  Accessibility (interface scale, high contrast, and rows shared with other pages). Window resolution
   choices are those that fit the screen; display modes: windowed, windowed fullscreen (borderless at the screen's size),
   fullscreen (exclusive at the chosen size). Field of view 60-110, sensitivity 0.25-3x, detail distance (`Opts::k`
   3-8) [0023, 0028].
@@ -1144,7 +1157,7 @@ out in space there is none.
   tone per row: red for a shared key, plain text for a heading [0036].
 - The search is the first row of every settings page and finds on all of them (`Settings::rows`, 2026-12-26): settings by name or option, keys by
   action or key, by the help's words only where those find none.
-- Waypoint marks hidden by the action `waypoint_overlay`, default K (setting `waypoints_shown`, Accessibility, on; an older
+- Waypoint marks hidden by the action `waypoint_overlay`, default K (setting `waypoints_shown`, on, a row of the waypoint menu since the developer's call of 2026-12-26; an older
   file that had it off gets it on once, 2026-12-23) [0036].
 - Wheel: a cylinder's or cone's height while the hammer holds one, else the flight speed while flying, else the hotbar,
   round its ends [0036].
@@ -1682,7 +1695,8 @@ choice in the swarm round, not judged by the developer yet.
 
 ### An item's plan: how many machines for so many a minute (ADR 0732, 2026-12-26)
 Changed by the developer the same day, on a picture of it: "Too much text. dont say the machine u need just materials u need". The page lists only materials
-a minute now; machines, how many there are and "comes along from" are gone from it. "Lay out" stays, and still counts the machines itself.
+a minute now; machines, how many there are and "comes along from" are gone from it. "Lay out" stays, and still counts the machines itself. In the same spirit (Claude's reading) its key says "Materials", and an item's page
+has no heading over nothing.
 To build a line, or a bigger one, a player had to work out from sixty recipes how many of each machine it takes. Claude's choice in the swarm round, not
 judged by the developer yet.
 - "Plan how many" on an item's page in the Factory view: a number a minute by - and +, then each step down to what is dug: "4 x electric furnace", "40 iron

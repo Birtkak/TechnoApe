@@ -573,8 +573,8 @@ struct Client {
     prospected: Option<u64>,
     /// The tick of its last hit on an animal (ADR 0211).
     hit_at: Option<u64>,
-    /// Its journal (ADR 0150): a state per entry of `JOURNAL`, known once done (the ticks, ADR 0405: saved, not
-    /// hashed); what its client was last told of it (None: nothing yet).
+    /// Its journal (ADR 0150): a state per entry of `JOURNAL`, known once it did it itself (the ticks, ADR 0405: saved, not
+    /// hashed); what its client was last told of everybody's together (`Server::pages`; None: nothing yet).
     journal: Vec<engine::journal::State>,
     told: Option<Vec<engine::journal::State>>,
     /// Counts its digs, places, counted strikes, takes and bucket uses (ADR 0212, `Mover::swing`), wrapping.
@@ -701,6 +701,9 @@ pub struct Server {
     absent: BTreeMap<String, Saved>,
     /// What an absent player's body had taken in, by name (`Save::taken`).
     taken_in: BTreeMap<String, TakenIn>,
+    /// The journal of all who play this world, here or away, put together: what one has done is done for everybody ([draft]). Worked out of each one's
+    /// own, which alone are saved; empty: not yet, or to be worked out anew (`share_pages`).
+    pages: Vec<engine::journal::State>,
     /// The save this server began from, until the recorder has logged it.
     loaded: Option<Save>,
     /// Where and how often (in ticks) to save; the write runs on its own thread.
