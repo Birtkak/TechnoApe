@@ -36,9 +36,10 @@ impl Mirror {
         (m != *s).then_some(m)
     }
 
-    /// Whether one at `pos` has left it behind: so far off that nothing within a hand's reach lies in it (the corner of its reach is 111 m away).
+    /// Whether one at `pos` has left it behind: so far off that nothing within a hand's reach lies in it (the corner of its reach is some 120 m away,
+    /// blocks being up to a tenth wider than a metre).
     pub fn left(&self, w: &World, pos: glam::DVec3) -> bool {
-        self.at.body as usize >= w.bodies.len() || w.block_centre(self.at).distance(pos) > 2.0 * REACH as f64
+        self.at.body as usize >= w.bodies.len() || w.block_centre(self.at).distance(pos) > 2.5 * REACH as f64
     }
 
     /// Block `m` as the mirror shows it: the twin that faces the other way across the plane.
@@ -92,8 +93,8 @@ mod tests {
         let (m, eye) = (Mirror::along(at, 0), w.block_centre(at));
         let up = (eye - w.bodies[0].centre).normalize();
         assert!(!m.left(&w, eye));
-        assert!(!m.left(&w, eye + up * (REACH as f64 * 3f64.sqrt() + 8.0)));
-        assert!(m.left(&w, eye + up * 130.0));
+        assert!(!m.left(&w, eye + up * (REACH as f64 * 3f64.sqrt() * 1.1 + 8.0)));
+        assert!(m.left(&w, eye + up * 165.0));
     }
 
     /// Every block with turned twins comes back as it was from the mirror twice; a slope and a side thruster look the other way across it and the same

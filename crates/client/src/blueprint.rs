@@ -724,10 +724,20 @@ impl App {
         self.creative || items::count(&self.inv, item) > 0
     }
 
+    /// Nothing can be placed or dug now: dead, a spectator, at a console, a helm or a wheel, or in photo mode.
+    pub(crate) fn hands_away(&self) -> bool {
+        self.dead.is_some() || self.spectator || self.drone.is_some() || self.helm.is_some() || self.photo.is_some() || self.rover_in().is_some()
+    }
+
+    /// The mirror's plane while it can be built with: neither it nor its panel stands before a pilot (the review).
+    pub(crate) fn mirror_shown(&self) -> Option<engine::mirror::Mirror> {
+        self.mirror.filter(|_| !self.hands_away())
+    }
+
     /// Each frame: where the corners or the one in hand are, the ghost looked at, and the button held on ghosts.
     pub(crate) fn print_frame(&mut self, eye: DVec3, fwd: DVec3) {
         self.print_eye = (eye, fwd);
-        if self.dead.is_some() || self.spectator || self.drone.is_some() || self.helm.is_some() || self.photo.is_some() || self.rover_in().is_some() {
+        if self.hands_away() {
             (self.blue.hand, self.blue.select, self.blue.aimed, self.blue.fill) = (None, None, None, None);
             return;
         }
@@ -903,7 +913,7 @@ impl App {
             let have = items::count(&self.inv, robots::made_of(m));
             let note = if self.creative || have > 0 { ("Place: build it   Dig: let it go".to_string(), DIM) } else { ("You have none   Dig: let it go".to_string(), AMBER) };
             (format!("Ghost: {}", ITEMS.name(robots::made_of(m))), note, &[], ["", ""])
-        } else if let Some(m) = self.mirror {
+        } else if let Some(m) = self.mirror_shown() {
             mirrored = crate::guide::keyed(mirror_words(m.between), &self.settings);
             ("Mirror building".to_string(), ("On".to_string(), DIM), &[], ["What you place also goes on the grid's other side", mirrored.as_str()])
         } else {

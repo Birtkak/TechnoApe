@@ -1675,7 +1675,7 @@ impl App {
                 self.note(if self.gas_view { "gas overlay on: oxygen green, CO2 dark red, nitrogen light red, argon purple, steam blue, smoke brown, vacuum grey".into() } else { "gas overlay off".into() });
             }
             // mirror building: through the aimed block, then between it and the next, then off
-            "mirror" if self.menu.is_none() && !self.texting() && self.helm.is_none() => {
+            "mirror" if self.menu.is_none() && !self.texting() && !self.hands_away() => {
                 // (while it is on, its panel says what it does and what the key does next: `blueprint::mirror_words`)
                 let say = match (self.mirror, self.aim) {
                     (None, None) => Some("Mirror: look at the block in the middle of what you build"),
@@ -3694,7 +3694,7 @@ impl App {
         // (nor a ship's pilot, whose hands are on the sticks, [draft])
         // (nor the dead: the outline stood behind the death screen; nor in photo mode)
         self.print_frame(p.pos, p.fwd);
-        let idle = self.blue.busy() || self.photo.is_some() || self.spectator || self.drone.is_some() || self.helm.is_some() || self.dead.is_some() || self.rover_in().is_some();
+        let idle = self.blue.busy() || self.hands_away();
         self.aim = if idle { None } else { edit::aim(&self.world, p.pos, p.fwd, AIM_REACH) };
         // a rigid body in front of the aimed block takes the aim (bugs/2026-11-26_14-51-04); shortcut: no outline of
         // its cell yet, the planet's outline goes instead
@@ -3775,6 +3775,7 @@ impl App {
             let other = m.shape(&Shape::one(before)).map(|s| Block { pos: s.min, ..before }).filter(|b| self.world.block(*b) == AIR);
             plan.extend(other.map(|b| (b, m.block(self.plan_at(before, item).unwrap_or_else(|| edit::facing(&self.world, before, item, self.me.fwd, side))), engine::multiblocks::Holds::Nothing)));
         }
+        let mirror = self.mirror_shown();
         let prints = self.print_lines();
         let lined = std::mem::replace(&mut self.blue.lined, !prints.is_empty()) || !prints.is_empty();
         let gpu = self.gpu.as_ref().unwrap();
@@ -3788,8 +3789,8 @@ impl App {
             _ => None,
         });
         let slots = crate::gpu::SLOTS_MOVED.load(std::sync::atomic::Ordering::Relaxed);
-        if lined || body.is_some() || line.is_some() || self.ghost_body || self.hammer || ghost != self.ghost_of || thing != self.ghost_thing || pile != self.ghost_pile || slots != self.ghost_slots || plan != self.ghost_plan || self.mirror != self.ghost_mirror {
-            self.ghost_mirror = self.mirror;
+        if lined || body.is_some() || line.is_some() || self.ghost_body || self.hammer || ghost != self.ghost_of || thing != self.ghost_thing || pile != self.ghost_pile || slots != self.ghost_slots || plan != self.ghost_plan || mirror != self.ghost_mirror {
+            self.ghost_mirror = mirror;
             (self.ghost_pile, self.ghost_slots) = (pile, slots);
             let colour = crate::settings::outline_colour(&self.settings);
             let mut verts = match (body, thing) {
@@ -3818,7 +3819,7 @@ impl App {
                     .collect(),
             };
             verts.extend(plan.iter().flat_map(|(b, _, holds)| hud::ghost(&self.world, &Shape::one(*b), plan_colour(*holds))));
-            verts.extend(self.mirror.iter().flat_map(|m| hud::mirror_ghost(&self.world, m)));
+            verts.extend(mirror.iter().flat_map(|m| hud::mirror_ghost(&self.world, m)));
             verts.extend(prints);
             verts.truncate(hud::GHOST_MAX);
             gpu.queue.write_buffer(&gpu.ghost_buf, 0, bytemuck::cast_slice(&verts));

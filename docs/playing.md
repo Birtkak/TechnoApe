@@ -692,7 +692,7 @@ Moved out of CLAUDE.md (principle 15) so a feature's keys do not touch the file 
   `cargo test -p engine oil`, `cargo test -p engine road_of_asphalt`.
 - Mirror building (ADR 0614): look at the block in the middle of what you build, along its length, and press N: what you place on one side also goes down on the other, turned as in a
   mirror and paid for from your pack. N again puts the middle between two blocks (for an even width), and once more turns it off. The plane is drawn, and the other half's ghost
-  shows before you place. A panel says it is on and what N does next; walking 128 m away, or into a player drone and back, turns it off. Digging takes one side only, and pieces of the BlockCutter go down on one side only. Check: `cargo test -p server a_mirror`, `cargo test -p engine mirror::`.
+  shows before you place. A panel says it is on and what N does next; walking 160 m away, or into a player drone and back, turns it off. Digging takes one side only, and pieces of the BlockCutter go down on one side only. Check: `cargo test -p server a_mirror`, `cargo test -p engine mirror::`.
 - Spaceships ([draft]): lay `launch pad` blocks as a floor and build on them, of any blocks: what is joined to the `cockpit` is the ship. It
   needs a `ship engine` (845 kN, lifts about 60 t) under it with nothing right below it but the pad, and a `fuel tank` (1000 kg); `ship hull` and `ship window`
   are the light walls. Use `propellant canister`s on a tank to fill it (250 kg each, the empty canister comes back). The place button on the cockpit sits you down
