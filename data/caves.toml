@@ -258,6 +258,8 @@ chance = 0.9
 width = [24.0, 40.0]
 height = [13.0, 20.0]
 length = [60.0, 140.0]
+# (from generation 43 one sea lies under all of the ice, crates/engine/src/world/shell_sea.rs)
+generations = [1, 42]
 
 # The caves of the other worlds, from generation 40 (crates/engine/src/caves/hollows.rs; the developer, 2026-12-24: "and caves,lava tubes
 # etc.."). Every one has a way down one walks: a slope of rubble or the shallow end of a crack. Four shapes:
@@ -692,4 +694,18 @@ chance = 0.7
 width = [84.0, 116.0]
 height = [80.0, 130.0]
 length = [220.0, 420.0]
-generations = [40, 255]
+generations = [40, 42]
+
+# The same chasms in the floor of the one sea under all of the ice (generation 43 on), open to it from above, all round the moon.
+[[kind]]
+name = "ice sea chasm"
+shape = "abyss"
+hosts = ["hard ice", "serpentinite", "gabbro"]
+provinces = ["ice shell", "thin ice"]
+depth = [8.0, 170.0]
+spacing = 360
+chance = 0.8
+width = [84.0, 116.0]
+height = [80.0, 130.0]
+length = [220.0, 420.0]
+generations = [43, 255]

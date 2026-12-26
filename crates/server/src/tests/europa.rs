@@ -22,6 +22,12 @@ fn on_europa() -> (Server, L, usize) {
     (s, c, at)
 }
 
+/// The cells just over the sea's floor under her broken ice.
+fn shelves(s: &Server, at: usize) -> Vec<Block> {
+    let b = &s.world.bodies[at];
+    b.broken_ice().iter().map(|d| b.locate(*d)).map(|(f, i, j)| (f as u8, i as i32, j as i32)).map(|(face, i, j)| Block { body: at as u16, face, pos: IVec3::new(i, j, b.col_caves(face, i, j)[0].0) }).collect()
+}
+
 /// The cells just over the floors of her caves of `shape`, the highest first.
 fn floors(s: &Server, at: usize, shape: caves::Shape) -> Vec<Block> {
     let mut all: Vec<&Cave> = s.world.bodies[at].caves.iter().filter(|c| caves::CAVES.kinds.get(c.kind as usize).is_some_and(|k| k.shape == shape)).collect();
@@ -89,7 +95,7 @@ fn the_deep_crushes_a_hull_not_made_for_it() {
 #[test]
 fn a_turbine_runs_by_a_hot_vent() {
     let (mut s, _l, at) = on_europa();
-    let halls = floors(&s, at, caves::Shape::Under);
+    let halls = shelves(&s, at);
     let vents: Vec<Block> = halls.iter().filter_map(|h| {
         let (x, y) = (h.pos.x.div_euclid(engine::world::CS), h.pos.y.div_euclid(engine::world::CS));
         grotto::vent_of(&s.world, at, h.face, x, y).map(|pos| Block { pos, ..*h })
@@ -112,10 +118,10 @@ fn a_turbine_runs_by_a_hot_vent() {
 #[test]
 fn a_room_in_the_sea_is_pumped_dry() {
     let (mut s, _l, at) = on_europa();
-    let hall = *floors(&s, at, caves::Shape::Under).iter().find(|h| {
+    let hall = *shelves(&s, at).iter().find(|h| {
         let free = |x: i32, y: i32, z: i32| !BLOCKS.solid(s.world.block(Block { pos: h.pos + IVec3::new(x, y, z), ..**h }));
         (-4..=4).all(|x| (-4..=4).all(|y| (1..=6).all(|z| free(x, y, z))))
-    }).expect("a wide hall");
+    }).expect("a wide place");
     let on = |x: i32, y: i32, z: i32| Block { pos: hall.pos + IVec3::new(x, y, z), ..hall };
     let steel = BLOCKS.id("steel");
     let (mut walls, mut room) = (Vec::new(), std::collections::HashSet::new());
@@ -155,7 +161,7 @@ fn an_icequake_closes_a_hole_nobody_lined() {
     let body = s.world.bodies[at].clone();
     let row = engine::quakes::row("Europa").unwrap();
     let seed = body.map().unwrap().seed as u64;
-    let halls = floors(&s, at, caves::Shape::Under);
+    let halls = shelves(&s, at);
     let felt = |h: &Block, k: u64| {
         let q = row.quake(seed, k, body.faults());
         let far = body.dir(h.face as usize, h.pos.x as f64, h.pos.y as f64).dot(q.dir).clamp(-1.0, 1.0).acos() * body.radius;
@@ -200,16 +206,90 @@ fn an_icequake_closes_a_hole_nobody_lined() {
 fn a_craft_melts_its_way_up() {
     let (mut s, l, at) = on_europa();
     let level = s.world.bodies[at].sea_under().unwrap();
-    let hall = floors(&s, at, caves::Shape::Under)[0];
-    let p = s.world.block_centre(hall);
-    let id = craft(&mut s, 1, p);
-    let far = |s: &Server| level - (s.rovers.list[0].at.pos - s.world.bodies[at].centre).length();
-    let roof = {
-        drive(&mut s, &l, id, Stick { rise: 1.0, ..Default::default() }, 8.0);
-        far(&s)
-    };
-    drive(&mut s, &l, id, Stick { rise: 1.0, ..Default::default() }, 25.0).expect("whole");
-    println!("under the roof {roof:.1} m deep, after 25 s of melting {:.1} m", far(&s));
-    assert!(far(&s) < roof - 1.0 && far(&s) > 1.0, "{roof} to {}", far(&s));
+    // (by a cube's corner too, where a column is two thirds of a metre across)
+    let b = s.world.bodies[at].clone();
+    let corner = Block { body: at as u16, face: 0, pos: IVec3::new(40, 40, b.col_caves(0, 40, 40).last().unwrap().1 - 6) };
+    let wide = |c: &Block| b.col_m(c.face as usize, c.pos.x as f64, c.pos.y as f64);
+    assert!(wide(&corner) < 0.7 && wide(&shelves(&s, at)[0]) > 0.85);
+    for hall in [shelves(&s, at)[0], corner] {
+        s.rovers.list.clear();
+        s.clients[0].seat = None;
+        let p = s.world.block_centre(hall);
+        let id = craft(&mut s, 1, p);
+        let far = |s: &Server| level - (s.rovers.list[0].at.pos - s.world.bodies[at].centre).length();
+        let roof = {
+            drive(&mut s, &l, id, Stick { rise: 1.0, ..Default::default() }, 8.0);
+            far(&s)
+        };
+        drive(&mut s, &l, id, Stick { rise: 1.0, ..Default::default() }, 25.0).expect("whole");
+        println!("under the roof {roof:.1} m deep, after 25 s of melting {:.1} m", far(&s));
+        assert!(far(&s) < roof - 1.0 && far(&s) > 1.0, "{roof} to {}", far(&s));
+    }
     assert!(phys::up(&s.world, s.rovers.list[0].at.pos).is_finite() && KINDS[1].hold.is_some());
+}
+
+/// A shaft bored through the ice by the broken ground fills with the sea's water up to its level, soon, and the ticks stay short.
+#[test]
+fn a_shaft_into_the_sea_fills_to_its_level() {
+    let (mut s, _l, at) = on_europa();
+    let level = s.world.bodies[at].sea_under().unwrap();
+    for shelf in shelves(&s, at).into_iter().take(3) {
+        let b = s.world.bodies[at].clone();
+        let (i, j) = (shelf.pos.x, shelf.pos.y);
+        let (roof, top) = (b.col_caves(shelf.face, i, j).iter().find(|c| b.layer_r(c.1 as f64) < level).unwrap().1, b.first_air(b.col_height(shelf.face, i, j)));
+        let on = |x: i32, y: i32, z: i32| Block { pos: IVec3::new(i + x, j + y, z), ..shelf };
+        let by = s.world.block_centre(on(6, 0, top + 1));
+        stay(&mut s, by, 1.0);
+        for z in (roof - 3..top + 3).rev() {
+            for n in 0..9 {
+                s.world.set_block(on(n % 3 - 1, n / 3 - 1, z), AIR);
+            }
+        }
+        for n in 0..9 {
+            s.world.regap(on(n % 3 - 1, n / 3 - 1, top));
+        }
+        let high = |s: &Server| (roof..top).filter(|z| s.world.fluid_surface(s.world.block_centre(on(0, 0, *z))).is_some()).count() as i32;
+        let want = (b.layer_of(level) - roof as f64).floor() as i32;
+        let mut said = Vec::new();
+        let mut worst: f64 = 0.0;
+        for _ in 0..12 {
+            for _ in 0..TICK_HZ as usize / 2 {
+                s.clients[0].phys.pos = by;
+                let t = std::time::Instant::now();
+                s.tick();
+                worst = worst.max(t.elapsed().as_secs_f64());
+            }
+            said.push(high(&s));
+        }
+        println!("{} m of ice, water {said:?} m up the shaft of {want} to the level; the longest tick {:.0} ms", top - roof, worst * 1e3);
+        assert!(*said.last().unwrap() >= want - 1, "{said:?} of {want}");
+    }
+}
+
+/// `/goto europa` lands on broken ice, where the sea is nearest; `/goto europa sea` puts a creative player in the water under it.
+#[test]
+fn goto_finds_the_sea() {
+    let (mut s, l, at) = on_europa();
+    let said = |s: &mut Server, what: &str| {
+        l.send(ToServer::Chat(what.into()));
+        s.tick();
+let mut out = String::new();
+        while let Recv::Msg(m) = l.try_recv() {
+            if let ToClient::Chat(t) = m {
+                out += &t;
+            }
+        }
+        out
+    };
+    let answer = said(&mut s, "/goto europa");
+    let b = s.world.bodies[at].clone();
+    let d = (s.clients[0].phys.pos - b.centre).normalize();
+    assert!(answer.contains("gone to Europa"), "{answer}");
+    assert!(b.broken_ice().iter().any(|p| p.dot(d).clamp(-1.0, 1.0).acos() * b.radius < 20.0), "on broken ice");
+    assert!(b.sea_floor(d).unwrap() < depths::STEEL_M, "a steel hull reaches its floor");
+    let answer = said(&mut s, "/goto europa sea");
+    assert!(answer.contains("sea under Europa's ice"), "{answer}");
+    assert!((3.0..depths::STEEL_M).contains(&depths::at(&s.world, s.clients[0].phys.pos).expect("in the water")));
+    s.clients[0].creative = false;
+    assert!(said(&mut s, "/goto europa sea").contains("creative"));
 }

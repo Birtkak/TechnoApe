@@ -32,7 +32,7 @@ impl Body {
         // small bodies keep half their radius; the deep ground lies under the old floor, layer for layer
         let r0 = (radius - CRUST.min(radius * 0.5)) * (-lnq * deep_layers(n) as f64).exp_same();
         let layers = (((radius + AMP + BUILD_HEADROOM) / r0).ln_same() / lnq).ceil() as i32;
-        Body { name: String::new(), air: false, gas: false, icy: false, parent: INERTIAL, orbit: 0.0, period: 0.0, year: crate::sky::YEAR, day: 0.0, tumble: None, lean: 0.0, centre, radius, n, root_level: (n / CS).trailing_zeros() as u8, r0, lnq, warp: 0.0, layers, mantle: 0, gen: 0, noise, sea: None, core: None, interior: Interior::new(&BODIES[0].makeup, radius, crate::interior::spin(None, crate::sky::YEAR, crate::sky::YEAR), None), land: None, spawn: DVec3::Y, ground: *GEN, caves: Vec::new(), cave_tiles: FxMap::default(), cave_cols: FxMap::default(), pools: Default::default(), ores: Vec::new(), ore_tiles: FxMap::default(), ore_z: Vec::new(), tiles: HeightCache::default(), jets: Default::default(), lakes: None, monolith: None, city: None, scars: Default::default(), melts: Default::default(), baked: None }
+        Body { name: String::new(), air: false, gas: false, icy: false, parent: INERTIAL, orbit: 0.0, period: 0.0, year: crate::sky::YEAR, day: 0.0, tumble: None, lean: 0.0, centre, radius, n, root_level: (n / CS).trailing_zeros() as u8, r0, lnq, warp: 0.0, layers, mantle: 0, gen: 0, noise, sea: None, core: None, interior: Interior::new(&BODIES[0].makeup, radius, crate::interior::spin(None, crate::sky::YEAR, crate::sky::YEAR), None), land: None, spawn: DVec3::Y, ground: *GEN, caves: Vec::new(), cave_tiles: FxMap::default(), cave_cols: FxMap::default(), shell_sea: None, pools: Default::default(), ores: Vec::new(), ore_tiles: FxMap::default(), ore_z: Vec::new(), tiles: HeightCache::default(), jets: Default::default(), lakes: None, monolith: None, city: None, scars: Default::default(), melts: Default::default(), baked: None }
     }
     /// The body as it was before its map (step 6b): a stub of a body whose ground is not in, and what `World::loader`
     /// gives its map to, its noise made again of its seed `seed`. Only for a body not yet on a map (its land is none).
@@ -45,6 +45,7 @@ impl Body {
             caves: Vec::new(),
             cave_tiles: FxMap::default(),
             cave_cols: FxMap::default(),
+            shell_sea: None,
             pools: Default::default(),
             ores: Vec::new(),
             ore_tiles: FxMap::default(),
@@ -205,6 +206,7 @@ impl Body {
             caves.par_iter_mut().with_min_len(1024).for_each(|c| c.r /= self.col_m(c.face as usize, c.at.x, c.at.y));
         }
         self.set_caves(caves);
+        self.shell_sea = shell_sea::ShellSea::of(&self);
         if laps {
             eprintln!("[world]   {}: its caves: {:.2} s", self.name, t.elapsed().as_secs_f64());
             t = std::time::Instant::now();
@@ -1359,12 +1361,18 @@ impl Body {
     /// shortcut: a cave's ball lies in its face's grid, so one across a seam is cut there; fine while caves
     /// stay clear of the seams (step 2 of W4 places them).
     /// The spans are each cave's merged into sorted, disjoint ones: every reader asks only which layers are hollow.
-    pub fn col_caves(&self, face: u8, i: i32, j: i32) -> &[(i32, i32)] {
+    pub fn col_caves(&self, face: u8, i: i32, j: i32) -> Spans<'_> {
+        if let Some(sea) = &self.shell_sea {
+            return self.sea_col(sea, face, i, j);
+        }
         let (x, y) = (i.div_euclid(CS), j.div_euclid(CS));
-        self.cave_cols.get(&(face, x, y)).map_or(&[], |t| t.get(((i - x * CS) + (j - y * CS) * CS) as u16))
+        Spans::Kept(self.cave_cols.get(&(face, x, y)).map_or(&[], |t| t.get(((i - x * CS) + (j - y * CS) * CS) as u16)))
     }
     /// The columns of level-0 footprint (x, y) of `face` that a cave hollows, each with its lowest hollow layer, in a fixed order.
     pub fn cave_columns(&self, face: u8, x: i32, y: i32) -> Vec<IVec3> {
+        if self.shell_sea.is_some() {
+            return (0..CS * CS).map(|k| (x * CS + k % CS, y * CS + k / CS)).filter_map(|(i, j)| Some(IVec3::new(i, j, self.col_caves(face, i, j).first()?.0))).collect();
+        }
         let Some(t) = self.cave_cols.get(&(face, x, y)) else { return Vec::new() };
         // (the last entry is an end mark)
         t.cols[..t.cols.len() - 1].iter().map(|&(k, s)| IVec3::new(x * CS + k as i32 % CS, y * CS + k as i32 / CS, t.spans[s as usize].0)).collect()
@@ -1420,7 +1428,7 @@ impl Body {
             return (-r..=r).flat_map(|a| (-r..=r).map(move |c| (a, c))).any(|(di, dj)| {
                 let (g, a, c) = fold(face, i + di, j + dj, self.n);
                 let caves = self.col_caves(g as u8, a, c);
-                !caves.is_empty() && open(g, a, c, caves)
+                !caves.is_empty() && open(g, a, c, &caves)
             });
         }
         let tiles = |v: i32| (v - r).div_euclid(CS)..=(v + r).div_euclid(CS);
@@ -1515,7 +1523,7 @@ impl Body {
             // (a lake's pit runs up to the floor it was dug in: at its banks' or a step over it)
             slow.extend(self.pool(f, i, j).map(|(lo, l)| (lo, if slow.iter().any(|s| s.0 == l) { l } else { l + 1 })));
             hollow += !slow.is_empty() as usize;
-            assert_eq!(self.col_caves(f, i, j), union(slow), "column ({f}, {i}, {j})");
+            assert_eq!(*self.col_caves(f, i, j), *union(slow), "column ({f}, {i}, {j})");
         }
         hollow
     }
@@ -1634,7 +1642,7 @@ fn flow_noise_of(fold: &FastNoiseLite, q: DVec3) -> f32 {
 }
 
 /// Direction k of n spread evenly over the sphere (a Fibonacci lattice).
-fn fibonacci(k: usize, n: usize) -> DVec3 {
+pub(crate) fn fibonacci(k: usize, n: usize) -> DVec3 {
     let z = 1.0 - (2.0 * k as f64 + 1.0) / n as f64;
     let a = k as f64 * PI * (3.0 - 5f64.sqrt());
     let s = (1.0 - z * z).sqrt();

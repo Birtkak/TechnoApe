@@ -243,7 +243,7 @@ impl Body {
         let sea = self.sea_under();
         let suits = |c: &Cave, z: i32| c.wet == wet(z) && (c.under == 0.0 || sea.is_some_and(|s| s - self.layer_r(z as f64) >= c.under));
         let far = |s: IVec3, z: i32| (s - IVec3::new(i, j, z)).as_dvec3().length();
-        for &(lo, hi) in caves {
+        for &(lo, hi) in caves.iter() {
             if hi >= top || lo < 1 {
                 continue;
             }
@@ -413,7 +413,7 @@ impl World {
         let under = eye < body.height(cam - body.centre);
         let near = |v: f64| ((v - reach).floor() as i32).div_euclid(CS)..=((v + reach).floor() as i32).div_euclid(CS);
         for (x, y) in near(g.x).flat_map(|x| near(g.y).map(move |y| (x, y))) {
-            if body.cave_columns(face as u8, x, y).is_empty() {
+            if !body.hollow(face as u8, x, y) {
                 continue;
             }
             let Some(at) = body.grotto_spots(seed, face as u8, x, y)[1] else { continue };

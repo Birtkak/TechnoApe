@@ -475,6 +475,10 @@ fn place_with(b: &Body, seed: u64, minerals: &Minerals) -> Vec<OreBody> {
             let Some(ground) = fits(&out, &follows, rings, k, face, i, j, a) else { continue };
             let depth = kind.depth[0] + rng.f() * (kind.depth[1] - kind.depth[0]);
             let mut z = if kind.shape.follows_ground() { depth } else { b.layer_of(ground - depth) };
+            // (under the one sea of a newer Europa: the chimneys stand in its floor, not where the halls' was)
+            if let Some(floor) = b.sea_floor(b.dir(face, i, j)).filter(|_| b.gen >= crate::world::SHELL_SEA) {
+                z = b.layer_of(b.sea_under().unwrap() - floor) - 1.5;
+            }
             if let Some(host) = kind.host {
                 let rock = b.rock_at(face, i, j, b.dir(face, i, j));
                 // (the crust's kinds by the crust's layers alone, as before the mantle's rocks)
@@ -865,7 +869,7 @@ pub fn cells(b: &Body, k: usize) -> Vec<glam::IVec3> {
         before.extend(on[..at].iter().filter_map(|&q| b.ores[q as usize].span(b, i, j, ground)));
         let caves = b.col_caves(o.face, i, j);
         for z in lo.max(0)..hi {
-            if ground >= b.layer_r(z as f64 + 0.5) && !before.iter().chain(caves).any(|&(l, h)| (l..h).contains(&z)) {
+            if ground >= b.layer_r(z as f64 + 0.5) && !before.iter().chain(caves.iter()).any(|&(l, h)| (l..h).contains(&z)) {
                 out.push(glam::IVec3::new(i, j, z));
             }
         }

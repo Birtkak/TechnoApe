@@ -1312,13 +1312,16 @@ fn abyss(p: &mut Probe, kind: &Kind, k: u8, rng: &mut Rng, mut i: f64, mut j: f6
             }
         };
         // (its roof stays rock: only the drop leads up)
-        let high = high.min(hall - 5.0 - down);
+        // (under the one sea of a newer world it is open to it from above, and clear of a face's edge as wide as the grid makes it there)
+        let one = b.gen >= crate::world::SHELL_SEA;
+        let high = if one { hall - 5.0 - down } else { high.min(hall - 5.0 - down) };
+        let wide = if one { 1.5 * r } else { r };
         // (a ledge is cut off by the chasm past its middle; the chasm's domes run into one)
         let step = if ledge.is_some() { 0.8 * r } else { 0.9 * r };
         let next = (0..8).map(|n| a + if n % 2 == 0 { 1.0 } else { -1.0 } * ((n + 1) / 2) as f64 * 0.7).find_map(|t| {
             let (x, y) = (i + step * t.cos_same(), j + step * t.sin_same());
             let c = dome(face, x, y, down, r, high);
-            (!p.off(x, y, r) && p.fits(&c, kind, false)).then_some((t, x, y, c))
+            (!p.off(x, y, wide) && p.fits(&c, kind, false)).then_some((t, x, y, c))
         });
         let Some((t, x, y, c)) = next else { break };
         axis.push(DVec3::new(x, y, down));
@@ -1730,14 +1733,15 @@ mod tests {
     #[test]
     fn the_caves_file_loads_and_a_broken_one_is_refused_and_says_why() {
         let k = &CAVES.kinds;
+        use crate::world::{LANDMARKS, SHELL_SEA};
         // (the other worlds' come after all of these)
-        assert!(k[13..].iter().all(|k| (k.shape.drawn() || k.shape == Shape::Abyss) && k.generations == [crate::world::LANDMARKS, 255]));
-        assert_eq!(k[..13].iter().map(|k| (k.name.as_str(), k.shape, k.generations)).collect::<Vec<_>>(), [("lava tube", Shape::Tube, [1, 1]), ("fissure", Shape::Fissure, [1, 255]), ("lava tube", Shape::Tube, [2, 255]), ("karst", Shape::Karst, [3, 255]), ("lunar lava tube", Shape::Tube, [4, 255]), ("sea cave", Shape::Sea, [19, 255]), ("karst cave", Shape::Hill, [20, 255]), ("lava cave", Shape::Hill, [20, 255]), ("rock shelter", Shape::Hill, [20, 255]), ("joint cave", Shape::Joint, [32, 255]), ("martian lava tube", Shape::Tube, [5, 255]), ("mercurian lava tube", Shape::Tube, [35, 255]), ("ice sea", Shape::Under, [1, 255])]);
+        assert!(k[13..].iter().all(|k| (k.shape.drawn() || k.shape == Shape::Abyss) && [[LANDMARKS, 255], [LANDMARKS, SHELL_SEA - 1], [SHELL_SEA, 255]].contains(&k.generations)));
+        assert_eq!(k[..13].iter().map(|k| (k.name.as_str(), k.shape, k.generations)).collect::<Vec<_>>(), [("lava tube", Shape::Tube, [1, 1]), ("fissure", Shape::Fissure, [1, 255]), ("lava tube", Shape::Tube, [2, 255]), ("karst", Shape::Karst, [3, 255]), ("lunar lava tube", Shape::Tube, [4, 255]), ("sea cave", Shape::Sea, [19, 255]), ("karst cave", Shape::Hill, [20, 255]), ("lava cave", Shape::Hill, [20, 255]), ("rock shelter", Shape::Hill, [20, 255]), ("joint cave", Shape::Joint, [32, 255]), ("martian lava tube", Shape::Tube, [5, 255]), ("mercurian lava tube", Shape::Tube, [35, 255]), ("ice sea", Shape::Under, [1, SHELL_SEA - 1])]);
         // Luna's (0166-luna-ore-and-caves): her mare basalt, her body's; every other kind the home's
         let luna = crate::bodies::moon(&crate::bodies::BODIES).unwrap();
         assert_eq!((k[4].hosts.clone(), k[4].provinces.clone(), k[4].bodies[0]), (vec![crate::blocks::BLOCKS.id("mare basalt")], vec![crate::bake::rock::LUNA_MARE], luna));
         assert_eq!((k[10].bodies[0], k[10].provinces.clone()), (crate::bodies::find("mars").unwrap(), vec![crate::bake::rock::MARS_LAVA]));
-        assert!(k.iter().enumerate().all(|(i, k)| i == 4 || i == 10 || ["mercurian lava tube", "ice sea", "ice sea trench"].contains(&k.name.as_str()) || k.shape.drawn() || k.bodies == [0]));
+        assert!(k.iter().enumerate().all(|(i, k)| i == 4 || i == 10 || ["mercurian lava tube", "ice sea", "ice sea trench", "ice sea chasm"].contains(&k.name.as_str()) || k.shape.drawn() || k.bodies == [0]));
         let skylit = include_str!("../../../data/caves.toml").replace("shape = \"sea\"", "shape = \"sea\"
 skylight = 50.0");
         assert!(Kinds::parse(&skylit).err().unwrap().contains("a sea cave has no skylight"));

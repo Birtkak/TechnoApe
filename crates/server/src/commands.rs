@@ -722,6 +722,8 @@ impl Server {
                     let up: f64 = if !w.bodies[i].air && engine::power::sun_at(w, i, w.time).1 > HOT_SUN { 3f64.to_radians() } else { std::f64::consts::FRAC_PI_4 };
                     let side = if up < 0.5 { s.cross(DVec3::Z).normalize_or(s.any_orthonormal_vector()) } else { s.any_orthonormal_vector() };
                     let d = (s * up.sin() + side * up.cos()).normalize();
+                    // (over a sea under ice: the broken ground nearest to it, the thinnest ice, the way in)
+                    let d = w.bodies[i].broken_ice().into_iter().max_by(|a, b| a.dot(d).total_cmp(&b.dot(d))).unwrap_or(d);
                     // (into a gas planet's air from over its clouds: time to look at them)
                     let over = if w.rows[i].deep.is_some() { d * OVER_CLOUDS } else { DVec3::ZERO };
                     let at = w.bodies[i].stand_point(d) + over;
@@ -1071,6 +1073,20 @@ impl Server {
                             self.goto_off(i);
                             self.put(i, up, DVec3::Z.cross(d));
                             return format!("in the great storm of {}", self.world.bodies[b].name);
+                        }
+                        // (`/goto europa sea`: in the water under the ice there)
+                        if let Some(b) = self.world.find(&to).filter(|&b| w.get(2) == Some(&"sea") && self.world.bodies.get(b).is_some_and(|b| b.sea_under().is_some())) {
+                            if !self.clients[i].creative && !self.clients[i].spectator {
+                                return "going into the sea is creative's: dig or melt a hole in the broken ice here".into();
+                            }
+                            let at = &self.world.bodies[b];
+                            let d = (p - at.centre).normalize();
+                            let Some(floor) = at.sea_floor(d) else { return format!("no sea under this place on {}", at.name) };
+                            let down = at.centre + d * (at.sea_under().unwrap() - (floor * 0.5).max(4.0));
+                            let line = format!("in the sea under {}'s ice", at.name);
+                            self.goto_off(i);
+                            self.put(i, down, look);
+                            return line;
                         }
                         let p = match (deep, w.get(2).and_then(|h| h.parse::<f64>().ok()).filter(|h| h.abs() <= 1e6)) {
                             (Some(_), Some(_)) if !self.clients[i].creative && !self.clients[i].spectator => return "going that deep is creative's: /playmode creative first".into(),

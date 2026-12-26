@@ -320,29 +320,40 @@ mod tests {
         // (a pit whose rim dips to its floor holds none, `Body::craters_of`' shortcut: 1 of 15 here, 8 of 58 under the 8 km Terra)
         assert!(lakes[0] && 5 * held >= 4 * n, "the greatest pit has its lake, and four in five of them all: {held} of {n}");
         assert_eq!(crate::vents::of(io.map().unwrap()).len(), io.map().unwrap().volcanoes.len(), "and each of them erupts");
-        // Europa's halls: under thin ice, full of water that is no ice though the ground is at -160 C, warm on their floors
+        // Europa's sea: under the thin ice, full of water that is no ice though the ground is at -160 C, warm on its floor
         let eu = &w.bodies[at[1]];
         // (the dry cracks of her shell are caves too, with tests of their own)
-        let kind = |c: &&crate::world::Cave| crate::caves::CAVES.kinds.get(c.kind as usize).map(|k| k.shape);
-        let seas: Vec<_> = eu.caves.iter().filter(|c| matches!(kind(c), Some(crate::caves::Shape::Under | crate::caves::Shape::Abyss))).collect();
-        assert!(seas.len() >= 40, "{} halls", seas.len());
+        let seas: Vec<_> = eu.broken_ice().iter().map(|d| eu.locate(*d)).map(|(f, i, j)| (f as u8, i as i32, j as i32)).collect();
+        assert!(seas.len() >= 12, "{} places on thin ice", seas.len());
         let mut roofs = Vec::new();
-        for c in seas.iter().filter(|c| kind(c) == Some(crate::caves::Shape::Under)) {
-            let (f, i, j) = (c.face, c.at.x as i32, c.at.y as i32);
+        for &(f, i, j) in &seas {
             let run = eu.ground_water_col(f, i, j);
-            assert!(!run.is_empty() && run.iter().any(|r| r.2 > 0), "a dry hall: {c:?} {run:?}");
-            let top = c.at.z + c.h;
-            roofs.push(eu.ground_r(f as usize, c.at.x, c.at.y) - eu.layer_r(top));
-            let t = eu.heat(f, i, j, c.at.z).unwrap();
+            assert!(!run.is_empty() && run.iter().any(|r| r.2 > 0), "a dry place: {f} {i} {j} {run:?}");
+            roofs.push(eu.col_height(f, i, j) - eu.layer_r(run[0].1 as f64 / crate::liquid::U as f64));
+            let t = eu.heat(f, i, j, run[0].0 as f64 / crate::liquid::U as f64 + 1.0).unwrap();
             assert!((0.0..8.0).contains(&t), "its water at {t} C");
         }
-        // a good share of the chimneys' lumps show in a hall
-        let shown = eu.ores.iter().filter(|o| seas.iter().any(|c| c.face == o.face && ((c.at - o.at) * DVec3::new(1.0, 1.0, 0.0)).length() < c.r + 0.7 * o.a && o.at.z + 2.0 > c.at.z - c.floor && o.at.z - 2.0 < c.at.z + c.h)).count();
-        eprintln!("Europa: {shown} of {} lumps show in a hall", eu.ores.len());
-        assert!(4 * shown >= eu.ores.len(), "{shown} of {} lumps show", eu.ores.len());
+        // most of the chimneys' lumps show in its floor, and most of their ore is still rock, not water
+        let (mut shown, mut left, mut all) = (0, 0, 0);
+        for o in &eu.ores {
+            let reach = o.a.max(o.b).ceil() as i32 + 1;
+            let (ci, cj) = (o.at.x as i32, o.at.y as i32);
+            let mut shows = false;
+            for (i, j) in (-reach..=reach).flat_map(|a| (-reach..=reach).map(move |c| (ci + a, cj + c))) {
+                let ground = eu.col_height(o.face, i, j);
+                let Some((lo, hi)) = o.span(eu, i, j, ground) else { continue };
+                let hollow = eu.col_caves(o.face, i, j);
+                let rock = (lo..hi).filter(|z| !hollow.iter().any(|s| (s.0..s.1).contains(z))).count();
+                (left, all) = (left + rock, all + (hi - lo) as usize);
+                shows |= rock > 0 && hollow.iter().any(|s| s.0 > lo && s.0 <= hi);
+            }
+            shown += shows as usize;
+        }
+        eprintln!("Europa: {shown} of {} lumps show in the sea's floor, {left} of {all} blocks are there", eu.ores.len());
+        assert!(2 * shown >= eu.ores.len() && 2 * left >= all, "{shown} of {} lumps show, {left} of {all} blocks", eu.ores.len());
         roofs.sort_by(f64::total_cmp);
-        let cold = eu.heat(seas[0].face, seas[0].at.x as i32, seas[0].at.y as i32, eu.layer_of(eu.ground_r(seas[0].face as usize, seas[0].at.x, seas[0].at.y) - 1.0)).unwrap();
-        eprintln!("Europa: the ice over its halls {:.1} / {:.1} / {:.1} m, the ground {cold:.0} C", roofs[0], roofs[roofs.len() / 2], roofs[roofs.len() - 1]);
+        let cold = eu.heat(seas[0].0, seas[0].1, seas[0].2, eu.layer_of(eu.col_height(seas[0].0, seas[0].1, seas[0].2) - 1.0)).unwrap();
+        eprintln!("Europa: the ice over its sea {:.1} / {:.1} / {:.1} m, the ground {cold:.0} C", roofs[0], roofs[roofs.len() / 2], roofs[roofs.len() - 1]);
         assert!(roofs[0] > 5.0 && roofs[roofs.len() / 2] < 25.0 && cold < -80.0, "{roofs:?} {cold}");
     }
 

@@ -228,6 +228,9 @@ impl Ground for Solid<'_> {
         }
         out
     }
+    fn shell_sea(&self, c: Col) -> Option<(i64, i64, i64)> {
+        self.bodies[c.body() as usize].shell_run(c.face(), c.i(), c.j())
+    }
     fn ground_water(&self) -> bool {
         self.bodies.first().and_then(|b| b.baked.as_ref()).is_some_and(|b| !b.map.table.is_empty())
     }
