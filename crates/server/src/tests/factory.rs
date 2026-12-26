@@ -124,6 +124,13 @@ fn a_first_fire_tells_the_next_step() {
     assert_eq!(says(&s, 0), None);
     put(&mut s, 0, holding(&[(IN, "iron pebble", 1), (FUEL, "charcoal", 5)]));
     assert_eq!(says(&s, 0).as_deref(), Some("Needs more iron pebble"));
+    // (a try at steel, copper with no crucible, coke among the iron: what to do, as the window says it)
+    put(&mut s, 0, holding(&[(IN, "iron ingot", 5), (FUEL, "charcoal", 5)]));
+    assert_eq!(says(&s, 0).as_deref(), Some("Needs a hotter fire: put this in a blast furnace"));
+    put(&mut s, 1, holding(&[(IN, "malachite rubble", 5), (FUEL, "log", 5)]));
+    assert_eq!(says(&s, 1).as_deref(), Some("Needs a crucible: a campfire has a slot for one"));
+    put(&mut s, 1, holding(&[(IN, "coal lump", 5)]));
+    assert_eq!(says(&s, 1).as_deref(), Some("Needs coal lump moved to its fuel slot"));
     let mut cast = holding(&[(IN, "copper ingot", 2), (FUEL, "log", 5)]);
     cast.slots[engine::furnace::CRUCIBLE] = Some(Stack::new(item("crucible"), 1));
     put(&mut s, 1, cast);
