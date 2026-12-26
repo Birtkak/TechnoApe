@@ -521,4 +521,9 @@ fn machines_work_in_the_heat_of_venus() {
     let air = s.air_c(on[1]);
     s.cool.heat.insert(key(on[1]), air + engine::cooling::CUT);
     assert!(s.drawn_share(on[1], m) < 0.05, "it still gets too hot");
+    // (and so does one in rock far hotter than her air)
+    s.world.dev_hot.insert(on[1], 400.0);
+    let rock = s.air_c(on[1]);
+    s.cool.heat.insert(key(on[1]), rock);
+    assert!(rock > air + 300.0 && s.drawn_share(on[1], m) == 0.0, "{rock} C round it");
 }

@@ -127,8 +127,13 @@ impl Server {
 
     /// How fast the machine at `b` works with its casing at `t` C: by `cooling::speed`, in dense hot air over what that air itself gives it.
     fn speed_at(&self, b: Block, t: f64) -> f64 {
-        let dense = self.air_pa(b) >= co::DENSE_PA;
-        co::speed(if dense { t - (self.air_c(b) - co::HOME_C).max(0.0) } else { t })
+        if self.air_pa(b) < co::DENSE_PA {
+            return co::speed(t);
+        }
+        // (the air's own heat alone: rock by a magma chamber is hotter, and that counts)
+        let round = self.air_c(b);
+        let air = super::tick::felt_live(&self.world, self.skies(), self.world.block_centre(b)).map_or(round, |a| a.min(round));
+        co::speed(t - (air - co::HOME_C).max(0.0))
     }
 
     /// `speed_at` the heat its casing has now: whole for one that has not warmed.
