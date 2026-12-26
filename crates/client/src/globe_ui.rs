@@ -516,19 +516,29 @@ impl App {
         globe::order(&w.bodies.iter().map(|b| (b.parent, b.orbit)).collect::<Vec<_>>()).into_iter().filter(|b| shown[b.0]).map(|(b, d)| (b, d, hidden(b))).collect()
     }
 
-    /// What the list has of world `b` in this view, nearest first within a kind: you, home, the station and the ships, the satellites, the
+    /// What the list has of world `b` in this view, nearest first within a kind: you, the friends, home, the station and the ships, the satellites, the
     /// finds, the waypoints.
     fn globe_things(&self, b: usize) -> Vec<Row> {
         let (g, w) = (&self.globe, &self.world);
         let travel = g.page == View::Travel;
         let row = |pick: Pick, name: String, note: String, icon: ([f32; 3], usize), at: DVec3| Row { pick, name, tint: None, note: (note, GREY), icon: Some(icon), depth: 1, at: Some(at) };
         let far = |rel: DVec3| self.far_from(b, rel).map_or(String::new(), nav::far_text);
+        // (the ones a distance apart sorted by it)
+        let near = |mut v: Vec<(f64, Row)>| {
+            v.sort_by(|a, b| a.0.total_cmp(&b.0));
+            v.into_iter().map(|r| r.1)
+        };
         let mut out = Vec::new();
         if w.frame_at(self.me.pos) == b {
             out.push(row(Pick::You, "You".into(), String::new(), ([1.0, 0.85, 0.2], 3), self.me.pos - w.bodies[b].centre));
         }
         if g.page == View::Factory {
             return out;
+        }
+        if matches!(g.page, View::Land | View::Travel) {
+            out.extend(near(crate::friends::on(w, &g.others, g.id, b).into_iter().map(|(id, name, rel)| {
+                (self.far_from(b, rel).unwrap_or(f64::INFINITY), row(Pick::Friend(id), name, far(rel), (crate::friends::colour(id), hud::PERSON), rel))
+            }).collect()));
         }
         if g.page != View::Ore {
             out.extend(self.marks.iter().filter(|m| m.body == b).map(|m| row(Pick::Mark(m.colour), m.name.clone(), far(m.rel), (nav::colour(m.colour), m.icon), m.rel)));
@@ -554,11 +564,6 @@ impl App {
                 }
             }
         }
-        // (the ones a distance apart sorted by it)
-        let near = |mut v: Vec<(f64, Row)>| {
-            v.sort_by(|a, b| a.0.total_cmp(&b.0));
-            v.into_iter().map(|r| r.1)
-        };
         if g.page == View::Ore {
             out.extend(near(g.blotches(b).into_iter().map(|(f, _)| {
                 let rel = w.block_centre(f.at) - w.bodies[b].centre;
@@ -642,6 +647,7 @@ impl App {
         match pick {
             Pick::World(_) => None,
             Pick::You => Some(w.whereabouts(self.me.pos)),
+            Pick::Friend(id) => g.others.iter().find(|o| o.id == id).map(|o| w.whereabouts(DVec3::from_array(o.pos))).filter(|s| s.0 < w.bodies.len()),
             Pick::Site => self.site_spot(),
             Pick::Mark(k) => self.marks.iter().find(|m| m.colour == k).and_then(|m| on(m.body, m.rel)),
             Pick::Waypoint(k) => self.waypoints.get(k).and_then(|p| on(p.body, p.rel)),
@@ -758,6 +764,12 @@ impl App {
             Some(Pick::Place(STATION_ID)) if launches => Some(Card { title: self.port_name().into(), lines: self.launches_station(), acts: Vec::new(), pic: Some(0) }),
             None if self.goes_places() && g.page == View::Travel => Some(Card { title: "Where to?".into(), lines: self.globe_busy().unwrap_or(vec![line(Sign::Bare, "Pick a world", WHITE), line(Sign::Bare, "Yellow: one way", YELLOW), line(Sign::Bare, "Grey: out of reach", DIM)]), ..Default::default() }),
             None | Some(Pick::You) => None,
+            Some(Pick::Friend(id)) => {
+                let (b, rel) = self.globe_spot(Pick::Friend(id))?;
+                let name = g.others.iter().find(|o| o.id == id)?.name.clone();
+                let lines = vec![line(Sign::Ape, format!("On {}", w.bodies[b].name), WHITE), line(Sign::Do, far(b, rel), GREY)];
+                Some(Card { title: name, lines, acts: vec![act(Act::Mark, "Make a waypoint")], pic: None })
+            }
             Some(Pick::Site) => {
                 let (b, rel) = self.site_spot()?;
                 let (mut lines, acts) = self.site_way();
@@ -1217,16 +1229,17 @@ impl App {
             self.quake_draw(p, &at);
             self.floods_draw(p, &at);
         }
-        // the other players on this body, small and white with their names
+        // the other players on this body, with their names
         for o in &g.others {
             let pos = DVec3::from_array(o.pos);
             if o.id == g.id || w.frame_at(pos) != b || !marks {
                 continue;
             }
             if let Some((x, y)) = at(pos - body.centre) {
-                p.rect(x - 3.0, y - 3.0, 6.0, 6.0, [0.0, 0.0, 0.0, 0.8], 0);
-                p.rect(x - 2.0, y - 2.0, 4.0, 4.0, [1.0, 1.0, 1.0, 1.0], 0);
-                p.text_px(x + 6.0, y - 6.0, &o.name, [1.0, 1.0, 1.0, 0.85], hud::SMALL);
+                let c = crate::friends::colour(o.id);
+                hud::icon(p, x + 1.0, y + 1.0, 6.0, hud::PERSON, [0.0, 0.0, 0.0, 0.8]);
+                hud::icon(p, x, y, 6.0, hud::PERSON, [c[0], c[1], c[2], 1.0]);
+                p.text_px(x + 9.0, y - 6.0, &o.name, [1.0, 1.0, 1.0, 0.85], hud::SMALL);
             }
         }
         // the ground each satellite passes over in its next round (ADR 0611): dots a second or more apart, so far apart where it is fast, fading ahead

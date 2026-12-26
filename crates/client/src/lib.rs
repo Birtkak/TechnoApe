@@ -34,6 +34,7 @@ pub mod frame;
 mod factory;
 pub mod fx;
 mod gestures;
+mod friends;
 mod pings;
 mod gi;
 mod ground;
