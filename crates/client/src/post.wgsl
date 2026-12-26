@@ -70,6 +70,8 @@ struct Post {
     veil: array<vec4f, 4>,
     // the auroras and the thin haze of the world the camera is at (aurora.rs `Gpu`)
     aur: array<vec4f, 10>,
+    // the middle of a strike's fireball from the camera, and how far round it its light is as strong as day's (0: there is none)
+    blaze: vec4f,
 };
 
 @group(0) @binding(0) var<uniform> u: Post;
@@ -395,6 +397,14 @@ fn composite(px: vec2i, tp: vec2i) -> vec4f {
     // a lightning flash (ADR 0076) lights everything at once, the sky a little
     if (u.sky_amb.w > 0.0) {
         c += select(vec3f(0.25), textureLoad(albedo_t, px, 0).rgb, gb.w > 0.0) * vec3f(0.8, 0.85, 1.0) * u.sky_amb.w;
+    }
+    // a strike's fireball lights what is round it by its way off, from every side (it is wide, and the ground throws it back), and
+    // the sky a little where there is air
+    if (u.blaze.w > 0.0) {
+        let there = gb.w > 0.0;
+        let far = length(u.blaze.xyz - select(vec3f(0.0), point_at(px, gb.w), there));
+        let k = u.blaze.w / max(far, u.blaze.w);
+        c += select(vec3f(0.25 * min(u.air.w * 2500.0, 1.0)), textureLoad(albedo_t, px, 0).rgb, there) * vec3f(1.0, 0.94, 0.84) * k * k;
     }
     if (gb.w > 0.0) {
         // far ground fades into the air (ADR 0030). shortcut: by distance alone, so a long tunnel fades

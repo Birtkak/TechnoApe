@@ -6,6 +6,7 @@ use engine::bake::grid::Grid;
 use engine::weather::{Cell, DT};
 use glam::DVec3;
 use std::sync::{mpsc, Arc};
+use std::time::Instant;
 
 /// Seconds a cloud lives, from nothing to nothing, blown along by the wind (clouds.wgsl `cl_col`).
 pub const LIFE: f64 = 300.0;
@@ -389,6 +390,17 @@ pub struct Fall {
     thunder: Vec<(f64, f64)>,
     /// the last flash's world time and distance
     flash: (f64, f64),
+    /// the fireballs that still shine: since when, where, and the scale they are played at
+    blazes: Vec<(Instant, engine::world::Block, f64)>,
+}
+
+/// How long a fireball shines, s, and how long of that at its full.
+const BLAZE_S: (f64, f64) = (5.0, 2.0);
+
+/// How far round it a fireball played at scale `k` lights all as day does, m, `since` seconds after it burst (from there on by the
+/// square of the way off): as wide and as long as `effects.toml`'s "impact fireball rise" is drawn, its billows by the root of `k`.
+fn blaze(since: f64, k: f64) -> f64 {
+    (80.0 * k + 50.0 * k.sqrt()) * (1.0 - (since - BLAZE_S.1) / (BLAZE_S.0 - BLAZE_S.1)).clamp(0.0, 1.0).sqrt()
 }
 
 impl Fall {
@@ -580,6 +592,19 @@ impl Fall {
             false
         });
         due
+    }
+
+    /// A strike's fireball, played at scale `k`, bursts at `at`.
+    pub fn burst(&mut self, at: engine::world::Block, k: f32) {
+        self.blazes.push((Instant::now(), at, k as f64));
+    }
+
+    /// The fireball brightest at the camera, whose place in body i's frame is `cams[i].0`: its body, its middle there and its `blaze`
+    /// (post.wgsl `blaze`: what was flung before the white of it stood black). shortcut: one of them lights at a time.
+    pub fn blazing(&mut self, world: &engine::world::World, cams: &[(DVec3, glam::DMat3)]) -> Option<(usize, DVec3, f64)> {
+        self.blazes.retain(|b| b.0.elapsed().as_secs_f64() < BLAZE_S.0);
+        let all = self.blazes.iter().map(|b| (b.1.body as usize, world.block_centre(b.1), blaze(b.0.elapsed().as_secs_f64(), b.2)));
+        all.max_by(|a, b| (a.2 / a.1.distance(cams[a.0].0)).total_cmp(&(b.2 / b.1.distance(cams[b.0].0))))
     }
 
     /// Lightning at world time `now`: the thunder due played, and the flash's strength now, 0 to 1.
@@ -821,6 +846,14 @@ pub(crate) mod tests {
         assert!(segs.len() > main, "it forks");
         assert_eq!(segs, bolt(7, top, ground));
         assert!(segs.iter().all(|s| s.0.z > -150.0 && s.0.z < 400.0 && s.0.truncate().length() < 300.0), "it stays near its line");
+    }
+
+    /// A fireball lights as far as it is drawn while it is white, half as strongly half way out, and is out as its smoke darkens.
+    #[test]
+    fn a_fireball_shines_while_it_is_white() {
+        assert_eq!((blaze(0.0, 1.0), blaze(2.0, 1.0), blaze(5.0, 1.0), blaze(9.0, 1.0)), (130.0, 130.0, 0.0, 0.0));
+        assert!((blaze(3.5, 1.0).powi(2) / 130.0f64.powi(2) - 0.5).abs() < 1e-9);
+        assert!((25.0..32.0).contains(&blaze(0.0, 0.13)), "a small one's billows are wide for it: {}", blaze(0.0, 0.13));
     }
 
     /// [draft] lightning: a strike's thunder comes a second later for every 343 m it is off; its flash at once, near enough.
