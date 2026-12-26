@@ -959,7 +959,7 @@ Moved out of CLAUDE.md (principle 15) so a feature's keys do not touch the file 
   settle=6`; what a line leaves out stays as before. `sun=` picks the time by the sun's height; `over=saturn,14,90` picks the place, where that
   world stands 14 degrees up (`over=sun,...` the sun, `over=magnet,75` the stand's own northern magnetic pole, the side counted from midnight); `over=saturn,14,sun`
   with `sun=` waits until it is well lit there, the sun up behind you. `from_sun=150` picks the yaw, 150 degrees round from the sun (180 has it at your back).
-  `craft=boat,9` lays a boat (or a rover) nine metres ahead.
+  `craft=boat,9` lays a boat (or a rover) nine metres ahead; `craft=boat,12,0.5` has it go round and round there at half power (`fx=1` for its wake).
 
 ## The small moons and the icy ones ([draft])
 

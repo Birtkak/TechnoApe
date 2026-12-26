@@ -142,8 +142,8 @@ impl App {
     /// The models (ADR 0047): this frame's pieces; the bodies whose bounce light goes along with them.
     pub(super) fn draw_models(&mut self, tick: Tick, eye: &Pose, p: &Pose, up: DVec3, cf: usize, cams: &[(DVec3, glam::DMat3)], proxies: &[crate::proxy::Proxy]) -> Vec<crate::gi::Mover> {
         let Tick { dt, measuring, .. } = tick;
-        self.film_craft(p);
-        self.models.rovers = self.rovers_shown(dt);
+        self.film_craft(p, dt);
+        self.models.rovers = self.rovers_shown(p.pos, dt);
         self.models.swimmers = std::mem::take(&mut self.ocean.show);
         let gpu = self.gpu.as_ref().unwrap();
         // The models (ADR 0047): the watcher's newest, then this frame's pieces (timed under "table"); a spectator has
