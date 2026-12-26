@@ -1298,7 +1298,7 @@ world the ship is at or another; home, a waypoint and a standing ship have the s
 
 - **The ship comes down on the nearest even ground**, looked for within 48 m of the click (`engine::site`): nobody can click a level square metre from
   orbit. The map looks as the server does and shows the place found as a disc as wide as the hull turned any way, green, amber on water, red with how
-  uneven it is. Where nothing is even it lands where it was told to. On a world whose ground is not in yet the look is done on arrival.
+  uneven it is. Where nothing is even, as for a ship some 14 m wide or more on a moon, it takes the least uneven place there (2026-12-26; before, where it was told to). On a world whose ground is not in yet the look is done on arrival.
 - **The flight is `ships::bound_at`** (bodies-and-orbits.md, "A ship lands on the place its pilot picked"); `server::sites` moves its place to the even
   ground once that land is in, before the hop turns there. The search counts its work, not its time, so it is the same on every server.
 - **The map says what it takes before the ship goes**: minutes, or "Too little fuel" with what is missing and no key, asked of the server with the same message
