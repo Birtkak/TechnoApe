@@ -816,7 +816,7 @@ impl Server {
                 c.marks.home = Some(at);
                 claimed
             } else {
-                "You cannot sleep here: put a torch beside the leaves and leave room to stand"
+                "To make this home: a torch beside it and room to stand"
             };
             c.tell(Notice::told(Tone::Info, "home", answer));
         }

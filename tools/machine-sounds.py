@@ -159,6 +159,8 @@ VOICES = {
     'airship.burner': (5, lambda v: v.bed('thrusterFire_002', 0.7, 0.2, 4.6, 1.2, low=130, high=4000).bed('airplane-2', 0.9, 1, 11, 2.0, low=200).bed('airplane-1', 0.45, 1, 11, 2.0, low=900, high=6000).bed('campfire-1', 0.3, 1, 13, 1.3, low=250, high=5000)),
     # electric motors' whine, and tyres on grit
     'rover.drive': (4, lambda v: v.bed('generator-2', 0.7, 1, 12, 1.4, low=120, high=3000).bed('engineCircular_000', 0.4, 0.2, 4.5, 0.6, high=1500).bed('airplane-1', 0.7, 1, 11, 1.6, low=250, high=2500, beat=(9, 0.3))),
+    # driven wheels gripping a tower: a strong motor, a whine that rides over it, and the joints of the tower going by
+    'climber.run': (5, lambda v: v.bed('generator-2', 0.9, 1, 12, 1.3, low=90, high=3500).bed('engineCircular_002', 0.7, 0.2, 4.6, 1.1, low=70, high=2500).bed('airplane-1', 0.35, 1, 11, 1.4, low=400, high=4500).hits(LIGHT, 0.8, beats(10, 5), (0.5, 0.56), low=120, high=2500)),
 }
 
 
@@ -193,6 +195,12 @@ TAKES = {
     # a drum of iron splits, and all its steam is out at once
     'boiler.burst': [[('explosionCrunch_002', 0.0, 1.2, p, 1.0, 0.0, 40, 5000), ('lowFrequency_explosion_000', 0.05, 1.8, 0.9, 0.9, 0.0, 30, 2000), (h, 0.0, 0.85, 0.4, 0.45, 0.05, 300, 6000), (c, 0.45, 1.0, 0.7, 0.5, 0.5, 150, 5000)]
                      for p, h, c in ((0.8, 'hiss-1', 'car_crash-1'), (0.7, 'hiss-2', 'car_crash-2'))],
+    # a hut of steel set down on four feet: the ground takes it, its plates ring, its braces settle and it breathes out
+    'pod.land': [[('ground_slam-2', 0.0, 0.5, 0.5, 1.0, 0.0, 30, 3000), (a, 0.0, 0.7, p, 0.6, 0.02, 60, 4000), ('lowFrequency_explosion_001', 0.05, 0.8, 0.8, 0.5, 0.0, 25, 700), ('creak2', 0.02, 0.4, 0.4, 0.25, 0.35, 150, 3000), (h, 0.05, 0.8, 0.7, 0.3, 0.45, 300, 5000)]
+                 for a, p, h in (('impactPlate_heavy_000', 0.55, 'hiss-1'), ('impactPlate_heavy_002', 0.5, 'hiss-2'))],
+    # a pack caught by magnets: their grip winding down, the clang as it seats, a latch
+    'pack.catch': [[('forceField_000', 0.0, 0.7, p, 0.45, 0.0, 80, 3000), (a, 0.0, 0.6, 0.7, 1.0, 0.06, 80, 5000), ('ground_slam-3', 0.0, 0.3, 0.7, 0.6, 0.06, 40, 2500), ('metalLatch', 0.0, 0.25, 0.7, 0.4, 0.42, 200, 6000)]
+                   for a, p in (('impactMetal_heavy_000', 0.8), ('impactMetal_heavy_001', 0.7))],
     # a load shot off along a rail: a blow and the air closing behind it
     'driver.shot': [[('lowFrequency_explosion_001', 0.05, 0.9, p, 1.0, 0.0, 30, 2000), ('ground_slam-2', 0.0, 0.4, 0.6, 0.7, 0.0, 60, 4000), ('whoosh-1', 0.0, 1.2, p, 0.25, 0.04, 200, 4000)] for p in (0.85, 0.75)],
     'rover.knock': [[(g, 0.0, 0.4, 0.85, 1.0, 0.0, 50, 4500), (i, 0.0, 0.4, 0.9, 0.5, 0.01, 60, 3500)] for g, i in (('ground_slam-1', 'impactPlate_heavy_000'), ('ground_slam-3', 'impactPlate_heavy_002'), ('ground_slam-4', 'impactPlate_heavy_000'))],

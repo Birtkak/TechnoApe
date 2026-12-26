@@ -117,7 +117,7 @@ impl App {
             let far = f.at.distance(eye);
             let rot = DQuat::from_rotation_arc(DVec3::Z, up);
             if *left <= 0.0 && *left > -dt.min(1.0) {
-                self.audio.play("land", Some(f.at), 1.0, 0.6, false);
+                self.audio.play("pod.land", Some(f.at), 1.0, 1.0, false);
             }
             // the hot air round it, drawn out behind it along the way it came
             if f.heat > 0.02 {
@@ -203,7 +203,7 @@ impl App {
         }
         for (way, at) in landed {
             if !matches!(way, Path::Out(..)) {
-                self.audio.play("land", Some(at), 1.0, 0.7, false);
+                self.audio.play("pack.catch", Some(at), 1.0, 1.0, false);
             }
         }
         self.throws = throws.into_iter().filter(|p| now.duration_since(p.since).as_secs_f64() < p.lasts()).collect();
