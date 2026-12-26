@@ -387,6 +387,11 @@ impl Prints {
     }
 }
 
+/// Whether `p` can't be mirrored: a sorter gives to its left alone, and would turn its back on its machine.
+fn lefts(p: &Blueprint) -> bool {
+    p.single().is_none() && p.cells.iter().any(|c| ITEMS.name(robots::made_of(c.block)) == "sorter")
+}
+
 impl Hand {
     fn new(print: Blueprint, told: bool) -> Hand {
         Hand { takes: print.takes(), print, turn: 0, flip: false, lift: 0, page: None, told, drag: None, turned: None, seen: None, look: None }
@@ -599,6 +604,10 @@ impl App {
             "redo" => self.link.send(ToServer::Plan(Order::Redo)),
             _ => {}
         }
+        if what == "flip" && self.blue.hand.as_ref().is_some_and(|h| lefts(&h.print)) {
+            self.notice(Notice::new(Tone::Care, "blueprint", "Sorters can't be flipped", "They only give to their left. Turn it instead"));
+            return;
+        }
         if let Some(h) = self.blue.hand.as_mut() {
             match what {
                 // (a mirrored one turns the other way about on the screen: it is flipped first, `Blueprint::turned`)
@@ -650,6 +659,13 @@ impl App {
         self.blue.last = Some(p.clone());
         self.blue.facts.borrow_mut().clear();
         self.take_print(p, true);
+    }
+
+    /// One made here (`engine::lineup`): in hand, and what the paste key takes, as a copied one is.
+    pub(crate) fn print_made(&mut self, p: Blueprint) {
+        self.blue.last = Some(p.clone());
+        self.blue.facts.borrow_mut().clear();
+        self.take_print(p, false);
     }
 
     fn print_press(&mut self) {
@@ -1022,7 +1038,7 @@ impl App {
             let lift = if h.lift == 0 { String::new() } else { format!("   Height {:+}", h.lift) };
             let note = if blocked > 0 { (format!("{blocked} in the way{lift}"), RED) } else if h.print.single().is_some() { (format!("Ghost{lift}"), DIM) } else { (format!("{} x {} x {}{lift}", d.x, d.y, d.z), DIM) };
             let page = if h.page.is_some() { "Wheel: height   Shift+wheel: next page" } else if h.print.single().is_some() { "Drag: a row   Wheel: height" } else { "Shift+click: over what is there   Wheel: height" };
-            (h.print.name.clone(), note, &h.takes, ["Click: lay out   R: turn   F: flip   Esc: stop", page])
+            (h.print.name.clone(), note, &h.takes, [if lefts(&h.print) { "Click: lay out   R: turn   Esc: stop" } else { "Click: lay out   R: turn   F: flip   Esc: stop" }, page])
         } else if let Some((_, m)) = self.blue.aimed {
             let have = items::count(&self.inv, robots::made_of(m));
             let note = if self.creative || have > 0 { ("Place: build it   Dig: let it go".to_string(), DIM) } else { ("You have none   Dig: let it go".to_string(), AMBER) };

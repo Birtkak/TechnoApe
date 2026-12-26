@@ -148,6 +148,23 @@ impl Gauge {
     }
 }
 
+/// Whether the machine `m` needs a cooling loop: the arc furnace, whose walls and roof are water-cooled panels as a real one's. The
+/// aluminium smelter is air-cooled: water is kept from molten aluminium.
+pub fn needs_loop(m: u16) -> bool {
+    crate::blocks::BLOCKS.get(m).is_some_and(|d| matches!(d.name.as_str(), "arc furnace" | "uranium reactor"))
+}
+
+/// The pressure machine `m` must have to work, Pa; None for one that wants none.
+pub fn pressure(m: u16) -> Option<f64> {
+    match crate::blocks::BLOCKS.get(m)?.name.as_str() {
+        "vacuum pump" => Some(TUBE_PA),
+        "crystal puller" => Some(PULLER_PA),
+        "chip fab" => Some(FAB_PA),
+        "helium extractor" => Some(RETORT_PA),
+        _ => None,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

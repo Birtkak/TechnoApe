@@ -9,8 +9,10 @@ use crate::{globe, App};
 use engine::blocks::BLOCKS;
 use engine::factory::{Overview, Part, Power, Rate, Stuck, Why, PARTS};
 use engine::items::{Stack, ITEMS};
+use engine::lineup;
 use engine::net::ToServer;
 use engine::needs::Need;
+use engine::notice::{Notice, Tone};
 use engine::output::{Graph, POINTS, POWER};
 use engine::world::Block;
 
@@ -30,6 +32,8 @@ const OF_POWER: usize = 5;
 const DARK: usize = 2;
 /// The height of a key on an item's page.
 const KEY: f32 = 30.0;
+/// The width of a plan's key that lays a row's machines out.
+const LAY: f32 = 92.0;
 /// The keys of the graph's spans (`engine::output::SPANS`), and where each begins.
 const SPANS: [(&str, &str); 3] = [("10 min", "10 min ago"), ("1 hour", "1 hour ago"), ("10 hours", "10 hours ago")];
 const GOOD: [f32; 4] = [0.45, 0.93, 0.52, 1.0];
@@ -84,6 +88,8 @@ pub(crate) enum Key {
     /// The item's plan opened; fewer (false) or more a minute wished for there.
     Plan,
     Wish(bool),
+    /// The machines row k of the plan is short of, laid out as a blueprint in the hand (`engine::lineup`).
+    Lay(usize),
 }
 
 /// Where the panel's parts lie: rows of the overview's lists by their place in them, and an item's page.
@@ -107,6 +113,8 @@ struct PlanPage {
     less: [f32; 4],
     more: [f32; 4],
     rows: Vec<(usize, [f32; 4])>,
+    /// Rows whose missing machines can be laid out: how many of them at once, and the key for it.
+    lays: Vec<(usize, u32, [f32; 4])>,
 }
 
 struct ItemPage {
@@ -127,7 +135,7 @@ impl Layout {
         let page = self.item.iter().flat_map(|i| std::iter::once((Key::Back, i.back)).chain(i.plan.map(|r| (Key::Plan, r))).chain(i.spans.iter().enumerate().map(|(k, r)| (Key::Span(k), *r))).chain(i.parts.iter().map(|&(u, k, r)| (Key::Part(u, k), r))));
         let rows = self.stuck.iter().map(|(k, r)| (Key::Stuck(*k), *r)).chain(self.rates.iter().filter_map(|(k, r)| Some((Key::Item(rates.get(*k)?.item), *r))));
         let needs = o.map_or(&[][..], |o| &o.needs);
-        let plan = self.plan.iter().flat_map(|p| [(Key::Back, p.back), (Key::Wish(false), p.less), (Key::Wish(true), p.more)].into_iter().chain(p.rows.iter().filter_map(|(k, r)| Some((Key::Item(needs.get(*k)?.item), *r)))));
+        let plan = self.plan.iter().flat_map(|p| [(Key::Back, p.back), (Key::Wish(false), p.less), (Key::Wish(true), p.more)].into_iter().chain(p.rows.iter().filter_map(|(k, r)| Some((Key::Item(needs.get(*k)?.item), *r)))).chain(p.lays.iter().map(|l| (Key::Lay(l.0), l.2))));
         page.chain(plan).chain(rows).chain(self.power.map(|r| (Key::Item(POWER), r))).collect()
     }
 }
@@ -151,7 +159,17 @@ pub(crate) fn layout(frame: [f32; 4], o: Option<&Overview>, page: &Page) -> Layo
         let y = top + 96.0;
         let list = y + KEY + 8.0 + TITLE;
         let from = page.needs.min(n.saturating_sub(room(list)));
-        let plan = PlanPage { item, wish, back: [x + 8.0, top + 8.0, w - 16.0, KEY], less: [x + 12.0, y, 60.0, KEY], more: [x + w - 72.0, y, 60.0, KEY], rows: rows(list, &mut (from..n.min(from + room(list)))) };
+        let mut rows = rows(list, &mut (from..n.min(from + room(list))));
+        let mut lays = Vec::new();
+        for (k, r) in &mut rows {
+            let need = &o.needs[*k];
+            let some = lineup::holds(need, need.count(WISHES[wish]).saturating_sub(need.have));
+            if some > 0 {
+                r[2] -= LAY + 4.0;
+                lays.push((*k, some, [r[0] + r[2] + 4.0, r[1], LAY, r[3]]));
+            }
+        }
+        let plan = PlanPage { item, wish, back: [x + 8.0, top + 8.0, w - 16.0, KEY], less: [x + 12.0, y, 60.0, KEY], more: [x + w - 72.0, y, 60.0, KEY], rows, lays };
         return Layout { frame, stuck: Vec::new(), rates: Vec::new(), power: None, users: Vec::new(), item: None, plan: Some(plan) };
     }
     if let Some(item) = page.item {
@@ -210,6 +228,17 @@ fn need(n: &Need, rate: f32) -> (String, String, String, bool) {
         Some(name) if n.comes_along() => (what, format!("comes along from the {name}"), String::new(), true),
         Some(name) => (what, format!("dug by {} x {name}", n.have), String::new(), true),
         None => (what, "dug or brought".into(), String::new(), true),
+    }
+}
+
+/// What the chests of row `n`, laid out, are to be filled with: two things a chest each, more of them all in each.
+fn brought(n: &Need) -> String {
+    let ins: Vec<_> = engine::needs::work(n).map_or(Vec::new(), |w| w.0.inputs().map(|i| ITEMS.name(i.0)).collect());
+    match &ins[..] {
+        [a] => format!("Fill its chest with {a}"),
+        [a, b] => format!("One chest takes {a}, the other {b}"),
+        [a, b, more @ ..] => format!("Each chest takes {a}, {b} and {} more", more.len()),
+        [] => String::new(),
     }
 }
 
@@ -448,9 +477,15 @@ pub(crate) fn draw(p: &mut Paint, l: &Layout, name: &str, o: Option<&Overview>, 
             slot(p, r);
             look(p, if n.busy > 0.0 { n.machine } else { n.item }, r[0] + 3.0, r[1] + 3.0, 32.0);
             let (a, b, have, enough) = need(n, rate);
-            p.text_px(r[0] + 44.0, r[1] + 2.0, &fit(&a, r[2] - 60.0 - hud::text_width(&have), px), INK, px);
-            right(p, r[0] + r[2] - 8.0, r[1] + 2.0, &have, if enough { GOOD } else { USED });
-            p.text_px(r[0] + 44.0, r[1] + 20.0, &fit(&b, r[2] - 52.0, px), DIM, px);
+            p.text_px(r[0] + 44.0, r[1] + 2.0, &fit(&a, r[2] - 52.0, px), INK, px);
+            right(p, r[0] + r[2] - 8.0, r[1] + 20.0, &have, if enough { GOOD } else { USED });
+            p.text_px(r[0] + 44.0, r[1] + 20.0, &fit(&b, r[2] - 60.0 - hud::text_width(&have), px), DIM, px);
+        }
+        for (k, n, r) in &i.lays {
+            key(p, Key::Lay(*k), *r, "", false);
+            for (dy, s, c) in [(3.0, "Lay out".to_string(), INK), (20.0, format!("{n} more"), GOOD)] {
+                p.text_px((r[0] + (r[2] - hud::text_width(&s)) / 2.0).round(), r[1] + dy, &s, c, px);
+            }
         }
         return;
     }
@@ -690,6 +725,15 @@ impl App {
                 self.factory.page.wish = Some(if more { (now + 1).min(WISHES.len() - 1) } else { now.saturating_sub(1) });
             }
             Some(Key::Span(k)) => self.factory.page.span = k,
+            Some(Key::Lay(k)) => {
+                let some = self.factory_layout(lw, lh).plan.and_then(|p| p.lays.into_iter().find(|l| l.0 == k)).map_or(0, |l| l.1);
+                let laid = self.factory_told().and_then(|o| o.needs.get(k)).and_then(|n| Some((lineup::lay(n, some)?, brought(n))));
+                if let Some((b, todo)) = laid {
+                    self.set_menu(None);
+                    self.notice(Notice::new(Tone::Info, "laid out", b.name.clone(), todo));
+                    self.print_made(b);
+                }
+            }
             None => {}
         }
     }
@@ -721,7 +765,7 @@ impl App {
         true
     }
 
-    /// factory:item:<name> (power among them), factory:span:<k> and factory:rows:<k> (acts=): an item's page, its graph's span, the first item listed.
+    /// factory:item:<name> (power among them), factory:span:<k> factory:rows:<k> and factory:lay:<k> (acts=): an item's page, its graph's span, the first item listed.
     pub(crate) fn factory_page(&mut self, s: &str) {
         let page = &mut self.factory.page;
         match s.split_once(':') {
@@ -732,6 +776,12 @@ impl App {
             Some(("plan", k)) => (page.plan, page.wish) = (true, k.parse().ok()),
             Some(("rows", k)) if page.plan => page.needs = k.parse().unwrap_or(0),
             Some(("rows", k)) => page.rates = k.parse().unwrap_or(0),
+            // (factory:lay:2: that row's machines laid out, as by its key)
+            Some(("lay", k)) => {
+                let (lw, lh) = self.ui_size();
+                let at = self.factory_layout(lw, lh).keys(self.factory_told()).iter().position(|x| Some(x.0) == k.parse().ok().map(Key::Lay));
+                self.factory_press(at.unwrap_or(usize::MAX));
+            }
             _ => self.factory_row(s.parse().unwrap_or(0)),
         }
     }
@@ -816,8 +866,8 @@ impl App {
 
 /// What the overview's rows do when clicked; with no row to click, how the globe turns.
 fn foot(l: &Layout) -> &'static str {
-    if l.plan.is_some() {
-        return "Wheel for the rest, click a row for its item.";
+    if let Some(p) = &l.plan {
+        return if p.lays.is_empty() { "Wheel for the rest, click a row for its item." } else { "Lay out puts a row of machines in your hand, to set down as ghosts." };
     }
     match (l.stuck.is_empty(), l.rates.is_empty()) {
         (false, false) => "Click a machine to find it, an item to see its graph.",
@@ -911,7 +961,9 @@ pub(crate) mod tests {
     fn a_plan_says_how_many_machines() {
         let (iron, ore) = (ITEMS.named("iron ingot").unwrap(), ITEMS.named("bog iron").unwrap());
         let (furnace, drill) = (BLOCKS.id("electric furnace"), BLOCKS.id("mining drill"));
-        let row = Need { item: iron, machine: furnace, items: 1.0, busy: 1.0 / 12.0, have: 3 };
+        let of = |i: &str, m: &str| engine::needs::needs(ITEMS.named(i).unwrap(), &Default::default(), &[BLOCKS.id(m)].into())[0];
+        let row = Need { busy: 1.0 / 12.0, have: 3, ..of("iron ingot", "electric furnace") };
+        assert_eq!((row.item, row.machine, row.items), (iron, furnace, 1.0));
         assert_eq!(need(&row, 30.0), ("3 x electric furnace".into(), "30 iron ingot".into(), "have 3".into(), true));
         assert_eq!(need(&row, 40.0), ("4 x electric furnace".into(), "40 iron ingot".into(), "have 3".into(), false));
         assert_eq!(need(&Need { have: 0, ..row }, 0.1).2, "none yet");
@@ -919,7 +971,7 @@ pub(crate) mod tests {
         assert_eq!(need(&Need { item: ore, machine: 0, busy: 0.0, have: 0, ..row }, 30.0).1, "dug or brought");
         assert_eq!(need(&Need { busy: 0.0, ..row }, 30.0).1, "comes along from the electric furnace");
         assert_eq!([0.0, 0.05, 1.0, 100.0, 1e9].map(|m| WISHES[wish_for(m)]), [1.0, 0.1, 1.0, 120.0, 16000.0]);
-        let long = Need { item: ITEMS.named("liquid oxygen canister").unwrap(), machine: BLOCKS.id("industrial assembler"), items: 12_345.0, busy: 9999.0, have: 99_999 };
+        let long = Need { item: ITEMS.named("liquid oxygen canister").unwrap(), machine: BLOCKS.id("industrial assembler"), items: 12_345.0, busy: 9999.0, have: 99_999, way: 0 };
         let o = Overview { needs: std::iter::once(row).chain([long; 60]).collect(), ..full() };
         let page = Page { item: Some(iron), plan: true, ..Page::default() };
         for (lw, lh) in [(1280.0, 720.0), (2560.0, 1440.0)] {
@@ -935,6 +987,15 @@ pub(crate) mod tests {
                 assert!(most <= l.frame[0] + l.frame[2] + 0.1 && keys.iter().all(|k| k.1[1] + k.1[3] <= l.frame[1] + l.frame[3]), "out of the panel: {most}");
             }
         }
+        // (what is short can be laid out: nothing of what there is enough, comes along or is dug; no more than a line holds)
+        let short = |have, wish| {
+            let o = Overview { needs: vec![Need { have, ..row }, Need { busy: 0.0, ..row }, Need { item: ore, machine: drill, busy: 0.0, ..row }], ..full() };
+            layout(frame(1280.0, 720.0), Some(&o), &Page { wish: Some(wish_for(wish)), ..page }).plan.unwrap().lays.iter().map(|l| (l.0, l.1)).collect::<Vec<_>>()
+        };
+        assert_eq!((short(3, 30.0), short(1, 30.0), short(0, 30.0)), (vec![], vec![(0, 2)], vec![(0, 3)]));
+        assert!((20..100).contains(&short(0, 16000.0)[0].1), "{:?}", short(0, 16000.0));
+        assert_eq!(brought(&of("titanium ingot", "electrolyser")), "One chest takes empty tank, the other reduced ilmenite");
+        assert!(brought(&of("robot station", "assembler")).ends_with(" more"));
         // (just clicked, nothing told of it yet)
         let other = layout(frame(1280.0, 720.0), Some(&o), &Page { item: Some(ore), ..page });
         assert!(other.plan.unwrap().rows.is_empty());

@@ -11,6 +11,7 @@ mod sites;
 mod airships;
 mod launches;
 mod liftoff;
+mod lineup;
 mod spectator;
 mod starts;
 mod stores;

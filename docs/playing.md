@@ -65,6 +65,7 @@ Moved out of CLAUDE.md (principle 15) so a feature's keys do not touch the file 
   nickel-iron battery (5 kWh, 4000 W). `/meteor` leaves meteoric iron now too. `/fall` (creative or spectator) sets the clock a second before the next fall and tells you where it will land (`/goto` takes the place); on a world without air it brings a shower of them to where you stand, 25 s ahead, red rings where they land (`data/strikes.toml`); filmed from 1.5 km: `planet=6144 seed=1 acts="1:say:/playmode creative,2:say:/goto 3567,-2340,778,4:pitch:12,4.1:yaw:57,5:say:/fall" seconds=74 gif=out/x.gif`.
 - The map zoomed in all the way (ADR 0609) shows every block: each column is a square in its top block's colour, your base's floor plan with it.
 - The minimap (ADR 0598): the blocks round you at the top left, north up, you in the middle, with your waypoints and the other players. Settings, Accessibility, "Minimap" turns it off.
+- The clock: the time where you stand, on the minimap's corner, and at its foot how long you play until dusk or dawn (orange in the last three minutes of light). With the minimap off it stands in its place. Settings, Accessibility, "Clock" turns it off.
 - The map's Factory view (ADR 0592): P opens the map on it (P, M or Esc closes; its key along the top and Tab reach it too). At the right: how many machines
   of the planet work, which stand still and why, and what is made and used a minute; on the globe a red square on each that stands still.
   On top stands what to mend first: a red row that "holds up 34" is a drill, a machine or a generator that 34 others wait for, straight or further down the
@@ -76,7 +77,10 @@ Moved out of CLAUDE.md (principle 15) so a feature's keys do not touch the file 
   everyone, and again at each ten times that. The watts at its top right open the same page for power: made, used, how long the batteries last, and what takes the most.
   "Plan how many" on an item's page: set how many you want a minute with - and +, and it lists the machines that takes, step by step down to the ore, with how many
   of each you have. It goes by the machines you already use; fuel and power are not in it.
-  Off-screen: `acts="1:say:/start compute,6:factory"`, `globe:mode:factory`; `factory:plan:9` the open item's plan at 60 a minute; `factory:0` clicks the first row,
+  "Lay out" at one of its rows ([draft]) puts the machines you still miss in your hand as a blueprint, in a line with chests, belts and sorters: set it down as
+  ghosts, build them, bring one cable to it and fill the chests at its start. Not for fires, sun
+  furnaces and what wants water to cool it, a vacuum pump or another world's air. It can be turned, not flipped: a sorter only gives to its left.
+  Off-screen: `acts="1:say:/start compute,6:factory"`, `globe:mode:factory`; `factory:plan:9` the open item's plan at 60 a minute, `factory:lay:1` its second row laid out; `factory:0` clicks the first row,
   `factory:item:iron ingot` opens an item and `factory:item:power` the power, `factory:span:1` shows its hour, `factory:rows:8` turns the list.
 - Signal lights ([draft]): every machine has a small light on top. Green: it works. Amber, slowly breathing: it waits (nothing to do, or full; a battery or flywheel: nearly empty). Red, blinking twice: it is stuck
   (no power, a missing part, no water). By night they, your lamps, fires and lit windows are seen from the air and from orbit. `glints=0` on the command line leaves all
