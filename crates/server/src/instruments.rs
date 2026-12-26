@@ -163,7 +163,7 @@ impl Server {
         let rock = if depth > 0 { self.rock(b, depth).0 } else { 0.0 };
         match () {
             _ if head == "drill head" && self.bores_now(b) => None,
-            _ if head == "drill head" => Some(if rock >= ins::FULL_AT { Why::Bored } else { Why::Done }),
+            _ if head == "drill head" => Some(if rock > ins::BOIL_C { Why::Bored } else { Why::Done }),
             _ if depth == 0 => Some(Why::NoBore),
             _ if rock <= ins::BOIL_C => Some(Why::CoolRock),
             _ => self.ins.wells.get(&key(b)).is_some_and(|w| w.1 <= 0.0).then_some(Why::NoWater),

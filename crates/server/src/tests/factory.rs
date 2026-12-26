@@ -644,8 +644,24 @@ fn what_no_cable_reaches_says_so() {
         assert_eq!(why(0), Some(Why::NoPower), "{n} alone");
         assert_eq!(why(1), None, "{n} with power");
         // (those that ask only while there is work for them have nothing to say)
-        let always = !["compute box", "charging bench", "electric motor", "rover charger", "bucket elevator"].contains(n);
+        let always = !["charging bench", "electric motor", "rover charger", "bucket elevator"].contains(n);
         assert_eq!(why(3), always.then_some(Why::NoPower), "{n} on an empty battery");
         assert!(engine::factory::asks(s.world.block(b[k * 8 + 3])), "{n} is asked after");
     }
+}
+
+/// A screen on a network a little short of power asks for more of it, not for a cable, and a fridge that liquid nitrogen keeps cold for nothing.
+#[test]
+fn a_screen_short_of_power_asks_for_more_and_a_cold_fridge_for_none() {
+    let (mut s, l) = server_with(1);
+    // (8000 W of heaters, 50 W of screen and 30 W of box on what one battery gives)
+    let mut on = vec![(0, 0, 0, "lead-acid battery"), (0, 1, 0, "screen"), (0, -1, 0, "compute box"), (9, 0, 0, "fridge")];
+    on.extend((1..5).map(|x| (x, 0, 0, "electric heater")));
+    let b = machines_at(&mut s, &l[0], &on);
+    s.restore_charges(&[(b[0], 1.0e6)]);
+    let cold = Stack { payload: engine::items::bucket_payload(engine::fluids::FLUIDS.now().kind("liquid nitrogen").unwrap(), engine::liquid::U, -196.0), ..Stack::new(item("bucket"), 1) };
+    s.chests.insert(key(b[3]), vec![Some(cold)]);
+    wait(&mut s, 2.0);
+    let why = |k: usize| s.stands_still(b[k]).map(|w| w.0);
+    assert_eq!([why(1), why(2), why(3)], [Some(Why::Slow), Some(Why::Slow), None]);
 }

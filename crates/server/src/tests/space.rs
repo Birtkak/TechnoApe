@@ -165,6 +165,11 @@ fn a_power_satellite_feeds_its_rectennas() {
     put(&mut s, r2, "rectenna");
     secs(&mut s, 2);
     assert_eq!((s.beam(key(r)), s.beam(key(r2))), (0.5, 0.5));
+    // (on the other side of Terra it waits; with none up it asks for one)
+    let over = std::mem::replace(&mut s.space.kept.sats[1].orbit, orbit::Orbit::still(&s.world, 0, 2.0 * s.world.bodies[0].centre - at, s.world.time).unwrap());
+    secs(&mut s, 2);
+    assert_eq!(s.stands_still(r).map(|w| w.0), Some(engine::factory::Why::Below));
+    s.space.kept.sats[1].orbit = over;
     s.space.kept.sats[1].until = s.world.time;
     secs(&mut s, 2);
     assert!(s.space.kept.sats.len() == 1 && s.beam(key(r)) == 0.0, "its tanks are empty");

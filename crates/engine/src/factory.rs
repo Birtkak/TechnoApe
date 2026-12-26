@@ -78,9 +78,10 @@ pub enum Why {
     /// A flux mast with no giant's field round it, and one with a roof over it.
     NoField,
     Roofed,
-    /// A rectenna no power satellite stands over.
+    /// A rectenna on a world with no power satellite; one whose satellites are all below its horizon.
     NoBeam,
-    /// A geothermal well: none bored under its head; one that ends in rock too cool; under a drill head, one that is hot enough.
+    Below,
+    /// A geothermal well: none bored under its head; one that ends in rock too cool; under a drill head, one that is hot enough for a well head.
     NoBore,
     CoolRock,
     Bored,
@@ -146,7 +147,8 @@ impl Why {
             (Why::Furled, _) => "Waits: the storm is too strong for its blades".into(),
             (Why::NoField, _) => "Needs a giant planet's field: set it on Io or Europa".into(),
             (Why::Roofed, _) => "Needs open sky: clear what lies over it".into(),
-            (Why::NoBeam, _) => "Needs a power satellite in its sky: launch one from a gantry".into(),
+            (Why::NoBeam, _) => "Needs a power satellite over this world: launch one from a gantry".into(),
+            (Why::Below, _) => "Waits: the power satellite is below the horizon".into(),
             (Why::NoBore, _) => "Needs a well under it: bore one with a drill head first".into(),
             (Why::CoolRock, _) => "Needs hotter rock: bore deeper or near a volcano".into(),
             (Why::Bored, _) => "Done: the rock is hot. Set a well head in its place".into(),

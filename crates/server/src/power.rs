@@ -197,6 +197,11 @@ impl Power {
         self.shares.get(&k).copied()
     }
 
+    /// What the machine at cell k drew or gave at the last step, W; None: it asked nothing.
+    pub(super) fn drew(&self, k: PileKey) -> Option<f64> {
+        self.metered.get(&k).copied()
+    }
+
     /// Whether the panel at cell k had no sun at its last look.
     pub fn sunless(&self, k: PileKey) -> bool {
         self.sun.get(&k).is_some_and(|w| *w <= 0.0)
