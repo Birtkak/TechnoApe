@@ -1543,10 +1543,11 @@ pub fn thing_ghost(world: &World, still: &engine::clutter::Still, b: engine::wor
 
 /// The twelve edges of cell `c` of rigid body `b` at its pose as the server last told it: the outline on a body's
 /// aimed block (bugs/2026-11-26_14-51-04).
-pub fn body_ghost(world: &World, b: &engine::rigid::Rigid, c: IVec3, colour: [u8; 4]) -> Vec<GhostVert> {
+pub fn body_ghost(world: &World, b: &engine::rigid::Rigid, at: (glam::DVec3, glam::DQuat), c: IVec3, colour: [u8; 4]) -> Vec<GhostVert> {
     let bi = world.nearest(b.pos);
     let centre = world.bodies[bi].centre;
-    let v = |k: IVec3| GhostVert { pos: (b.to_world((c + k).as_dvec3()) - centre).as_vec3().to_array(), body: crate::gpu::gpu_body(bi as u16) as u32, colour };
+    let com = b.shape.as_ref().map_or(glam::DVec3::ZERO, |s| s.com);
+    let v = |k: IVec3| GhostVert { pos: (at.0 + at.1 * ((c + k).as_dvec3() - com) - centre).as_vec3().to_array(), body: crate::gpu::gpu_body(bi as u16) as u32, colour };
     let mut out = Vec::new();
     for a in 0..3 {
         for k in 0..4 {
@@ -3520,7 +3521,7 @@ pub(crate) mod tests {
         let centre = w.bodies[0].centre + glam::DVec3::Y * (w.bodies[0].radius + 30.0);
         let id = rigid.spawn(IVec3::splat(2), vec![engine::blocks::BLOCKS.id("stone"); 8], centre, glam::DQuat::from_rotation_x(0.7), false);
         let b = rigid.get(id).unwrap();
-        let v = body_ghost(&w, b, IVec3::new(1, 0, 1), [255; 4]);
+        let v = body_ghost(&w, b, (b.pos, b.rot), IVec3::new(1, 0, 1), [255; 4]);
         assert_eq!(v.len(), 24);
         for e in v.chunks(2) {
             let d = glam::Vec3::from_array(e[0].pos).distance(glam::Vec3::from_array(e[1].pos));
