@@ -1289,7 +1289,7 @@ impl App {
                 self.set_menu(Some(Menu::Waypoints));
             }
             // the waypoint list: make one here, open one, or go back to where it was opened from
-            (Some(Menu::Waypoints), MARKS_ROW) => self.show_marks(),
+            (Some(Menu::Waypoints), MARKS_ROW) if !back => self.show_marks(),
             (Some(Menu::Waypoints), k) => match way_at(k, self.waypoints.len()) {
                 None if k == 0 && !back => {
                     let at = self.me.pos;
@@ -1307,7 +1307,7 @@ impl App {
                         }
                     }
                 }
-                None if k == 0 => {}
+                None if k < WAY_TOP => {}
                 Some(j) => {
                     if back {
                         self.remove_waypoint(j);
