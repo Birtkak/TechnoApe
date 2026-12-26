@@ -68,7 +68,7 @@ fn lo_mirror(k: i32, q: vec3f, g: vec3f, up: vec3f, t: f32, time: f32) -> vec3f 
     let high = dot(m, up);
     // (what it mirrors: the glare that comes up from the bed, the dark over it, a bright band between and the folds round it)
     let bands = 0.5 + 0.5 * sin(high * 7.0 + (m.x - m.y) * 4.0);
-    let rim = pow(1.0 - abs(dot(n, g)), 3.0);
+    let rim = pow(max(1.0 - abs(dot(n, g)), 0.0), 3.0);
     let under = smoothstep(0.15, -0.85, high);
     let bright = 0.03 + 0.62 * pow(bands, 4.0) * (1.0 - 0.5 * under) + 0.6 * rim;
     let lit = mix(u.deep[at + 1].rgb, u.deep[at + 2].rgb, min(bright, 1.3)) + u.deep[17].rgb * 0.75 * under * under;

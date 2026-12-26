@@ -43,4 +43,20 @@ pub enum Told {
     Off { body: u32, line: String },
     /// It has reached another world, to each aboard: its name, a line, and what waits outside the hatch for that player.
     Arrived { body: u32, world: String, line: String, outside: Vec<Check> },
+    /// After the `List` of a craft that cannot fly: what it looks like.
+    Unfit(Box<Unfit>),
+}
+
+/// A craft that cannot fly, still blocks of the ground: its blocks for its picture, and where on it the fault is.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct Unfit {
+    /// Its box, its blocks in that, and the way its cockpit looks, in cells of it.
+    pub dims: [u8; 3],
+    pub cells: Vec<([u8; 3], u16)>,
+    pub nose: [i8; 2],
+    /// Whether it is an airship.
+    pub floats: bool,
+    /// What is wrong in a word or two, and the blocks that are at fault; none of what is not there.
+    pub wrong: String,
+    pub at: Vec<[u8; 3]>,
 }

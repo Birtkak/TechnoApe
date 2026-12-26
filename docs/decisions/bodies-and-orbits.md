@@ -1141,7 +1141,6 @@ The developer: the screen with the sides of your balloon or spacecraft "is super
 - **One picture**, from the side, or from behind when the weight is off to a side, which only that shows (amended by [draft] below).
 - **Airships have it too**, on the ground at the wheel. They get no balance: their weight hangs under the bag wherever it is.
 - No arrows under main engines or side thrusters: the picture shows them.
-Open: a craft that cannot fly yet stays blocks in the grid, so its list has no picture.
 
 ### [draft] A landing is got ready on the way there (2026-12-26)
 The developer: "We still dont really have anything to do during spaceflights untill i guess u got a whole arkship"; of six ideas they chose this one (with two others, elsewhere) for any ship.
@@ -1159,6 +1158,9 @@ The developer, of the screen at the helm with the picture above: "Better but sti
   still sends every line; the client leaves out the fine ones.
 - **The picture** (`client::shipcheck`) has the names of what flies the craft in the colours of their frames, and nothing else: no title, sizes, second picture, lines to the names or "balanced".
 - **The balance is told once**: by the picture, only when it is off (the middle of the weight, the line it belongs on, "Move weight left"); the list has it where no picture fits.
+- **A craft that cannot fly has the picture too** (`Told::Unfit`, after its list), with the blocks at fault framed red and named in a word or two: "No fuel", "Too weak", "Two seats", "Wrong
+  kind", "Not empty", "Not whole", or "No pad" on what stands where the launch pad belongs. A part that is missing is marked nowhere; the list says it. It stays blocks in the grid: the picture is
+  made from a copy of them. Its list no longer says one fault twice.
 
 ### Engines count where they stand, mildly, and the pilot sees it on the pad (ADR 0614, 2026-12-23)
 The developer's call (2026-12-23), of the proposals for flight: the ship check, match speed, the landing view, and engines that push the way they point, in the mild form.

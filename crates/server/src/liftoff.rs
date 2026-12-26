@@ -5,7 +5,7 @@
 use engine::notice::{Notice, Tone};
 use super::*;
 use engine::blocks::BLOCKS;
-use engine::liftoff::{Check, Go, Told, AGAIN_S, FIRST_S, LIT_S};
+use engine::liftoff::{Check, Go, Told, Unfit, AGAIN_S, FIRST_S, LIT_S};
 use engine::rigid::Rigid;
 use engine::ship::{self, Craft, Goal};
 use glam::IVec3;
@@ -144,24 +144,56 @@ pub(super) fn names(v: &[&str]) -> String {
 }
 
 impl Server {
-    /// The list of the ship client `i` could not get off the ground from the cockpit at `at`, for `why`: all that is wrong with it, not only
-    /// the first thing.
-    pub(super) fn tell_faults(&self, i: usize, at: Block, why: &str) {
+    /// The list of the ship client `i` could not get off the ground from the cockpit at `at`, for `no`: all that is wrong with it, not only
+    /// the first thing. With it goes what the ship looks like and where the first fault is.
+    pub(super) fn tell_faults(&self, i: usize, at: Block, no: ships::Grounded) {
         let wheel = engine::airship::is_wheel(self.world.block(at));
-        let mut list = vec![Check::new(if wheel { engine::airship::WHOLE } else { "Ship" }, Go::No, why)];
+        let mut list = vec![Check::new(if wheel { engine::airship::WHOLE } else { "Ship" }, Go::No, no.why.as_str())];
+        let hull = self.hull(at);
         if wheel {
-            let found = self.hull(at).map(|steps| self.airship_faults(at, &steps)).unwrap_or_default();
+            let found = hull.as_ref().map(|steps| self.airship_faults(at, steps)).unwrap_or_default();
             // (what is wrong may be none of these: two seats, a pipe that would spill)
-            list = if found.iter().any(|c| c.go == Go::No) { found } else { list.into_iter().chain(found).collect() };
-        } else if let Ok(steps) = self.hull(at) {
+            list = if no.listed { found } else { list.into_iter().chain(found).collect() };
+        } else if let Ok(steps) = &hull {
             let cells: Vec<Block> = steps.iter().map(|o| Block { pos: at.pos + *o, ..at }).collect();
             let craft = Craft::of(&cells.iter().map(|b| self.world.block(*b)).collect::<Vec<_>>());
             let has = if self.clients[i].creative { craft.tank } else { cells.iter().filter_map(|b| self.tanks.get(&key(*b))).sum::<f64>().min(craft.tank) };
             let g = self.world.gravity(self.world.block_centre(at)).length();
             list.extend([engines(&craft, has, g), fuel(&craft, has)]);
+            if no.listed && list[1..].iter().any(|c| c.go == Go::No) {
+                let whole = list.remove(0);
+                // (it says with what an engine of this kind is filled)
+                if let Some(f) = list.iter_mut().find(|c| no.wrong == "No fuel" && c.name == "Fuel") {
+                    f.say = whole.say;
+                }
+            }
             list.push(if craft.air { Check::new("Life support", Go::Go, "on the ship") } else { Check::new("Life support", Go::Care, "none on the ship: wear a space suit") });
         }
         self.clients[i].link.send(ToClient::LiftOff(Told::List(list)));
+        // (off a pad it is seen as what is joined to its cockpit, and what it stands on is where the pads go)
+        let (steps, wrong, spots) = match hull {
+            Ok(steps) => (steps, no.wrong, no.at),
+            Err(_) => {
+                let Ok(steps) = self.joined(at, true) else { return };
+                let low = steps.iter().map(|o| o.z).min().unwrap_or(0);
+                let foot = steps.iter().filter(|o| o.z == low).copied().collect();
+                (steps, "No pad", foot)
+            }
+        };
+        let flip = engine::rigid::cell_turn(&self.world, at).1;
+        let (dims, local) = ships::boxed(&steps, flip);
+        // (no side is over `ship::LONGEST`)
+        let small = |c: IVec3| c.to_array().map(|v| v as u8);
+        let nose = ships::looks(self.world.block(at), flip);
+        let craft = Unfit {
+            dims: small(dims),
+            cells: steps.iter().map(|o| (small(local(*o)), self.world.block(Block { pos: at.pos + *o, ..at }))).collect(),
+            nose: [nose.x as i8, nose.y as i8],
+            floats: wheel,
+            wrong: if spots.is_empty() { String::new() } else { wrong.into() },
+            at: spots.iter().map(|o| small(local(*o))).collect(),
+        };
+        self.clients[i].link.send(ToClient::LiftOff(Told::Unfit(Box::new(craft))));
     }
 
     /// Those in ship `s`, its pilot too.

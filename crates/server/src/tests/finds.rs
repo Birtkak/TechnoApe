@@ -171,6 +171,39 @@ fn a_meteorite_strikes_nobody() {
     }
 }
 
+/// A crater that opens late, its dig slow on a busy machine, still holds its star iron.
+#[test]
+fn a_late_crater_still_holds_its_star_iron() {
+    let (mut s, c) = home();
+    c.send(ToServer::Chat("/find meteorite".into()));
+    for _ in 0..40 {
+        run(&mut s, &c, 1);
+        if now(&s).is_some() {
+            break;
+        }
+    }
+    let n = now(&s).expect("one coming").clone();
+    s.meteors.clear();
+    run(&mut s, &c, 45);
+    assert!(now(&s).is_some(), "given up before its crater was open");
+    s.world.set_block(Block { pos: n.told.at.pos - glam::IVec3::Z, ..n.told.at }, AIR);
+    run(&mut s, &c, 2);
+    let n = now(&s).expect("it lies there");
+    assert!(n.due == 0 && !n.prize.is_empty());
+}
+
+/// One spared says nothing of the next; and one in flight as the server stopped is given up soon after the start.
+#[test]
+fn a_find_is_not_mistaken_for_the_last() {
+    let (mut s, c) = home();
+    s.finds.broke = true;
+    ask(&mut s, &c, "meteorite");
+    let n = now(&s).expect("it landed").clone();
+    assert!(!n.prize.is_empty());
+    let file = File { now: Some(Now { due: 540_000, ..n }), ..File::default() };
+    assert_eq!(file.sound(|_| true).now.unwrap().due, 1, "the ticks begin anew");
+}
+
 /// Left behind on another world a find runs out there and the next comes; its ground is put back once that world is in.
 #[test]
 fn a_find_left_behind_holds_up_no_other() {
@@ -228,7 +261,7 @@ fn one_comes_by_itself_and_is_saved() {
     }
     let n = now(&s).expect("a find").clone();
     let back = Server::from_save(Save::from_bytes(&s.snapshot().to_bytes()).unwrap(), channel().1);
-    assert_eq!(back.finds.file, File { wait: s.finds.file.wait, made: 1, last: Some(n.told.kind), now: Some(n.clone()), shut: Vec::new() });
+    assert_eq!(back.finds.file, File { wait: s.finds.file.wait, made: 1, last: Some(n.told.kind), now: Some(Now { due: n.due.min(1), ..n.clone() }), shut: Vec::new() });
     // a damaged part names no cell that is not there
     let off = Block { body: 200, ..n.told.at };
     let bad = File { now: Some(Now { cells: vec![(off, 1, 1)], ..n.clone() }), shut: vec![Now { told: Told { at: off, ..n.told }, ..n }], ..File::default() };

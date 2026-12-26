@@ -2,7 +2,7 @@
 //! "LIFT-OFF" with who left for where, the ticks of the count, and how hard the engines nearby roar and shake the view.
 use crate::app::App;
 use crate::hud::{self, Paint, LINE};
-use engine::liftoff::{Check, Go, Told, LIT_S};
+use engine::liftoff::{Check, Go, Told, Unfit, LIT_S};
 use std::time::Instant;
 
 /// How long the list of a ship that cannot fly stays, s (its pilot does not sit in it); one in a cockpit is told anew each second.
@@ -39,6 +39,9 @@ enum Shown {
 #[derive(Default)]
 pub(crate) struct LiftOff {
     list: Option<(Vec<Check>, Instant)>,
+    /// What the craft of that list looks like when it cannot fly, and how many came before it.
+    unfit: Option<(Unfit, engine::rigid::Rigid)>,
+    looked: u32,
     /// The ship it is about, and since when it stands there.
     shown: Option<(u32, Shown, Instant)>,
     /// How loud the engines of the ships nearby are here, 0 to 1 (`rigid::exhaust`, each frame).
@@ -89,7 +92,14 @@ impl LiftOff {
                 let was = self.list.as_ref().is_some_and(|l| bad(&l.0));
                 let is = bad(&v);
                 self.list = (!v.is_empty()).then_some((v, now));
+                self.unfit = None;
                 (is && !was).then_some(("count.stop", 1.0))
+            }
+            Told::Unfit(u) if u.dims.iter().any(|d| *d as i32 > engine::ship::LONGEST) => None,
+            Told::Unfit(u) => {
+                let b = crate::shipcheck::built(&u);
+                (self.unfit, self.looked) = (Some((*u, b)), self.looked.wrapping_add(1));
+                None
             }
             Told::Count { body, left } => {
                 self.shown = Some((body, Shown::Count(left), now));
@@ -124,6 +134,12 @@ impl LiftOff {
     /// The list is put away as its pilot gets up.
     pub(crate) fn left_helm(&mut self) {
         self.list = None;
+    }
+
+    /// The craft that cannot fly, as long as its list stands, as a body to look at, and its number.
+    pub(crate) fn unfit(&self, now: Instant) -> Option<(&Unfit, &engine::rigid::Rigid, u32)> {
+        self.list.as_ref().filter(|l| now.saturating_duration_since(l.1).as_secs_f32() < LIST_S)?;
+        self.unfit.as_ref().map(|u| (&u.0, &u.1, self.looked))
     }
 
     /// Whether the count of ship `own` runs (that of one beside it is told too): the ship is what one looks at then, so the lists over it give way.

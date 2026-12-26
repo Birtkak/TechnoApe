@@ -67,6 +67,7 @@ mod pins;
 mod planner;
 mod stores;
 mod tally;
+mod boosts;
 mod piles;
 mod ragdoll;
 mod rigid;
@@ -75,6 +76,7 @@ mod pov;
 mod proxy;
 mod play;
 mod nav;
+mod notes;
 mod notices;
 mod sights;
 mod rt;
@@ -179,7 +181,7 @@ impl App {
         self.last_frame = Instant::now();
         // (the mouse moved over the loading screen turns no head)
         self.mouse = Default::default();
-        hud::set_contrast(self.settings.on(S::Contrast));
+        hud::set_look(&self.settings);
         if play && (self.settings.on(S::Vsync) || self.settings.on(S::LowLatency)) {
             self.apply_present();
         }
@@ -958,6 +960,8 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, mut window: O
         let _ = std::fs::create_dir_all("saves/servers");
     }
     let waypoint_file = save_path.as_ref().map(|s| format!("{s}.waypoints")).or(remote);
+    // the player's own to-do list beside them
+    let notes_file = waypoint_file.as_ref().and_then(|f| f.strip_suffix(".waypoints")).map(|f| format!("{f}.notes"));
     // the server spawns players on the +y pole; the client starts its prediction there too
     let spawn = world.bodies[0].spawn_point();
     // run=sim stands at the spawn, among its players (sim.rs)
@@ -1503,6 +1507,7 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, mut window: O
         tally: None,
         tally_asked: None,
         alarms: Default::default(),
+        notes: notes_file.map_or(Default::default(), |f| notes::Notes { list: std::fs::read_to_string(&f).map_or(Vec::new(), |t| notes::Notes::parse(&t)), file: Some(f) }),
         waypoint_file,
         waypoints_back: Menu::Pause,
         waypoint_from_list: false,

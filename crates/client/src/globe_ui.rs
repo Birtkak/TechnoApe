@@ -819,6 +819,7 @@ impl App {
                 }
                 lines.extend(self.globe_air(b));
                 lines.extend(places::nature(w, b));
+                lines.extend(places::weather(w, b));
                 lines.splice(0..0, w.rows.get(b).and_then(places::saying));
                 Some(Card { title: body.name.clone(), lines, acts, pic: Some(b + 1) })
             }
