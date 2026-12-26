@@ -30,6 +30,8 @@ pub(crate) const HEARD_M: f32 = 26.0;
 pub(crate) struct Robots {
     air: BTreeMap<u32, (Seen, Instant, Flight)>,
     plans: Laid,
+    /// How often the server told of cells laid out, built or let go.
+    pub(crate) changes: u64,
 }
 
 /// What each laid-out cell is to become (`AIR`: taken away), in chunks: up to `LAID` on the server, looked at each frame.
@@ -60,9 +62,12 @@ impl Laid {
     }
     /// The cells within `PILE_DRAWN` of `me`, the nearest chunk's first.
     fn near<'a>(&'a self, w: &'a World, me: DVec3) -> impl Iterator<Item = (Block, u16)> + 'a {
-        let mut chunks: Vec<_> = self.0.iter().map(|c| (w.block_centre(*c.0).distance(me), c.1)).filter(|c| c.0 <= PILE_DRAWN + CHUNK_M).collect();
+        self.within(w, me, PILE_DRAWN)
+    }
+    fn within<'a>(&'a self, w: &'a World, me: DVec3, far: f64) -> impl Iterator<Item = (Block, u16)> + 'a {
+        let mut chunks: Vec<_> = self.0.iter().map(|c| (w.block_centre(*c.0).distance(me), c.1)).filter(|c| c.0 <= far + CHUNK_M).collect();
         chunks.sort_unstable_by(|a, b| a.0.total_cmp(&b.0));
-        chunks.into_iter().flat_map(|c| c.1).map(|(b, m)| (*b, *m)).filter(move |(b, _)| w.block_centre(*b).distance(me) <= PILE_DRAWN)
+        chunks.into_iter().flat_map(|c| c.1).map(|(b, m)| (*b, *m)).filter(move |(b, _)| w.block_centre(*b).distance(me) <= far)
     }
 }
 
@@ -71,6 +76,7 @@ impl Robots {
         self.air.retain(|id, _| !gone.contains(id));
         let now = Instant::now();
         self.air.extend(seen.into_iter().map(|s| (s.id, (s, now, Flight::of(w, &s)))));
+        self.changes += !plans.is_empty() as u64;
         for (b, m) in plans {
             self.plans.set(b, m);
         }
@@ -79,6 +85,10 @@ impl Robots {
     /// What is laid out at `b`.
     pub(crate) fn laid_at(&self, b: Block) -> Option<u16> {
         self.plans.get(b)
+    }
+    /// What is laid out within `far` of `me`, the nearest chunk's first.
+    pub(crate) fn laid_near<'a>(&'a self, w: &'a World, me: DVec3, far: f64) -> impl Iterator<Item = (Block, u16)> + 'a {
+        self.plans.within(w, me, far)
     }
     pub(crate) fn none_laid(&self) -> bool {
         self.plans.0.is_empty()
