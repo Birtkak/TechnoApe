@@ -1031,12 +1031,13 @@ lower third beside it and sleeps, lying flat, where there is none. One let go in
 comes of it is a heap about as large as its stacks (1,500 of them some 6 m to its edge on a slope).
 **The rule: stacks that lie in each other are never solved against each other**, wherever they come from. Poured are:
 - a crowd: **over 48** loose stacks in the 3 m cube round one, and those within 2 m more of such a place;
-- an island (0449) of any size whose stacks touch at over 1,700 points, or with more pairs deep in each other than it
+- an island (0449) of any size whose stacks touch at over 400 points (1,700 until 2026-12-26), or with more pairs deep in each other than it
   has stacks (some 18 let go at one point, a thinned heap woken). One once poured stays poured, lying or not, until it
   is taken; the save keeps that among the contacts' deep pairs, as the stack paired with itself.
 A poured stack touches nothing: a block or a boulder that falls on a crowd's heap goes through it to the ground, and
-what it comes over goes up to its top and down its sides. A death's 36 mixed stacks let go together are
-under both and tumble and heap as before; 36 large ones (full stacks of copper ingots) touch at more points and pour.
+what it comes over goes up to its top and down its sides. A dozen mixed stacks let go together are
+under both and tumble; a death's full pack is poured since 2026-12-26: solved it was 39 ms a tick for a second (test build), and the
+world ran slow for everyone each time somebody died.
 Worked out from where the stacks are, so a loaded world goes on alike, and every run is
 the same. No stack is merged or lost, and no count changes.
 A crowd's sleeper whose third below no longer holds it wakes and falls, whatever took what it lay on (a player, a
