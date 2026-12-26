@@ -182,6 +182,8 @@ pub(crate) struct App {
     pub(crate) scoop: Option<f64>,
     /// The server has told the slots once: a gain from then on is a pick-up's (`inventory::gained`).
     pub(crate) inv_told: bool,
+    /// A move was sent from an open window since the slots last came: what they then lack was put away, not used up.
+    pub(crate) window_moved: bool,
     /// The place button held with food: it eats on (`eat_repeat`).
     pub(crate) eating: bool,
     pub(crate) digs: Vec<(u32, Shape, f32, f32, f64, f64)>,
@@ -387,6 +389,8 @@ pub(crate) struct App {
     /// The favourites docked left (JEI's bookmarks) and their file beside the settings' (none off play).
     pub(crate) favs: Vec<u16>,
     pub(crate) favs_file: Option<String>,
+    /// The recipes pinned to the screen (`pins`).
+    pub(crate) pins: crate::pins::Pins,
     /// The favourites file's lines that name no item (an item renamed, or from a newer game), written back as read.
     pub(crate) favs_unknown: Vec<String>,
     /// The item list's search field has the keys (JEI's: a click on it; a click elsewhere, Enter or Esc let go).

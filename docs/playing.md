@@ -1011,3 +1011,8 @@ ordinary and `play` builds have no hooks at all.
 - Lighting a fire (2026-12-25): the bow drill without tinder says so on a card; on a fire with no fuel it opens the window. Charcoal put under
   iron takes over from a log still burning. A prospecting tool used on soil says that only bare rock tells of ore.
 - The recipe list (2026-12-25): in the inventory and at a workbench, what you can make now from what you hold comes first, with a green edge.
+- Pinned recipes (2026-12-26): in the inventory, P over an item (or the pin on a row of the recipe window) puts what the recipe takes on the screen, under the goal: how many
+  you hold of how many, green when you have enough. Shift with it asks for one make more, P again takes it down, and it goes by itself once all of it came in. Four at most; kept in
+  `pinned.txt` beside the settings (a line a pin, `2 workbench`). Survival only.
+- Refill the hotbar (2026-12-26, Settings > Controls, on by default): put down the last block of a stack, eat the last bite or break a tool, and the next stack of the same comes out
+  of the pack's rows into that slot. A stack you drop or move yourself is not replaced.

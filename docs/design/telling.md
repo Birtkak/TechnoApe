@@ -14,6 +14,7 @@ Players of a small game cannot look up a guide, so each system says itself what 
 | A tool that will not do | A card as the dig begins | `engine::edit::wrong_tool` |
 | What to do next | The goal card at the right: the journal's next entry, where the thing is made and what it takes | `client::book::card` |
 | What a key has switched on and left on (the build hammer, faster time) | A line at the left under the minimap for as long as it is on, with the key that ends it | `client::modes` |
+| What a recipe the player pinned takes, and how much of it is held | The list under the goal card (survival, not at a helm) | `client::pins` |
 | Something far away, or an overview | A view, a row or a card on the map; never a new screen | [`navigation.md`](navigation.md) |
 | How something works | A page of the journal, and a Ponder guide where it has to be built | `data/journal.toml`, [`journal.md`](journal.md) |
 | A way of building that stays on (linking, a blueprint in hand, the mirror) | Its panel in the middle for as long as it is on: what it does, and the key that ends it. No card says the same | `signals::words`, `App::print_draw` |

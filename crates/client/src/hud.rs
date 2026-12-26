@@ -1868,7 +1868,13 @@ pub fn tip(p: &mut Paint, line: &str, a: f32, at: TipAt) {
     let low = at == TipAt::Window;
     let px = SMALL;
     // (at the foot of the screen no wider than the window over it)
-    let cols = (p.w - 48.0).min(if low { 600.0 } else { f32::MAX }) / (ADV * px);
+    // (nor in the world so wide that it lies over the goal and the pinned recipes at the right edge)
+    let most = match at {
+        TipAt::Window => 600.0,
+        TipAt::World => (p.w - 2.0 * (crate::book::CARD.0 + 20.0) - 28.0).max(320.0),
+        TipAt::Dead => f32::MAX,
+    };
+    let cols = (p.w - 48.0).min(most) / (ADV * px);
     let lines = wrap(line, cols as usize);
     let tw = lines.iter().map(|l| text_width(l)).fold(0.0, f32::max);
     let h = lines.len() as f32 * 18.0 + if low { 12.0 } else { 22.0 };
@@ -3515,6 +3521,13 @@ fn a_hint_in_the_world_stands_under_the_compass_and_the_look_at_panel() {
         tip(&mut t, "Got flint? Break a tree for logs. 2 flint above 2 logs make a workbench.", 1.0, TipAt::World);
         let head = t.out.iter().map(|r| r.xy[1].max(r.xy[3])).fold(f32::MIN, f32::max);
         assert!(head < foot, "{w}: the hint's top at {head} over the panel's foot at {foot}");
+    }
+    // nor over the goal's card and the pinned recipes, on any screen wide enough for both
+    for w in [1180.0, 1280.0, 1920.0] {
+        let mut t = Paint::new(w, 720.0);
+        tip(&mut t, "Got flint? Break a tree for logs. 2 flint above 2 logs make a workbench.", 1.0, TipAt::World);
+        let right = (t.out.iter().map(|r| r.xy[2]).fold(f32::MIN, f32::max) + 1.0) / 2.0 * w;
+        assert!(right <= w - crate::book::CARD.0 - 12.0, "{w}: the hint ends at {right}");
     }
     // (the review) nor over the sleep vote, which the first night's hint may meet
     for h in [600.0, 720.0, 960.0, 1080.0, 1440.0] {

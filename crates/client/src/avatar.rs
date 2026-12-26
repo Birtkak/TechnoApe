@@ -43,6 +43,8 @@ impl App {
             }
             self.link.send(ToServer::Dig(None));
             self.flying = false;
+            // (its slots are its own: nothing in them was picked up or used up)
+            (self.inv_told, self.pins.told) = (false, None);
         }
         let since = self.avatar.as_ref().filter(|_| same).map_or_else(Instant::now, |w| w.since);
         let lamp = self.avatar.as_ref().filter(|_| same).map_or((false, None), |w| w.lamp);
