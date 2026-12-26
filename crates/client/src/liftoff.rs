@@ -334,12 +334,7 @@ impl App {
     pub(crate) fn liftoff_draw(&self, p: &mut Paint) {
         let key = |k: &str| crate::guide::keyed(k, &self.settings);
         // (in survival the reading of the radiation is the highest there)
-        let bars = if self.creative || self.spectator || self.avatar.is_some() {
-            BAR
-        } else {
-            let panes = engine::items::suit_worn(&self.inv).is_some() as usize + engine::items::steam_worn(&self.inv).is_some() as usize;
-            p.h - hud::radiation_y(p.h, self.rad.2.is_some(), panes) + 8.0
-        };
+        let bars = self.radiation_top(p.h).map_or(BAR, |y| p.h - y + 8.0);
         self.liftoff.draw(p, Instant::now(), self.helm.as_ref().map(|h| h.body), &key("{jump} starts the countdown. {map}: pick a world"), &key("{sprint}"), bars);
     }
 }
