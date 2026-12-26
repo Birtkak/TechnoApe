@@ -68,6 +68,8 @@ pub enum Event {
     /// The cargo catcher in cell `at` of the flying ship `ship` caught what a mass driver threw up from the world below ([draft], `works`): the pack
     /// coming up to it.
     Aboard { ship: u32, at: [i32; 3] },
+    /// Player `by` ate one `item`: the others near hear it and see the crumbs.
+    Ate { item: u16, by: u32 },
 }
 
 impl Event {
@@ -76,14 +78,14 @@ impl Event {
         match self {
             Event::Edit { at, .. } | Event::Taken { at, .. } | Event::Fire { at, .. } | Event::Laid { at, .. } | Event::Boil { at, .. } | Event::Erupt { at } | Event::Meteor { at, .. } | Event::Impact { at, .. } | Event::Killed { at, .. } | Event::Meteoroid { at, .. } | Event::Hook { at, .. } | Event::Burst { at } | Event::Cable { at, .. } | Event::Strike { at, .. } | Event::Shot { at, .. } | Event::Crash { at, .. } => Some(*at),
             Event::Fall { to, .. } => Some(*to),
-            Event::Worn { .. } | Event::Craft { .. } | Event::Died { .. } | Event::Jet { .. } | Event::Aboard { .. } => None,
+            Event::Worn { .. } | Event::Craft { .. } | Event::Died { .. } | Event::Jet { .. } | Event::Aboard { .. } | Event::Ate { .. } => None,
         }
     }
     /// The player it happened to or who caused it.
     pub fn by(&self) -> Option<u32> {
         match self {
             Event::Edit { by, .. } => *by,
-            Event::Worn { by, .. } | Event::Taken { by, .. } | Event::Craft { by, .. } | Event::Died { by } | Event::Jet { by } | Event::Laid { by, .. } | Event::Hook { by, .. } => Some(*by),
+            Event::Worn { by, .. } | Event::Taken { by, .. } | Event::Craft { by, .. } | Event::Died { by } | Event::Jet { by } | Event::Laid { by, .. } | Event::Hook { by, .. } | Event::Ate { by, .. } => Some(*by),
             Event::Fall { .. } | Event::Fire { .. } | Event::Boil { .. } | Event::Erupt { .. } | Event::Meteor { .. } | Event::Impact { .. } | Event::Killed { .. } | Event::Meteoroid { .. } | Event::Burst { .. } | Event::Cable { .. } | Event::Strike { .. } | Event::Shot { .. } | Event::Crash { .. } | Event::Aboard { .. } => None,
         }
     }

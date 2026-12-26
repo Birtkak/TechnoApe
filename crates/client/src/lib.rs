@@ -1488,6 +1488,7 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, mut window: O
         ate_at: f64::NEG_INFINITY,
         meal_at: f64::NEG_INFINITY,
         bitten: None,
+        munching: Vec::new(),
         dead: None,
         water: water::WaterMesh::default(),
         falls: Default::default(),

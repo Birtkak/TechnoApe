@@ -275,6 +275,9 @@ impl App {
                     // Water a reaction boiled off (liquids.md step 4): a lasting steam row to the next boil.
                     for e in &v {
                         self.died(e);
+                        if let engine::events::Event::Ate { item, by } = e {
+                            self.ate(*item, *by);
+                        }
                         if let engine::events::Event::Jet { by } = e {
                             self.jet_steam(*by);
                         }
