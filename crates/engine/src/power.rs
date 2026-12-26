@@ -392,10 +392,14 @@ pub fn night(w: &World, b: Block) -> Option<f64> {
     if high(0.0) > 0.0 {
         return None;
     }
-    // (its day by how fast its sun's hour runs now, a tumbling moon's too)
+    // (its day by how fast its sun's hour runs; a tumbling moon's hour runs unevenly, and its night may last some turns)
+    let body = &w.bodies[bi];
     let rate = ((w.local_hour(bi, t + 60.0, up) - w.local_hour(bi, t, up) + 12.0).rem_euclid(24.0) - 12.0) / 60.0;
-    let step = (rate.abs() > 1e-9).then(|| 24.0 / rate.abs() / 48.0)?;
-    let k = (1..=48).find(|k| high(step * *k as f64) > 0.0)?;
+    let (step, looks) = match body.tumble {
+        Some([_, round]) => (body.day.abs().min(round) / 96.0, 96 * 8),
+        None => ((rate.abs() > 1e-9).then(|| 24.0 / rate.abs() / 48.0)?, 48),
+    };
+    let k = (1..=looks).find(|k| high(step * *k as f64) > 0.0)?;
     let (mut lo, mut hi) = (step * (k - 1) as f64, step * k as f64);
     while hi - lo > 1.0 {
         let mid = 0.5 * (lo + hi);
@@ -853,7 +857,7 @@ mod tests {
     #[test]
     fn a_night_ends_when_it_says() {
         let mut w = World::new(256, crate::bodies::moon_columns(256), 1);
-        for t in [100.0, 5000.0, 40000.0] {
+        for t in [100.0, 5000.0, 7300.0, 40000.0] {
             for bi in 0..w.bodies.len() {
                 w.time = t;
                 let mut nights = 0;
@@ -865,6 +869,7 @@ mod tests {
                         Some(s) => {
                             nights += 1;
                             assert!(high(0.0) <= 0.0 && high(s) > 0.0 && high(s - 2.0) <= 0.0, "{}: {s}", w.bodies[bi].name);
+                            assert!((1..400).all(|k| high((s - 2.0) * k as f64 / 400.0) <= 0.0), "{}: an earlier one than {s}", w.bodies[bi].name);
                             assert!(no_sun(&w, b).starts_with("Night: sun in "));
                         }
                     }

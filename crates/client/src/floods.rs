@@ -17,7 +17,7 @@ impl App {
             Phase::Rises => "flood valley: the river rises".into(),
             Phase::Stands => "flood valley: flooded".into(),
             Phase::Drains => "flood valley: draining".into(),
-            _ => dry(self.world.flood_in(b, k)?),
+            _ => format!("flood valley, floods in {}", engine::notice::wait(self.world.flood_in(b, k)?)),
         })
     }
 
@@ -43,17 +43,12 @@ impl App {
                     Phase::Gathers => format!("floods in {:.0} s", f.start - self.world.time),
                     Phase::Rises | Phase::Stands => "flooded".into(),
                     Phase::Drains => "draining".into(),
-                    _ => self.world.flood_in(b, k).map_or("flood valley".into(), dry),
+                    _ => self.world.flood_in(b, k).map_or("flood valley".into(), |s| format!("floods in {}", engine::notice::wait(s))),
                 };
                 p.text_px(x + 6.0, y - 6.0, &name, [BLUE[0] + 0.2, BLUE[1] + 0.1, BLUE[2], 0.95], hud::SMALL);
             }
         }
     }
-}
-
-/// A valley at rest: when it floods next.
-fn dry(secs: f64) -> String {
-    format!("flood valley, floods in {}", engine::notice::wait(secs))
 }
 
 /// Every how many of a valley's `n` dots one is drawn where it is `px` pixels wide: about one each three pixels of its outline.
