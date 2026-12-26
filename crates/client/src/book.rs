@@ -347,6 +347,16 @@ pub(crate) fn needs_of(card: Card, makes: u32, held: &dyn Fn(u16) -> u32) -> Vec
     v.into_iter().map(|(any, n)| (any.iter().copied().find(|i| held(*i) > 0).unwrap_or(any[0]), n, any.iter().map(|i| held(*i)).sum())).collect()
 }
 
+/// "any log" for a cell that takes one of many alike, by the last word most of them share; None: few enough to name, or not alike.
+fn any_of(ids: &[u16]) -> Option<String> {
+    let word = |id: &u16| ITEMS.name(*id).rsplit(' ').next().unwrap_or_default();
+    let kind = word(ids.first()?);
+    let alike = ids.iter().filter(|id| word(id) == kind).count();
+    // (an ore's rubble is no rock's; stone itself goes with the rocks' rubble)
+    let kind = if kind == "rubble" { "rock rubble" } else { kind };
+    (ids.len() > 3 && alike + 1 >= ids.len()).then(|| format!("any {kind}"))
+}
+
 /// Short recipe from the crafting and furnace rows (stays current); its item icons open recipe/uses pages.
 fn live_recipe(item: u16) -> Option<(Vec<u16>, String)> {
     let amount = |n: u16, name: &str| if n == 1 { name.to_string() } else { format!("{n} x {name}") };
@@ -361,9 +371,11 @@ fn live_recipe(item: u16) -> Option<(Vec<u16>, String)> {
                 groups.push((ids.clone(), *kept, 1));
             }
         }
-        let ids = groups.iter().flat_map(|(ids, _, _)| ids.iter().copied()).fold(Vec::new(), |mut all, id| { if !all.contains(&id) { all.push(id); } all });
+        // (one picture for "any log", not all of them)
+        let shown = |ids: &[u16]| if any_of(ids).is_some() { 1 } else { ids.len() };
+        let ids = groups.iter().flat_map(|(ids, _, _)| ids[..shown(ids)].iter().copied()).fold(Vec::new(), |mut all, id| { if !all.contains(&id) { all.push(id); } all });
         let ingredients = groups.into_iter().map(|(ids, kept, n)| {
-            let names = ids.iter().map(|id| ITEMS.name(*id)).collect::<Vec<_>>().join(" or ");
+            let names = any_of(&ids).unwrap_or_else(|| ids.iter().map(|id| ITEMS.name(*id)).collect::<Vec<_>>().join(" or "));
             format!("{}{}", amount(n, &names), if kept { " (keep)" } else { "" })
         }).collect::<Vec<_>>().join(" + ");
         return Some((ids, format!("{}: {ingredients}{}", if r.assembler { "Assembler only" } else if r.bench() { "Workbench" } else { "Inventory" }, if r.out.1 > 1 { format!(" -> {} x {}", r.out.1, ITEMS.name(item)) } else { String::new() })));
@@ -1864,6 +1876,14 @@ mod tests {
         assert_eq!(line("iron plate"), "trip hammer: iron ingot", "a hammer heats nothing");
         assert_eq!(line("diesel"), "refinery column: 350 C, crude oil bucket", "what comes out beside another thing");
         assert_eq!(station(ITEMS.named("diesel").unwrap()).as_deref(), Some("In a refinery column"));
+        // one of many alike is one word and one picture (the portable boiler took 29 kinds of rubble, each named)
+        let boiler = live_recipe(ITEMS.named("portable boiler").unwrap()).unwrap();
+        assert_eq!(boiler.1, "Workbench: 3 x bronze ingot + bucket + 3 x any rock rubble");
+        assert_eq!(boiler.0.len(), 3, "{:?}", boiler.0);
+        for r in &RECIPES.rows {
+            let l = live_recipe(r.out.0).unwrap().1;
+            assert!(l.matches(" or ").count() < 8, "{l}");
+        }
         assert!(line("sulfuric acid").starts_with("chemical reactor: ") && line("sulfuric acid").contains(" C, "));
         for w in RECIPES.works.iter().filter(|w| w.machine.is_none() && !w.crucible && RECIPES.making(w.out.0).is_none()) {
             let l = live_recipe(w.out.0).unwrap().1;
