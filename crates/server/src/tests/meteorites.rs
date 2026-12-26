@@ -845,6 +845,62 @@ fn a_shower_is_told_ahead_and_kills_who_stays() {
     }
 }
 
+/// On every world that has showers who walks out of the rings from when they are told is not hurt, tiny moon or planet; who stays put is, now and then.
+#[test]
+fn who_walks_out_of_the_rings_lives() {
+    let (mut s, l, _) = walker_on("Callisto");
+    let (mut stood, mut all, mut bad) = (0, 0, Vec::new());
+    for b in 1..s.world.bodies.len() {
+        let name = s.world.bodies[b].name.clone();
+        if engine::strikes::row(&name).is_none() {
+            continue;
+        }
+        for d in [DVec3::new(0.3, 0.8, 0.52), DVec3::new(-0.6, 0.2, 0.77)] {
+            for heeds in [false, true] {
+                (s.meteors.clear(), s.quiet.clear(), s.warned.clear(), s.world.rigid.list.clear());
+                s.clients[0].vitals = Default::default();
+                // (a fresh suit, and none of the dose of the worlds before)
+                s.clients[0].dose = Default::default();
+                s.clients[0].slots[engine::items::wear_slot(1)] = Some(Stack::new(ITEMS.named("space suit").unwrap(), 1));
+                stand(&mut s, b, d.normalize());
+                s.shower_asker = Some(s.clients[0].player.id);
+                let from = s.clients[0].phys.pos;
+                let (mut least, mut went) = (u8::MAX, 0.0f64);
+                for _ in 0..((engine::strikes::STRIKES.warn_s + 25.0) * TICK_HZ) as usize {
+                    let feet = s.clients[0].phys.pos;
+                    // (out of every ring it can see: straight away from the nearest it stands in)
+                    let ring = |m: &(Block, engine::impact::Meteoroid, u64)| {
+                        let at = s.world.block_centre(m.0);
+                        (at.distance(feet) - engine::strikes::reach(engine::strikes::crater(&s.world, m.0, m.1.v, m.1.size)), at)
+                    };
+                    let inside = s.meteors.iter().map(ring).filter(|r| r.0 < 2.0).min_by(|a, b| a.0.total_cmp(&b.0));
+                    let away = inside.map(|r| phys::tangent(feet - r.1, phys::up(&s.world, feet), DVec3::X)).filter(|_| heeds);
+                    let walk = away.map_or(Input::default(), |w| Input { mv: [1.0, 0.0], fwd: w.as_vec3().to_array(), jump: s.clients[0].phys.on_ground && s.tick % 40 == 0, ..Default::default() });
+                    l.send(ToServer::Input(walk));
+                    s.tick();
+                    drain(&l);
+                    least = least.min(if s.clients[0].vitals.dead.is_some() { 0 } else { s.clients[0].vitals.health });
+                    went = went.max(s.clients[0].phys.pos.distance(from));
+                    if least == 0 {
+                        break;
+                    }
+                }
+                let hurt = least < vitals::MAX;
+                if hurt {
+                    println!("{name} {d}: {least} left, heeds {heeds}, went {went:.0} m, {:?}", s.clients[0].vitals.dead);
+                }
+                if heeds && hurt {
+                    bad.push(format!("{name}: {least} left, went {went:.0} m, {:?}", s.clients[0].vitals.dead));
+                }
+                all += !heeds as u32;
+                stood += (!heeds && hurt) as u32;
+            }
+        }
+    }
+    println!("{stood} of {all} who stood still were hurt");
+    assert!(stood > 5 && bad.is_empty(), "{stood} {bad:#?}");
+}
+
 /// On every world that has showers, north and south, each meteorite flies as long as was told: a small moon's sphere ends a few km out, within its flight.
 #[test]
 fn every_shower_keeps_its_warning() {

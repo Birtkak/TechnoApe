@@ -1,0 +1,147 @@
+# solar tracker (a draft of Claude's, listed in data/drafts.txt; drawn by tools/box-models.py), painted boxes at 32 px a metre:
+# a blue panel in a gold frame on a white post, leaned after the sun by the client
+colours = []
+
+[[part]]
+name = "body"
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [8.0, 0.0, 8.0]
+size = [16, 2, 16]
+uv = [172, 0]
+
+[[part.boxes]]
+at = [11.0, 1.8, 11.0]
+size = [10, 3, 10]
+uv = [42, 31]
+
+[[part.boxes]]
+at = [13.5, 4.4, 15.0]
+size = [5, 13, 2]
+uv = [236, 0]
+
+[[part.boxes]]
+at = [13.5, 4.415, 15.0]
+size = [5, 13, 2]
+turn = [0.0, 45.0, 0.0]
+uv = [0, 31]
+
+[[part.boxes]]
+at = [13.5, 4.43, 15.0]
+size = [5, 13, 2]
+turn = [0.0, 90.0, 0.0]
+uv = [14, 31]
+
+[[part.boxes]]
+at = [13.5, 4.445, 15.0]
+size = [5, 13, 2]
+turn = [0.0, 135.0, 0.0]
+uv = [28, 31]
+
+[[part.boxes]]
+at = [12.6, 7.0, 9.6]
+size = [7, 6, 4]
+uv = [82, 31]
+
+[[part.boxes]]
+at = [14.4, 2.4, 10.4]
+size = [1, 5, 1]
+uv = [120, 31]
+
+[[part.boxes]]
+at = [12.5, 16.6, 14.5]
+size = [7, 3, 3]
+uv = [124, 31]
+
+[[part.boxes]]
+at = [12.5, 16.615, 14.5]
+size = [7, 3, 3]
+turn = [0.0, 45.0, 0.0]
+uv = [144, 31]
+
+[[part.boxes]]
+at = [12.5, 16.63, 14.5]
+size = [7, 3, 3]
+turn = [0.0, 90.0, 0.0]
+uv = [164, 31]
+
+[[part.boxes]]
+at = [12.5, 16.645, 14.5]
+size = [7, 3, 3]
+turn = [0.0, 135.0, 0.0]
+uv = [184, 31]
+
+[[part]]
+name = "panel"
+pivot = [4.0, 5.0, 4.0]
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [14.0, 18.6, 14.0]
+size = [4, 4, 4]
+uv = [104, 31]
+
+[[part.boxes]]
+at = [3.0, 21.2, 7.0]
+size = [26, 1, 2]
+uv = [0, 46]
+
+[[part.boxes]]
+at = [3.0, 21.2, 23.0]
+size = [26, 1, 2]
+uv = [56, 46]
+
+[[part.boxes]]
+at = [15.0, 21.4, 4.0]
+size = [2, 1, 24]
+uv = [120, 0]
+
+[[part.boxes]]
+at = [1.0, 22.4, 1.0]
+size = [30, 1, 30]
+uv = [0, 0]
+
+[[point]]
+name = "knuckle"
+part = "panel"
+at = [0.0, 0.0, 0.0]
+
+[[point]]
+name = "face"
+part = "panel"
+at = [0.0, 2.0, 0.0]
+
+[[clip]]
+name = "sun x"
+length = 4.0
+loop = false
+key = [
+  { part = "panel", t = 0.0, turn = [0, 0, -60.0] },
+  { part = "panel", t = 1.0, turn = [0, 0, -30.0] },
+  { part = "panel", t = 2.0, turn = [0, 0, 0.0] },
+  { part = "panel", t = 3.0, turn = [0, 0, 30.0] },
+  { part = "panel", t = 4.0, turn = [0, 0, 60.0] },
+]
+
+[[state]]
+name = "sun x"
+clip = "sun x"
+
+[[clip]]
+name = "sun z"
+length = 4.0
+loop = false
+key = [
+  { part = "panel", t = 0.0, turn = [-60.0, 0, 0] },
+  { part = "panel", t = 1.0, turn = [-30.0, 0, 0] },
+  { part = "panel", t = 2.0, turn = [0.0, 0, 0] },
+  { part = "panel", t = 3.0, turn = [30.0, 0, 0] },
+  { part = "panel", t = 4.0, turn = [60.0, 0, 0] },
+]
+
+[[state]]
+name = "sun z"
+clip = "sun z"

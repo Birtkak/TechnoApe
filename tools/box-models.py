@@ -14,10 +14,13 @@ for c in tomllib.loads((ROOT / "data/palette.toml").read_text(encoding="utf-8"))
     RAMPS.setdefault(c.get("ramp", c["name"]), []).append(tuple(int(c["rgb"][i:i + 2], 16) for i in (1, 3, 5)))
 SIDES = ("+x", "-x", "+y", "-y", "+z", "-z")
 RUST = "terracotta rich"
+RUSTY = ("black ice", "spent uranium rod")  # what glows or is burnt keeps its red specks
 
 
 class Face:
     """One face's pixels, painted from its top left."""
+
+    rusty = False
 
     def __init__(self, w, h, rnd):
         self.w, self.h, self.rnd = w, h, rnd
@@ -34,7 +37,8 @@ class Face:
                 self.set(a, b, ramp, i)
 
     def metal(self, ramp, i, rust=0.0):
-        """A worn plate: patches of light and dark, a lit top edge, a dark foot, rust at the edges."""
+        """A worn plate: patches of light and dark, a lit top edge, a dark foot, dark stains at the edges (`rust`: how many; until 2026-12-26 they
+        were specks of rust, which the developer did not want on metal)."""
         rnd = self.rnd
         blot = [(rnd.random() * self.w, rnd.random() * self.h, 1.5 + rnd.random() * 5, rnd.choice((-1, -1, 1))) for _ in range(self.w * self.h // 60 + 1)]
         for y in range(self.h):
@@ -46,7 +50,8 @@ class Face:
                 self.set(x, y, ramp, k)
                 edge = min(x, y, self.w - 1 - x, self.h - 1 - y)
                 if rust and rnd.random() < rust * (3.0 if edge < 2 else 0.6) * (1.6 if y > self.h * 0.7 else 0.7):
-                    self.set(x, y, RUST, rnd.choice((1, 2, 2, 3)))
+                    j = rnd.choice((1, 2, 2, 3))
+                    self.set(x, y, *((RUST, j) if Face.rusty else (ramp, k - min(j, 2))))
 
     def frame(self, ramp, i, t=2, rivets=True):
         for x in range(self.w):
@@ -79,6 +84,7 @@ class Face:
 
 class Kit:
     def __init__(self, name, what):
+        Face.rusty = name in RUSTY
         self.name, self.what, self.boxes, self.item, self.away = name, what, [], None, False
         self.tool = "tools/box-models.py"
         self.rnd = random.Random(zlib.crc32(name.encode()))
@@ -1721,6 +1727,43 @@ def flywheel(k):
         k.box((x + 0.6, 27, 3.3), (2, 2, 2), ramp, 3)
 
 
+def lean(name, axis, most=60, secs=4.0):
+    """A clip and its state of one name: the panel leaned from `-most` degrees to `most` about an axis, for the client to hold where the sun is."""
+    turn = lambda d: [d if a == axis else 0 for a in "xyz"]
+    keys = "".join(f'  {{ part = "panel", t = {secs * q / 4}, turn = {turn(most * (q - 2) / 2)} }},\n' for q in range(5))
+    return f'\n[[clip]]\nname = "{name}"\nlength = {secs}\nloop = false\nkey = [\n{keys}]\n\n[[state]]\nname = "{name}"\nclip = "{name}"\n'
+
+
+def tracker(k):
+    k.box((8, 0, 8), (16, 2, 16), IRON, 2, top=lambda f: (f.frame(IRON, 3, 1), [f.set(x, y, STEEL, 6) for x in (2, 13) for y in (2, 13)]))
+    k.box((11, 1.8, 11), (10, 3, 10), "alumina rich", 3)
+    k.drum((16, 4.4, 16), (13, 5), "y", "alumina rich", 4, 4)
+    # the box of its motor on the post, an orange cable down to the foot
+    k.box((12.6, 7, 9.6), (7, 6, 4), DARK, 3, front=lambda f: (f.frame(DARK, 4, 1), f.rect(4, 2, 1, 1, "glaze green rich", 7)))
+    k.box((14.4, 2.4, 10.4), (1, 5, 1), "ember rich", 4)
+    k.drum((16, 16.6, 16), (3, 7), "y", STEEL, 3, 4)
+    k.part = "panel"
+    k.hinge["panel"] = (16, 20, 16)
+
+    def cells(f):
+        f.metal("indigo rich", 2)
+        # (sixteen cells with their corners cut, each with two bright wires)
+        for x in range(1, f.w, 7):
+            f.rect(x, 0, 1, f.h, "glint rich", 5)
+            f.rect(x + 3, 0, 1, f.h, "indigo rich", 4)
+        for y in range(1, f.h, 7):
+            f.rect(0, y, f.w, 1, "glint rich", 5)
+        f.frame("bronze rich", 5, 1, False)
+    # the knuckle it leans on, two rails under it, and the panel
+    k.box((14, 18.6, 14), (4, 4, 4), COPPER, 3)
+    for z in (7, 23):
+        k.box((3, 21.2, z), (26, 1, 2), STEEL, 4)
+    k.box((15, 21.4, 4), (2, 1, 24), STEEL, 3)
+    k.box((1, 22.4, 1), (30, 1, 30), "bronze rich", 4, top=cells, foot=lambda f: (f.metal("alumina rich", 4), f.frame("bronze rich", 3, 1, False)))
+    points = "".join(f'\n[[point]]\nname = "{n}"\npart = "panel"\nat = [0.0, {y}, 0.0]\n' for n, y in (("knuckle", 0.0), ("face", 2.0)))
+    k.tail = points + lean("sun x", "z") + lean("sun z", "x")
+
+
 # A windmill blade from the hub to its tip, in pixels: how far its leading edge (left) and its trailing edge lie from the pitch axis at these
 # heights, and how thick it is. A middle narrows by `engine::links::TAPER`, and the game draws the next one that much smaller.
 SHOULDER, TAPER = (-5.0, 12.0), 0.92
@@ -1788,6 +1831,7 @@ MODELS = {
     "windmill blade": ("one short white blade: a round neck, a shoulder, a rounded tip", bladealone),
     "electrolyser": ("two glass baths of bubbling water between iron frames, a red and a white gas dome and a copper bar on top", electrolyser),
     "air filter": ("a white frame with a pleated filter in front (-z), a fan in its back", airfilter),
+    "solar tracker": ("a blue panel in a gold frame on a white post, leaned after the sun by the client", tracker),
     "electric flywheel": ("a round steel drum with its bronze rotor behind glass, a copper motor on its lid", flywheel),
     "bloomery": ("a square stack of clay brick, its two top courses drawn in, a tapping hole at its foot (-z), charcoal in its open throat", bloomery),
     "player drone": ("a low striped pad, a lit ring and an orange cross on it, clamps and a small mast", hover_pad),
@@ -1983,7 +2027,7 @@ def ground(ramp, blots, flecks=(), cracks=0, seam=None):
     return draw
 
 
-def blades(f):
+def spinifex(f):
     """Komatiite: long crystal blades lying every way."""
     ground("komatiite", (3, 7))(f)
     for _ in range(26):
@@ -2011,7 +2055,7 @@ TEXTURES = {
     "red sulfur": ground("red sulfur", (2, 6), [("sulfur", 1, 10, 2), ("dark sulfur", 0, 8, 2)]),
     "dark sulfur": ground("dark sulfur", (2, 6), [("sulfur", 1, 7, 2), ("dark sulfur", 0, 9, 3)]),
     "sulfur rock": beds,
-    "komatiite": blades,
+    "komatiite": spinifex,
     "hard ice": ground("hard ice", (5, 12), [("hard ice", 4, 5, 2)], 3),
     "brown ice": ground("brown ice", (3, 8), [("hard ice", 1, 9, 4), ("red sulfur", 0, 7, 3)], 3),
     "serpentinite": ground("serpentinite", (3, 8), [("serpentinite", 4, 9, 4)], 5, ("grey ice", 1)),
