@@ -54,6 +54,7 @@ mod modes;
 pub mod models;
 mod photo;
 mod pins;
+mod planner;
 mod stores;
 mod piles;
 mod ragdoll;

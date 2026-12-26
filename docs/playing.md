@@ -1020,3 +1020,6 @@ ordinary and `play` builds have no hooks at all.
 - What your chests hold (2026-12-26): in the inventory, a click on RECIPES above the item list turns it to STORED: everything in the chests on this world, the most first, with
   how many; the search works on it too. Left click an item there, or press F over any item in the inventory, and the window closes and its nearest five chests are marked in the
   world with how many each holds, for two minutes or until you open them. None here: the item says how much lies on other worlds or in ships in flight. Off-screen `stored`, `find`.
+- Plan (2026-12-26): in the recipe window, beside Recipes and Uses: how many machines making so many of the item a minute takes, step by step down to what comes out of the
+  world, how busy each is and what they draw together. The - and + beside the amount change it; a click on an item or a machine shows its recipes, Back returns. It counts the coolest
+  fire hot enough and the plain assembler; two things out of one machine count once, and a tank or bucket that comes back is used again. Fuel, what turns the shafts and vacuum pumps are not counted. Off-screen `plan`, `plan+`, `plan-`.

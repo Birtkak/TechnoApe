@@ -1877,6 +1877,9 @@ impl App {
             a if a.starts_with("cat:") && self.menu == Some(Menu::Inventory) => self.recipe_view.choose(a[4..].parse().unwrap_or(0)),
             a if a.starts_with("wheel:") && self.menu == Some(Menu::Inventory) => self.scroll_by(a[6..].parse().unwrap_or(1)),
             "recipes" | "uses" | "favourite" | "pin" | "find" if self.menu == Some(Menu::Inventory) => self.screen_key(a),
+            // the recipe window's Plan, and its amount up and down
+            "plan" if self.menu == Some(Menu::Inventory) => self.recipe_view.show_plan(),
+            "plan+" | "plan-" if self.menu == Some(Menu::Inventory) => self.recipe_view.plan_by(if a == "plan+" { 1 } else { -1 }),
             // the item list: recipes, or what the chests hold
             "stored" if self.menu == Some(Menu::Inventory) && self.crafting() => self.stores_turn(),
             "viewback" if self.menu == Some(Menu::Inventory) => {

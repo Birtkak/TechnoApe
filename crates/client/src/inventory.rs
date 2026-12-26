@@ -387,7 +387,9 @@ pub(crate) struct Layout {
     /// room with scrollbar, row height, rows that fit.
     pub win: [f32; 4],
     pub win_icon: [f32; 4],
-    pub win_tabs: [[f32; 4]; 2],
+    pub win_tabs: [[f32; 4]; 3],
+    /// The Plan's buttons for less and more a minute, and the room of the amount between them.
+    pub plan_by: [[f32; 4]; 3],
     pub win_back: [f32; 4],
     pub win_close: [f32; 4],
     pub cat_tabs: Vec<[f32; 4]>,
@@ -695,8 +697,11 @@ pub(crate) fn win_layout(l: &mut Layout, cats: usize, catalysts: usize, cat: Opt
     l.win_icon = [x + 16.0, y + 8.0, 32.0, 32.0];
     l.win_close = [x + w - 16.0 - 24.0, y + 12.0, 24.0, 24.0];
     l.win_back = [l.win_close[0] - 8.0 - tw("< Back"), y + 14.0, tw("< Back"), 20.0];
-    let uses = [l.win_back[0] - 12.0 - tw("Uses"), y + 14.0, tw("Uses"), 20.0];
-    l.win_tabs = [[uses[0] - 4.0 - tw("Recipes"), y + 14.0, tw("Recipes"), 20.0], uses];
+    let plan = [l.win_back[0] - 12.0 - tw("Plan"), y + 14.0, tw("Plan"), 20.0];
+    let uses = [plan[0] - 4.0 - tw("Uses"), y + 14.0, tw("Uses"), 20.0];
+    l.win_tabs = [[uses[0] - 4.0 - tw("Recipes"), y + 14.0, tw("Recipes"), 20.0], uses, plan];
+    let n = tw("1200 a minute");
+    l.plan_by = [[x + 16.0, y + 62.0, 28.0, 24.0], [x + 16.0 + 28.0 + n, y + 62.0, 28.0, 24.0], [x + 16.0 + 28.0, y + 62.0, n, 24.0]];
     // (narrower where a category a machine has outgrown the window)
     let step = ((w - 28.0) / cats.max(1) as f32).min(46.0).floor();
     l.cat_tabs = (0..cats).map(|k| [x + 16.0 + k as f32 * step, y + 56.0, step - 4.0, 38.0]).collect();
@@ -712,6 +717,13 @@ pub(crate) fn win_layout(l: &mut Layout, cats: usize, catalysts: usize, cat: Opt
     l.bar = [right - 3.0, top, 3.0, l.body[3]];
     l.row_h = row_h(cat);
     l.fit = ((l.body[3] / l.row_h).floor() as usize).max(1);
+}
+
+/// The two squares of the Plan's `k`th row in view: its item's and its machine's.
+fn plan_row(l: &Layout, k: usize) -> [[f32; 4]; 2] {
+    let (x, y) = (l.win[0] + 16.0, l.body[1] + k as f32 * l.row_h + 8.0);
+    let half = ((l.bar[0] - x) / 2.0).floor();
+    [[x, y, PSIZE, PSIZE], [x + half, y, PSIZE, PSIZE]]
 }
 
 /// A row's height in the window: its grid's (a work's one line, the hand's 2 x 2, the bench's 3 x 3) and a margin.
@@ -805,7 +817,7 @@ fn the_recipe_window_fits_between_the_docks_its_parts_apart() {
                 let mid = l.win[0] + l.win[2] / 2.0;
                 assert!((mid - (l.fav_dock[2] + l.dock[0]) / 2.0).abs() <= 2.0, "{at}: not in the middle between the docks");
                 // its parts inside it and apart
-                let mut parts: Vec<[f32; 4]> = vec![l.win_icon, l.win_tabs[0], l.win_tabs[1], l.win_back, l.win_close, l.win_name, l.win_pages[0], l.win_pages[1], l.body];
+                let mut parts: Vec<[f32; 4]> = vec![l.win_icon, l.win_tabs[0], l.win_tabs[1], l.win_tabs[2], l.win_back, l.win_close, l.win_name, l.win_pages[0], l.win_pages[1], l.body];
                 parts.extend(l.cat_tabs.iter().copied());
                 parts.extend(l.catalysts.iter().copied());
                 assert_eq!(l.cat_tabs.len(), 2 + n_fires + 1 + n_machines, "{at}: a tab a category");
@@ -1719,7 +1731,9 @@ pub(crate) struct Shown {
     /// Opened from a page of the journal's book: Esc closes it back to the book (ADR 0403); closed
     /// any other way, forgotten.
     pub lent: bool,
-    back: Vec<(u16, bool, usize, usize)>,
+    /// The item's Plan shown in place of its recipes (`planner`).
+    pub plan: Option<crate::planner::Plan>,
+    back: Vec<(u16, bool, usize, usize, Option<crate::planner::Plan>)>,
 }
 
 /// How far back the viewer remembers.
@@ -1731,15 +1745,34 @@ impl Shown {
     pub(crate) fn show(&mut self, item: u16, uses: bool) {
         self.open = true;
         if let Some(i) = self.item {
-            if (i, self.uses) == (item, uses) {
+            if (i, self.uses, self.plan.is_some()) == (item, uses, false) {
                 return;
             }
             if self.back.len() == BACK_MAX {
                 self.back.remove(0);
             }
-            self.back.push((i, self.uses, self.cat, self.row));
+            self.back.push((i, self.uses, self.cat, self.row, self.plan.take()));
         }
         (self.item, self.uses, self.cat, self.row) = (Some(item), uses, 0, 0);
+    }
+
+    /// The Plan of the item in view, in place of its recipes; what was shown kept for Back.
+    pub(crate) fn show_plan(&mut self) {
+        let (Some(i), None) = (self.item, &self.plan) else { return };
+        self.show(i, !self.uses);
+        (self.uses, self.plan) = (false, Some(crate::planner::Plan::of(i, None)));
+    }
+
+    /// The Plan's amount a minute stepped up (`d` 1) or down (-1).
+    pub(crate) fn plan_by(&mut self, d: isize) {
+        if let (Some(i), Some(p)) = (self.item, &mut self.plan) {
+            *p = crate::planner::Plan::of(i, Some(p.next(d)));
+        }
+    }
+
+    /// How many rows there are to scroll: the chosen tab's cards, or the Plan's steps.
+    fn len(&self) -> usize {
+        self.plan.as_ref().map_or_else(|| self.rows().len(), |p| p.steps.len())
     }
 
     /// A station's uses on the tab of category `cat` (JEI's catalyst clicked: everything it makes).
@@ -1752,14 +1785,14 @@ impl Shown {
 
     /// The window closed (Esc), its way back forgotten.
     pub(crate) fn close(&mut self) {
-        (self.open, self.item, self.lent) = (false, None, false);
+        (self.open, self.item, self.lent, self.plan) = (false, None, false, None);
         self.back.clear();
     }
 
     /// The view before this one, on the tab and row it was left on; false when there is none.
     pub(crate) fn back(&mut self) -> bool {
-        let Some((i, u, c, r)) = self.back.pop() else { return false };
-        (self.item, self.uses, self.cat, self.row) = (Some(i), u, c, r);
+        let Some((i, u, c, r, plan)) = self.back.pop() else { return false };
+        (self.item, self.uses, self.cat, self.row, self.plan) = (Some(i), u, c, r, plan);
         true
     }
 
@@ -1769,7 +1802,7 @@ impl Shown {
 
     /// Every card of the view, all its tabs'.
     pub(crate) fn cards(&self) -> Vec<Card> {
-        self.item.map_or_else(Vec::new, |i| if self.uses { uses_of(i) } else { recipes_of(i) })
+        self.item.filter(|_| self.plan.is_none()).map_or_else(Vec::new, |i| if self.uses { uses_of(i) } else { recipes_of(i) })
     }
 
     /// The categories its cards fall in, in order: the window's tabs.
@@ -1799,13 +1832,13 @@ impl Shown {
 
     /// The rows moved by `d` (the wheel), `fit` in view: never above the first nor past where the last is in view.
     pub(crate) fn scroll(&mut self, d: isize, fit: usize) {
-        let most = self.rows().len().saturating_sub(fit);
+        let most = self.len().saturating_sub(fit);
         self.row = (self.row as isize + d).clamp(0, most as isize) as usize;
     }
 
     /// The page in view and how many there are, `fit` rows a page (at the end: the last).
     pub(crate) fn page(&self, fit: usize) -> (usize, usize) {
-        let n = self.rows().len();
+        let n = self.len();
         let pages = n.div_ceil(fit.max(1)).max(1);
         (if self.row >= n.saturating_sub(fit) && self.row > 0 { pages - 1 } else { self.row / fit.max(1) }, pages)
     }
@@ -1813,7 +1846,7 @@ impl Shown {
     /// The next page (`d` 1) or the one before (-1), round.
     pub(crate) fn turn(&mut self, d: isize, fit: usize) {
         let (k, n) = self.page(fit);
-        let most = self.rows().len().saturating_sub(fit);
+        let most = self.len().saturating_sub(fit);
         self.row = ((k as isize + d).rem_euclid(n as isize) as usize * fit).min(most);
     }
 
@@ -2317,6 +2350,20 @@ impl App {
         let mut out = Vec::new();
         let Some(item) = v.item.filter(|_| v.open) else { return out };
         out.push((l.win_icon, item, 1, false, On::Item));
+        if let Some(plan) = &v.plan {
+            use crate::planner::From;
+            for (k, s) in plan.steps.iter().skip(v.row).take(l.fit).enumerate() {
+                let r = plan_row(l, k);
+                out.push((r[0], s.item, 1, false, On::Item));
+                let by = match s.from {
+                    From::Machine { by, .. } | From::Left(by) => Some(by),
+                    From::Beside(i) => Some(i),
+                    From::Hand | From::World => None,
+                };
+                out.extend(by.map(|by| (r[1], by, 1, false, On::Item)));
+            }
+            return out;
+        }
         let Some(cat) = v.cat() else { return out };
         for (b, s) in l.catalysts.iter().zip(catalysts(cat)) {
             out.push((*b, s, 1, false, On::Station(cat)));
@@ -2373,7 +2420,7 @@ impl App {
             let pins = (0..l.fit).filter(|_| !self.creative).filter_map(|k| v.in_view(k, l.fit).zip(v.cat())).enumerate().map(|(k, (_, c))| row_boxes(&l, k, c, 1).pin);
             let back = v.can_go_back().then_some(l.win_back);
             let pages = l.win_pages.into_iter().filter(|_| v.page(l.fit).1 > 1);
-            let parts = self.win_slots(&l).into_iter().map(|s| s.0).chain(l.win_tabs).chain(back).chain([l.win_close]).chain(l.cat_tabs.iter().copied()).chain(pages).chain(fills).chain(pins);
+            let parts = self.win_slots(&l).into_iter().map(|s| s.0).chain(l.win_tabs).chain(l.plan_by.into_iter().take(2).filter(|_| v.plan.is_some())).chain(back).chain([l.win_close]).chain(l.cat_tabs.iter().copied()).chain(pages).chain(fills).chain(pins);
             return parts.chain(docks).filter(|b| b[2] > 0.0).find(|b| inside(*b, p));
         }
         let parts = l.spots.iter().map(|s| s.2).chain(docks).chain([l.out, l.sort, l.stack, l.chest_sort]).chain(l.tabs.iter().copied());
@@ -2687,17 +2734,20 @@ impl App {
         let pin = (0..l.fit).filter(|_| !self.creative).filter_map(|k| Some((v.in_view(k, l.fit)?, row_boxes(l, k, cat?, 1).pin))).find(|(_, b)| inside(*b, p)).map(|f| f.0);
         let back = v.can_go_back() && inside(l.win_back, p);
         let tab = l.win_tabs.iter().position(|b| inside(*b, p));
+        let by = l.plan_by[..2].iter().position(|b| inside(*b, p)).filter(|_| v.plan.is_some());
         let cat_tab = l.cat_tabs.iter().position(|b| inside(*b, p));
         let page = l.win_pages.iter().position(|b| inside(*b, p)).filter(|_| v.page(l.fit).1 > 1);
         let slot = slots.iter().find(|s| inside(s.0, p)).copied();
-        if back || tab.is_some() || cat_tab.is_some() || page.is_some() || slot.is_some() || fill.is_some() || pin.is_some() || inside(l.win_close, p) {
+        if back || tab.is_some() || by.is_some() || cat_tab.is_some() || page.is_some() || slot.is_some() || fill.is_some() || pin.is_some() || inside(l.win_close, p) {
             self.audio.play("ui.tick", None, 1.0, 1.0, false);
         }
         let v = &mut self.recipe_view;
         if inside(l.win_close, p) {
             v.close();
         } else if let (Some(k), Some(i)) = (tab, v.item) {
-            v.show(i, k == 1);
+            if k == 2 { v.show_plan() } else { v.show(i, k == 1) }
+        } else if let Some(k) = by {
+            v.plan_by(if k == 0 { -1 } else { 1 });
         } else if back {
             v.back();
         } else if let Some(k) = cat_tab {
@@ -3350,8 +3400,8 @@ impl App {
         let cols = ((l.win_tabs[0][0] - 12.0 - (ic[0] + ic[2] + 10.0)) / (hud::ADV * hud::PX)) as usize;
         let name: String = ITEMS.name(item).to_uppercase().chars().take(cols).collect();
         p.text_px(ic[0] + ic[2] + 10.0, ic[1] + 8.0, &name, [1.0; 4], hud::PX);
-        for (k, (b, s)) in l.win_tabs.iter().zip(["Recipes", "Uses"]).enumerate() {
-            let on = v.uses == (k == 1);
+        for (k, (b, s)) in l.win_tabs.iter().zip(["Recipes", "Uses", "Plan"]).enumerate() {
+            let on = if v.plan.is_some() { k == 2 } else { v.uses == (k == 1) && k < 2 };
             button(p, *b, s, on, if on { [1.0; 4] } else { dim }, pointer);
         }
         if v.can_go_back() {
@@ -3359,6 +3409,9 @@ impl App {
         }
         button(p, l.win_close, "x", false, [1.0; 4], pointer);
         p.rect(w[0] + 16.0, w[1] + 47.0, w[2] - 32.0, 1.0, [CYAN[0], CYAN[1], CYAN[2], 0.25], 0);
+        if let Some(plan) = &v.plan {
+            return self.plan_draw(p, l, plan, season, pointer);
+        }
         let cats = v.cats();
         let cat = v.cat();
         let mut tip_of: Option<(String, [f32; 4])> = None;
@@ -3504,6 +3557,74 @@ impl App {
             hud::glass(p, x, y, tw, 26.0);
             p.rect(x, y, 2.0, 26.0, CYAN, 0);
             p.text_px(x + 10.0, y + 5.0, &s, [0.97, 0.97, 0.97, 1.0], small);
+        }
+    }
+
+    /// The recipe window's Plan: the amount a minute and its buttons, the machines in all, and a row a step: the item and how many a minute, and
+    /// the machines that make it, or that it comes out of the world.
+    fn plan_draw(&self, p: &mut hud::Paint, l: &Layout, plan: &crate::planner::Plan, season: (f64, f64), pointer: (f32, f32)) {
+        use crate::planner::{amount, watts, whole, From, With};
+        let (small, dim, ink) = (hud::SMALL, [0.55, 0.62, 0.7, 0.9], [0.92, 0.95, 0.98, 1.0]);
+        let v = &self.recipe_view;
+        let letters = |w: f32| (w / (hud::ADV * small)).max(0.0) as usize;
+        let cut = |s: &str, w: f32| s.chars().take(letters(w)).collect::<String>();
+        button(p, l.plan_by[0], "-", false, [1.0; 4], pointer);
+        button(p, l.plan_by[1], "+", false, [1.0; 4], pointer);
+        let (b, s) = (l.plan_by[2], format!("{} a minute", plan.rate));
+        p.text_px((b[0] + (b[2] - s.len() as f32 * hud::ADV * small) / 2.0).floor(), b[1] + 4.0, &s, ink, small);
+        // the machines in all, right of the amount
+        let (n, w) = plan.sum();
+        let x = l.plan_by[1][0] + l.plan_by[1][2] + 16.0;
+        let s = match n {
+            0 => "no machine makes it".to_string(),
+            _ => format!("{n} machine{}{}", if n == 1 { "" } else { "s" }, if w > 0.0 { format!(", {}", watts(w)) } else { String::new() }),
+        };
+        p.text_px(x, b[1] + 4.0, &cut(&s, l.bar[0] - x), CYAN, small);
+        let (k, n) = v.page(l.fit);
+        if n > 1 {
+            pages(p, l.win_pages, &format!("{}/{n}", k + 1), pointer);
+        }
+        for (k, s) in plan.steps.iter().skip(v.row).take(l.fit).enumerate() {
+            let r = plan_row(l, k);
+            if k > 0 {
+                p.rect(l.win[0] + 16.0, r[0][1] - 8.0, l.bar[0] - l.win[0] - 24.0, 1.0, [1.0, 1.0, 1.0, 0.07], 0);
+            }
+            let words = |p: &mut hud::Paint, b: [f32; 4], to: f32, one: &str, two: &str| {
+                let x = b[0] + b[2] + 10.0;
+                p.text_px(x, b[1], &cut(one, to - x), ink, small);
+                p.text_px(x, b[1] + 19.0, &cut(two, to - x), dim, small);
+            };
+            words(p, r[0], r[1][0] - 8.0, ITEMS.name(s.item), &format!("{} a minute", amount(s.rate)));
+            let to = l.bar[0] - 6.0;
+            match s.from {
+                From::World => p.text_px(r[1][0], r[1][1] + 10.0, &cut("from the world", to - r[1][0]), dim, small),
+                From::Hand => p.text_px(r[1][0], r[1][1] + 10.0, &cut("by hand only", to - r[1][0]), [1.0, 0.72, 0.30, 1.0], small),
+                From::Left(by) => words(p, r[1], to, "left over", &format!("by the {}", ITEMS.name(by))),
+                From::Beside(i) => words(p, r[1], to, "made together", &format!("with the {}", ITEMS.name(i))),
+                From::Machine { by, n, with } => {
+                    let more = match with {
+                        None => String::new(),
+                        Some(With::Crucible) => ", crucible".into(),
+                        Some(With::Mould) => ", mould".into(),
+                        Some(With::Pump) => ", vacuum pump".into(),
+                        Some(With::CleanRoom) => ", clean room".into(),
+                    };
+                    words(p, r[1], to, &format!("{} x {}", whole(n), ITEMS.name(by)), &format!("busy {}{more}", crate::planner::busy(n)))
+                }
+            }
+        }
+        for (b, i, ..) in self.win_slots(l).into_iter().skip(1) {
+            let lit = inside(b, pointer);
+            p.rect(b[0], b[1], b[2], b[3], if lit { [0.15, 0.23, 0.32, 1.0] } else { [0.035, 0.055, 0.085, 1.0] }, 0);
+            edge(p, b, if lit { CYAN } else { [1.0, 1.0, 1.0, 0.15] });
+            self.icon(p, Stack::new(i, 1), b[0] + 2.0, b[1] + 2.0, b[2] - 4.0, season, false);
+        }
+        if plan.steps.len() > l.fit {
+            let t = l.bar;
+            p.rect(t[0], t[1], t[2], t[3], [1.0, 1.0, 1.0, 0.06], 0);
+            let part = l.fit as f32 / plan.steps.len() as f32;
+            let at = (v.row as f32 / plan.steps.len() as f32).min(1.0 - part);
+            p.rect(t[0], t[1] + t[3] * at, t[2], (t[3] * part).max(10.0), [CYAN[0], CYAN[1], CYAN[2], 0.8], 0);
         }
     }
 
