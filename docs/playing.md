@@ -928,6 +928,7 @@ Moved out of CLAUDE.md (principle 15) so a feature's keys do not touch the file 
   makes it higher, `Shift`+wheel deeper; at most 128 blocks a side, 32,768 blocks. What machines are set to comes along: recipes, filters,
   signs, request chests, power lines. The copy is in your hand at once.
 - **In your hand**: click lays it out as ghosts, `R` turns it (`Shift+R` back), `F` mirrors it, the wheel lifts it, `Esc` puts it away.
+  Its panel names all these keys for 20 s, then only `Esc` and, with something in the way that can be built over, `Shift`+click; a tap of G shows them all, to stay.
   What is in the way has a red outline and stays; `Shift`+click builds over it (never over natural rock). `Ctrl+V`: the last copy again.
 - **Ghosts**: the place button on one builds it out of your pack (hold and sweep), the dig button lets it go. Builder robots in reach
   build them by themselves and set the machines. In creative they stand at once.
