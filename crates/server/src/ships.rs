@@ -669,7 +669,7 @@ impl Server {
             s.still = self.dt;
             let body = self.world.rigid.get(s.body).expect("just spawned");
             self.bags.insert(s.body, airships::Aloft::of(body, s.helm, kept));
-            return Ok((k, Some(words)));
+            return Ok((k, words));
         }
         let (craft, kind) = fitted(&blocks)?;
         let creative = self.clients[i].creative;
@@ -1511,8 +1511,11 @@ impl Server {
     }
 
     /// The propellant ship `c` needs to come back from body `t` to `here`, kg. (Home is as far for a ship that left from the station: down to the
-    /// ground.)
+    /// ground.) None from home: the tanks are filled there, and nobody has to come back.
     pub(super) fn way_back(&self, c: &Craft, here: usize, t: usize) -> f64 {
+        if t == 0 {
+            return 0.0;
+        }
         let end = |b: usize, rho: f64, down: bool| {
             let (g, r) = self.ball(b);
             ship::away(g, r) + if self.world.bodies[b].gas || c.orbit && down { 0.0 } else { ship::well(c, c.dry, g, rho, down) }
@@ -2321,11 +2324,17 @@ impl Server {
         let (pull, out) = (world.gravity(p), world.up_at(p));
         let up = if pull.dot(out) > -0.5 * pull.length() { out } else { phys::up(world, p) };
         let r = body.shape().radius;
-        let stick = pilot.map(|c| {
+        let jump = pilot.is_some_and(|c| c.last.jump);
+        s.launch.still_held(jump);
+        let mut stick = pilot.map(|c| {
             let i = &c.last;
             let look = gaze(c, up);
             Stick { fwd: i.mv[0] as f64, right: i.mv[1] as f64, rise: i.jump as i32 as f64 - i.down as i32 as f64, look, hold: None, burn: None }
         });
+        // (held on since the lift-off, jump is no hand on the stick: the trip went by hand from `CLEAR_M` up, unasked)
+        if let Some(k) = stick.as_mut().filter(|_| s.launch.keeps && (s.to.is_some() || s.landing)) {
+            k.rise = -(pilot.is_some_and(|c| c.last.down) as i32 as f64);
+        }
         // (docked, only jump or down casts off: a foot on the stick must not leave the station with its tanks half full)
         let moved = stick.is_some_and(|k| s.dock == Dock::Away && (k.fwd != 0.0 || k.right != 0.0) || k.rise != 0.0);
         // a hand on the stick takes over from the autopilot (not while the goal catches it: it would fly on for good)
@@ -3038,7 +3047,7 @@ impl Server {
         let eta = s.cross.map_or(0.0, |c| ((c.all - c.gone) / s.hurts.slow()) as f32);
         let bag = self.bags.get(&s.body).map(|a| {
             let rho = self.air_at(b.pos).map_or(0.0, |a| a.rho);
-            (a.reading(s, rho, self.free_fire(s)), a.rig.lifts(rho, a.rig.heats <= 0.0) / a.rig.kg.max(1.0))
+            (a.reading(s, rho, self.air_burns(self.world.nearest(b.pos)), self.free_fire(s)), a.rig.lifts(rho, a.rig.heats <= 0.0) / a.rig.kg.max(1.0))
         });
         c.link.send(ToClient::Helm(Some(Helm {
             body: s.body,

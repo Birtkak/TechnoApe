@@ -1000,12 +1000,13 @@ Cost: about 0.5 ms of the frame thread while a guide is open at 2560 x 1440 (doc
   [0041].
 - The start is one picture from the double click to the title, the title goes on with the last world, and the game has an icon
   [draft, 2026-12-26; the developer asked for a better start and menu and an icon, the looks are Claude's]: every loading screen is
-  `hud::loading` over `hud::night` (stars, a planet's edge), at the interface's scale: what is done, a bar an ape rides, a line on the
+  `hud::loading` over `hud::night` (stars, a planet's edge), at the interface's scale: what is done, a bar the logo's planet rides, a line on the
   game every 7 s, and at the foot what the game is built with. DLSS's name so stands from the first picture on, and the splash is only
   what is left of its 2.5 s (`boot::shown`). The title's rows and the world list's are cards (`hud::card_boxes`, a label's part
   after `:` the line under it): Continue (the newest save that can still be played; not there without one), Singleplayer, Multiplayer
   with the server's state, Settings, Credits, Quit game; the list has New universe first. The planet stands right of the menu
-  (`menu::title_pose`, field of view 40 whatever the setting). The icon is painted by `tools/icon.py` into `data/icon/`: in the exe
+  (`menu::title_pose`, field of view 40 whatever the setting). The icon is the logo's planet with its
+  orbit (the developer's call, over an ape), painted by `tools/icon.py` into `data/icon/`: in the exe
   by `build.rs`, on the window and the taskbar by `icon.rs`.
 - Removing a world: right click or Delete on a world of the Singleplayer list asks first; the row that removes is never
   the one under the pointer that asked. The save moves to `saves/removed/` under the first free name

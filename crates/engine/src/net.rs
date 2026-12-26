@@ -13,7 +13,7 @@ pub const DEFAULT_PORT: u16 = 7777;
 /// told `other_version`'s reason and let go. Raise it with every change to a message's layout,
 /// or to what the ground is made of from it (a melt's stages).
 /// (High, so no player id an older server put first in its Welcome, from 1 up, reads as this one.)
-pub const PROTOCOL: u32 = 0x7A_0052;
+pub const PROTOCOL: u32 = 0x7A_0053;
 
 impl ToServer {
     /// This build's first message.
@@ -225,6 +225,8 @@ pub enum ToServer {
     Stores(Option<u16>),
     /// Puts what the pack's rows hold away into the chests within `stores::STASH_M` that hold the same ([draft]): answered by a card.
     Stash,
+    /// Fills up the hotbar's stacks out of the chests within `stores::STASH_M` ([draft]).
+    Restock,
     /// Brings what the pack lacks for one make of this grid recipe out of the chests within `stores::STASH_M` ([draft]): all of it or nothing.
     Fetch(String),
     /// The pack's next row into the hotbar, the rows going round, or the one before (`back`) ([draft], `items::turn_rows`): alive, no window open.

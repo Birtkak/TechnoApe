@@ -94,7 +94,7 @@ Moved out of CLAUDE.md (principle 15) so a feature's keys do not touch the file 
   console with power, and from anywhere once a relay satellite is over the drone's world.
 - The player drone ([draft], Venus): place a `player drone` at a base on any world, within 32 m of a robot station. Open the map's Land view
   at a drone console with power, or anywhere once a relay satellite is over that world, pick the drone and click **Take control**; beside
-  its pad, right click. You mine, build, craft and work machines there as on foot, with slots of its own; its first slot holds its arm, a
+  its pad, right click. You mine, build, craft and work machines there as on foot, with slots of its own (it wears a pack, no clothes or armour); its first slot holds its arm, a
   steel pick, axe and shovel in one that never wears out. The walk keys fly, jump and crouch climb and sink, sprint is fast (6 and 12 m/s).
   It stays within 32 m of the robot stations linked to its pad. Its lamp goes on by itself at night and under a
   roof. X leaves it: it hangs there and keeps what it carries. Your body waits,
@@ -878,7 +878,7 @@ Moved out of CLAUDE.md (principle 15) so a feature's keys do not touch the file 
 - Building: with a **building plan** in hand, the place button on two corners draws what is built between them (at most 48 blocks a side,
   4096 blocks); used on a ship's cockpit it saves the whole ship on its pad at once, and says how many of each block it takes; the place button with the **drawn plan** lays it out on the block looked at, turned with you, and again takes it back. The
   robots take the blocks from the chests, or fill the ghosts in by hand: each block goes down turned as its ghost, and the plan says what you still need. A **clearing plan** on two corners marks what is to go, and again unmarks it.
-- Repair: what a fire, an impact or a melt takes within a station's reach is laid out to be built again by itself.
+- Repair: what a fire, an impact or a melt takes within a station's reach is laid out to be built again by itself. So is what only a furnace makes: glass, sintered regolith, a ship engine ([draft], 2026-12-26).
 - When builder robots can't go on with what is laid out, the nearest robot station says why ([draft]): no builder robot, or how many of which
   block its chests are short of, as soon as it is laid out. It stands in the map's Factory view too (P): click it to find the station.
 - `/robots` says how the networks stand; `/robots cancel` drops all work laid out.
@@ -1064,6 +1064,8 @@ ordinary and `play` builds have no hooks at all.
 - Copy settings (2026-12-26): `I` on a machine or a ghost copies what it is set to, `O` on another gives it that; `O` held does every machine you sweep over. An assembler's recipe goes on any
   assembler; a sorter's filter, a request chest's asks, a sign's or dial's writing and what an automatic switch goes by go on another of the same kind. What it was set to with goes to your pack, what it
   needs comes out of your pack or the robots' chests. Off-screen `sets`, `setput`, `setput-`.
+- A tool in your hotbar that comes down to a tenth of its uses (20 at the most) says so once on a card.
+- Restock (2026-12-26): the button over the hotbar in the inventory fills up the stacks in your hotbar out of the chests within 16 m, the nearest first, and a card says what came (act `restock`).
 - Look at a chest within reach (2026-12-26) and the panel at the top says what is in it: the four things it has most of, how many kinds more, and its free slots.
 - U (2026-12-26) brings the next row of your pack into the hotbar, and Shift+U the one before: the rows go round, so a few presses bring your first hotbar back (acts `row`, `row-`). In a settings file where U is already another key's, it has no key until you give it one.
 - The `+` of a recipe (2026-12-26) brings what your pack lacks for it out of the chests within 16 m, the nearest first, and lays it out: all of it, or nothing and a card with what is missing. With Shift it lays the recipe out for as many as your pack makes, so Shift and a click on the result makes them all.

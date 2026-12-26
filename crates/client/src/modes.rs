@@ -19,6 +19,8 @@ enum Craft {
     Ship { beside: bool, high: bool },
     /// The same, turned by the pilot.
     ShipByHand,
+    /// An airship at its wheel (`turns`: something turns its propellers, so the walk keys push it).
+    Airship { turns: bool },
     /// A rover, and one that dives.
     Rover,
     Diver,
@@ -33,9 +35,12 @@ enum Craft {
     Spectator { creative: bool },
 }
 
-/// Who flies the ship at whose helm `h` is; None where its keys are not these: on the pad, docked, on its way or landing by itself, an airship.
+/// Who flies the ship at whose helm `h` is; None where its keys are not these: on the pad, docked, on its way or landing by itself.
 fn flown(h: &engine::ship::Helm) -> Option<Craft> {
-    let free = crate::ways::by_hand(h) && h.leg.is_none() && h.eta <= 0.0 && h.bag.is_none();
+    if let Some(b) = &h.bag {
+        return Some(Craft::Airship { turns: b.turned > 0 });
+    }
+    let free = crate::ways::by_hand(h) && h.leg.is_none() && h.eta <= 0.0;
     free.then_some(if h.steer.is_some() { Craft::ShipByHand } else { Craft::Ship { beside: h.beside.is_some(), high: f64::from(h.high) >= engine::ship::LOW } })
 }
 
@@ -71,6 +76,11 @@ fn told(on: &On) -> Vec<Row> {
             "{jump}: burn  {sprint}: gently",
             "{map}: worlds  {match_speed}: match speed",
             "{manual_flight}: back to computer",
+            "{down}: get out",
+        ]),
+        Some(Craft::Airship { turns }) => row("You steer the airship".into(), hud::CYAN, &[
+            "{jump}: climb  {sprint}: sink",
+            if turns { "{forward} {back}: push  {left} {right}: turn" } else { "The wind takes it along" },
             "{down}: get out",
         ]),
         Some(Craft::Rover) => row("You drive".into(), hud::CYAN, &["{forward} {left} {back} {right}: drive", "{jump}: brake", "{dig}: lamps", "{down}: get out"]),
@@ -250,6 +260,8 @@ mod tests {
         assert_eq!(say(Craft::Ship { beside: false, high: false }), ["W A S D: move", "Space: up  Ctrl: down", "X: match speed", "M: worlds  Y: manual", "Shift: get out"]);
         assert_eq!(say(Craft::Ship { beside: true, high: false })[2], "X: let go");
         assert_eq!(say(Craft::Ship { beside: false, high: true })[0], "W A D: push  S: brake");
+        assert_eq!(say(Craft::Airship { turns: true }), ["Space: climb  Ctrl: sink", "W S: push  A D: turn", "Shift: get out"]);
+        assert_eq!(say(Craft::Airship { turns: false })[1], "The wind takes it along");
         assert_eq!(say(Craft::Rover), ["W A S D: drive", "Space: brake", "Left click: lamps", "Shift: get out"]);
         assert_eq!(say(Craft::Diver)[1..3], ["Space: up  Ctrl: down", "Left click: lamps, or take"]);
         assert_eq!(say(Craft::Beside), ["Shift: get out"]);
@@ -262,6 +274,9 @@ mod tests {
         assert_eq!(flown(&helm()), Some(Craft::Ship { beside: false, high: false }));
         assert_eq!(flown(&Helm { high: 2000.0, beside: Some(engine::ship::Beside::Ground), ..helm() }), Some(Craft::Ship { beside: true, high: true }));
         assert_eq!(flown(&Helm { steer: Some(Default::default()), ..helm() }), Some(Craft::ShipByHand));
+        let bag = engine::airship::Reading { full: 80, hydrogen: false, left: Some(600.0), leaks: false, props: 2, turned: 2, ground: 0.0 };
+        assert_eq!(flown(&Helm { bag: Some(bag), landing: true, ..helm() }), Some(Craft::Airship { turns: true }));
+        assert_eq!(flown(&Helm { bag: Some(engine::airship::Reading { turned: 0, ..bag }), ..helm() }), Some(Craft::Airship { turns: false }));
         for h in [Helm { pad: Pad::Stands, ..helm() }, Helm { to: Some(1), ..helm() }, Helm { landing: true, ..helm() }, Helm { leg: Some(Leg::Rise), ..helm() }, Helm { eta: 60.0, ..helm() }, Helm { dock: engine::ship::Dock::Full, ..helm() }] {
             assert_eq!(flown(&h), None, "{h:?}");
         }
@@ -271,7 +286,7 @@ mod tests {
     #[test]
     fn a_pilots_keys_run_over_nothing() {
         for (.., w, h) in crate::ui_fit::ui_sizes() {
-            for ship in [Craft::ShipByHand, Craft::Ship { beside: false, high: false }, Craft::Rover, Craft::Diver, Craft::Camera, Craft::Drone, Craft::Telescope, Craft::Spectator { creative: true }] {
+            for ship in [Craft::ShipByHand, Craft::Ship { beside: false, high: false }, Craft::Airship { turns: true }, Craft::Rover, Craft::Diver, Craft::Camera, Craft::Drone, Craft::Telescope, Craft::Spectator { creative: true }] {
                 let rows = named(&On { craft: Some(ship), hammer: None, warp: 100 }, &Settings::default());
                 let (wide, tall) = size(&rows);
                 let (x, y) = place((wide, tall), (w, h), 0.0, false);

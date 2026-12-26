@@ -1056,6 +1056,7 @@ fn there_and_back(world: &str, build: impl Fn(&mut Server, &Link<ToServer, ToCli
         assert!(s.ships[0].to.is_some() && lines.iter().any(|t| t.starts_with(&s.world.rows[to].name)), "told to take {more}, {lines:?}");
         more = lines.iter().find_map(|t| t.split("bring ").nth(1)?.split(' ').next()?.parse::<f64>().ok()).unwrap_or(0.0);
         assert!(more > 0.0 || !lines.iter().any(|t| t.contains("One way")), "{lines:?}");
+        assert!(to != 0 || !lines.iter().any(|t| t.contains("One way")), "nobody needs a way back from home: {lines:?}");
         let mut t = 0.0;
         while !s.ships.is_empty() && t < 1800.0 {
             run(&mut s, 1.0);
@@ -2537,7 +2538,7 @@ fn who_steps_out_near_another_ship_stays_with_their_own() {
 }
 
 /// A ship on Terra with full tanks and good air, client 0 at its helm; and which world Luna is.
-fn ship_for_luna() -> (Server, Link<ToServer, ToClient>, usize) {
+pub(super) fn ship_for_luna() -> (Server, Link<ToServer, ToClient>, usize) {
     let (s, mut l, luna) = ship_for_luna_of(1);
     (s, l.remove(0), luna)
 }
@@ -2718,7 +2719,9 @@ fn a_ship_on_another_world_says_whether_it_gets_home() {
     assert!(short.go == Go::Care && !list.iter().any(|c| c.name == "Reach"), "{list:?}");
     let n: f64 = short.say.split(' ').nth(1).unwrap().parse().expect("a number of canisters");
     assert!(short.say.contains("more propellant canisters to fly to Terra") && (2.0..296.0).contains(&n), "{short:?}");
-    assert_eq!(home(&sit(250.0 + n * 250.0)).unwrap().go, Go::Go, "so many are enough");
+    let list = sit(250.0 + n * 250.0);
+    assert_eq!(home(&list).unwrap().go, Go::Go, "so many are enough");
+    assert!(!list.iter().any(|c| c.say.contains("not back")), "home is no way out without a way back: {list:?}");
     assert_eq!(home(&sit(250.0 + (n - 1.0) * 250.0)).unwrap().say, "needs 1 more propellant canister to fly to Terra");
 }
 

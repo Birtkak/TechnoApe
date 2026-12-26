@@ -2143,7 +2143,7 @@ MODELS = {
         ("apple tree", "a round crown with white blossom", tree((((16.5, 13.4, 16.5), (5.8, 4.8, 5.8)), ((20, 10, 18.5), (2.8, 2.2, 2.8))), "birch leaves spring rich", 2, "broadleaf bark rich", 3, 10, 1, (("white petal rich", 7), 0.1))),
         ("cherry tree", "a crown covered in pink blossom", tree((((16.5, 14, 16.5), (5.6, 4.6, 5.6)), ((12.6, 11, 15), (3, 2.4, 3))), "oak leaves rich", 4, "scoria", 2, 11, 1, (("spinel", 4), 0.45))),
         ("orange tree", "a tight round crown with small oranges in it", tree((((16.5, 13, 16.5), (5.6, 5.6, 5.6)),), "jungle leaves rich", 2, "broadleaf bark rich", 3, 9, 1, (("ember rich", 5), 0.06), 0.04)),
-        ("mango tree", "long hanging leaves in tufts, the young ones red", leaf_pairs(("rubber leaves rich", 3), 18, ("broadleaf bark rich", 3), 11, 3, 5, 14, 40, ("meat rich", 5))),
+        ("mango tree", "a heavy dark crown in three tufts, its young leaves red", tree((((16.5, 14.5, 16.5), (5, 4.2, 5)), ((12.4, 10.4, 14.4), (3.4, 3.2, 3.4)), ((20.4, 10.8, 18.8), (3.4, 3.2, 3.4))), "rubber leaves rich", 2, "broadleaf bark rich", 3, 10, 1, (("meat rich", 5), 0.16))),
     )},
     "banana plant sapling": ("broad pale green paddles out of a soft stem", fronds(("broadleaf leaves rich", 4), 6, 8, ("reed spring rich", 5), 16, 66, 34, 6, ("broadleaf leaves rich", 7)), 1),
 }
