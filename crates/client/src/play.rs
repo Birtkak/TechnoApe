@@ -1784,6 +1784,8 @@ impl App {
             }
             "nudge+" | "nudge-" if self.menu == Some(Menu::Guide) => self.guide_step(if a == "nudge+" { 1 } else { -1 }),
             "esc" if self.menu == Some(Menu::Guide) => self.guide_close(),
+            // a tap of the guide's key at the controls of a craft
+            "keys" => self.keys_shown.tap(),
             // a guide by script (ADR 0239): guide:<name> opens one, guide:next|back|pause|again|close|turn:<deg>|zoom:<x>
             a if a.starts_with("guide:") => self.guide_act(&a[6..]),
             "nudge+" | "nudge-" => self.nudge(a == "nudge-"),

@@ -30,19 +30,6 @@ pub const FLOOR: f64 = 60.0;
 const EASE: f64 = 0.35;
 
 impl Hold {
-    /// The name players know from other games.
-    pub fn name(self) -> &'static str {
-        match self {
-            Hold::Still => "Hold still",
-            Hold::Prograde => "Prograde",
-            Hold::Retrograde => "Retrograde",
-            Hold::RadialOut => "Radial out",
-            Hold::RadialIn => "Radial in",
-            Hold::Normal => "Normal",
-            Hold::Antinormal => "Antinormal",
-        }
-    }
-
     /// The way it holds of a ship going at `v` with `up` away from the body under it; None: as it is.
     pub fn way(self, v: DVec3, up: DVec3) -> Option<DVec3> {
         if v.length() < SLOW {
