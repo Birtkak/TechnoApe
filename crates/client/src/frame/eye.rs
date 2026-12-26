@@ -24,6 +24,7 @@ impl App {
         if self.run == "play" && self.mount_gone() {
             self.mount_leave();
         }
+        self.dock_look(mx != 0.0 || my != 0.0, dt);
         let a = &self.args;
         let p = if self.run == "play" {
             // the player: mouse turns the look, keys make the input, the shared physics moves the box here in

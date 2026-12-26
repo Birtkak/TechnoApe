@@ -557,7 +557,7 @@ pub(crate) enum Menu {
     Sign,
     /// A screen's panel ([draft]): its network's power, drawn by `hud::screen`; Back.
     Screen,
-    /// A remote server's connection lost (reconnect.rs): tried again on its own; the one button goes to the title.
+    /// A remote server's connection lost (reconnect.rs): tried again on its own; the button goes to the title, and one more tries again once it gave up.
     Lost,
     /// Who made the game and what it is built with (`credits`), from the foot of What's new; Back.
     Credits,
@@ -887,13 +887,15 @@ impl App {
             }
             Some(Menu::World(k)) => {
                 let name = self.worlds.get(k).map_or("", |p| world_name(p));
-                crate::worlds::rows(&self.edit.as_ref().map_or(name.to_string(), |e| self.field.label(&e.1)))
+                let ago: Vec<String> = self.world_backups.iter().map(|b| b.0.clone()).collect();
+                crate::worlds::rows(&self.edit.as_ref().map_or(name.to_string(), |e| self.field.label(&e.1)), &ago)
             }
             Some(Menu::Remove(k, v)) => remove_rows(self.worlds.get(k).map_or("", |p| world_name(p)), v),
             Some(Menu::Dead) => vec!["Respawn".into(), "Main menu".into()],
             Some(Menu::Sleep) => std::iter::once(s.row_text(S::SleepHours)).chain(self.sleep_buttons().into_iter().map(|b| b.0)).collect(),
             Some(Menu::Ape) => crate::ape::rows(&self.own_look()),
-            Some(Menu::Lost) => vec!["Main menu".into()],
+            // (once it has given up, tried again only when asked; under the other, which so never moves from under a click)
+            Some(Menu::Lost) => std::iter::once("Main menu".into()).chain(self.gave_up().then(|| "Try again".into())).collect(),
             Some(Menu::Drill) => self.drill_rows().into_iter().map(|r| r.0).collect(),
             Some(Menu::Signal) => self.signal_rows().into_iter().map(|r| r.0).collect(),
             Some(Menu::Overlays) => self.overlay_rows().into_iter().map(|r| r.0).collect(),
@@ -1407,6 +1409,12 @@ impl App {
                     self.save_settings();
                 }
                 self.set_menu(None);
+            }
+            (Some(Menu::Lost), 1) => {
+                if self.gave_up() {
+                    let again = self.reconnect.take().map(|(r, _)| crate::reconnect::Reconnect::new(r.addr, 0));
+                    (self.reconnect, self.rejoin_used) = (again.map(|r| (r, std::time::Instant::now())), 0);
+                }
             }
             (Some(Menu::Lost), _) => self.start_again(TITLE_ARGS[2..].iter().map(|s| s.to_string()).collect()),
             (Some(Menu::Dead), 1) => self.start_again(TITLE_ARGS[2..].iter().map(|s| s.to_string()).collect()),
@@ -2191,6 +2199,13 @@ fn the_title_stands_on_the_small_planet() {
     // in minutes (2026-11-28); a world started from the title does not take it along (`again_args`)
     assert!(TITLE_ARGS.contains(&"planet=768"));
     assert!(!TITLE_ARGS[..2].iter().any(|a| a.starts_with("planet=")));
+}
+
+impl App {
+    /// Whether the lost server is no longer tried by itself.
+    fn gave_up(&self) -> bool {
+        self.reconnect.as_ref().is_some_and(|r| r.0.gave_up)
+    }
 }
 
 /// The page a change of menu to `to` really opens. The death screen stays while the player is dead, and "Connection

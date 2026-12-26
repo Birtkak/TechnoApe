@@ -8,11 +8,13 @@ use std::path::{Path, PathBuf};
 pub(crate) const NAME: usize = 0;
 const COPY: usize = 1;
 const REMOVE: usize = 2;
-pub(crate) const HINT: &str = "Click the name to change it. A copy is a world of its own, to try things in.";
+pub(crate) const HINT: &str = "Click the name to change it. A copy is a world of its own. The game keeps one from before each update.";
 
 /// What stands beside a save, under its stem (`world.herds`) and under its whole name (`world.sav.notes`).
-const STEMMED: [&str; 8] = ["herds", "regions", "survey", "space", "charts", "cuts", "atmos", "ops"];
-const NAMED: [&str; 3] = ["waypoints", "seen", "notes"];
+const STEMMED: [&str; 9] = ["herds", "regions", "survey", "space", "charts", "cuts", "atmos", "ops", BACKUPS];
+const NAMED: [&str; 4] = ["waypoints", "seen", "notes", "build"];
+/// The folder of a world's backups (`back_up`), each in a folder named by when it was made, in seconds.
+const BACKUPS: &str = "backups";
 
 /// Every file and folder world `save` may have, the save itself last: without it none of the others is a world.
 fn parts(save: &Path) -> Vec<PathBuf> {
@@ -78,7 +80,8 @@ const COPYING: &str = ".copying";
 
 /// Whether nothing of a world lies at `save`: a part left behind would be taken for the new world's own.
 pub(crate) fn free(save: &Path) -> bool {
-    parts(save).iter().all(|p| !p.exists()) && set_aside(save).is_empty()
+    // (the build's mark alone is of a world that was never saved)
+    parts(save).iter().all(|p| !p.exists() || p.extension().is_some_and(|x| x == "build")) && set_aside(save).is_empty()
 }
 
 /// World `save` under the name `typed`, beside where it was: its new path, or why not.
@@ -100,11 +103,11 @@ pub(crate) fn rename_world(save: &str, typed: &str) -> Result<String, String> {
     Ok(to.display().to_string().replace('\\', "/"))
 }
 
-/// The first free name for a copy of `save`: "world copy", then "world copy 2".
-fn copy_path(save: &Path) -> PathBuf {
+/// The first free name for a copy of `save`: "world copy", then "world copy 2" (`kind` "copy").
+fn copy_path(save: &Path, kind: &str) -> PathBuf {
     let stem: String = save.file_stem().and_then(|s| s.to_str()).unwrap_or("world").chars().take(24).collect();
     let stem = stem.trim_end();
-    (1..).map(|n| save.with_file_name(if n == 1 { format!("{stem} copy.sav") } else { format!("{stem} copy {n}.sav") })).find(|p| free(p)).unwrap()
+    (1..).map(|n| save.with_file_name(if n == 1 { format!("{stem} {kind}.sav") } else { format!("{stem} {kind} {n}.sav") })).find(|p| free(p)).unwrap()
 }
 
 fn copy_tree(from: &Path, to: &Path) -> io::Result<()> {
@@ -121,12 +124,124 @@ fn copy_tree(from: &Path, to: &Path) -> io::Result<()> {
     Ok(())
 }
 
-/// Copies world `save`; the copy's path. It is made in a folder of its own and moved into the list once whole, so a copy cut short
-/// (the game closed, a full disk) is never a world.
+/// The parts of world `from` there are, each with where it goes in a copy at `to`: all but its backups.
+fn copied(from: &Path, to: &Path) -> Vec<(PathBuf, PathBuf)> {
+    let there = |a: &PathBuf| a == from || a.exists() && a.extension().is_none_or(|x| x != BACKUPS);
+    parts(from).into_iter().zip(parts(to)).filter(|(a, _)| there(a)).collect()
+}
+
+/// World `save` set aside before `build` opens it, when another build played it last. A new world has nothing to keep.
+/// Its regions are linked, not copied, where the disk can: a region's file is never written again, only replaced (`server::save`).
+pub(crate) fn back_up(save: &Path, build: &str) -> io::Result<()> {
+    let last = PathBuf::from(format!("{}.build", save.display()));
+    let is = |f: &Path| std::fs::read_to_string(f).is_ok_and(|b| b.trim() == build);
+    if is(&last) {
+        return Ok(());
+    }
+    let dir = save.with_extension(BACKUPS);
+    // (made for this build already, the mark beside the world not written then: another would be of the world after the update)
+    let had = made(save);
+    if save.exists() && !had.first().is_some_and(|b| is(&dir.join(b.0.to_string()).join(FOR))) {
+        // (what a backup or a clearing cut short left)
+        for e in std::fs::read_dir(&dir).into_iter().flatten().flatten().filter(|e| e.file_name().to_str().is_some_and(|n| n == HALF || n.starts_with(GONE))) {
+            let _ = std::fs::remove_dir_all(e.path());
+        }
+        let half = dir.join(HALF);
+        if let Err(e) = set_by(save, &half, build) {
+            let _ = std::fs::remove_dir_all(&half);
+            return Err(e);
+        }
+        let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs());
+        // (always the newest, a clock put back or not)
+        std::fs::rename(&half, dir.join(now.max(had.first().map_or(0, |b| b.0 + 1)).to_string()))?;
+    }
+    crate::menu::write_over(&last.to_string_lossy(), &format!("{build}\n"))?;
+    // (one that cannot go now, open in another program, goes another time)
+    for k in spare(&made(save).iter().map(|b| b.0).collect::<Vec<_>>()) {
+        let gone = dir.join(format!("{GONE}{k}"));
+        if std::fs::rename(dir.join(k.to_string()), &gone).is_ok() {
+            let _ = std::fs::remove_dir_all(&gone);
+        }
+    }
+    Ok(())
+}
+
+/// In a world's folder of backups: one being made, one being cleared away, and in each the build it was made for.
+const HALF: &str = "half";
+const GONE: &str = "gone-";
+const FOR: &str = "for.txt";
+
+/// World `save` whole into folder `half`.
+fn set_by(save: &Path, half: &Path, build: &str) -> io::Result<()> {
+    let played = std::fs::metadata(save)?.modified()?;
+    std::fs::create_dir_all(half)?;
+    let to = half.join(save.file_name().unwrap_or_default());
+    for (a, b) in copied(save, &to) {
+        if !a.is_dir() {
+            copy_tree(&a, &b)?;
+            continue;
+        }
+        std::fs::create_dir_all(&b)?;
+        for e in std::fs::read_dir(&a)? {
+            let e = e?;
+            let to = b.join(e.file_name());
+            if std::fs::hard_link(e.path(), &to).is_err() {
+                copy_tree(&e.path(), &to)?;
+            }
+        }
+    }
+    if std::fs::metadata(save)?.modified()? != played {
+        return Err(io::Error::other("it was changed meanwhile; is it open in another game?"));
+    }
+    std::fs::write(half.join(FOR), build)?;
+    std::fs::File::options().write(true).open(to)?.set_modified(played)
+}
+
+/// Of backups made at these moments (seconds, the newest first), those that may go: kept are the last two and the first of each of the last
+/// three days there are any of, so a day of many updates leaves one from before them.
+fn spare(made: &[u64]) -> Vec<u64> {
+    let day = |t: u64| t / 86_400;
+    let mut days: Vec<u64> = made.iter().map(|t| day(*t)).collect();
+    days.dedup();
+    let first = |k: usize| made.get(k + 1).is_none_or(|t| day(*t) != day(made[k]));
+    let kept = |k: usize| k < 2 || first(k) && days.iter().take(3).any(|d| *d == day(made[k]));
+    (0..made.len()).filter(|k| !kept(*k)).map(|k| made[k]).collect()
+}
+
+/// The backups of world `save`, the newest first: when each was made (its folder's name), when it was last played, and its save.
+fn made(save: &Path) -> Vec<(u64, std::time::SystemTime, PathBuf)> {
+    let all = std::fs::read_dir(save.with_extension(BACKUPS)).into_iter().flatten().flatten();
+    let one = |e: std::fs::DirEntry| {
+        let made = e.file_name().to_str()?.parse().ok()?;
+        // (the world may have had another name then)
+        let sav = std::fs::read_dir(e.path()).ok()?.flatten().map(|f| f.path()).find(|p| p.extension().is_some_and(|x| x == "sav"))?;
+        Some((made, std::fs::metadata(&sav).ok()?.modified().ok()?, sav))
+    };
+    let mut v: Vec<_> = all.filter_map(one).collect();
+    v.sort_by_key(|b| std::cmp::Reverse(b.0));
+    v
+}
+
+/// The backups of world `save`, the newest first: when each was last played, and its save.
+pub(crate) fn backups(save: &Path) -> Vec<(std::time::SystemTime, PathBuf)> {
+    made(save).into_iter().map(|(_, played, sav)| (played, sav)).collect()
+}
+
+/// Copies world `save` beside it (`copy_to`); the copy's path.
 pub(crate) fn copy_world(save: &str) -> io::Result<PathBuf> {
-    let from = Path::new(save);
-    let to = copy_path(from);
-    let saves = from.parent().unwrap_or(Path::new("."));
+    copy_to(Path::new(save), Path::new(save), "copy")
+}
+
+/// Backup `from` of world `save` as a world of its own beside it: nothing of the world as it is now is lost.
+pub(crate) fn bring_back(save: &str, from: &Path) -> io::Result<PathBuf> {
+    copy_to(from, Path::new(save), "backup")
+}
+
+/// Copies world `from` to beside `world`, whose copy or backup (`kind`) it is. It is made in a folder of its own and moved into the list once whole, so a copy cut short
+/// (the game closed, a full disk) is never a world.
+fn copy_to(from: &Path, world: &Path, kind: &str) -> io::Result<PathBuf> {
+    let to = copy_path(world, kind);
+    let saves = to.parent().unwrap_or(Path::new("."));
     let dir = saves.join(COPYING);
     if dir.exists() {
         std::fs::remove_dir_all(&dir)?;
@@ -135,13 +250,14 @@ pub(crate) fn copy_world(save: &str) -> io::Result<PathBuf> {
     let half = dir.join(to.file_name().unwrap_or_default());
     let made = (|| {
         let played = std::fs::metadata(from)?.modified()?;
-        for (a, b) in parts(from).into_iter().zip(parts(&half)).filter(|(a, _)| a == from || a.exists()) {
+        for (a, b) in copied(from, &half) {
             copy_tree(&a, &b)?;
         }
         if std::fs::metadata(from)?.modified()? != played || !free(&to) {
             return Err(io::Error::other("it was changed meanwhile; is it open in another game?"));
         }
-        // (last played just before the world was, so the title's Continue stays with the one played)
+        // (last played just before the world was: under it in the list, and the title's Continue stays with the one played)
+        let played = std::fs::metadata(world)?.modified()?;
         std::fs::File::options().write(true).open(&half)?.set_modified(played - std::time::Duration::from_secs(1))?;
         move_world(saves, &half, &to)
     })();
@@ -155,16 +271,28 @@ pub(crate) fn copy_world(save: &str) -> io::Result<PathBuf> {
 /// A copy being made on its own thread: of which world, and what comes of it (its path, and the list read again with it).
 pub(crate) type Copying = (String, std::thread::JoinHandle<io::Result<(PathBuf, (Vec<String>, Vec<String>))>>);
 
-pub(crate) fn rows(name: &str) -> Vec<String> {
-    vec![format!("Name:  {name}"), "Copy this world".into(), "Remove this world".into(), "Back".into()]
+/// The page's rows; `backups`: how long ago each was played, the newest first.
+pub(crate) fn rows(name: &str, backups: &[String]) -> Vec<String> {
+    let back = backups.iter().map(|b| format!("Bring back:  as it was {b}"));
+    [format!("Name:  {name}"), "Copy this world".into(), "Remove this world".into()].into_iter().chain(back).chain(["Back".into()]).collect()
 }
 
 impl App {
     /// The page of the world on row `k` of the list, if one is there.
     pub(crate) fn world_page(&mut self, k: usize) {
         if let Some(crate::menu::WayRow::One(w)) = crate::menu::waypoint_row(k, self.worlds.len()) {
+            let ago = |t: std::time::SystemTime| crate::menu::ago(t.elapsed().map_or(0, |d| d.as_secs()));
+            self.world_backups = backups(Path::new(&self.worlds[w])).into_iter().map(|(t, p)| (ago(t), p)).collect();
             self.set_menu(Some(Menu::World(w)));
         }
+    }
+
+    /// Copies on a thread of its own what `make` copies, of world `save`.
+    fn copy_begin(&mut self, save: String, make: impl FnOnce(&str) -> io::Result<PathBuf> + Send + 'static) {
+        self.world_tell(format!("Copying {}...", crate::menu::world_name(&save)));
+        let from = save.clone();
+        self.copying = Some((save, std::thread::spawn(move || make(&from).map(|to| (to, crate::menu::read_worlds())))));
+        self.set_menu(Some(Menu::Worlds));
     }
 
     pub(crate) fn world_press(&mut self, w: usize, row: usize) {
@@ -173,16 +301,15 @@ impl App {
         match row {
             NAME if self.copy_waits() => {}
             NAME => self.edit = Some((NAME, crate::menu::world_name(&save).to_string())),
-            COPY if !self.copy_waits() => {
-                self.world_tell(format!("Copying {}...", crate::menu::world_name(&save)));
-                let from = save.clone();
-                self.copying = Some((save, std::thread::spawn(move || copy_world(&from).map(|to| (to, crate::menu::read_worlds())))));
-                self.set_menu(Some(Menu::Worlds));
-            }
+            COPY if !self.copy_waits() => self.copy_begin(save, copy_world),
             COPY => {}
             // (as if asked from the list's row 1: the removing row stands clear of this one)
             REMOVE => self.set_menu(Some(Menu::Remove(w, 1))),
-            _ => self.set_menu(Some(Menu::Worlds)),
+            k => match self.world_backups.get(k - REMOVE - 1).map(|b| b.1.clone()) {
+                Some(from) if !self.copy_waits() => self.copy_begin(save, move |save| bring_back(save, &from)),
+                Some(_) => {}
+                None => self.set_menu(Some(Menu::Worlds)),
+            },
         }
     }
 
@@ -209,6 +336,8 @@ impl App {
         }
         match rename_world(&save, typed) {
             Ok(to) => {
+                // (they went along with it)
+                self.world_backups = backups(Path::new(&to)).into_iter().zip(std::mem::take(&mut self.world_backups)).map(|(b, old)| (old.0, b.1)).collect();
                 self.worlds[w] = to;
                 self.world_told.clear();
             }
@@ -262,7 +391,7 @@ mod tests {
 
     /// A world with every part, its regions a folder with a file in it; each part says `text`.
     fn world(save: &Path, text: &str) {
-        for p in parts(save) {
+        for p in parts(save).into_iter().filter(|p| p.extension().is_none_or(|x| x != BACKUPS)) {
             let p = if p.extension().is_some_and(|x| x == "regions") {
                 std::fs::create_dir_all(&p).unwrap();
                 p.join("a.r")
@@ -274,7 +403,7 @@ mod tests {
     }
 
     fn says(save: &Path) -> Vec<String> {
-        parts(save).into_iter().map(|p| if p.is_dir() { p.join("a.r") } else { p }).map(|p| std::fs::read_to_string(p).unwrap_or_default()).collect()
+        parts(save).into_iter().filter(|p| p.extension().is_none_or(|x| x != BACKUPS)).map(|p| if p.is_dir() { p.join("a.r") } else { p }).map(|p| std::fs::read_to_string(p).unwrap_or_default()).collect()
     }
 
     #[test]
@@ -341,9 +470,66 @@ mod tests {
     }
 
     #[test]
+    fn a_day_of_many_updates_leaves_a_backup_from_before_them() {
+        let (d, h) = (86_400, 3600);
+        assert_eq!(spare(&[]), [0; 0]);
+        assert_eq!(spare(&[9 * d + 5 * h, 9 * d + 4 * h, 9 * d + 3 * h, 9 * d + h]), [9 * d + 3 * h]);
+        // the first of three days, and the last two whatever their day
+        let all = [9 * d + 2 * h, 9 * d + h, 7 * d + 9 * h, 7 * d, 4 * d, 2 * d, d];
+        assert_eq!(spare(&all), [7 * d + 9 * h, 2 * d, d]);
+    }
+
+    #[test]
+    fn a_new_build_sets_the_world_aside_once_and_it_can_be_brought_back() {
+        let dir = folder("backup");
+        let a = dir.join("a.sav");
+        back_up(&a, "one").unwrap();
+        assert!(backups(&a).is_empty(), "a new world has nothing to keep");
+        for x in parts(&a) {
+            if x.extension().is_some_and(|x| x == "regions") {
+                std::fs::create_dir_all(&x).unwrap();
+                std::fs::write(x.join("a.r"), "first").unwrap();
+            } else if x.extension().is_some_and(|x| x != BACKUPS && x != "build") {
+                std::fs::write(x, "first").unwrap();
+            }
+        }
+        back_up(&a, "one").unwrap();
+        assert!(backups(&a).is_empty(), "the same build");
+        back_up(&a, "two").unwrap();
+        back_up(&a, "two").unwrap();
+        assert_eq!(backups(&a).len(), 1);
+        // the world goes on: a region's file is replaced, never written into
+        std::fs::write(&a, "second").unwrap();
+        std::fs::write(dir.join("a.regions/b.tmp"), "second").unwrap();
+        std::fs::rename(dir.join("a.regions/b.tmp"), dir.join("a.regions/a.r")).unwrap();
+        // under another name its backups come along
+        let to = rename_world(a.to_str().unwrap(), "b").unwrap();
+        let b = Path::new(&to);
+        let back = bring_back(&to, &backups(b)[0].1).unwrap();
+        assert_eq!(back, dir.join("b backup.sav"));
+        assert_eq!(std::fs::read_to_string(&back).unwrap(), "first");
+        assert_eq!(std::fs::read_to_string(back.with_extension("regions").join("a.r")).unwrap(), "first");
+        assert_eq!(std::fs::read_to_string(b).unwrap(), "second", "the world as it is stays");
+        assert!(backups(&copy_world(&to).unwrap()).is_empty(), "a copy has none of its own");
+        for build in ["three", "four", "five"] {
+            back_up(b, build).unwrap();
+        }
+        let left: Vec<String> = backups(b).iter().map(|l| std::fs::read_to_string(&l.1).unwrap()).collect();
+        assert!(left.len() < 5 && left[..2] == ["second", "second"] && left.last().unwrap() == "first", "the last two and the day's first: {left:?}");
+        // its mark lost: no second backup for the same build, and nothing half made is one
+        std::fs::remove_file(format!("{to}.build")).unwrap();
+        std::fs::create_dir_all(b.with_extension(BACKUPS).join(HALF)).unwrap();
+        back_up(b, "five").unwrap();
+        assert_eq!(backups(b).len(), left.len());
+        back_up(&dir.join("never.sav"), "one").unwrap();
+        assert!(free(&dir.join("never.sav")), "a world never saved keeps no name");
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
     fn the_removing_row_is_not_under_the_click_that_asked() {
         for (w, h) in [(1920.0, 1080.0), (800.0, 600.0), (1280.0, 720.0)] {
-            let from = crate::hud::menu_boxes(w, h, &rows("a world"), &[])[REMOVE];
+            let from = crate::hud::menu_boxes(w, h, &rows("a world", &["just now".into(), "yesterday".into(), "2 days ago".into()]), &[])[REMOVE];
             let to = crate::hud::card_boxes(w, h, &crate::menu::remove_rows("a world", 1))[crate::menu::remove_row(1)];
             assert!(from[1] >= to[1] + to[3] || to[1] >= from[1] + from[3], "{w}x{h}: {from:?} {to:?}");
         }
