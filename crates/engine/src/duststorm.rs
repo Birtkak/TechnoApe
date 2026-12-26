@@ -52,6 +52,13 @@ fn start(seed: u64, window: f64, length: f64, warn: f64, k: u64) -> f64 {
     k as f64 * window + warn + u * (window - length - warn)
 }
 
+/// Seconds from time `t` until such a weather begins next.
+pub fn until(seed: u64, window: f64, length: f64, warn: f64, t: f64) -> f64 {
+    let k = (t.max(0.0) / window) as u64;
+    let s = start(seed, window, length, warn, k);
+    if s > t { s - t } else { start(seed, window, length, warn, k + 1) - t }
+}
+
 /// Where such a weather stands at time `t`, `rise` s of it its coming and as much its going.
 pub fn phase(seed: u64, window: f64, length: f64, rise: f64, warn: f64, t: f64) -> Storm {
     let k = (t.max(0.0) / window) as u64;
@@ -108,6 +115,11 @@ pub fn at(w: &World, b: usize, t: f64) -> Storm {
     row(w, b).map_or(Storm::Calm, |r| r.at(w.bodies[0].baked_seed().unwrap_or(0), t))
 }
 
+/// Seconds from time `t` until the next storm on world body `b`, if it has storms.
+pub fn next_in(w: &World, b: usize, t: f64) -> Option<f64> {
+    row(w, b).map(|r| until(w.bodies[0].baked_seed().unwrap_or(0) ^ 0x4455_5354, r.window(), r.length(), r.warn_s, t))
+}
+
 /// How thick the dust is on body `b` at time `t`, 0 to 1.
 pub fn thick(w: &World, b: usize, t: f64) -> f64 {
     if let Storm::On { thick, .. } = at(w, b, t) { thick } else { 0.0 }
@@ -158,6 +170,8 @@ mod tests {
                 assert!(matches!(r.at(seed, s + r.length() * 0.5), Storm::On { thick, .. } if thick == 1.0));
                 assert!(matches!(r.at(seed, s + 1.0), Storm::On { thick, .. } if thick < 0.01));
                 assert_eq!(r.at(seed, s + r.length() + 1.0), Storm::Calm);
+                let next = |t: f64| t + until(seed ^ 0x4455_5354, r.window(), r.length(), r.warn_s, t);
+                assert!((next(s - 5.0) - s).abs() < 1e-6 && (next(s + 5.0) - r.start(seed, k + 1)).abs() < 1e-6, "{seed} {k}");
             }
         }
         assert_ne!(r.start(1, 3), r.start(2, 3), "another world, another weather");
