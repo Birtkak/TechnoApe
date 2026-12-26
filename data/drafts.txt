@@ -16,6 +16,8 @@ data/sounds.toml#base.growl
 data/sounds.toml#base.scrape
 data/sounds.toml#furnace.clank
 data/models/leaf.toml
+data/models/leaf autumn.toml
+data/models/petal.toml
 data/effects.toml#fire
 data/effects.toml#flames
 data/effects.toml#embers
@@ -26,6 +28,10 @@ data/effects.toml#dust
 data/effects.toml#drip
 data/effects.toml#glint
 data/effects.toml#leaves
+data/effects.toml#leaves autumn
+data/effects.toml#petals
+data/effects.toml#spores
+data/effects.toml#firefly
 data/structures/oak.toml
 data/structures/bush.toml
 data/structures/boulder.toml
@@ -268,6 +274,8 @@ data/models/hare.png
 data/models/snake.png
 data/models/furnace.png
 data/models/leaf.png
+data/models/leaf autumn.png
+data/models/petal.png
 data/models/torch.toml
 data/models/torch.png
 data/models/copper nugget.toml
@@ -2415,5 +2423,7 @@ data/models/star iron pick.toml
 data/models/star iron pick.png
 data/models/star iron axe.toml
 data/models/star iron axe.png
+data/models/shredder.toml
+data/models/shredder.png
 data/models/copilot seat.toml
 data/models/copilot seat.png

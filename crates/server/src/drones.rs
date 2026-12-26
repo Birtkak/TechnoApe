@@ -28,6 +28,8 @@ pub(super) struct Drones {
     pub(super) docks: BTreeMap<PileKey, Craft>,
     /// The dock whose drone each console last flew.
     last: BTreeMap<PileKey, PileKey>,
+    /// The dock or pad of the drone each client had last, by its id.
+    pub(super) mine: BTreeMap<u32, PileKey>,
     /// The drones each client was last told are near it, by its id.
     told: BTreeMap<u32, Vec<drone::Seen>>,
 }
@@ -35,7 +37,7 @@ pub(super) struct Drones {
 /// A drone being flown, its pilot's side.
 #[derive(Clone, Copy)]
 pub(super) struct Flown {
-    /// None: looked through from the map over a relay satellite.
+    /// None: looked through from the map over a relay satellite, or by the radio of a ship on its way (`remote`).
     pub(super) console: Option<Block>,
     pub(super) dock: Block,
     pub(super) pos: DVec3,
@@ -120,7 +122,7 @@ impl Server {
 
     /// Client i looks from the map through the drone that is place `id` there: at a drone console with power, or from anywhere with a relay satellite over the
     /// drone's world; or is told why not.
-    fn look_through(&mut self, i: usize, id: u64) {
+    pub(super) fn look_through(&mut self, i: usize, id: u64) {
         if let Some(k) = self.avatars.keys().find(|k| Self::drone_id(k) == id).copied() {
             return self.go_through(i, k);
         }
@@ -134,15 +136,16 @@ impl Server {
         let Some((k, pilot)) = self.drones.docks.iter().find(|d| Self::drone_id(d.0) == id).map(|d| (*d.0, d.1.pilot)) else { return };
         let near = drone::consoles(&self.world, at);
         let lit = near.iter().find(|b| self.elec.share(key(**b)) >= WORKS).copied();
+        let radio = self.ship_radio(i);
         let why = if pilot.is_some_and(|p| p != me) {
             "Somebody else looks through it"
-        } else if self.at_controls(me).is_some() {
+        } else if !radio && self.at_controls(me).is_some() {
             "Leave the helm first"
         } else if self.rovers.list.iter().any(|r| r.seats[0] == Some(me)) {
             "Get out of the rover first"
         } else if self.drones.docks[&k].battery <= 0.0 {
             "Its battery is empty"
-        } else if lit.is_some() || self.relayed(k.0) {
+        } else if lit.is_some() || radio || self.relayed(k.0) {
             self.drop_avatar(i, None);
             return self.link_drone(i, lit, k);
         } else if near.is_empty() {
@@ -177,6 +180,11 @@ impl Server {
         if let Some(at) = at {
             self.drones.last.insert(key(at), k);
         }
+        self.drones.mine.insert(id, k);
+        // (its pilot's hands are off the ship meanwhile: it flies itself, `remote`)
+        if self.ships.iter().any(|s| s.pilot == Some(id)) {
+            self.clients[i].link.send(ToClient::Helm(None));
+        }
         let c = &mut self.clients[i];
         c.drone = Some(Flown { console: at, dock: unkey(k), pos, allow: 0.0, put: 0, health: c.vitals.health });
         c.link.send(ToClient::Drone(Told::Link(feed)));
@@ -190,12 +198,19 @@ impl Server {
         if let Some(d) = self.drones.docks.get_mut(&key(f.dock)) {
             d.pilot = None;
         }
+        // (a pilot's helm is theirs again at once: the next click is not one on the cockpit's blocks)
+        if let Some(k) = (0..self.ships.len()).find(|&k| self.steers(i, k)) {
+            self.show_helm(k);
+        }
     }
 
     /// What client i, a pilot, asks of its drone.
     pub(super) fn drone_order(&mut self, i: usize, o: Order) {
         if let Order::Look(id) = o {
             return self.look_through(i, id);
+        }
+        if o == Order::Call {
+            return self.call_drone(i);
         }
         if o == Order::Leave && self.clients[i].avatar.is_some() {
             return self.drop_avatar(i, None);
@@ -204,10 +219,10 @@ impl Server {
         let k = key(f.dock);
         match o {
             Order::Leave => self.drop_drone(i, None),
-            Order::Look(_) => {}
+            Order::Look(_) | Order::Call => {}
             Order::Next(on) => {
                 let id = self.clients[i].player.id;
-                let free: Vec<PileKey> = self.drones.docks.iter().filter(|(_, c)| c.pilot.is_none_or(|p| p == id)).map(|d| *d.0).filter(|d| f.console.is_some() || self.relayed(d.0)).collect();
+                let free: Vec<PileKey> = self.drones.docks.iter().filter(|(_, c)| c.pilot.is_none_or(|p| p == id)).map(|d| *d.0).filter(|d| f.console.is_some() || self.relayed(d.0) || self.on_trip(i).is_some()).collect();
                 let n = free.len();
                 if let Some(now) = free.iter().position(|d| *d == k).filter(|_| n > 1) {
                     self.link_drone(i, f.console, free[(now + if on { 1 } else { n - 1 }) % n]);
@@ -270,7 +285,7 @@ impl Server {
                 Some("")
             } else if c.vitals.health < f.health {
                 Some("You are being hurt: these are your own eyes")
-            } else if f.console.is_none() && !self.relayed(k.0) {
+            } else if f.console.is_none() && !self.relayed(k.0) && self.on_trip(i).is_none() {
                 Some("No relay satellite over it any more")
             } else if f.console.is_some_and(|b| !console(self.world.block(b)) || self.world.block_centre(b).distance(c.phys.pos) > items::BENCH_REACH) {
                 Some("Away from the drone console")

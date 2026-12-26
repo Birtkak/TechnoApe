@@ -109,6 +109,7 @@ impl App {
             self.sprint_fov = crate::play::sprint_fov(self.sprint_fov, self.sprinted && !self.flying, dt);
             // nothing moves before the server says where this player starts
             self.debt = if self.spawned { self.debt + dt.min(0.1) } else { 0.0 };
+            self.note_bumps();
             while self.debt >= phys::DT {
                 self.prev = self.me.pos;
                 inp.turn = std::mem::take(&mut self.turn) as f32;

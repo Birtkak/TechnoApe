@@ -201,6 +201,15 @@ shiver and pant need air on the body, a living ape and the head out of water (re
 is the ground's glow). Open: the breath shows the cold only where the felt temperature drops under 5 C (on Mars the
 felt temperature still read 13 C in a test run, a separate matter).
 
+### Players, animals and rovers bump into each other (ADR 0735, 2026-12-26)
+Asked for by the developer as one of the fixes (rovers, players and animals passed through one another); how it feels is Claude's pick. Players and animals part
+softly, at most 2 m/s, under a walk: nobody is held up by a friend in a doorway, and nobody is pushed off an edge of more than a block. A craft (`rover::KINDS`)
+is solid to them and to other craft. From 4 m/s on one that drives into somebody throws them at 0.7 of its speed (at most 9 m/s): a player is not hurt, an
+animal loses a point for every 3 m/s. Aboard a ship nobody bumps: its corridors are narrow and it moves. `engine::bump` holds the rule and `World::bumps` who is
+there; the server and the player's own client step it alike, what differs is a correction as any other. The driver's client stops its craft at another
+(`bump::halt`), the server one nobody drives. Neither the wire nor the save changes.
+Alternatives rejected: solid players (a friend blocks a tunnel); a hit that hurts friends (names are unprotected and lag would decide it).
+
 ### Knees, elbows and a run that leaves the ground; rounder apes [0253, 2026-11-27]
 The developer (2026-11-27): the figures should look better and their walk and run were too quick; chosen "knees and
 new shapes". A creature row may name `knees` (a part under each leg) and `elbows` (a part under each arm), none or
@@ -953,12 +962,12 @@ The developer chose "a small win every 20 to 30 minutes" (2026-12-26); which upg
 kinds, 37 steps (`data/boosts.toml`, `engine::boosts`): dig, walk, reach, pick-up, landing, hunger, breath, healing and how long
 tools last. A step opens with a main entry of the journal and is made once in the journal's Upgrades tab from up to four kinds of thing in the pack,
 a few minutes' worth (`cargo run -p engine --example pace -- upgrades`); no item, no slot, no recipe. It is the player's for good, a death included, kept by name
-(save part `boosts`). A strip under the goal card names the next one and what it takes. The drone worked through has none of them; `/start` gives those of the way there but the last three.
+(save part `boosts`). A line under the goal card names one only while it can be made from the pack. The drone worked through has none of them; `/start` gives those of the way there but the last three.
 - The server keeps and applies them; the client is told its own (`ToClient::Boosts`) and steps, digs and aims by the same numbers (`Input::haste` is set on both sides, as `jet` is).
 - What a player threw down itself comes back only from 1.5 m, however wide its pick-up (until the world is loaded again, which forgets whose it was).
 - Paid with whole things only (no oxygen tank breathed from), and a press names the step it buys, so a double click buys one.
 Rejected: a bigger pack (the worn packs are that) and an earlier grapple gun (it comes soon after steel as it is).
-Open: whether the strip is welcome on the HUD; how the numbers feel in play.
+Open: how the numbers feel in play.
 
 ## Guides
 
@@ -1301,7 +1310,7 @@ world the ship is at or another; home, a waypoint and a standing ship have the s
 
 - **The ship comes down on the nearest even ground**, looked for within 48 m of the click (`engine::site`): nobody can click a level square metre from
   orbit. The map looks as the server does and shows the place found as a disc as wide as the hull turned any way, green, amber on water, red with how
-  uneven it is. Where nothing is even it lands where it was told to. On a world whose ground is not in yet the look is done on arrival.
+  uneven it is. Where nothing is even, as for a ship some 14 m wide or more on a moon, it takes the least uneven place there (2026-12-26; before, where it was told to). On a world whose ground is not in yet the look is done on arrival.
 - **The flight is `ships::bound_at`** (bodies-and-orbits.md, "A ship lands on the place its pilot picked"); `server::sites` moves its place to the even
   ground once that land is in, before the hop turns there. The search counts its work, not its time, so it is the same on every server.
 - **The map says what it takes before the ship goes**: minutes, or "Too little fuel" with what is missing and no key, asked of the server with the same message

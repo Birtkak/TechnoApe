@@ -5,6 +5,7 @@
 //! Breath, hunger and the walk of who is awake go by the clock.
 use super::*;
 use crate::ships::{gaze, Airs, Ship};
+use engine::boost::{Boost, Shown, Shut};
 use engine::farm;
 use engine::notice::{Notice, Tone};
 use engine::rigid::Rigid;
@@ -19,6 +20,14 @@ pub(super) struct Trip {
     pub(super) pace: f64,
     /// How far it came on its crossing this tick, in the crossing's seconds.
     pub(super) step: f64,
+    /// Its engine boost, whether the key was let go since the crossing began (it is held on from a burn by hand), why it does nothing now, whether the engines
+    /// gave up this tick, and whether there was enough on this trip for the way back (it is told once
+    /// when there no longer is).
+    pub(super) boost: Boost,
+    free: bool,
+    pub(super) shut: Option<Shut>,
+    pub(super) burst: bool,
+    returns: bool,
     /// Of those aboard who are in the game, how many lie in a pod, and all.
     pub(super) pods: [u8; 2],
     /// Oxygen gone through the holes in its hull since its life support last ran, kg.
@@ -31,7 +40,7 @@ pub(super) struct Trip {
 
 impl Default for Trip {
     fn default() -> Trip {
-        Trip { pace: 1.0, step: 0.0, pods: [0, 0], leaked: 0.0, grown: 0.0, told: false }
+        Trip { pace: 1.0, step: 0.0, boost: Boost::default(), free: false, shut: None, burst: false, returns: false, pods: [0, 0], leaked: 0.0, grown: 0.0, told: false }
     }
 }
 
@@ -67,8 +76,64 @@ impl Server {
         self.dt * self.ships[k].trip.pace
     }
 
+    /// The engine boost of ship `s` a tick on, on its crossing `c` between two worlds; `ahead`: the change of speed the rest of the way and the landing take,
+    /// m/s; `back`: what the way back takes, kg, and whether that must stay in the tanks, for nothing fills them there. It lets go by itself while nobody is at the helm, or its pilot works through a drone.
+    pub(super) fn boost_ship(&self, s: &mut Ship, c: &ship::Crossing, ahead: f64, (back, keep): (f64, bool)) {
+        let pilot = s.pilot.and_then(|p| self.clients.iter().find(|c| c.player.id == p)).filter(|c| c.avatar.is_none() && c.drone.is_none());
+        let asks = pilot.is_some_and(|c| c.last.jump);
+        s.trip.free |= !asks;
+        let asks = asks && s.trip.free;
+        if !asks && s.trip.boost.over() {
+            s.trip.shut = None;
+            return;
+        }
+        let (left, ve) = (c.all - c.gone, s.craft.thrust / s.craft.flow.max(1e-9));
+        // (what is in the tanks once it has landed)
+        let mass = s.craft.dry + s.flight.fuel;
+        let lands = |mass: f64| mass * (-ahead / ve).exp() - s.craft.dry;
+        let spare = lands(mass) - if keep { back } else { 0.0 };
+        let t = &mut s.trip;
+        t.shut = if t.boost.rest > 0.0 {
+            Some(Shut::Rests)
+        } else if s.hurts.slow() < 1.0 {
+            Some(Shut::Leaks)
+        } else if !Boost::may(left) {
+            Some(Shut::Near)
+        } else if spare <= 0.0 {
+            Some(Shut::Dry)
+        } else {
+            None
+        };
+        let holds = asks && t.shut.is_none() && t.pace == 1.0 && self.world.loaded(c.to as usize);
+        let thrust = s.craft.thrust / ((s.craft.dry + s.craft.tank) * 9.81);
+        t.burst = t.boost.step(self.dt, holds, thrust);
+        t.boost.brake(left);
+        let burnt = (mass * (1.0 - (-VOYAGE.boost.spend * t.boost.flow * self.dt / ve).exp())).min(spare.max(0.0));
+        s.flight.fuel -= burnt;
+        // (told once a trip, as it happens: what is left was enough to come back on, and is no longer)
+        t.returns |= back > 0.0 && lands(mass) >= back;
+        if t.returns && !keep && lands(mass - burnt) < back {
+            t.returns = false;
+            if let Some(p) = pilot {
+                p.link.send(card(Tone::Care, "No fuel left for the way back", "Let go, or fill up there"));
+            }
+        }
+    }
+
+    /// What the pilot of ship `s` is shown of its boost, wherever there may be one: not on the way to a station or down, nor to a world not made yet.
+    pub(super) fn boosts(&self, s: &Ship) -> Option<Shown> {
+        let b = &s.trip.boost;
+        s.cross.filter(|c| c.from != c.to && (!b.over() || s.trip.shut.is_some() || Boost::may(c.all - c.gone) && self.world.loaded(c.to as usize)))?;
+        Some(Shown { heat: b.heat as f32, red: b.red() as f32, pace: b.pace as f32, shut: s.trip.shut })
+    }
+
+    /// The real seconds ship `s` still has to go on crossing `c`, as fast as it goes now.
+    pub(super) fn left_s(&self, s: &Ship, c: &ship::Crossing) -> f64 {
+        s.trip.boost.takes(c.all - c.gone) / s.hurts.slow()
+    }
+
     /// The way ship `s` is on between two worlds: its own, or that of the ship it stands on.
-    fn crossing(&self, s: &Ship) -> Option<ship::Crossing> {
+    pub(super) fn crossing(&self, s: &Ship) -> Option<ship::Crossing> {
         let on = s.aboard.and_then(|a| self.ships.iter().find(|h| h.body == a.host)).unwrap_or(s);
         on.cross.filter(|c| c.from != c.to)
     }
@@ -204,6 +269,7 @@ impl Server {
         let Some(c) = s.cross.filter(|c| c.from != c.to) else {
             for s in self.ships.iter_mut().filter(|s| s.body == id || s.aboard.is_some_and(|a| a.host == id)) {
                 (s.trip.pace, s.trip.pods, s.trip.told) = (1.0, [0, 0], false);
+                (s.trip.boost, s.trip.free, s.trip.shut, s.trip.returns) = Default::default();
             }
             return;
         };

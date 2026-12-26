@@ -460,6 +460,12 @@ kind = "use"
 watts = 10.0
 does = "carry"
 
+# The shredder ([draft]): 500 W (taste default), its drums always turning.
+[[machine]]
+block = "shredder"
+kind = "use"
+watts = 500.0
+
 # The fast conveyor: 4 m/s on its full share.
 [[machine]]
 block = "fast conveyor"

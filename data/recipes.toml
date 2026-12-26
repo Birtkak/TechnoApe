@@ -1956,6 +1956,13 @@ grid = ["IFI", " C "]
 key = { I = "iron plate", F = "steel plate", C = "conveyor" }
 out = ["sorter", 1]
 
+# The shredder ([draft]): a crusher with a motor of its own in steel.
+[[recipe]]
+name = "shredder"
+grid = ["P P", "PCP", "PMP"]
+key = { P = "steel plate", C = "crusher", M = "electric motor" }
+out = ["shredder", 1]
+
 [[recipe]]
 name = "conveyor"
 grid = ["PLP", "WSW"]

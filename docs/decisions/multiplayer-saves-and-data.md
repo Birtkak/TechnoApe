@@ -144,6 +144,22 @@ for a server that sends no `Looks`).
 - Taste defaults, the developer's to change: all of the above numbers, no battery, no harm, one pilot a drone, no delay in the signal.
 - **Tests that hold it:** `server` `tests::avatars` (all), `avatar::tests::it_stays_where_the_robots_reach`.
 
+### Factories are run from the helm of a ship on its way (ADR 0737, 2026-12-26)
+- The developer: "we still don't really have anything to do during spaceflights until you've got a whole arkship"; of six ideas they chose
+  three, this one with preparing the landing and boosting the engines. For every ship, the smallest too.
+- **Between two worlds a ship's own radio reaches every base** (`server::remote`): anybody aboard (at the helm, or out of their chair) takes a player drone or a camera drone
+  with no console and no relay satellite. On the ground, in an orbit and up to a station the old rules hold, so the satellite keeps its use.
+- **The place button at the helm** asks the server for a drone (`drone::Order::Call`): the last one used, else a player drone before a
+  camera drone, of the world left before others. The flight panel names it only when a drone waits; the map's Land view picks any other.
+- **The pilot is brought back in time**: a card 60 s before the end of the crossing, back in the seat at 20 s, and nobody goes with 40 s or less
+  left; at once when a new hole or fault comes that no robot aboard mends (what was broken as they left does not call). The ship flies itself
+  meanwhile. Player drone: the seat is empty, and taken again on return. Camera drone: the pilot stays in it.
+- **Blueprints are laid out through a camera drone** (`blueprint.rs`, `works_at`): copy, cut, ghosts, upgrades, for the robots at the base to
+  build. It has no hands: no ghost is filled from the pilot's pack and no settings are copied. So the trip is building time from the
+  Electric Age's dock on, before Venus gives the bismuth for a player drone.
+- Taste defaults, the developer's to change: the times above, the order of the drones, every world in reach. Nothing in the save, no change to the ground; the wire has one more `Order`.
+- **Tests that hold it:** `server` `tests::remote` (all), `ways::tests::the_strip_warns_only_when_it_matters`.
+
 ### A body with something running on it is loaded from the server's start [0571, 2026-12-22]
 - Machines run on every loaded body, near a player or not, but a body past Luna was a stub after a start until somebody went there: a
   factory on Mars stood still from each restart to the next visit. Now a save's edits are read once at the load

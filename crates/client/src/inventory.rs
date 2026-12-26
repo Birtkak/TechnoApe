@@ -21,9 +21,9 @@ const SIDE_GAP: f32 = 12.0;
 const SIDE_ROW: f32 = 32.0;
 const SIDE_STEP: f32 = 36.0;
 const SIDE_ICON: f32 = 26.0;
-/// How many things `now` holds that `was` did not, item by item: what was picked up between the two. One thing
+/// The things `now` holds that `was` did not and how many, item by item: what was picked up between the two. One thing
 /// turned into another where it lay (a worn out pick's stick, an empty tank) is not.
-pub(crate) fn gained(was: &[Option<Stack>], now: &[Option<Stack>]) -> u32 {
+pub(crate) fn gains(was: &[Option<Stack>], now: &[Option<Stack>]) -> std::collections::BTreeMap<u16, u32> {
     let mut n: std::collections::BTreeMap<u16, i64> = Default::default();
     now.iter().flatten().for_each(|s| *n.entry(s.item).or_default() += s.n as i64);
     was.iter().flatten().for_each(|s| *n.entry(s.item).or_default() -= s.n as i64);
@@ -34,7 +34,7 @@ pub(crate) fn gained(was: &[Option<Stack>], now: &[Option<Stack>]) -> u32 {
             }
         }
     }
-    n.values().filter(|v| **v > 0).sum::<i64>() as u32
+    n.into_iter().filter(|v| v.1 > 0).map(|(i, n)| (i, n as u32)).collect()
 }
 
 /// The items one may have of block `m`, the likest first: what it was built of, itself, what it drops.
@@ -189,6 +189,7 @@ pub(crate) fn pickup_sound(n: u32) -> &'static str {
 
 #[test]
 fn a_gain_is_heard_by_its_size_and_a_move_is_not() {
+    let gained = |was: &[Option<Stack>], now: &[Option<Stack>]| gains(was, now).values().sum::<u32>();
     let st = |n: &str, k| Some(Stack::new(ITEMS.named(n).unwrap(), k));
     assert_eq!(gained(&[st("stick", 3), None], &[None, st("stick", 3)]), 0, "moved, not gained");
     assert_eq!(gained(&[st("stick", 3), st("flint", 2)], &[st("stick", 5), st("flint", 1)]), 2, "a flint less hides no stick more");
@@ -2935,6 +2936,7 @@ impl App {
             // the output: one made, with shift as many as the cells hold (the server makes them and sends the slots)
             if inside(l.out, p) && self.furnace.is_none() {
                 if let Some(r) = RECIPES.matched(&self.inv, self.bench.is_some()).filter(|_| self.lifted.is_none()) {
+                    self.window_moved = true;
                     self.link.send(ToServer::Craft { recipe: r.name.clone(), n: if shift { u16::MAX } else { 1 } });
                     self.audio.play("ui.tick", None, 1.0, 1.0, false);
                 }
@@ -4144,6 +4146,7 @@ impl App {
             }
             9 if c.ed.shape.count() > 0 => {
                 let shape = c.ed.shape;
+                self.window_moved = true;
                 self.link.send(ToServer::Cut { shape });
             }
             _ => return true,

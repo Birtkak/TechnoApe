@@ -233,6 +233,10 @@ const EASE: f64 = 0.7;
 pub const CD: f64 = 0.8;
 /// The share of its spare thrust the landing computer counts on, so it starts to brake early.
 const SURE: f64 = 0.7;
+/// The share of the speed it could still brake from that the computer lands at.
+const BRAKES: f64 = 0.9;
+/// It touches at no more than this, m/s.
+const TOUCHES: f64 = 4.0;
 
 /// A ship as flown: what its blocks weigh empty, push and hold.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -320,21 +324,40 @@ pub fn reach(c: &Craft, fuel: f64) -> f64 {
     if c.flow > 0.0 && c.dry > 0.0 { c.thrust / c.flow * ((c.dry + fuel) / c.dry).ln_same() } else { 0.0 }
 }
 
-/// What climbing to `CLEAR` from the ground of a body of pull `g` takes a ship of `c` weighing `mass` under the computer, or (`down`) landing
-/// from there, m/s: the speed it climbs at, its weight held up meanwhile (longer coming down: it feels its way over the last 600 m), and
-/// the drag in air of density `rho`.
-pub fn well(c: &Craft, mass: f64, g: f64, rho: f64, down: bool) -> f64 {
+/// What climbing to `CLEAR` from the ground of a body of pull `g` takes a ship of `c` weighing `mass` under the computer, m/s: the speed it climbs
+/// at, its weight held up meanwhile, and the drag in air of density `rho`.
+pub fn well(c: &Craft, mass: f64, g: f64, rho: f64) -> f64 {
     let v = climbs(c, mass, g, rho);
-    v + (g + 0.4 * rho * CD * c.area * v * v / mass) * (CLEAR / v + if down { 24.0 } else { 8.0 })
+    v + (g + 0.4 * rho * CD * c.area * v * v / mass) * (CLEAR / v + 8.0)
 }
 
-/// What landing from `up` m over the ground of a body of pull `g`, no higher than `CLEAR`, takes a ship of `c` weighing `mass`, m/s: `well` for
-/// one that is part of the way down (less high it falls less fast, and has less of the last 600 m before it). In air of density `rho` too thick
-/// to climb fast in, that air holds it up until it brakes.
-pub fn sink(c: &Craft, mass: f64, g: f64, rho: f64, up: f64) -> f64 {
-    let most = climbs(c, mass, g, rho);
-    let v = most.min((2.0 * g * up).sqrt()).max(1.0);
-    v + g * (if most < FASTEST { 0.0 } else { up / v } + 24.0 * (up / 600.0).min(1.0))
+/// What landing by itself from `up` m over the ground of a body `r` m in radius that pulls `g` there, in air of density `rho` at the ground, takes a ship
+/// of `c` weighing `mass`, m/s: flown here as `Flight::step` lands it, in steps of a quarter of a second (some 10 us from `CLEAR`), its propellant
+/// burnt as it goes; what it takes over what it has is reckoned at its weight empty.
+pub fn sink(c: &Craft, mass: f64, (g, r): (f64, f64), rho: f64, up: f64) -> f64 {
+    const DT: f64 = 0.25;
+    let (mut f, mut h, mut dv) = (Flight { fuel: mass - c.dry, ..Default::default() }, up, 0.0);
+    for _ in 0..2400 {
+        if h <= 0.0 {
+            break;
+        }
+        let k = r / (r + h);
+        let a = Around { g: DVec3::Z * (-g * k * k), up: DVec3::Z, high: 0.0, ground: h, rho: rho * crate::world::air_left(h), wind: DVec3::ZERO, round: false, rot: DQuat::IDENTITY };
+        // (never quite dry, so its engines go on)
+        f.fuel = f.fuel.max(1.0);
+        let mass = c.dry + f.fuel;
+        f.step(c, &a, None, DT);
+        h += f.v.z * DT;
+        dv += f.burn * c.thrust / mass * DT;
+    }
+    // (what it could not brake: one too weak for this ground lands on no propellant at all)
+    dv + (-f.v.z - TOUCHES).max(0.0)
+}
+
+/// How fast a ship that lands by itself pushes itself down before it lets itself fall, m/s: more where the pull is weak, for there falling takes minutes,
+/// and never faster than about what air that slows it to `most` lets it fall.
+fn shove(g: f64, most: f64) -> f64 {
+    (75.0 - 10.0 * g).min(0.8 * most).max(0.0)
 }
 
 /// The fastest the computer climbs a ship of `c` weighing `mass` in air of density `rho`, m/s: in thick air (Venus's) only as fast as costs
@@ -604,6 +627,8 @@ impl Flight {
             let push = way * most.min(HARD + pull) * share.clamp(0.0, 1.0);
             return self.pushed(c, a, push, mass, dt);
         }
+        // (nobody's hand on it: the computer lands it)
+        let alone = stick.is_none();
         let (spare, late) = (self.spare(c, a), self.late(c, a, 0.0));
         // (held beside something, it still comes no faster to the ground than a landing does)
         let hold = stick.and_then(|s| s.hold).filter(|_| !late).map(|v| if a.high < LOW { v + a.up * (-(1.0 + a.ground.max(0.0) * 0.25) - v.dot(a.up)).max(0.0) } else { v });
@@ -616,6 +641,13 @@ impl Flight {
             let across = (f * s.fwd + f.cross(a.up) * s.right).clamp_length_max(1.0) * fast;
             // (down slower the nearer the ground: a landing touches at under 2 m/s)
             let rise = if s.rise < 0.0 { s.rise * (1.0 + a.ground.max(0.0) * 0.25).min(fast) } else { s.rise * fast.min(climbs(c, mass, pull, a.rho)) };
+            // (landing by itself it lets itself fall, and brakes as late as is sure: holding its weight up all the way down is what empties tanks)
+            let rise = if alone && spare > 0.0 {
+                let room = |m: f64| (2.0 * spare * (a.ground - m).max(0.0)).sqrt();
+                -(1.0 + a.ground.max(0.0) * 0.3).min(BRAKES * room(0.0)).max(BRAKES * room(20.0)).min(FASTEST)
+            } else {
+                rise
+            };
             let rise = if late { rise.max(-(2.0 * spare * a.ground.max(0.0)).sqrt() * 0.9) } else { rise };
             (across + a.up * rise - self.v) / EASE - a.g
         } else {
@@ -628,11 +660,13 @@ impl Flight {
         };
         // what holds it up first, the rest with what is left
         let most = most.min(HARD + pull);
-        let lift = a.up * want.dot(a.up).clamp(-most, most);
+        // (and falling as fast as `shove` it no longer pushes itself down)
+        let falls = alone && -self.v.dot(a.up) >= shove(pull, climbs(c, mass, pull, a.rho));
+        let lift = a.up * want.dot(a.up).clamp(if falls { 0.0 } else { -most }, most);
         // forward its engines push with all that is left; to brake and to slide it leans, and its side thrusters push. The computer flying alone,
         // or shedding much speed, turns it so its engines do that too
         let left = (most * most - lift.length_squared()).max(0.0).sqrt();
-        let mut across = want - lift;
+        let mut across = if falls { want - a.up * want.dot(a.up) } else { want - lift };
         if stick.is_some() && !late {
             let look = stick.filter(|s| s.fwd > 0.0).map_or(DVec3::ZERO, |s| (s.look - a.up * s.look.dot(a.up)).normalize_or_zero());
             let ahead = look * across.dot(look).clamp(0.0, left * c.trim.even);
@@ -915,6 +949,8 @@ pub struct Helm {
     pub way: [f32; 3],
     /// The way its cockpit looks, in its own cells.
     pub nose: [f64; 3],
+    /// Its engine boost between two worlds, while there is any or its pilot asks for it.
+    pub boost: Option<crate::boost::Shown>,
 }
 
 /// What match speed keeps a ship still beside: it stands still over the ground, or goes as the station or another ship goes.
@@ -1016,6 +1052,37 @@ mod tests {
         let (v, h) = fall(20e3);
         assert!(v < 25.0, "{v} m/s at {h} m");
         assert!(fall(0.0).0 > 300.0);
+    }
+
+    /// Landing by itself from any height, on worlds that pull as Terra, Mars, Luna and a rock do, heavy on weak engines or light on strong ones, it touches
+    /// softly, and takes no more than `sink` says and not much less.
+    #[test]
+    fn it_lands_softly_on_what_a_landing_is_reckoned_to_take() {
+        let (mut least, mut most) = (f64::MAX, 0.0f64);
+        for (g, r, rho) in [(19.6_f64, 8470.0_f64, 1.2_f64), (7.4, 4500.0, 0.02), (3.6, 2290.0, 0.0), (17.7, 8000.0, 65.0), (0.5, 500.0, 0.0)] {
+            for lifts in [0.9, 1.01, 1.05, 1.15, 1.5, 2.5, 6.0, 12.0] {
+                for up in [150.0, 600.0, 3000.0] {
+                    let mass = 48e3;
+                    let c = Craft { dry: 24e3, tank: 24e3, thrust: lifts * g * mass, flow: lifts * g * mass / 2770.0, ..craft() };
+                    let (mut f, mut h, mut t) = (Flight { fuel: 24e3, ..Default::default() }, up, 0.0);
+                    while h > 0.0 && t < 600.0 {
+                        let pull = g * (r / (r + h)).powi(2);
+                        f.step(&c, &Around { g: DVec3::Z * -pull, high: 0.0, ground: h, rho: rho * crate::world::air_left(h), ..low(h) }, None, 0.05);
+                        h += f.v.z * 0.05;
+                        t += 0.05;
+                    }
+                    let of = 2770.0 * (mass / (c.dry + f.fuel)).ln() / sink(&c, mass, (g, r), rho, up);
+                    // (one that weighs more than its engines lift comes down softly only from so high that it burns itself light enough)
+                    if lifts < 1.0 && f.v.z < -TOUCHES {
+                        continue;
+                    }
+                    assert!(h <= 0.0 && f.v.z > -TOUCHES, "pull {g}, lifts {lifts}, from {up} m: {:.1} m/s at {h:.0} m after {t:.0} s", f.v.z);
+                    (least, most) = (least.min(of), most.max(of));
+                }
+            }
+        }
+        println!("a landing takes {least:.2} to {most:.2} of what is reckoned");
+        assert!(least > 0.85 && most < 1.05, "{least:.2} to {most:.2}");
     }
 
     /// The sideways speed the helm asks for is what keeps it up, and a little less is not, level, climbing or sinking.

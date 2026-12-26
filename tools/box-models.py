@@ -859,6 +859,41 @@ def loader(k):
     lamp(k, 5, 15, 8.4, "glaze green rich", 4)
 
 
+def shredder(k):
+    k.box((1, 0, 1), (30, 4, 30), DARK, 2, side=lambda f: f.stripes(0, 0, f.w, f.h))
+    k.box((3, 4, 3), (26, 12, 26), STEEL, 2, 0.05, every=frame(STEEL, 3), side=lambda f: f.louvres(7, 4, 12, 5, DARK, 2))
+    # the hopper, open at the top: four walls, two toothed drums between them
+    for at, size in (((1, 16, 1), (30, 14, 3)), ((1, 16, 28), (30, 14, 3)), ((1, 16, 4), (3, 14, 24)), ((28, 16, 4), (3, 14, 24))):
+        k.box(at, size, "yellow petal rich", 3, 0.06, side=lambda f: f.stripes(0, 0, f.w, 3))
+    k.box((4, 16, 4), (24, 1, 24), DARK, 0)
+    lamp(k, 5, 11, 2.4, "glaze green rich", 5)
+    for n, x in enumerate((10.5, 21.5)):
+        k.part = f"drum {n + 1}"
+        k.hinge[k.part] = (x, 22, 16)
+        k.drum((x, 22, 4), (24, 7), "z", DARK, 3, 4)
+        for q in range(4):
+            a = math.radians(90 * q + 45 * n)
+            for m in range(3):
+                k.box((x + 4 * math.cos(a) - 1.5, 22 + 4 * math.sin(a) - 1.5, 5 + 8 * m + 4 * n), (3, 3, 3), "alumina rich", 4)
+    k.part = "body"
+    turns = ",\n  ".join(f'{{ part = "drum {n}", t = {t * 0.5}, turn = [0, 0, {way * 90 * t}] }}' for n, way in ((1, -1), (2, 1)) for t in range(5))
+    k.tail = f"""
+# working: its drums turn into each other while it has power by wire (the server's `ToClient::Turning`)
+[[clip]]
+name = "turn"
+length = 2.0
+loop = true
+key = [
+  {turns},
+]
+
+[[state]]
+name = "working"
+clip = "turn"
+sound = "crusher.grind"
+"""
+
+
 def airwheel(k):
     # (its pilot looks to +z, as a cockpit's)
     wood, brass = "oak wood rich", "bronze rich"
@@ -2088,6 +2123,7 @@ MODELS = {
     "side thruster": ("a small bell lying on its side on a steel plate, four copper feed pipes", thruster),
     "fuel tank": ("a white drum in steel rims with a level glass and a valve; tanks side by side draw as one, rounded at its corners", tank),
     "fuel loader": ("a steel cabinet on a hazard plinth, a hose on its reel, two canisters in their cradle", loader),
+    "shredder": ("a yellow hopper on a steel body, two toothed drums in its mouth that turn into each other", shredder),
     "enriched uranium": ("a dark button, green on top", button),
     "fuel pellet": ("four black pellets", pellets),
     "uranium rod": ("three steel tubes in brass spacers", rod(False)),
