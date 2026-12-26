@@ -865,6 +865,7 @@ Moved out of CLAUDE.md (principle 15) so a feature's keys do not touch the file 
   age walks through it. Check: `cargo test -p server rocket_parts`, `cargo test -p engine recipes::`.
 - Big power ([draft]; `docs/plans/electric-to-space.md`): the `diesel generator` (40 kW), the `steam plant interface` with 35 `plant casing` (4 deep, 3 wide,
   3 high: 250 kW) and the `uranium reactor interface` with 99 `reactor casing` (5 x 5 x 4: 1.5 MW) start by themselves when their network asks and burn by what it asks.
+  Diesel and coal burn only where the air holds oxygen, so on Terra or in a sealed room of air; elsewhere they keep their fuel and say so. Reactors and isotopes need none.
   The reactor burns `uranium rod`s, wants a cooling loop and radiates from its front. `busway` carries 300 kW, a `grid transformer` with steel power poles 2 MW, a
   `battery rack` holds 17 kWh, a `radioisotope generator` gives 500 W for ever. `/give diesel_generator`, `/give steam_plant_interface`, `/give plant_casing 35`,
   `/give uranium_reactor_interface`, `/give reactor_casing 99`, `/give uranium_rod`. Check: `cargo test -p server bigpower`.

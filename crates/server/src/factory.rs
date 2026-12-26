@@ -483,13 +483,17 @@ impl Server {
 
     /// What the fire at `b`, with its work in it, lacks to burn; None: it does, or is hot still and lights by itself.
     fn unlit(&self, b: Block, def: &engine::recipes::FurnaceDef, f: &Furnace) -> Option<(Why, u16)> {
-        let airless = || def.breathes(&RECIPES) && crate::fire::furnace_breath(&self.world, &self.world.ground(), &self.gas, b) < engine::fire::MIN_O2;
         match () {
             _ if f.burning() => None,
             _ if f.slots[FUEL].is_none() => Some((Why::NoFuel, 0)),
-            _ if airless() => Some((Why::NoAir, 0)),
+            _ if self.airless(b, def) => Some((Why::NoAir, 0)),
             _ => (!f.lit()).then_some((Why::NotLit, 0)),
         }
+    }
+
+    /// Whether the air at `b` holds too little oxygen for the fire of a `def` there.
+    fn airless(&self, b: Block, def: &engine::recipes::FurnaceDef) -> bool {
+        def.breathes(&RECIPES) && crate::fire::furnace_breath(&self.world, &self.world.ground(), &self.gas, b) < engine::fire::MIN_O2
     }
 
     /// How the machine at `b` does; None for a block that is none, or one with nothing asked of it.
@@ -569,6 +573,7 @@ impl Server {
             }
             let fuelled = if def.generates { f.burning() || f.slots[FUEL].is_some() } else { f.wants(def, &RECIPES).is_some() };
             return Some(match () {
+                _ if def.generates && fuelled && !f.burning() && self.airless(b, def) => Waits(Why::NoAir, 0),
                 _ if fuelled && speed < 0.5 => Waits(Why::Hot, 0),
                 _ if fuelled => Works,
                 _ => f.full(def, &RECIPES).map_or(Waits(Why::NoFuel, 0), |i| Waits(Why::Full, i)),
@@ -577,7 +582,7 @@ impl Server {
         let fired = !def.driven && !def.powered;
         // (a steel boiler's work is its steam: lit, with water in its inlets)
         if fired && engine::boiler::formed(def.block) {
-            return Some(if f.burning() && self.boiler_dry(k) { Waits(Why::NoWater, 0) } else if f.burning() { Works } else if f.slots[FUEL].is_some() { Waits(Why::NotLit, 0) } else { Waits(Why::NoFuel, 0) });
+            return Some(if f.burning() && self.boiler_dry(k) { Waits(Why::NoWater, 0) } else if f.burning() { Works } else if f.slots[FUEL].is_some() { Waits(if self.airless(b, def) { Why::NoAir } else { Why::NotLit }, 0) } else { Waits(Why::NoFuel, 0) });
         }
         let Some(w) = f.wants(def, &RECIPES) else {
             if let Some(i) = f.full(def, &RECIPES) {
