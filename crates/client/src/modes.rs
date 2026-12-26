@@ -290,7 +290,8 @@ mod tests {
         assert_eq!(flown(&helm()), Some(Craft::Ship { beside: false, high: false }));
         assert_eq!(flown(&Helm { high: 2000.0, beside: Some(engine::ship::Beside::Ground), ..helm() }), Some(Craft::Ship { beside: true, high: true }));
         assert_eq!(flown(&Helm { steer: Some(Default::default()), ..helm() }), Some(Craft::ShipByHand));
-        assert_eq!(flown(&Helm { mate: true, steer: Some(Default::default()), ..helm() }), Some(Craft::Copilot));
+        assert_eq!(flown(&Helm { mate: true, steer: Some(Default::default()), ..helm() }), Some(Craft::Copilot { up: true }));
+        assert_eq!(flown(&Helm { mate: true, pad: engine::ship::Pad::Stands, ..helm() }), Some(Craft::Copilot { up: false }), "its picture stands there anyway");
         let bag = engine::airship::Reading { full: 80, hydrogen: false, left: Some(600.0), leaks: false, props: 2, turned: 2, ground: 0.0 };
         assert_eq!(flown(&Helm { bag: Some(bag), landing: true, ..helm() }), Some(Craft::Airship { turns: true }));
         assert_eq!(flown(&Helm { bag: Some(engine::airship::Reading { turned: 0, ..bag }), ..helm() }), Some(Craft::Airship { turns: false }));
@@ -303,7 +304,7 @@ mod tests {
     #[test]
     fn a_pilots_keys_run_over_nothing() {
         for (.., w, h) in crate::ui_fit::ui_sizes() {
-            for ship in [Craft::ShipByHand, Craft::Ship { beside: false, high: false }, Craft::Airship { turns: true }, Craft::Copilot, Craft::Rover, Craft::Diver, Craft::Camera, Craft::Drone, Craft::Telescope, Craft::Spectator { creative: true }] {
+            for ship in [Craft::ShipByHand, Craft::Ship { beside: false, high: false }, Craft::Airship { turns: true }, Craft::Copilot { up: true }, Craft::Copilot { up: false }, Craft::Rover, Craft::Diver, Craft::Camera, Craft::Drone, Craft::Telescope, Craft::Spectator { creative: true }] {
                 let rows = named(&On { craft: Some(ship), hammer: None, warp: 100, ahead: false, low: false }, &Settings::default());
                 let (wide, tall) = size(&rows);
                 let (x, y) = place((wide, tall), (w, h), (0.0, 0.0), false);
