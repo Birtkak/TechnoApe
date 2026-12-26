@@ -736,4 +736,4 @@ States: `in force`; `amended by NNNN` (the topic document states the current for
 | 0726 | A robot station says what its builder robots lack for what is laid out | [player-and-feel.md](player-and-feel.md) - Robots say what they lack | in force |
 | 0727 | The Factory view puts first what holds other machines up, and says how many wait on it | [player-and-feel.md](player-and-feel.md) - What to mend first stands on top | in force |
 | 0728 | The craft's picture on the ground is its own blocks and models, cut open, its parts framed and named; airships have it too | [bodies-and-orbits.md](bodies-and-orbits.md) - The craft's picture is its own blocks, cut open | in force |
-| [draft] | Small upgrades for the ape's own body: nine kinds in 38 steps, made once in the journal's Upgrades tab, kept for good | [player-and-feel.md](player-and-feel.md) - Small upgrades for the ape's own body | in force |
+| [draft] | Small upgrades for the ape's own body: nine kinds in 37 steps, made once in the journal's Upgrades tab, kept for good | [player-and-feel.md](player-and-feel.md) - Small upgrades for the ape's own body | in force |

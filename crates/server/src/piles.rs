@@ -494,7 +494,12 @@ impl Server {
         let had = recipe == "circuit" && self.circuit_known();
         let c = &mut self.clients[i];
         let Some(r) = engine::recipes::RECIPES.matched(&c.slots, three).filter(|r| r.name == recipe && c.vitals.dead.is_none()) else { return };
-        let (made, used, left) = engine::recipes::make(&mut c.slots, r, n as u32);
+        let (own, uses) = (c.own(), &mut c.uses);
+        let mut wears = || {
+            *uses = uses.wrapping_add(1);
+            !own.spares(*uses)
+        };
+        let (made, used, left) = engine::recipes::make_sparing(&mut c.slots, r, n as u32, &mut wears);
         for &m in &used {
             *self.item_made.entry(m).or_default() -= 1;
         }
@@ -1048,7 +1053,7 @@ impl Server {
                 }
             }
             let mid = world.block_at(feet + phys::up(world, feet) * 0.5);
-            let r = wide.ceil() as i32 - 1;
+            let r = (wide + 0.5) as i32;
             for (dz, dy, dx) in (-r..=r).flat_map(|z| (-r..=r).flat_map(move |y| (-r..=r).map(move |x| (z, y, x)))) {
                 let b = Block { pos: mid.pos + glam::IVec3::new(dx, dy, dz), ..mid };
                 let Some(p) = piles.get_mut(&key(b)) else { continue };

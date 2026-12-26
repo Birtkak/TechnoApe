@@ -16,6 +16,7 @@ const PAD: f32 = 12.0;
 const DIM: [f32; 4] = [0.76, 0.81, 0.88, 1.0];
 const WHITE: [f32; 4] = [0.97, 0.98, 0.99, 1.0];
 const HINT: &str = "Yours for good, made from what is in your pack";
+const HINT_OFF: &str = "Only as yourself: not through a drone, and not as a spectator";
 const HINT_MAKE: &str = "Click: make this upgrade";
 
 fn wide(s: &str) -> f32 {
@@ -51,7 +52,7 @@ fn button(r: [f32; 4]) -> [f32; 4] {
 fn cost(p: &mut hud::Paint, step: &Step, held: &[Slot], (x, y): (f32, f32), look: &mut dyn FnMut(&mut hud::Paint, u16, f32, f32, f32)) {
     for ((r, item), (_, n)) in cost_at(step, held, (x, y)).into_iter().zip(&step.cost) {
         look(p, item, r[0], r[1], 24.0);
-        let have = engine::items::count(held, item);
+        let have = engine::boosts::held(held, item);
         p.text_px(r[0] + 28.0, r[1] + 4.0, &format!("{have}/{n}"), if have >= *n as u32 { DONE } else { [1.0; 4] }, TEXT);
     }
 }
@@ -61,7 +62,7 @@ fn cost_at(step: &Step, held: &[Slot], (mut x, y): (f32, f32)) -> Vec<([f32; 4],
         .iter()
         .map(|&(item, n)| {
             let r = [x, y, 24.0, 24.0];
-            x += 28.0 + wide(&format!("{}/{n}", engine::items::count(held, item))) + 14.0;
+            x += 28.0 + wide(&format!("{}/{n}", engine::boosts::held(held, item))) + 14.0;
             (r, item)
         })
         .collect()
@@ -73,8 +74,8 @@ pub(crate) fn targets(b: &Book, l: &Layout) -> Vec<([f32; 4], Target)> {
 }
 
 /// The tab: a card an upgrade with what it does now, its steps, what the next does and takes, and the button that makes it. A step whose page of
-/// the journal is not done says which. `free`: in creative.
-fn draw(b: &Book, l: &Layout, p: &mut hud::Paint, held: &[Slot], free: bool, pointer: (f32, f32), look: &mut dyn FnMut(&mut hud::Paint, u16, f32, f32, f32)) {
+/// the journal is not done says which. `free`: in creative; `may`: `App::may_boost`.
+fn draw(b: &Book, l: &Layout, p: &mut hud::Paint, held: &[Slot], (free, may): (bool, bool), pointer: (f32, f32), look: &mut dyn FnMut(&mut hud::Paint, u16, f32, f32, f32)) {
     let own = b.boosts.unwrap_or_default();
     let mut name = String::new();
     let mut over = false;
@@ -82,7 +83,7 @@ fn draw(b: &Book, l: &Layout, p: &mut hud::Paint, held: &[Slot], free: bool, poi
         let ([x, y, w, _], what, n) = (r, &BOOSTS[k as usize], own.has(k));
         let next = own.next(k);
         let open = next.is_some_and(|s| free || b.done.contains(&s.after));
-        let ready = open && next.is_some_and(|s| free || engine::boosts::affords(held, &s.cost));
+        let ready = may && open && next.is_some_and(|s| free || engine::boosts::affords(held, &s.cost));
         p.rect(r[0], r[1], r[2], r[3], [0.0, 0.0, 0.0, 0.3], 0);
         let rim = if next.is_none() || ready { DONE } else if open { hud::CYAN } else { DIM };
         crate::inventory::edge(p, r, [rim[0], rim[1], rim[2], if ready { 0.9 } else { 0.25 }]);
@@ -118,7 +119,7 @@ fn draw(b: &Book, l: &Layout, p: &mut hud::Paint, held: &[Slot], free: bool, poi
         over |= lit && ready;
         p.rect(bx[0], bx[1], bx[2], bx[3], if !ready { [0.04, 0.07, 0.1, 1.0] } else if lit { [0.12, 0.33, 0.16, 1.0] } else { [0.06, 0.2, 0.1, 1.0] }, 0);
         crate::inventory::edge(p, bx, [rim[0], rim[1], rim[2], if ready { 1.0 } else { 0.25 }]);
-        let s = if ready { "MAKE" } else { "NOT ENOUGH YET" };
+        let s = if ready { "MAKE" } else if may { "NOT ENOUGH YET" } else { "NOT NOW" };
         p.text_px((bx[0] + (bx[2] - wide(s)) / 2.0).floor(), bx[1] + 5.0, s, if ready { [1.0; 4] } else { DIM }, TEXT);
     }
     // where the rows are more than the room holds, how far down it stands
@@ -127,7 +128,7 @@ fn draw(b: &Book, l: &Layout, p: &mut hud::Paint, held: &[Slot], free: bool, poi
     if shown < all {
         p.rect(r[0] + r[2] + 4.0, r[1] + r[3] * from as f32 / all, 3.0, r[3] * shown / all, [hud::CYAN[0], hud::CYAN[1], hud::CYAN[2], 0.5], 0);
     }
-    hint_draw(p, l, if !name.is_empty() { book::HINT_ITEM } else if over { HINT_MAKE } else { HINT }, &name, pointer);
+    hint_draw(p, l, if !name.is_empty() { book::HINT_ITEM } else if over { HINT_MAKE } else if may { HINT } else { HINT_OFF }, &name, pointer);
 }
 
 /// The strip under the goal's card, its top at `y`: the next upgrade to go for and what it takes; None: none is open. Its foot.
@@ -152,11 +153,16 @@ fn strip(b: &Book, p: &mut hud::Paint, y: f32, held: &[Slot], key: &str, look: &
 }
 
 impl App {
+    /// Whether it can make an upgrade now, as the server has it: alive, itself and no drone (whose pack the client's slots are then).
+    fn may_boost(&self) -> bool {
+        !self.spectator && self.avatar.is_none() && self.dead.is_none()
+    }
+
     /// The upgrades' tab's button of `k`: its next step, where its things are in the pack (the server's rule: `Server::boost`).
     pub(crate) fn boost_press(&mut self, k: Kind) {
         let step = self.book.boosts.and_then(|b| b.next(k));
-        if step.is_some_and(|s| self.creative || self.book.done.contains(&s.after) && engine::boosts::affords(&self.inv, &s.cost)) {
-            self.link.send(ToServer::Boost(k));
+        if self.may_boost() && step.is_some_and(|s| self.creative || self.book.done.contains(&s.after) && engine::boosts::affords(&self.inv, &s.cost)) {
+            self.link.send(ToServer::Boost(k, self.book.boosts.map_or(0, |b| b.has(k))));
         }
     }
 
@@ -168,11 +174,14 @@ impl App {
     }
 
     pub(crate) fn boosts_draw(&self, p: &mut hud::Paint, l: &Layout, pointer: (f32, f32), season: (f64, f64)) {
-        draw(&self.book, l, p, &self.inv, self.creative, pointer, &mut |p, item, x, y, size| self.look_of(p, Stack::new(item, 1), x, y, size, season));
+        draw(&self.book, l, p, &self.inv, (self.creative, self.may_boost()), pointer, &mut |p, item, x, y, size| self.look_of(p, Stack::new(item, 1), x, y, size, season));
     }
 
     /// The strip under the goal's card (`strip`): where what comes under it starts.
     pub(crate) fn boost_strip(&self, p: &mut hud::Paint, y: f32, season: (f64, f64)) -> f32 {
+        if !self.may_boost() {
+            return y;
+        }
         let key = self.journal_key().unwrap_or_default();
         strip(&self.book, p, y, &self.inv, &key, &mut |p, item, x, y, size| self.look_of(p, Stack::new(item, 1), x, y, size, season)).unwrap_or(y)
     }

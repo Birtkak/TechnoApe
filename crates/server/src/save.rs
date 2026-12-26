@@ -301,6 +301,7 @@ pub struct Save<P = [u8; 4], H = DevHeat> {
     #[serde(skip)]
     pub tallies: std::collections::BTreeMap<String, engine::tally::Tally>,
     /// Each player's upgrades (`engine::boosts`), by their names.
+    #[serde(skip)]
     pub boosts: std::collections::BTreeMap<String, Vec<(String, u8)>>,
 }
 

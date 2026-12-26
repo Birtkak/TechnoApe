@@ -658,7 +658,7 @@ impl Server {
                     Recv::Msg(ToServer::Hit(id)) => self.hit(i, id),
                     Recv::Msg(ToServer::Talk(id)) => self.talk(i, id),
                     Recv::Msg(ToServer::Tally) => self.tell_tally(i),
-                    Recv::Msg(ToServer::Boost(k)) => self.boost(i, k),
+                    Recv::Msg(ToServer::Boost(k, had)) => self.boost(i, k, had),
                     Recv::Msg(ToServer::Stores(item)) => self.tell_stores(i, item),
                     Recv::Msg(ToServer::Stash) => self.stash(i),
                     Recv::Msg(ToServer::Rows { back }) => self.turn_rows(i, back),

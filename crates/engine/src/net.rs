@@ -230,7 +230,8 @@ pub enum ToServer {
     /// Asks what it did in this world so far ([draft], `tally`): answered by `ToClient::Tally`.
     Tally,
     /// Makes the next step of this upgrade out of what is in the pack (`boosts`): alive, itself and no drone. Answered by `ToClient::Boosts` and a card.
-    Boost(crate::boosts::Kind),
+    /// The number is of the steps it has as it asks, so that a second press before the answer buys nothing more.
+    Boost(crate::boosts::Kind, u8),
     /// This player shows the others what it looks at, `PING_M` away at most ([draft]): passed on as `ToClient::Ping`.
     Ping(PingAt),
     /// This player shares a waypoint with everyone playing ([draft]): passed on as `ToClient::Shared`.

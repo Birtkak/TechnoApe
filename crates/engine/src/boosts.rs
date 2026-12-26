@@ -226,9 +226,29 @@ impl Boosts {
     }
 }
 
+/// How many of `item` are held to pay with: whole ones only, as a recipe takes them (`recipes::make`; no oxygen tank breathed from).
+pub fn held(slots: &[Slot], item: u16) -> u32 {
+    let whole: Vec<Slot> = slots.iter().map(|s| s.filter(|s| s.item == item && s.payload == 0)).collect();
+    items::count(&whole, item)
+}
+
 /// Whether all of `cost` is in the slots of an ape's own that count for making things.
 pub fn affords(slots: &[Slot], cost: &[(u16, u16)]) -> bool {
-    cost.iter().all(|&(i, n)| items::count(slots, i) >= n as u32)
+    cost.iter().all(|&(i, n)| held(slots, i) >= n as u32)
+}
+
+/// Takes `cost` out of the slots, all of it or nothing.
+pub fn pay(slots: &mut [Slot], cost: &[(u16, u16)]) -> bool {
+    if !affords(slots, cost) {
+        return false;
+    }
+    for &(i, n) in cost {
+        // (those partly used set aside, so that `items::take` finds the whole ones)
+        let used: Vec<(usize, Slot)> = slots.iter_mut().enumerate().filter(|(_, s)| s.is_some_and(|s| s.item == i && s.payload != 0)).map(|(k, s)| (k, s.take())).collect();
+        items::take(slots, i, n as u32);
+        used.into_iter().for_each(|(k, s)| slots[k] = s);
+    }
+    true
 }
 
 #[cfg(test)]
@@ -246,7 +266,7 @@ mod tests {
         KINDS.iter().for_each(|k| b.add(*k));
         assert!((b.dig(1.15) - 1.0).abs() < 1e-6 && b.reach() == 9.0 && b.pickup() == 2.0 && b.hunger() == 0.9 && b.breath() == 1.5 && b.healing() == 1.25);
         let says: Vec<String> = BOOSTS.iter().map(|x| x.says(1)).collect();
-        assert_eq!(says, ["Dig 15 % faster", "Walk 5 % faster", "Reach 9 blocks", "Pick-up 2 blocks", "Fall 4.5 blocks unhurt", "Hunger 10 % slower", "Hold breath 45 s", "Heal 25 % faster", "Tools last 25 % longer"]);
+        assert_eq!(says, ["Dig 15 % faster", "Walk 6 % faster", "Reach 9 blocks", "Pick-up 2 blocks", "Fall 4.5 blocks unhurt", "Hunger 10 % slower", "Hold breath 45 s", "Heal 25 % faster", "Last 25 % longer"]);
         assert_eq!(BOOSTS[Kind::Breath as usize].from, crate::vitals::Choke::Water.lasts(), "what it says is what it is");
         assert_eq!(BOOSTS[Kind::Landing as usize].from, crate::vitals::SAFE_FALL);
         // (no step past the last)
@@ -279,6 +299,18 @@ mod tests {
         assert_eq!((b.has(Kind::Reach), b.has(Kind::Breath), b.count().0), (2, 3, 5));
         assert_eq!(Boosts::read(&b.named()), b);
         assert!(b.fits() && !Boosts([9; KINDS.len()]).fits());
+    }
+
+    #[test]
+    fn only_whole_things_pay() {
+        let tank = ITEMS.named("oxygen tank").unwrap();
+        let breathed = Some(items::Stack { payload: 5, ..items::Stack::new(tank, 1) });
+        let mut slots: Vec<Slot> = vec![None; items::APE_SLOTS];
+        slots[0] = breathed;
+        assert!(!affords(&slots, &[(tank, 1)]) && !pay(&mut slots, &[(tank, 1)]));
+        slots[1] = Some(items::Stack::new(tank, 1));
+        assert!(pay(&mut slots, &[(tank, 1)]));
+        assert_eq!(slots[..2], [breathed, None]);
     }
 
     /// The goal is one that can be made at once, else the one open longest; none before its page of the journal is done.

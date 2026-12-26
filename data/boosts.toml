@@ -28,12 +28,11 @@ name = "legs"
 title = "Quicker legs"
 icon = "leather pants"
 says = "Walk {} % faster"
-each = 0.05
+each = 0.06
 show = 100
 step = [
     { after = "bronze", cost = [["bronze ingot", 2], ["hide", 3]] },
     { after = "electric-lamp", cost = [["steel ingot", 4], ["leather", 4]] },
-    { after = "aluminium", cost = [["aluminium plate", 6], ["rubber", 8]] },
     { after = "turbopump", cost = [["composite panel", 2], ["rubber", 8]] },
     { after = "superconductors", cost = [["titanium plate", 6], ["superconducting tape", 4]] },
 ]
@@ -129,7 +128,7 @@ step = [
 name = "care"
 title = "Tools that last"
 icon = "iron hammer"
-says = "Tools last {} % longer"
+says = "Last {} % longer"
 each = 0.25
 show = 100
 step = [

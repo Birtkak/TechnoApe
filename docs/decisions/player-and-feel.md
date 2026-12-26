@@ -938,12 +938,13 @@ a new message (the empty first word tells the same with no change on the wire).
 
 ### Small upgrades for the ape's own body [draft, 2026-12-26]
 The developer chose "a small win every 20 to 30 minutes" (2026-12-26); which upgrades, and their prices, are a proposal. Nine
-kinds, 38 steps (`data/boosts.toml`, `engine::boosts`): dig, walk, reach, pick-up, landing, hunger, breath, healing and how long
+kinds, 37 steps (`data/boosts.toml`, `engine::boosts`): dig, walk, reach, pick-up, landing, hunger, breath, healing and how long
 tools last. A step opens with a main entry of the journal and is made once in the journal's Upgrades tab from up to four kinds of thing in the pack,
 a few minutes' worth (`cargo run -p engine --example pace -- upgrades`); no item, no slot, no recipe. It is the player's for good, a death included, kept by name
 (save part `boosts`). A strip under the goal card names the next one and what it takes. The drone worked through has none of them; `/start` gives those of the way there but the last three.
 - The server keeps and applies them; the client is told its own (`ToClient::Boosts`) and steps, digs and aims by the same numbers (`Input::haste` is set on both sides, as `jet` is).
-- What a player threw down itself comes back only from 1.5 m, however wide its pick-up.
+- What a player threw down itself comes back only from 1.5 m, however wide its pick-up (until the world is loaded again, which forgets whose it was).
+- Paid with whole things only (no oxygen tank breathed from), and a press names the step it buys, so a double click buys one.
 Rejected: a bigger pack (the worn packs are that) and an earlier grapple gun (it comes soon after steel as it is).
 Open: whether the strip is welcome on the HUD; how the numbers feel in play.
 

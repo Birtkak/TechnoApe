@@ -42,7 +42,7 @@ fn a_step_costs_its_things_and_is_kept_for_good() {
     let (mut s, l) = anna();
     assert_eq!(told(&drain(&l)), [Boosts::default()], "told once, on joining");
     let make = |s: &mut Server, k: Kind| {
-        l.send(ToServer::Boost(k));
+        l.send(ToServer::Boost(k, s.clients[0].own().has(k)));
         s.tick();
         told(&drain(&l))
     };
@@ -58,8 +58,14 @@ fn a_step_costs_its_things_and_is_kept_for_good() {
     assert!(make(&mut s, Kind::Hands).is_empty(), "the second step has a price of its own");
     // (its card says what it does now)
     ready(&mut s, Kind::Pickup);
-    l.send(ToServer::Boost(Kind::Pickup));
+    // (pressed twice before the answer, with the things for two: one)
+    s.clients[0].slots.iter_mut().flatten().for_each(|x| x.n *= 2);
+    l.send(ToServer::Boost(Kind::Pickup, 0));
+    l.send(ToServer::Boost(Kind::Pickup, 0));
+    let matter = s.matter();
     s.tick();
+    assert_eq!(s.clients[0].own().has(Kind::Pickup), 1);
+    assert!((s.matter() - matter).abs() < 1e-6, "what it cost is booked as gone");
     let got = drain(&l);
     assert!(got.iter().any(|m| matches!(m, ToClient::Notice(n) if n.title == "Wider pick-up" && n.todo.contains("2 blocks"))), "{got:?}");
     let has = s.clients[0].boosts.unwrap();
@@ -77,6 +83,25 @@ fn a_step_costs_its_things_and_is_kept_for_good() {
     l.send(ToServer::Creative(true));
     s.tick();
     assert_eq!(make(&mut s, Kind::Breath)[0].has(Kind::Breath), 1);
+}
+
+/// A tool kept in a recipe lasts longer too.
+#[test]
+fn a_tool_kept_in_a_recipe_lasts_as_long() {
+    let worn = |b: Boosts| {
+        let saw = ITEMS.named("copper saw").unwrap();
+        let log = ITEMS.named("oak log").unwrap();
+        let r = engine::recipes::RECIPES.rows.iter().find(|r| r.name == "planks" || r.out.0 == ITEMS.named("planks").unwrap()).unwrap();
+        let mut slots: Vec<Slot> = items::ape();
+        let g = engine::items::CRAFT_AT;
+        (slots[g], slots[g + 3]) = (Some(Stack::new(saw, 1)), Some(Stack::new(log, 8)));
+        let mut n = 0;
+        let made = engine::recipes::make_sparing(&mut slots, r, 8, &mut || { n += 1; !b.spares(n) }).0;
+        (made, slots[g].unwrap().payload)
+    };
+    let mut b = Boosts::default();
+    (0..4).for_each(|_| b.add(Kind::Care));
+    assert_eq!((worn(Boosts::default()), worn(b)), ((8, 8), (8, 4)));
 }
 
 /// Quicker hands break a block in as much less time as they say, and no sooner; its tool lasts longer.
@@ -115,19 +140,73 @@ fn quicker_hands_dig_in_less_time() {
     assert_eq!(s.clients[0].slots[0].unwrap().payload, used + 2, "twice as long: half the uses");
 }
 
-/// Quicker legs carry it further in the server's step, by as much as they say.
+/// The server walks one with quicker legs by the same step a client predicts with them (`phys::step` at `Boosts::haste`), and further for it.
 #[test]
-fn quicker_legs_walk_further() {
-    let (s, _l) = anna();
-    let mut far = |haste: f32| {
-        let mut p = s.clients[0].phys;
-        let from = p.pos;
-        let inp = Input { mv: [0.0, 1.0], fwd: [1.0, 0.0, 0.0], haste, ..Default::default() };
-        (0..12).for_each(|_| drop(phys::step(&s.world, &mut p, &inp, phys::DT)));
-        p.pos.distance(from)
+fn quicker_legs_walk_further_and_as_the_client_predicts() {
+    let walk = |n: usize| {
+        let (mut s, l) = anna();
+        grant(&mut s, Kind::Legs, n);
+        let own = s.clients[0].own();
+        let (from, mut me) = (s.clients[0].phys.pos, s.clients[0].phys);
+        let inp = Input { mv: [0.0, 1.0], fwd: [1.0, 0.0, 0.0], ..Default::default() };
+        for first in 0..12 {
+            l.send(ToServer::Steps { first: first + 1, inputs: vec![inp] });
+            s.tick();
+            phys::step(&s.world, &mut me, &Input { haste: own.haste(), ..inp }, phys::DT);
+        }
+        wait(&mut s, 0.2);
+        let end = drain(&l).into_iter().filter_map(|m| if let ToClient::You { step: 12, me, .. } = m { Some(me.pos) } else { None }).next().expect("answered");
+        assert!(end.distance(me.pos) < 1e-6, "{n} steps: the server's {end}, the client's {}", me.pos);
+        end.distance(from)
     };
-    let (slow, quick) = (far(0.0), far(0.25));
+    let (slow, quick) = (walk(0), walk(4));
     assert!(quick > slow * 1.15, "{slow} m, {quick} m");
+}
+
+/// A longer reach is one the server grants: a block from as far as the longest goes is dug.
+#[test]
+fn the_longest_reach_is_within_the_servers() {
+    let (mut s, l) = anna();
+    grant(&mut s, Kind::Reach, 4);
+    let feet = s.clients[0].phys.pos;
+    let up = phys::up(&s.world, feet);
+    let at = s.world.block_at(feet + up * (phys::EYE + s.clients[0].own().reach()));
+    s.world.set_block(at, BLOCKS.id("dirt"));
+    let one = Shape::one(at);
+    l.send(ToServer::Dig(Some(one)));
+    s.tick();
+    let need = edit::dig_time_with(&s.world, &one, None);
+    wait(&mut s, need * 1.1);
+    l.send(ToServer::Edit { seq: 1, shape: one, material: AIR, put: None });
+    s.tick();
+    assert!(drain(&l).contains(&ToClient::Done { seq: 1, ok: true }));
+}
+
+/// A breath lasts as much longer as it says before it hurts.
+#[test]
+fn a_longer_breath_lasts_longer_under_sand() {
+    let held = |n: usize| {
+        let (mut s, l) = anna();
+        grant(&mut s, Kind::Breath, n);
+        drop_from(&mut s, &l, 0.0);
+        // (a slab of sand let fall on it, as `bury_in`)
+        let pos = s.clients[0].phys.pos;
+        let feet = s.world.block_at(pos + phys::up(&s.world, pos) * 0.5);
+        for (k, di, dj) in (0..2).flat_map(|k| (-1..=1).flat_map(move |i| (-1..=1).map(move |j| (k, i, j)))) {
+            let b = Block { pos: feet.pos + glam::IVec3::new(di, dj, 4 + k), ..feet };
+            s.world.set_block(b, BLOCKS.id("sand"));
+            s.falls.poke(b);
+        }
+        wait(&mut s, 3.0);
+        s.clients[0].vitals.health = 20;
+        let t0 = s.clock();
+        while s.clients[0].vitals.health == 20 && s.clock() - t0 < 120.0 {
+            s.tick();
+        }
+        s.clock() - t0
+    };
+    let (plain, long) = (held(0), held(2));
+    assert!(plain < 100.0 && long > plain * 1.5, "{plain} s, {long} s");
 }
 
 /// A wide pick-up takes what lies further off; what it threw down itself stays till it stands on it.
@@ -148,7 +227,6 @@ fn a_wide_pick_up_leaves_what_it_threw_itself() {
     lay(&mut s, own, (me, 0));
     wait(&mut s, 1.0);
     assert_eq!((had(&s, other), had(&s, own)), (1, 0));
-    // (a pile of loose things in a cell too)
     s.clients[0].phys.pos = s.world.rigid.list.iter().find(|b| b.loose.is_some_and(|l| l.stack.item == own)).unwrap().pos;
     wait(&mut s, 0.5);
     assert_eq!(had(&s, own), 1, "stood on, it comes along");
@@ -179,12 +257,16 @@ fn a_better_body_falls_breathes_eats_and_heals_better() {
 /// Working through a drone it has the drone's body, not its own; and makes nothing for itself.
 #[test]
 fn a_drone_has_none_of_them() {
-    let (mut s, _l) = anna();
+    let (mut s, l) = anna();
     grant(&mut s, Kind::Hands, 3);
     assert_eq!(s.clients[0].own().has(Kind::Hands), 3);
     let pad = on_land(&s).1;
     s.clients[0].avatar = Some(crate::avatars::Worn::at(pad));
     assert_eq!(s.clients[0].own(), Boosts::default());
+    ready(&mut s, Kind::Pickup);
+    l.send(ToServer::Boost(Kind::Pickup, 0));
+    s.tick();
+    assert_eq!(s.clients[0].boosts.unwrap().has(Kind::Pickup), 0);
 }
 
 /// `/start` gives what one on the way there has made, but the last few.

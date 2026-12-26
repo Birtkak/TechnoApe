@@ -1210,7 +1210,7 @@ impl Server {
     }
 
     /// Client i's looked-at cable reading, sent when it changes and the cell is within `net::REACH` of the feet (the
-    /// client aims up to `AIM_REACH`, 8 m, from the eye). Out of range or with no reading, nothing is sent.
+    /// client aims 8 m from the eye, 12 with the longest reach). Out of range or with no reading, nothing is sent.
     fn tell_cable(&mut self, i: usize) {
         let Some(at) = self.clients[i].look else { return };
         // (a pole line, [draft]: its own reading, in range of the line, not of its pole)
