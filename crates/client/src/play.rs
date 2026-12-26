@@ -187,7 +187,8 @@ pub(crate) fn looked(w: &World, look: edit::Look, live: Option<f64>) -> Looked {
             let m = w.block(b);
             let Some(_) = BLOCKS.get(m) else { return Looked { what: look, name: "?".into(), note: String::new(), item: None, model: None } };
             // (a shaft's engine or machine: its power, and that a shaft carries it, not a wire, ADR 0398)
-            let power = match engine::shaft::SHAFTS.of(m).map(|p| p.kind) {
+            // (a windmill gives what its wind does: its row's figures are only the limit its hub holds)
+            let power = match engine::shaft::SHAFTS.of(m).filter(|p| p.block != BLOCKS.id("windmill bearing")).map(|p| p.kind) {
                 // (its torque falls evenly to nothing at `speed`, so it gives most at half of it)
                 Some(engine::shaft::Kind::Engine { torque, speed }) => format!("Shaft +{:.0} W, ", torque * speed / 4.0),
                 Some(engine::shaft::Kind::Load { torque, speed, .. }) => format!("Shaft -{:.0} W, ", torque * speed),
@@ -5181,7 +5182,7 @@ mod looked_tests {
         let b = w.bodies[0].clone();
         let top = w.block_at(b.centre + DVec3::Z * (b.height(DVec3::Z) - 0.5));
         let at = Block { pos: top.pos + IVec3::Z * 3, ..top };
-        for (m, says) in [("portable boiler", "Shaft +375 W, "), ("portable boiler 1", "Shaft +375 W, "), ("steel boiler", "Shaft +3000 W, Steam 0 bar, Bursts 20 bar, Intake none, Limit fire, "), ("crusher", "Shaft -150 W, Wire -180 W, "), ("sawmill", "Shaft -150 W, Wire -180 W, "), ("trip hammer", "Shaft -150 W, Wire -180 W, "), ("wire drawer", "Shaft -150 W, Wire -180 W, "), ("bellows", "Shaft -150 W, "), ("dynamo", "Shaft -240 W, Wire +200 W, "), ("boiler generator", "Shaft -2970 W, Wire +2500 W, "), ("vacuum pump", "Wire -100 W, "), ("electric lamp dim", "Wire -60 W, "), ("electric lamp lit", "Wire -60 W, "), ("copper cable", "Cable 3600 W, "), ("boiler turbine", "Wire +15000 W, "), ("electric motor", "Shaft +900 W, Wire -1000 W, "), ("wooden shaft", ""), ("gearbox", "")] {
+        for (m, says) in [("windmill bearing", ""), ("windmill bearing 1", ""), ("portable boiler", "Shaft +375 W, "), ("portable boiler 1", "Shaft +375 W, "), ("steel boiler", "Shaft +3000 W, Steam 0 bar, Bursts 20 bar, Intake none, Limit fire, "), ("crusher", "Shaft -150 W, Wire -180 W, "), ("sawmill", "Shaft -150 W, Wire -180 W, "), ("trip hammer", "Shaft -150 W, Wire -180 W, "), ("wire drawer", "Shaft -150 W, Wire -180 W, "), ("bellows", "Shaft -150 W, "), ("dynamo", "Shaft -240 W, Wire +200 W, "), ("boiler generator", "Shaft -2970 W, Wire +2500 W, "), ("vacuum pump", "Wire -100 W, "), ("electric lamp dim", "Wire -60 W, "), ("electric lamp lit", "Wire -60 W, "), ("copper cable", "Cable 3600 W, "), ("boiler turbine", "Wire +15000 W, "), ("electric motor", "Shaft +900 W, Wire -1000 W, "), ("wooden shaft", ""), ("gearbox", "")] {
             w.set_block(at, BLOCKS.id(m));
             let note = looked(&w, edit::Look::Block(at), Some(21.5)).note;
             assert_eq!(note, says.trim_end_matches(", "), "{m}");
