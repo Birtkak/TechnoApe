@@ -496,7 +496,8 @@ pub(super) fn level(tanks: &BTreeMap<PileKey, f64>, of: &[(PileKey, f64)]) -> (f
 }
 
 impl Server {
-    /// The columns of the launch pad `p` is a cell of: all of it that joins.
+    /// The columns of the launch pad `p` is a cell of: all of it that joins, and a gap of one block with pad on its four sides and nothing built in
+    /// it (dug out, or skipped under somebody's feet): what stands over that is the ship's as well, not left hanging there at lift-off.
     pub(super) fn pad_from(&self, p: Block) -> BTreeSet<(i32, i32)> {
         let (mut over, mut todo) = (BTreeSet::new(), vec![p]);
         while let Some(b) = todo.pop() {
@@ -505,6 +506,12 @@ impl Server {
             }
             todo.extend(SIDES.iter().filter(|s| s.z == 0).filter_map(|s| step(&self.world, b, *s)));
         }
+        let beside = |(x, y): (i32, i32)| [(x + 1, y), (x - 1, y), (x, y + 1), (x, y - 1)];
+        let at = |(x, y): (i32, i32), z: i32| self.world.block(Block { pos: IVec3::new(x, y, p.pos.z + z), ..p });
+        // (in a pad laid flush the gap is ground: what stands on that is the base's)
+        let bare = |c: (i32, i32)| at(c, 0) == AIR || ground(at(c, 0)) && at(c, 1) == AIR;
+        let gaps: Vec<(i32, i32)> = over.iter().flat_map(|c| beside(*c)).filter(|c| !over.contains(c) && beside(*c).iter().all(|n| over.contains(n)) && bare(*c)).collect();
+        over.extend(gaps);
         over
     }
 
@@ -512,11 +519,17 @@ impl Server {
     pub(super) fn hull(&self, at: Block) -> Result<Vec<IVec3>, String> {
         // the pad under it: all of it that joins, by column (an airship asks for none)
         let float = airship::is_wheel(self.world.block(at));
-        let pad = (1..=ship::LONGEST).filter(|_| !float).filter_map(|z| step(&self.world, at, -IVec3::Z * z)).find(|b| self.world.block(*b) == *ship::PAD_ID);
+        let under = |from: IVec3| (1..=ship::LONGEST).filter(|_| !float).filter_map(|z| step(&self.world, at, from - IVec3::Z * z)).find(|b| self.world.block(*b) == *ship::PAD_ID);
         let mut over = BTreeSet::new();
+        let mut pad = under(IVec3::ZERO);
         if let Some(p) = pad {
             over = self.pad_from(p);
-        } else if !float && !self.flown.contains(&key(at)) {
+        } else if let Some(p) = under(IVec3::X) {
+            // (the one gap may be under the cockpit itself)
+            over = self.pad_from(p);
+            pad = Some(p).filter(|_| over.contains(&(at.pos.x, at.pos.y)));
+        }
+        if pad.is_none() && !float && !self.flown.contains(&key(at)) {
             return Err("build the ship on a launch pad: lay launch pad blocks under it, so it knows what is ship and what is base".into());
         }
         let mut cells = std::collections::BTreeSet::from([[0, 0, 0]]);
@@ -2090,6 +2103,7 @@ impl Server {
         }
         if s.airs != Some(airs) {
             s.airs = Some(airs);
+            let leak = if airs == Airs::Leaks { engine::leak::find(body) } else { None };
             let line = match airs {
                 Airs::Good => "The cabin has air. You need no suit in here",
                 Airs::Leaks => "No air: the cabin is open. Wear a suit.",
@@ -2098,7 +2112,10 @@ impl Server {
                 Airs::Dry => "No air: life support needs an oxygen tank. Wear a suit.",
             };
             for c in self.clients.iter().filter(|c| s.riders.contains_key(&c.player.name)) {
-                c.tell(Notice::told(if airs == Airs::Good { Tone::Good } else { Tone::Bad }, "air", line));
+                c.tell(match &leak {
+                    Some(l) => { let (title, todo) = l.card(); Notice::new(Tone::Bad, "air", title, todo) }
+                    None => Notice::told(if airs == Airs::Good { Tone::Good } else { Tone::Bad }, "air", line),
+                });
             }
         }
         self.ships[k] = s;

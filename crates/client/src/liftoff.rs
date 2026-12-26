@@ -98,6 +98,14 @@ impl LiftOff {
         }
     }
 
+    /// What the list says of the cabin's air, as a number that changes with it.
+    pub(crate) fn air(&self) -> u64 {
+        use std::hash::{Hash, Hasher};
+        let mut h = std::hash::DefaultHasher::new();
+        self.list.iter().flat_map(|l| &l.0).find(|c| c.name == "Life support").map(|c| &c.say).hash(&mut h);
+        h.finish()
+    }
+
     /// The list is put away as its pilot gets up.
     pub(crate) fn left_helm(&mut self) {
         self.list = None;

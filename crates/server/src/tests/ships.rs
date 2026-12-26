@@ -687,8 +687,9 @@ fn large_parts_form_fill_and_fly() {
     assert_eq!(formed(&s), [1, 26, 1, 26]);
     let helm = b(IVec3::new(1, 0, 7));
     s.world.set_block(helm, id("cockpit"));
-    // the pad under a corner of the engine gone, it would be cut in two: no lift-off
-    s.world.set_block(b(IVec3::new(1, 1, -1)), AIR);
+    // the pad under a side of the engine gone, it would be cut in two: no lift-off (a gap of one block alone is taken for pad)
+    let gap = [IVec3::new(0, 1, -1), IVec3::new(1, 1, -1)].map(b);
+    gap.iter().for_each(|c| s.world.set_block(*c, AIR));
     s.clients[0].creative = true;
     s.clients[0].phys.pos = s.world.block_centre(b(IVec3::new(0, 0, 7)));
     run(&mut s, 0.6);
@@ -697,7 +698,7 @@ fn large_parts_form_fill_and_fly() {
     s.tick();
     let lines = faults(&l[0]);
     assert!(s.ships.is_empty() && lines.iter().any(|t| t.contains("not all aboard")), "{lines:?}");
-    s.world.set_block(b(IVec3::new(1, 1, -1)), id("launch pad"));
+    gap.iter().for_each(|c| s.world.set_block(*c, id("launch pad")));
     run(&mut s, 0.6);
     // a stack poured on one side of the tank
     s.clients[0].phys.pos = s.world.block_centre(b(IVec3::new(2, 0, 4)));
@@ -776,7 +777,7 @@ fn life_support_keeps_the_cabin_in_flight() {
     assert_eq!(wall, BLOCKS.id("ship hull"));
     body.set_cell(hole, AIR);
     run(&mut s, 1.5);
-    assert!(!s.clients[0].aired && chat(&l[0]).iter().any(|t| t.to_lowercase().contains("the cabin is open")));
+    assert!(!s.clients[0].aired && chat(&l[0]).iter().any(|t| t.to_lowercase().contains("the cabin has a hole")));
     s.world.rigid.get_mut(id).unwrap().set_cell(hole, wall);
     run(&mut s, 1.5);
     assert!(s.clients[0].aired);
@@ -1353,7 +1354,9 @@ fn a_ship_lands_on_the_place_its_pilot_picked() {
     run(&mut s, 0.2);
     assert_eq!(s.way_at(0, 0, place).map(|w| (w.to, w.can)), Some((0, engine::ship::Can::Go)));
     s.bound_at(0, 0, place);
-    assert_eq!((s.ships[0].to, s.ships[0].aim), (Some(0), Some((0, place))), "{:?}", chat(&l));
+    // (made a unit again on its way in: the last bit may differ)
+    let aimed = |s: &Server| s.ships[0].to == Some(0) && s.ships[0].aim.is_some_and(|(b, d)| b == 0 && d.distance(place) < 1e-12);
+    assert!(aimed(&s), "{:?}", chat(&l));
     // another trip forgets it
     run(&mut s, 0.2);
     s.clients[0].creative = true;
