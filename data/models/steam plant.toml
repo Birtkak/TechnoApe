@@ -128,6 +128,7 @@ uv = [180, 64]
 name = "working"
 effects = [{ effect = "smoke", point = "work 1" }, { effect = "steam", point = "work 2" }]
 light = { point = "work 3", colour = "ember glow", strength = 0.8 }
+sound = "turbine.spin"
 
 [[point]]
 name = "work 1"

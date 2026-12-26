@@ -226,3 +226,4 @@ key = [
 [[state]]
 name = "placed"
 clip = "spin"
+sound = "fan.blow"
