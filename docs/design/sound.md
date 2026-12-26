@@ -137,6 +137,10 @@ voice of its own, so a factory is known by ear:
 - **What rides:** a boat by the water along its hull and its motor (`boat.run`, in place of the rover's), a cart by its wheels on
   the rails (`cart.roll`, under the clack of each joint), both louder the faster they go; a lift by its winch while it moves with
   someone in it (`lift.run`; an empty car called to a floor is silent). What you ride yourself is felt through the seat where there is no air.
+- **Small things in a room** have a quiet voice of their own on their state `placed`, heard from 6 to 9 m and softer than any machine at
+  work: a torch or wall sconce (`torch.burn`), the desk fan (`fan.desk`), a server rack (`rack.hum`), turning gears and the orrery
+  (`gears.turn`), the small beam engine (`engine.toy`), puffing pipes (`pipe.hiss`), the tesla coil (`coil.zap`). Candles, lamps and
+  what the wind moves stay silent.
 - **A new machine** takes the row of the nearest kind of work, on its model's state `working` (the one a powered block is
   in). A test names the few that stay silent (`every_machine_at_work_is_heard`).
 

@@ -162,3 +162,4 @@ at = [3.0, 6.75, 1.5]
 [[state]]
 name = "placed"
 effects = [{ effect = "coil spark", point = "at 0" }, { effect = "coil spark", point = "at 1" }, { effect = "coil spark", point = "at 2" }]
+sound = "coil.zap"

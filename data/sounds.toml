@@ -2059,6 +2059,84 @@ mix = -9
 layer = [{ wave = "sine", freq = [110, 110], gain = 0.4 }, { wave = "noise", freq = [400, 400], q = 0.8, gain = 0.4 }]
 chain = [{ lowpass = 2200 }]
 
+# Small things in a room (docs/design/sound.md, "Machines"): heard from a few steps off, never over what works.
+# a fan on a desk
+[[sound]]
+name = "fan.desk"
+bus = "world"
+reach = 7
+gain = 0.3
+loop = 5.0
+mix = -14
+layer = [{ wave = "noise", freq = [900, 900], q = 0.6 }, { wave = "sine", freq = [190, 190], gain = 0.1 }]
+chain = [{ lowpass = 3000 }]
+
+# a rack of computers
+[[sound]]
+name = "rack.hum"
+bus = "world"
+reach = 7
+gain = 0.3
+loop = 6.0
+mix = -14
+layer = [{ wave = "noise", freq = [700, 700], q = 0.6 }, { wave = "sine", freq = [240, 240], gain = 0.15 }]
+chain = [{ lowpass = 4000 }]
+
+# brass wheels turning each other over: gears on a wall, an orrery
+[[sound]]
+name = "gears.turn"
+bus = "world"
+reach = 7
+gain = 0.3
+loop = 6.0
+mix = -8
+from = [{ base = "base.hiss", gain = 0.12 }, { base = "base.click", gain = 0.5 }, { base = "base.click", gain = 0.4, delay = 0.5 }, { base = "base.click", gain = 0.5, delay = 1.0 }]
+chain = [{ bandpass = 1400, q = 0.5 }]
+
+# a steam engine for a table
+[[sound]]
+name = "engine.toy"
+bus = "world"
+reach = 8
+gain = 0.3
+loop = 4.0
+mix = -7
+from = [{ base = "base.hiss", gain = 0.3 }, { base = "base.click", gain = 0.4, delay = 0.5 }]
+chain = [{ lowpass = 4000 }]
+
+# pipes that let off a little steam
+[[sound]]
+name = "pipe.hiss"
+bus = "world"
+reach = 7
+gain = 0.3
+loop = 6.0
+mix = -9
+from = [{ base = "base.hiss", gain = 0.3 }]
+chain = [{ lowpass = 5000 }]
+
+# sparks off a tesla coil
+[[sound]]
+name = "coil.zap"
+bus = "world"
+reach = 9
+gain = 0.3
+loop = 5.0
+mix = -5
+from = [{ base = "base.fire.crack" }, { base = "base.fire.crack", delay = 0.8 }]
+chain = [{ highpass = 200 }]
+
+# a torch, near by: the camp fire's flutter and crackle, small
+[[sound]]
+name = "torch.burn"
+bus = "world"
+reach = 6
+gain = 0.25
+loop = 8.0
+mix = 2
+from = [{ base = "base.fire.roar" }, { base = "base.fire.hiss", gain = 0.03 }, { base = "base.fire.snap", gain = 0.03, delay = 1.2 }, { base = "base.fire.crack", gain = 0.04, delay = 3.4 }, { base = "base.fire.tick", gain = 0.04, delay = 5.9 }]
+chain = [{ pitch = 4 }, { lowpass = 3000 }]
+
 # a water wheel: the race's rush, drops off its paddles and the axle's creak
 [[sound]]
 name = "wheel.churn"
