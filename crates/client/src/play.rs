@@ -1597,6 +1597,8 @@ impl App {
                     }
                 }
             }
+            // (put away its shape stays: a stray press changed what it would build next, unseen)
+            "b" if !self.hammer => {}
             "b" => {
                 self.tool.kind = match self.tool.kind {
                     Kind::Box => Kind::Cylinder,
@@ -1722,7 +1724,7 @@ impl App {
                 let on = !self.settings.on(S::Marks);
                 self.settings.set(S::Marks, on as u8 as f64);
                 self.save_settings();
-                self.notice(engine::notice::Notice::new(engine::notice::Tone::Info, "waypoints", if on { "Waypoints shown" } else { "Waypoints hidden" }, ""));
+                self.notice(engine::notice::Notice::new(engine::notice::Tone::Info, "waypoints", if on { "Waypoints shown" } else { "Waypoints hidden" }, crate::guide::keyed(if on { "" } else { "{waypoint_overlay}: show them again" }, &self.settings)));
             }
             // F10: the playtest menu, opened or closed (bugs/2026-11-11_13-12-42)
             "f10" if !self.texting() => self.set_menu(match self.menu {
