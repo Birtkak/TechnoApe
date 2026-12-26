@@ -5258,9 +5258,8 @@ want {want:?}");
     /// No machine that draws or makes 200 W or more works in silence: its `working` state has a sound, or its clip's strikes have.
     #[test]
     fn every_machine_at_work_is_heard() {
-        // (no noise of their own: lamps, rods that glow, rails and aerials, what moves as a whole with its own sounds; and the
-        // electrolyser and the air filter, cubes with no model yet)
-        let still = ["floodlight", "electric heater", "electric rail", "station rail", "rectenna", "radioisotope generator", "drone dock", "lift", "space elevator", "dev generator", "electrolyser", "air filter"];
+        // (no noise of their own: lamps, rods that glow, rails and aerials, what moves as a whole with its own sounds)
+        let still = ["floodlight", "electric heater", "electric rail", "station rail", "rectenna", "radioisotope generator", "drone dock", "lift", "space elevator", "dev generator"];
         let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data/models");
         let p = engine::palette::Palette::parse(include_str!("../../../data/palette.toml")).unwrap();
         let heard = |name: &str| {

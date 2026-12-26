@@ -2292,11 +2292,12 @@ colour2 = [0.80, 0.62, 0.25]
 pattern = "frame"
 metal = 0.4
 
-# The flywheel: an iron rotor spinning in its case, the energy store.
+# The flywheel: a rotor spinning in its case, the energy store.
 
 [[block]]
 id = 342
 name = "electric flywheel"
+model = "electric flywheel"
 hardness = 4.0
 tool = "pick"
 loose = true
@@ -2465,6 +2466,7 @@ tip = ["A copper pipe wrapped in fibre: it keeps its steam and water hot"]
 [[block]]
 id = 322
 name = "electrolyser"
+model = "electrolyser"
 window = "crucible"
 hardness = 3.0
 tool = "pick"
@@ -6522,6 +6524,7 @@ rim = 2
 [[block]]
 id = 1511
 name = "air filter"
+model = "air filter"
 tip = ["Cleans the air of a sealed room: 64 m3 each", "300 W by wire"]
 hardness = 3.0
 tool = "pick"
