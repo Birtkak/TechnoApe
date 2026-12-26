@@ -59,7 +59,7 @@ fn the_interface_scale_leaves_at_least_the_least_ui_and_keeps_the_font_whole() {
 fn every_hud_and_menu_screen_keeps_its_text_on_the_screen_at_every_size() {
     // (the settings' pages are their own screen: settings_ui.rs checks its layout at every size)
     let mut pages: Vec<(&str, Vec<(String, hud::Slider)>)> = Vec::new();
-    pages.push(("What's new", crate::news::rows(9, hud::menu_cols(1024.0), &|_| "Right arrow".into()).into_iter().map(|r| (r.0, None)).collect()));
+    pages.push(("What's new", crate::news::rows(&[], hud::menu_cols(1024.0), &|_| "Right arrow".into()).into_iter().map(|r| (r.0, None)).collect()));
     pages.push(("Credits", crate::menu::credits(true).into_iter().map(|r| (r.0.to_string(), None)).collect()));
     let rows = crate::play::PLAYTEST.iter().map(|r| r.0).chain([crate::play::BIG_METEOR_ROW, crate::play::DESTROYER_ROW]).chain(crate::play::COMMAND_ROWS.iter().map(|r| r.0));
     pages.push(("Playtest", crate::play::start_rows().chain(rows.map(String::from)).map(|t| (t, None)).collect()));

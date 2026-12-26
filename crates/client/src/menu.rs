@@ -567,7 +567,7 @@ pub(crate) enum Menu {
     Screen,
     /// A remote server's connection lost (reconnect.rs): tried again on its own; the one button goes to the title.
     Lost,
-    /// Who made the game and what it is built with (`credits`), from the title and the pause menu; Back.
+    /// Who made the game and what it is built with (`credits`), from the foot of What's new; Back.
     Credits,
 }
 
@@ -1258,7 +1258,7 @@ impl App {
             },
             // the settings open straight on their first page (2026-12-18)
             (Some(Menu::Pause), 1) => self.set_menu(Some(Menu::Page(0))),
-            (Some(Menu::Credits), k) if k == credits(crate::upscale::DLSS_BUILT).len() => self.set_menu(Some(self.home())),
+            (Some(Menu::Credits), k) if k == credits(crate::upscale::DLSS_BUILT).len() => self.set_menu(Some(Menu::News)),
             (Some(Menu::Credits), _) => {}
             (Some(Menu::News), k) => match self.menu_items().len() - k {
                 1 => self.set_menu(Some(self.home())),

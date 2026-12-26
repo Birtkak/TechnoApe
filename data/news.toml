@@ -1,71 +1,53 @@
-# "What's new" on the title screen: what an update brought that a player will notice, the newest day first (crates/client/src/news.rs).
-# One line a thing, 48 letters at the most, in plain words; {act} becomes that action's key (its name in crates/client/src/settings.rs).
-# Several branches write here: git keeps the lines of both (.gitattributes). A new day goes on top.
-
-[[day]]
-date = "26 December"
-lines = [
-  "{eat}: eat from your pack, whatever you hold",
-  "What you pick up shows at the bottom right",
-  "Esc, To-do list: your own notes for a world",
-  "Choose your crosshair (Settings, Accessibility)",
-  "Pack: {pin} on an item pins its recipe",
-  "Pack: {find} on an item shows what holds it",
-  "Pack: {lock_slot} on a place locks it against Sort",
-  "{auto_run}: walk on by yourself",
-  "{hotbar_row}: the pack's next row in the hotbar",
-  "{copy_settings} and {paste_settings}: copy a machine's settings",
-  "{gas_overlay}: see power, pipes, belts and gases",
-  "{ping}: show your friends a place",
-  "Small upgrades to make for your ape",
-  "Rare finds on the map, for a while",
-  "Decoration of its own for every age",
-  "Choose your ape's look (Esc, Your ape)",
-  "Beds: sleep until morning",
-  "Signs are written on a page of their own",
-  "Robots mend what a meteorite broke",
-  "Asteroids are solid: steer round them",
-  "See where your ship's cabin leaks",
-  "Acid rain on Venus, hurricanes on Titan",
-  "A voice for every machine and more animals",
-]
-
-[[day]]
-date = "25 December"
-lines = [
-  "{blueprints}: copy, paste and upgrade what you built",
-  "Switches that stop machines and send rockets",
-  "Word of far factories that lost power",
-  "Factories on every world, for the way to fusion",
-  "Fly ships by hand, your path drawn in the sky",
-  "Long flights: trouble, a garden, a telescope",
-  "A drone to work through on far worlds",
-  "Caves on every world with ground",
-  "Quakes, auroras and hazes, world by world",
-  "A living sea under Europa's ice",
-  "Seas to sail and ice volcanoes on Titan",
-]
-
-[[day]]
-date = "24 December"
-lines = [
-  "Every planet and round moon to visit",
-  "Flowers, forage and fruit trees",
-  "Crystals, glowing fungus and lakes in caves",
-  "Dive into the gas planets",
-  "Huge ships carry small ones",
-  "Ships glow, burn and break up",
-  "Rings of ice, and belts of asteroids",
-  "Fog, rainbows, hail and shooting stars",
-]
-
-[[day]]
-date = "23 December"
-lines = [
-  "A rover for two, for Luna and Mars",
-  "Huge ships, built in a shipyard in orbit",
-  "{photo_mode}: photo mode. {emotes}: wave, point and sit",
-  "Choose the ore you prospect for",
-  "Music for every world, sounds for each place",
-  "Seventeen more animals, and birds that fly",
+# "What's new" on the title screen: what an update brought that a player will notice (crates/client/src/news.rs). Whoever adds such a thing
+# adds a line under `news = [`: the day, and 48 letters at the most in plain words. {act} becomes that action's key (its name in
+# crates/client/src/settings.rs). The game sorts by day itself. One line a thing: git keeps the lines of both branches (.gitattributes).
+news = [
+  { day = "2026-12-26", text = "{eat}: eat from your pack, whatever you hold" },
+  { day = "2026-12-26", text = "What you pick up shows at the bottom right" },
+  { day = "2026-12-26", text = "Esc, To-do list: your own notes for a world" },
+  { day = "2026-12-26", text = "Choose your crosshair (Settings, Accessibility)" },
+  { day = "2026-12-26", text = "Pack: {pin} on an item pins its recipe" },
+  { day = "2026-12-26", text = "Pack: {find} on an item shows what holds it" },
+  { day = "2026-12-26", text = "Pack: {lock_slot} on a row's place: Sort leaves it" },
+  { day = "2026-12-26", text = "{auto_run}: walk on by yourself" },
+  { day = "2026-12-26", text = "{hotbar_row}: the pack's next row in the hotbar" },
+  { day = "2026-12-26", text = "{copy_settings} and {paste_settings}: copy a machine's settings" },
+  { day = "2026-12-26", text = "{gas_overlay}: choose what to see: power, pipes, gases" },
+  { day = "2026-12-26", text = "Ping ({ping}): show your friends a place" },
+  { day = "2026-12-26", text = "Small upgrades for your ape ({journal}, Upgrades)" },
+  { day = "2026-12-26", text = "Rare finds on the map, for a while" },
+  { day = "2026-12-26", text = "Decoration of its own for every age" },
+  { day = "2026-12-26", text = "Choose your ape's look (Esc, Your ape)" },
+  { day = "2026-12-26", text = "Beds: sleep until morning" },
+  { day = "2026-12-26", text = "Signs are written on a page of their own" },
+  { day = "2026-12-26", text = "Robots mend meteorite damage near their station" },
+  { day = "2026-12-26", text = "Asteroids are solid: steer round them" },
+  { day = "2026-12-26", text = "See where your ship's cabin leaks" },
+  { day = "2026-12-26", text = "Acid rain on Venus, hurricanes on Titan" },
+  { day = "2026-12-26", text = "A voice for every machine and more animals" },
+  { day = "2026-12-25", text = "{blueprints}: copy, paste and upgrade what you built" },
+  { day = "2026-12-25", text = "Switches that stop machines and send rockets" },
+  { day = "2026-12-25", text = "Word of far factories that lost power" },
+  { day = "2026-12-25", text = "Factories on every world, for the way to fusion" },
+  { day = "2026-12-25", text = "Fly ships by hand, your path drawn in the sky" },
+  { day = "2026-12-25", text = "Long flights: trouble, a garden, a telescope" },
+  { day = "2026-12-25", text = "A drone to work through on far worlds" },
+  { day = "2026-12-25", text = "Caves on every world (in a new world)" },
+  { day = "2026-12-25", text = "Quakes, auroras and hazes, world by world" },
+  { day = "2026-12-25", text = "A living sea under Europa's ice (in a new world)" },
+  { day = "2026-12-25", text = "Seas to sail and ice volcanoes on Titan" },
+  { day = "2026-12-24", text = "Every planet and round moon (in a new world)" },
+  { day = "2026-12-24", text = "Flowers and fruit trees (in a new world)" },
+  { day = "2026-12-24", text = "Crystals and lakes in caves (in a new world)" },
+  { day = "2026-12-24", text = "Dive into the gas planets" },
+  { day = "2026-12-24", text = "Huge ships carry small ones" },
+  { day = "2026-12-24", text = "Ships glow, burn and break up" },
+  { day = "2026-12-24", text = "Rings of ice, and belts of asteroids" },
+  { day = "2026-12-24", text = "Fog, rainbows, hail and shooting stars" },
+  { day = "2026-12-23", text = "A rover for two, to cross Luna and Mars" },
+  { day = "2026-12-23", text = "Huge ships, built in a shipyard in orbit" },
+  { day = "2026-12-23", text = "{photo_mode}: photo mode. Hold {emotes}: wave, point, sit" },
+  { day = "2026-12-23", text = "Choose the ore you prospect for" },
+  { day = "2026-12-23", text = "Music for every world, sounds for each place" },
+  { day = "2026-12-23", text = "Seventeen more animals, and birds that fly" },
 ]
