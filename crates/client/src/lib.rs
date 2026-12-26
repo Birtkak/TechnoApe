@@ -1261,6 +1261,7 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, mut window: O
         blades_at: std::time::Instant::now(),
         shipcheck: Default::default(),
         landing: Default::default(),
+        side_taken: false,
         mirror: None,
         print_eye: (DVec3::ZERO, DVec3::X),
         ghost_mirror: None,

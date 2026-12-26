@@ -4044,8 +4044,10 @@ impl App {
         if !title {
             let mut p = hud::Paint::new(lw, lh);
             self.liftoff_draw(&mut p);
+            let n = p.out.len();
             self.shipcheck_draw(&mut p);
             self.landing_draw(&mut p);
+            self.side_taken = p.out.len() > n;
             rects.extend(p.out);
         }
         // (where the panel of what ails the ship lies: the keys of a craft keep off it)

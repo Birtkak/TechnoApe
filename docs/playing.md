@@ -719,6 +719,7 @@ Moved out of CLAUDE.md (principle 15) so a feature's keys do not touch the file 
   the map of Luna): GO, CHECK (your own risk) or NO GO. With no NO GO, a tap of jump, or a world picked with the map key, starts the count: 10 s on a ship's first flight, 5 later.
   The engines light at 3 and it climbs to 30 m by itself; sprint (Ctrl), or the same world picked again, stops the count. Everyone on the server is told of a first flight and of a trip to another
   world. A ship that cannot fly shows all that is wrong with it on the same list. Check: `cargo test -p server tests::liftoff`.
+  On another world the list has a line "Way home": enough fuel to fly to Terra, or how many canisters more that takes; the panel shown on landing says it too.
   The list also says how the ship stands: "Balance" (even, or too heavy on a side) and "Reach" (how many worlds its fuel takes it to, and how many of those one way; the map shows which), and beside it stands a
   drawing of the ship from behind and from the side, with an arrow for every engine and a yellow mark at the middle of its weight.
   In flight jump climbs, sprint (Ctrl) sinks and lands, crouch (Shift) gets you up from the seat, forward, back and the sides fly it
