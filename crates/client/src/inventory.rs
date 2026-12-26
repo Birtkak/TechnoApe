@@ -952,7 +952,7 @@ fn the_recipe_window_fits_between_the_docks_its_parts_apart() {
 fn a_drone_wears_a_pack_and_no_clothes() {
     let whole = || layout(1280.0, 720.0, Screen::Inventory, (&[], 0), (&[], 0, 8), &[], items::ROWS_AT, None);
     let wears = |l: &Layout| l.spots.iter().filter(|s| s.0 == Holder::Ape && items::worn_slots().contains(&(s.1 as usize))).map(|s| s.1 as usize).collect::<Vec<_>>();
-    let (mut l, mut inv) = (whole(), vec![None; items::APE_SLOTS]);
+    let (mut l, mut inv) = (whole(), vec![None; items::SLOTS]);
     assert_eq!(wears(&l).len(), items::WEAR.len());
     let all = l.spots.len();
     drones(&mut l, &inv);

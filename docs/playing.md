@@ -92,7 +92,7 @@ Moved out of CLAUDE.md (principle 15) so a feature's keys do not touch the file 
   console with power, and from anywhere once a relay satellite is over the drone's world.
 - The player drone ([draft], Venus): place a `player drone` at a base on any world, within 32 m of a robot station. Open the map's Land view
   at a drone console with power, or anywhere once a relay satellite is over that world, pick the drone and click **Take control**; beside
-  its pad, right click. You mine, build, craft and work machines there as on foot, with slots of its own; its first slot holds its arm, a
+  its pad, right click. You mine, build, craft and work machines there as on foot, with slots of its own (it wears a pack, no clothes or armour); its first slot holds its arm, a
   steel pick, axe and shovel in one that never wears out. The walk keys fly, jump and crouch climb and sink, sprint is fast (6 and 12 m/s).
   It stays within 32 m of the robot stations linked to its pad. Its lamp goes on by itself at night and under a
   roof. X leaves it: it hangs there and keeps what it carries. Your body waits,
