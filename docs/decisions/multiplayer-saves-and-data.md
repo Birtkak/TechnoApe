@@ -147,7 +147,7 @@ for a server that sends no `Looks`).
 ### Factories are run from the helm of a ship on its way ([draft], 2026-12-26)
 - The developer: "we still don't really have anything to do during spaceflights until you've got a whole arkship"; of six ideas they chose
   three, this one with preparing the landing and boosting the engines. For every ship, the smallest too.
-- **Between two worlds a ship's own radio reaches every base** (`server::remote`): anybody aboard takes a player drone or a camera drone
+- **Between two worlds a ship's own radio reaches every base** (`server::remote`): anybody aboard (at the helm, or out of their chair) takes a player drone or a camera drone
   with no console and no relay satellite. On the ground, in an orbit and up to a station the old rules hold, so the satellite keeps its use.
 - **The place button at the helm** asks the server for a drone (`drone::Order::Call`): the last one used, else a player drone before a
   camera drone, of the world left before others. The flight panel names it only when a drone waits; the map's Land view picks any other.

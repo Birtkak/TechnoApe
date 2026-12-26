@@ -198,6 +198,10 @@ impl Server {
         if let Some(d) = self.drones.docks.get_mut(&key(f.dock)) {
             d.pilot = None;
         }
+        // (a pilot's helm is theirs again at once: the next click is not one on the cockpit's blocks)
+        if let Some(k) = (0..self.ships.len()).find(|&k| self.steers(i, k)) {
+            self.show_helm(k);
+        }
     }
 
     /// What client i, a pilot, asks of its drone.

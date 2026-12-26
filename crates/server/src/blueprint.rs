@@ -691,7 +691,7 @@ impl Server {
         }
     }
 
-    /// What of `need` neither the robots' chests in reach of `cells` nor client i's own slots hold.
+    /// What of `need` neither the robots' chests in reach of `cells` nor client i's own slots, when they are there themselves, hold.
     fn missing(&mut self, i: usize, mut need: BTreeMap<u16, u32>, cells: &[Block]) -> BTreeMap<u16, u32> {
         self.robot_nets();
         let mut chests: BTreeSet<PileKey> = BTreeSet::new();
@@ -703,8 +703,11 @@ impl Server {
                 *n = n.saturating_sub(s.n as u32);
             }
         }
-        for (item, n) in &mut need {
-            *n = n.saturating_sub(items::count(&self.clients[i].slots, *item));
+        // (who looks through a camera drone has their pack far away)
+        if self.clients[i].drone.is_none() {
+            for (item, n) in &mut need {
+                *n = n.saturating_sub(items::count(&self.clients[i].slots, *item));
+            }
         }
         need.retain(|_, n| *n > 0);
         need

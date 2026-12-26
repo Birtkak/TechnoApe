@@ -67,6 +67,7 @@ impl Server {
         let slide = ((v - up * v.dot(up)) * KEEPS).clamp_length_max(SLIDES);
         let parts = self.part(&body, up, slide, knock).len();
         self.strew(&s, &body, up, slide);
+        self.unstow(s.body, slide, |l| body.to_world(l) + up);
         self.thrown_clear(&s, up, body.pos, r.max(wide / 2.0) + CLEAR_OF, ("The ship broke into", "Its cargo lies in the wreck"), parts);
     }
 
@@ -85,6 +86,7 @@ impl Server {
         let slide = (across * KEEPS).clamp_length_max(SLIDES);
         let ids = self.part(&body, up, slide + up * v.dot(up), v.length().max(TORN));
         self.strew(&s, &body, up, slide);
+        self.unstow(s.body, slide, |l| body.to_world(l) + up);
         self.shards.extend(ids.iter().filter_map(|id| Some((*id, -self.world.rigid.get(*id)?.v.dot(up)))));
         let r = body.shape.as_ref().map_or(4.0, |b| b.radius);
         let back = -across.normalize_or(up.any_orthonormal_vector()) * (r + BEHIND);

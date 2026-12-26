@@ -25,6 +25,8 @@ pub const BATTERY_S: f64 = 900.0;
 pub const CHARGE: f64 = 4.0;
 /// Half its width, m: how near its middle comes to a block.
 pub const HALF: f64 = 0.3;
+/// With less than this left of the way to another world nobody aboard goes to a drone, seconds: they would be back at once.
+pub const LEAST_S: f64 = 40.0;
 /// Seconds it takes to come most of the way to the speed asked for.
 const EASE_S: f64 = 0.2;
 

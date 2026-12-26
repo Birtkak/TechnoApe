@@ -4,26 +4,29 @@
 //! meanwhile. They are told a minute before the world ahead, and are back aboard when it is near or when something new breaks.
 use super::*;
 use crate::drones::WORKS;
-use engine::drone;
+use engine::drone::LEAST_S;
 use engine::notice::{Notice, Tone};
 
 /// How long before the end of the crossing they are told of it, and how long before it they are back aboard, seconds (taste defaults).
 pub(super) const WARN_S: f64 = 60.0;
 pub(super) const BACK_S: f64 = 20.0;
-/// With less than this left nobody goes: they would be back at once.
-const LEAST_S: f64 = 40.0;
+/// How long after they were called back the place button asks for no drone, ticks: a click meant for the block they were at.
+const CLICKS: u64 = 2 * TICK_HZ as u64;
 
-/// Someone aboard a ship on its way who is at a drone: the holes and faults there were in it, and whether they were told the end is near.
+/// Someone aboard a ship on its way who is at a drone: the holes and faults there were in it, whether they were told the end is near,
+/// and until which tick, called back, no click takes them there again.
 #[derive(Clone, Copy)]
 pub(super) struct Remote {
     hurts: usize,
     told: bool,
+    shut: u64,
 }
 
 impl Server {
     /// The ship on its way between two worlds that the body of client i is in, and the seconds until it is there.
     pub(super) fn on_trip(&self, i: usize) -> Option<(usize, f64)> {
-        let name = &self.clients[i].player.name;
+        // (riders are known by name: who has none may be any of them)
+        let name = Some(&self.clients[i].player.name).filter(|n| !n.is_empty())?;
         let k = self.ships.iter().position(|s| s.riders.contains_key(name))?;
         let c = self.crossing(&self.ships[k])?;
         let host = self.ships[k].aboard.and_then(|a| self.ships.iter().find(|h| h.body == a.host)).unwrap_or(&self.ships[k]);
@@ -43,21 +46,28 @@ impl Server {
     /// Client i, aboard a ship on its way, asks for a drone, whichever fits (`drone::Order::Call`): the one it had last, else a player drone before a
     /// camera drone, of the world it left before another's.
     pub(super) fn call_drone(&mut self, i: usize) {
-        let Some((k, _)) = self.on_trip(i) else { return };
+        let Some((k, left)) = self.on_trip(i) else { return };
+        if self.clients[i].remote.is_some_and(|r| r.shut > self.tick) {
+            return;
+        }
+        if left <= LEAST_S {
+            return self.clients[i].tell(Notice::new(Tone::Info, "drone", "Too late for the factories", "Stay aboard: you are nearly there"));
+        }
         let me = self.clients[i].player.id;
         let from = self.crossing(&self.ships[k]).map_or(0, |c| c.from);
         let last = self.drones.mine.get(&me).copied();
         let free = |p: Option<u32>| p.is_none_or(|p| p == me);
-        let player = self.avatars.iter().filter(|a| free(*a.1) && self.pad_covered(*a.0)).map(|a| (*a.0, false));
+        let pads: Vec<PileKey> = self.avatars.iter().filter(|a| free(*a.1)).map(|a| *a.0).collect();
+        let player: Vec<_> = pads.into_iter().filter(|k| self.has_room(*k)).map(|k| (k, false)).collect();
         let camera = self.drones.docks.iter().filter(|d| free(d.1.pilot) && d.1.battery > 0.0).map(|d| (*d.0, true));
-        let best = player.chain(camera).min_by_key(|(k, camera)| (Some(*k) != last, *camera, k.0 != from, *k));
+        let best = player.into_iter().chain(camera).min_by_key(|(k, camera)| (Some(*k) != last, *camera, k.0 != from, *k));
         if let Some((k, _)) = best {
             return self.look_through(i, Self::drone_id(&k));
         }
         let (what, todo) = if self.avatars.is_empty() && self.drones.docks.is_empty() {
             ("No drone at your bases", "Place a drone dock at one before you fly")
         } else {
-            ("No drone is free", "It is in use, empty, or out of robot coverage")
+            ("No drone is free", "In use, empty, built over or no robots there")
         };
         self.clients[i].tell(Notice::new(Tone::Care, "drone", what, todo));
     }
@@ -69,13 +79,13 @@ impl Server {
             let c = &self.clients[i];
             let trip = if c.avatar.is_some() || c.drone.is_some() { self.on_trip(i) } else { None };
             let Some((k, left)) = trip else {
-                self.clients[i].remote = None;
+                self.clients[i].remote = self.clients[i].remote.filter(|r| r.shut > self.tick);
                 continue;
             };
             let s = &self.ships[k];
             let hurts = s.hurts.holes.len() + s.hurts.faults.len();
             // (what was broken already as they went is theirs to leave)
-            let was = c.remote.unwrap_or(Remote { hurts, told: false });
+            let was = c.remote.filter(|r| r.shut == 0).unwrap_or(Remote { hurts, told: false, shut: 0 });
             let next = self.world.rows[self.crossing(s).map_or(0, |c| c.to) as usize].name.clone();
             let why = if hurts > was.hurts && self.wakes(k).is_some() {
                 Some((Tone::Bad, "The ship needs you".to_string(), "Something broke aboard: mend it"))
@@ -85,7 +95,7 @@ impl Server {
                 None
             };
             if let Some((tone, what, todo)) = why {
-                self.clients[i].remote = None;
+                self.clients[i].remote = Some(Remote { hurts, told: true, shut: self.tick + CLICKS });
                 self.drop_drone(i, None);
                 self.drop_avatar(i, None);
                 self.clients[i].tell(Notice::new(tone, "drone", what, todo));
@@ -95,7 +105,7 @@ impl Server {
             if near && !was.told && self.wanted_back(i, k) {
                 self.clients[i].tell(Notice::new(Tone::Info, "drone", format!("{next} in a minute"), "Finish up: you go back aboard by yourself"));
             }
-            self.clients[i].remote = Some(Remote { hurts: hurts.min(was.hurts), told: was.told || near });
+            self.clients[i].remote = Some(Remote { hurts: hurts.min(was.hurts), told: was.told || near, shut: 0 });
         }
     }
 
@@ -115,6 +125,7 @@ impl Server {
         let name = &self.clients[i].player.name;
         let Some(k) = self.ships.iter().position(|s| s.body == id && s.pilot.is_none() && s.riders.contains_key(name)) else { return false };
         self.sit_helm(i, k);
+        self.show_helm(k);
         true
     }
 }

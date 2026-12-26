@@ -119,6 +119,10 @@ impl App {
             }
             Told::Off(why) => {
                 self.drone = None;
+                // (the blueprints opened over there)
+                if self.menu == Some(Menu::Prints) {
+                    self.set_menu(None);
+                }
                 if let Some(why) = why {
                     self.notice(engine::notice::Notice::told(engine::notice::Tone::Care, "drone", &why));
                 }

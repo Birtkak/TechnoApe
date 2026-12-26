@@ -97,7 +97,11 @@ fn the_pilot_is_back_before_the_ship_arrives() {
         assert!(!away(&s) && at_helm(&s) && s.ships[0].cross.is_some());
         assert!(chat(&l[0]).iter().any(|t| t.contains("right ahead")));
         ask(&mut s, &l[0], Order::Call);
+        assert!(!away(&s), "a click too many");
+        run(&mut s, 2.0);
+        ask(&mut s, &l[0], Order::Call);
         assert!(!away(&s) && at_helm(&s), "too late to go");
+        assert!(chat(&l[0]).iter().any(|t| t.contains("Too late")));
     }
 }
 
@@ -113,6 +117,9 @@ fn trouble_aboard_calls_the_pilot_back() {
     run(&mut s, 0.1);
     assert!(s.clients[0].avatar.is_none() && at_helm(&s));
     assert!(chat(&l[0]).iter().any(|t| t.contains("The ship needs you")));
+    ask(&mut s, &l[0], Order::Call);
+    assert!(at_helm(&s), "a click meant for the base is no wish to go back");
+    run(&mut s, 2.0);
     ask(&mut s, &l[0], Order::Call);
     run(&mut s, 2.0);
     assert!(s.clients[0].avatar.is_some(), "it may wait: that is theirs to choose");
@@ -154,6 +161,15 @@ fn only_a_ship_on_its_way_reaches_the_bases() {
     ask(&mut s, &l[0], Order::Leave);
     ask(&mut s, &l[0], Order::Call);
     assert!(s.clients[0].drone.is_some_and(|f| f.dock == dock) && s.clients[0].avatar.is_none());
+    // one built over is passed by
+    let over = avatar::home(&s.world, pad);
+    let over = s.world.block_at(over);
+    ask(&mut s, &l[0], Order::Look(Server::drone_id(&key(pad))));
+    ask(&mut s, &l[0], Order::Leave);
+    s.world.set_block(over, BLOCKS.id("planks"));
+    ask(&mut s, &l[0], Order::Call);
+    assert!(s.clients[0].drone.is_some(), "{:?}", chat(&l[0]));
+    s.world.set_block(over, AIR);
     // over to the other from there
     ask(&mut s, &l[0], Order::Look(Server::drone_id(&key(pad))));
     assert!(s.clients[0].drone.is_none() && s.clients[0].avatar.is_some());

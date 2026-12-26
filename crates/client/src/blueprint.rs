@@ -718,7 +718,8 @@ impl App {
 
     /// The button went down (`press`) or up with a blueprint in hand: it is laid out; a single block's row is, as the button is let go.
     fn print_lay(&mut self, press: bool) {
-        let force = self.shift;
+        // (that key sinks a camera drone)
+        let force = self.shift && self.drone.is_none();
         let Some(to) = self.print_aim() else { return };
         let one = self.blue.hand.as_ref().and_then(|h| h.print.single());
         let Some(m) = one.map(|m| self.print_way(m, to)) else {

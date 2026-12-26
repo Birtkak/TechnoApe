@@ -27,6 +27,12 @@ pub(super) struct Worn {
 }
 
 impl Worn {
+    /// One at `pad` for a test that only asks whether there is one.
+    #[cfg(test)]
+    pub(super) fn at(pad: Block) -> Worn {
+        Worn { pad, console: None, beside: true, posts: Vec::new(), aboard: None, helm: None, body: Default::default() }
+    }
+
     pub(super) fn taken_in(&self) -> super::TakenIn {
         let (breath, core, _, dose) = self.body;
         (breath, core, dose)
@@ -210,6 +216,23 @@ impl Server {
         if self.pad_covered(k) { Ok(()) } else { Err(NO_STATION) }
     }
 
+    /// Where the drone of pad `k`, flown by nobody, is taken over within the reach of `posts`: where it hangs, or back over its pad when it was
+    /// built in there or is outside the reach of the stations there are now. None: built in there too.
+    fn hangs_at(&self, k: PileKey, posts: &[DVec3]) -> Option<DVec3> {
+        let fits = |p: DVec3| !phys::blocked(&self.world, p);
+        let left = self.absent.get(&name_of(k)).map(|s| DVec3::from_array(s.pos)).filter(|p| fits(*p) && avatar::covered(posts, *p));
+        left.or(Some(avatar::home(&self.world, unkey(k))).filter(|p| fits(*p)))
+    }
+
+    /// Whether the drone of pad `k` can be taken over where it is: robots reach it and nothing is built in its place.
+    pub(super) fn has_room(&mut self, k: PileKey) -> bool {
+        if !self.world.loaded(k.0 as usize) || !self.pad_covered(k) {
+            return false;
+        }
+        let posts = self.posts_over(k.0, self.world.block_centre(unkey(k)));
+        self.hangs_at(k, &posts).is_some()
+    }
+
     /// Client i becomes the drone of pad `k`; why not.
     fn wear_avatar(&mut self, i: usize, console: Option<Block>, beside: bool, k: PileKey) -> Result<(), Card> {
         self.may_wear(i, k)?;
@@ -218,12 +241,7 @@ impl Server {
         if posts.is_empty() {
             return Err(NO_STATION);
         }
-        let sv = self.absent.get(&name_of(k));
-        let home = avatar::home(&self.world, pad);
-        // (one built in where it hung, or left outside the reach of the stations there are now, is back over its pad)
-        let fits = |p: DVec3| !phys::blocked(&self.world, p);
-        let at = sv.map(|s| DVec3::from_array(s.pos)).filter(|p| fits(*p) && avatar::covered(&posts, *p)).or(Some(home).filter(|p| fits(*p)));
-        let Some(at) = at else { return Err(NO_ROOM) };
+        let Some(at) = self.hangs_at(k, &posts) else { return Err(NO_ROOM) };
         // (a /goto still waiting for its world would take the drone there)
         self.goto_off(i);
         self.drop_drone(i, None);
