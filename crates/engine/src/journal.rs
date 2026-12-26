@@ -751,6 +751,29 @@ mod tests {
         }
     }
 
+    /// No fire burns off Terra: a page of another world that sends one to a furnace says which one works there, or that it is done at home.
+    #[test]
+    fn no_page_of_another_world_asks_for_a_fire() {
+        let fires = ["bloomery", "any furnace", "in a furnace"];
+        let right = ["electric furnace", "needs no air", "at home"];
+        let pages = JOURNAL.entries.iter().filter(|e| e.age != "Terra" && e.age.starts_with(char::is_uppercase));
+        let wrong: Vec<&str> = pages.filter(|e| fires.iter().any(|f| e.text.contains(f)) && !right.iter().any(|r| e.text.contains(r))).map(|e| &*e.name).collect();
+        assert!(wrong.is_empty(), "{wrong:?}");
+    }
+
+    /// Callisto's page tells how much iridium a fusion engine takes, as its recipes do.
+    #[test]
+    fn the_iridium_of_a_fusion_engine_is_as_told() {
+        let id = |n: &str| ITEMS.named(n).unwrap();
+        let takes = |of: &str, what: &str| {
+            let w = crate::recipes::RECIPES.works.iter().find(|w| w.out.0 == id(of)).unwrap();
+            std::iter::once(w.input).chain(w.with).chain(w.more.iter().copied()).filter(|i| i.0 == id(what)).map(|i| i.1).sum::<u16>()
+        };
+        let iridium = takes("fusion engine core", "plasma injector") * takes("plasma injector", "iridium");
+        let page = JOURNAL.entries.iter().find(|e| e.name == "shocked-iron").unwrap();
+        assert!(iridium > 0 && page.text.contains(&format!("fusion engine take {iridium}.")), "{iridium}: {}", page.text);
+    }
+
     /// An entry renamed since the save (`was`) is still ticked.
     #[test]
     fn a_renamed_entry_stays_done() {
