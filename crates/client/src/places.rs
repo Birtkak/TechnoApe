@@ -119,7 +119,7 @@ pub enum Button {
 pub struct Row {
     pub pick: Pick,
     pub name: String,
-    /// Its name's colour; none: a world's or a thing's own.
+    /// Its name's colour, over a world's own; none: a world's or a thing's own.
     pub tint: Option<[f32; 4]>,
     /// A word or two at its right end, and its colour.
     pub note: (String, [f32; 4]),
@@ -214,13 +214,14 @@ fn timed(way: &Way) -> bool {
     way.short.starts_with(|c: char| c.is_ascii_digit())
 }
 
-/// The colours of a place's name and of its note, by the way there: grey out of reach, yellow without a way back.
-pub(crate) fn tints(way: &Way) -> (Option<[f32; 4]>, [f32; 4]) {
+/// The colours of a place's name and of its note, by the way there: grey out of reach, yellow without a way back, else white (Venus's own
+/// colour is yellow, and Mercury's near grey).
+pub(crate) fn tints(way: &Way) -> ([f32; 4], [f32; 4]) {
     match way.can {
-        Can::Go if !way.back => (Some(YELLOW), YELLOW),
-        Can::Go => (None, GREEN),
-        Can::Here => (None, GREY),
-        Can::No => (Some(DIM), DIM),
+        Can::Go if !way.back => (YELLOW, YELLOW),
+        Can::Go => (WHITE, GREEN),
+        Can::Here => (WHITE, GREY),
+        Can::No => (DIM, DIM),
     }
 }
 
@@ -476,7 +477,11 @@ pub(crate) fn draw(p: &mut Paint, s: &Shown, sh: &Sheet, pointer: (f32, f32), on
                 x += 22.0;
             }
             let end = b[0] + b[2] - 8.0 - hud::text_width(&r.note.0);
-            p.text(x, ty, &clip(&r.name, end - x - 8.0), r.tint.unwrap_or(if r.icon.is_none() { WHITE } else { [0.86, 0.9, 0.95, 1.0] }));
+            let name = clip(&r.name, end - x - 8.0);
+            match r.tint {
+                Some(c) => p.text_plain(x, ty, &name, c),
+                None => p.text(x, ty, &name, if r.icon.is_none() { WHITE } else { [0.86, 0.9, 0.95, 1.0] }),
+            }
             p.text(end, ty, &r.note.0, r.note.1);
             continue;
         }
@@ -571,9 +576,18 @@ mod tests {
     #[test]
     fn a_world_out_of_reach_is_grey_and_one_without_a_way_back_yellow() {
         let way = |can, back| Way { to: 1, can, back, short: "5 min".into(), say: String::new() };
-        assert_eq!(tints(&way(Can::No, true)), (Some(DIM), DIM));
-        assert_eq!(tints(&way(Can::Go, false)), (Some(YELLOW), YELLOW));
-        assert_eq!((tints(&way(Can::Go, true)), tints(&way(Can::Here, true))), ((None, GREEN), (None, GREY)));
+        assert_eq!(tints(&way(Can::No, true)), (DIM, DIM));
+        assert_eq!(tints(&way(Can::Go, false)), (YELLOW, YELLOW));
+        assert_eq!((tints(&way(Can::Go, true)), tints(&way(Can::Here, true))), ((WHITE, GREEN), (WHITE, GREY)));
+        // (over the world's own colour, which its name has anywhere else)
+        let inks = |tint| {
+            let mut p = Paint::new(1920.0, 1080.0);
+            let rows = vec![Row { tint, ..row(Pick::World(5), "Venus", "", 0, false) }];
+            let s = Shown { views: View::ALL.to_vec(), view: View::Travel, ores: vec![], rows, scroll: 0, card: None, panel: None, foot: 0.0, alarms: 0 };
+            draw(&mut p, &s, &sheet(&s, 1920.0, 1080.0), (0.0, 0.0), |_| false, |_| [0.0; 3], |_, _, _, _, _| {});
+            p.out.iter().filter(|r| r.colour == DIM).count()
+        };
+        assert_eq!((inks(Some(DIM)), inks(None)), (5, 0));
     }
 
     /// The developer, 2026-12-24: Pluto is "Our favourite DWARF planet", and only Pluto.

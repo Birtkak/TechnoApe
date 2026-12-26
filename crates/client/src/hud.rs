@@ -234,19 +234,24 @@ impl Paint {
 
     /// Text `px` screen pixels a font pixel.
     pub fn text_px(&mut self, x: f32, y: f32, s: &str, colour: [f32; 4], px: f32) {
-        self.glyphs(x, y, s, colour, px, true);
+        let places = place_colours(s);
+        self.glyphs(x, y, s, colour, px, true, &places);
+    }
+
+    /// Text with its shadow in `colour` alone, a place's name too: where the colour itself says something.
+    pub fn text_plain(&mut self, x: f32, y: f32, s: &str, colour: [f32; 4]) {
+        self.glyphs(x, y, s, colour, PX, true, &[]);
     }
 
     /// Text with no shadow: dark text on a light box.
     pub fn text_flat(&mut self, x: f32, y: f32, s: &str, colour: [f32; 4], px: f32) {
-        self.glyphs(x, y, s, colour, px, false);
+        self.glyphs(x, y, s, colour, px, false, &[]);
     }
 
-    fn glyphs(&mut self, x: f32, y: f32, s: &str, colour: [f32; 4], px: f32, shadow: bool) {
+    fn glyphs(&mut self, x: f32, y: f32, s: &str, colour: [f32; 4], px: f32, shadow: bool, places: &[Option<[f32; 3]>]) {
         let size = 8.0 * px;
         // a place's name is written in the place's own colour wherever it stands (the developer, 2026-11-11);
-        // not in dark text on a lit button, where the ink is the contrast
-        let places = if shadow { place_colours(s) } else { Vec::new() };
+        // not in dark text on a lit button, where the ink is the contrast, nor in `text_plain`
         for (k, ch) in s.chars().enumerate() {
             let colour = match places.get(k) {
                 Some(Some(c)) => [c[0], c[1], c[2], colour[3]],

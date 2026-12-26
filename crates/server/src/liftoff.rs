@@ -116,7 +116,7 @@ fn balance(t: &engine::trim::Trim, nose: DVec3) -> Check {
 
 /// How many worlds its fuel takes it to, there and back and there alone: which ones they are, the map shows (the developer, 2026-12-25: "remove
 /// all the planet name clutter in mission control").
-fn reach((back, there): (usize, usize)) -> Check {
+pub(super) fn reach((back, there): (usize, usize)) -> Check {
     let worlds = |n: usize| if n == 1 { "1 world".to_string() } else { format!("{n} worlds") };
     match (back, there) {
         (0, 0) => Check::new("Reach", Go::Care, "no other world on this much fuel"),

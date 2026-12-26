@@ -1953,8 +1953,8 @@ fn a_pilot_is_told_of_a_world_in_a_few_words() {
         for w in &list {
             println!("{:?} {} | {}", w.can, w.short, w.say);
             assert!(w.short.len() <= 18 && w.say.len() <= 40, "{w:?}");
-            // (what is said of no way back, the list's colour says too)
-            assert!(!w.back || !w.say.contains("One way"), "{w:?}");
+            // (the list's colour says what the words do; a ship that fills has other words)
+            assert!(w.can != ship::Can::Go || w.say.starts_with("Leaves") || w.back != w.say.contains("One way"), "{w:?}");
         }
         list
     };
@@ -1971,13 +1971,22 @@ fn a_pilot_is_told_of_a_world_in_a_few_words() {
     assert_eq!(ways(&mut s, &l)[0].say, "No fuel for this ship there.");
     s.space.kept.fuel.insert(ship::CHEMICAL.into(), 80_000.0);
     l.send(ToServer::Bound(Some(ship::STATION)));
-    let mut t = 0;
+    let (mut t, mut said, mut fills) = (0, Vec::new(), None);
     while s.ships[0].dock != Dock::Full && t < 300 {
         run(&mut s, 1.0);
         t += 1;
+        if s.ships[0].dock == Dock::Filling && fills.is_none() {
+            said.extend(chat(&l));
+            fills = Some(ways(&mut s, &l));
+        }
     }
     assert!(s.ships[0].dock == Dock::Full, "docked");
-    assert!(chat(&l).iter().filter(|c| !c.contains("Mission control") && !c.contains("Lift-off")).all(|c| c.len() <= 80));
+    // (while it fills, a world is as it will be on full tanks)
+    let backs = |v: Vec<ship::Way>| v.into_iter().filter(|w| w.can == ship::Can::Go).map(|w| (w.to, w.back)).collect::<Vec<_>>();
+    said.extend(chat(&l));
+    let (fills, full) = (backs(fills.expect("seen filling")), backs(ways(&mut s, &l)));
+    assert!(fills == full && full.iter().any(|w| w.1) && full.iter().any(|w| !w.1), "{fills:?} {full:?}");
+    assert!(said.iter().filter(|c| !c.contains("Mission control") && !c.contains("Lift-off")).all(|c| c.len() <= 80));
     ways(&mut s, &l);
     l.send(ToServer::Bound(Some(0)));
     s.tick();

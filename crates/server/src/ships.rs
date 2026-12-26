@@ -1352,9 +1352,14 @@ impl Server {
         // what the autopilot will ask for the way back, against what a trip of `need` m/s begun at `mass` leaves, a little on the safe side
         let want = self.way_back(&s.craft, here, t);
         let leaves = |mass: f64, need: f64| mass * (-need / 1.2 / ve).exp() - s.craft.dry;
+        // (over a giant nothing can be filled: no way back is no trip)
+        let stuck = |fuel: f64| Not::new("Too little fuel", if want <= s.craft.tank && fuel < s.craft.tank * 0.98 { "No way back. Fill the tanks." } else { "No way back: too few tanks." });
         if docked && s.flight.fuel < s.craft.tank - 1.0 && s.aboard.map_or(s.dock, |a| a.fuel) == Dock::Filling && reaches(topped(s.flight.fuel), p) {
             let full = s.craft.dry + topped(s.flight.fuel);
             let back = t == here || leaves(full, self.cost(&s.craft, full, p, t) + throw(p)) >= want;
+            if gas && !back {
+                return Err(stuck(topped(s.flight.fuel)));
+            }
             return Ok(Plan { to: Some(Goal::Via(t as u16).code()), landing: false, back, short: about(time), say: self.storm_ahead("Leaves when the tanks are full.".into(), time + 75.0) });
         }
         let fuel = SHIPS.fuel.iter().rev().find(|f| f.engine == kind);
@@ -1376,6 +1381,9 @@ impl Server {
                     let time = about(secs);
                     let full = s.craft.dry + topped(left);
                     let left = if over == t { want } else { leaves(full, self.cost(&s.craft, full, at, t) + throw(at)) };
+                    if gas && left < want {
+                        return Err(stuck(full - s.craft.dry));
+                    }
                     return Ok(Plan { to: Some(Goal::Via(t as u16).code()), landing: false, back: left >= want, short: format!("{time}, one stop"), say: self.storm_ahead(back(left), secs + 75.0) });
                 }
                 if reaches(s.craft.tank, at) {
@@ -1393,9 +1401,8 @@ impl Server {
             return Ok(Plan { to: None, landing: true, back: true, short: about(time), say: String::new() });
         }
         let left = leaves(mass, need);
-        // (over a giant nothing can be filled: no way back is no trip)
         if gas && left < want {
-            return Err(Not::new("Too little fuel", if want <= s.craft.tank && s.flight.fuel < s.craft.tank * 0.98 { "No way back. Fill the tanks." } else { "No way back: too few tanks." }));
+            return Err(stuck(s.flight.fuel));
         }
         Ok(Plan { to: Some(t as u16), landing: false, back: left >= want, short: about(time), say: self.storm_ahead(if s.craft.orbit { "Too big to land: it circles.".into() } else if gas { "Circles only: no ground.".into() } else { back(left) }, time + 75.0) })
     }

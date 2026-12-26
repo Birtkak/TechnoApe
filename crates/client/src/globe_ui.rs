@@ -666,9 +666,10 @@ impl App {
         Some(if bound { ("On the way".into(), hud::CYAN) } else { (v.short.clone(), places::tints(v).1) })
     }
 
-    /// The colour of its name there, while it is not where the ship is going.
+    /// The colour of its name there; none: no ship is flown.
     fn globe_tint(&self, to: u16) -> Option<[f32; 4]> {
-        self.globe_way(to).filter(|(_, bound)| !bound).and_then(|(v, _)| places::tints(v).0)
+        // (white where the ship is going, and until the server has answered)
+        self.goes_places().then(|| self.globe_way(to).filter(|(_, bound)| !bound).map_or(WHITE, |(v, _)| places::tints(v).0))
     }
 
     /// All the map's page shows now.
