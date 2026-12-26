@@ -1161,7 +1161,8 @@ fn cracked(i: FxOut) -> bool {
 fn fs_fx(i: FxOut) -> GOut {
     let look = fx_look(i.info);
     if (look == 3u && !cracked(i)) { discard; }
-    if (look == 0u && ((i.info >> 14u) & 1u) == 1u && is_glass(fx_id(i.info)) && clear_glass(i)) { discard; }
+    // (bit 15: in its place in a body; a block lying loose or on a belt stays the cube it was)
+    if (look == 0u && ((i.info >> 14u) & 3u) == 3u && is_glass(fx_id(i.info)) && clear_glass(i)) { discard; }
     let l = light(i.rel, normalize(i.normal), i.body);
     // a crack shows the block's own texel, dark, as a gap in it
     return fx_out(i, fx_colour(i) * select(1.0, 0.3, look == 3u), l.l);

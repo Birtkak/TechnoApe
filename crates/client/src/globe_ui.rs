@@ -1308,6 +1308,8 @@ impl App {
             self.quake_draw(p, &at);
             self.floods_draw(p, &at);
         }
+        // (players, ships and waypoints often stand at one spot, as at a base or the station: one name under the other)
+        let mut names = Names::default();
         // the other players on this body, with their names
         for o in &g.others {
             let pos = DVec3::from_array(o.pos);
@@ -1318,7 +1320,7 @@ impl App {
                 let c = crate::friends::colour(o.id);
                 hud::icon(p, x + 1.0, y + 1.0, 6.0, hud::PERSON, [0.0, 0.0, 0.0, 0.8]);
                 hud::icon(p, x, y, 6.0, hud::PERSON, [c[0], c[1], c[2], 1.0]);
-                p.text_px(x + 9.0, y - 6.0, &o.name, [1.0, 1.0, 1.0, 0.85], hud::SMALL);
+                names.write(p, x + 7.0, y - 8.0, &o.name, [1.0, 1.0, 1.0, 0.85]);
             }
         }
         // the ground each satellite passes over in its next round (ADR 0611): dots a second or more apart, so far apart where it is fast, fading ahead
@@ -1343,7 +1345,7 @@ impl App {
                 p.rect(x - 2.0, y - 3.0, 4.0, 6.0, [0.95, 0.78, 0.25, 1.0], 0);
                 let name = &engine::orbit::of(s.kind).name;
                 let name = if s.id == engine::orbit::PLANNED { format!("planned: {name}") } else { name.clone() };
-                p.text_px(x + 10.0, y - 6.0, &name, [0.75, 0.87, 1.0, 0.9], hud::SMALL);
+                names.write(p, x + 8.0, y - 8.0, &name, [0.75, 0.87, 1.0, 0.9]);
             }
         }
         // home, the ships and the station as the list has them (ADR 0608)
@@ -1356,8 +1358,6 @@ impl App {
         let me = (w.frame_at(self.me.pos) == b).then(|| at(self.me.pos - body.centre)).flatten();
         // (one who flies a ship is where it is: the two marks have one name between them, `you` below)
         let mut flies = false;
-        // (ships, waypoints and you often stand at one spot, as at a base or the station: one name under the other)
-        let mut names = Names::default();
         for r in shown.rows.iter().filter(here).filter(|_| marks) {
             if let (Some((x, y)), Some((c, kind))) = (r.at.and_then(at), r.icon) {
                 let mine = matches!(r.pick, Pick::Place(id) if g.places.iter().any(|p| p.id == id && !drone(p) && self.globe_mine(p)));
