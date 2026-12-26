@@ -591,7 +591,7 @@ impl Bot {
                 // (a bot draws no sea: ADR 0255)
                 Recv::Msg(ToClient::Waves { .. }) => {}
                 // (nor a map: what it charted is the game's)
-                Recv::Msg(ToClient::Cells(_) | ToClient::Opened { .. } | ToClient::Voyage { .. } | ToClient::Slipway { .. } | ToClient::Charts(_) | ToClient::Satellites(_) | ToClient::Tethers(_) | ToClient::Aways(_) | ToClient::Overlay(_) | ToClient::Stores(_) | ToClient::Inside { .. } | ToClient::Tally(_) | ToClient::Boosts(_) | ToClient::Signs(_) | ToClient::LiftOff(_) | ToClient::Factory(_) | ToClient::Alarms(_) | ToClient::FarSky { .. } | ToClient::QuietVents(_) | ToClient::Rooms(_) | ToClient::Pots(_) | ToClient::Totals(_) | ToClient::Gas(_)) => {}
+                Recv::Msg(ToClient::Cells(_) | ToClient::Opened { .. } | ToClient::Voyage { .. } | ToClient::Slipway { .. } | ToClient::Charts(_) | ToClient::Satellites(_) | ToClient::Tethers(_) | ToClient::Aways(_) | ToClient::Overlay(_) | ToClient::Find(_) | ToClient::Stores(_) | ToClient::Inside { .. } | ToClient::Tally(_) | ToClient::Boosts(_) | ToClient::Signs(_) | ToClient::LiftOff(_) | ToClient::Factory(_) | ToClient::Alarms(_) | ToClient::FarSky { .. } | ToClient::QuietVents(_) | ToClient::Rooms(_) | ToClient::Pots(_) | ToClient::Totals(_) | ToClient::Gas(_)) => {}
                 // a far tile's coarse copy takes the whole one back (ADR 0250)
                 Recv::Msg(ToClient::FarWater(v)) => {
                     if let Some(w) = self.world.as_mut() {
@@ -906,7 +906,7 @@ impl Bot {
                 self.link.send(ToServer::Items { seq: self.seq, from, to, n });
             }
             Cmd::Sort => {
-                for (a, b, n) in engine::items::sort_moves(&self.slots) {
+                for (a, b, n) in engine::items::sort_moves(&self.slots, 0) {
                     self.seq += 1;
                     self.link.send(ToServer::Items { seq: self.seq, from: (Holder::Ape, a as u16), to: (Holder::Ape, b as u16), n });
                 }

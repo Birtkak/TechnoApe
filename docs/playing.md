@@ -37,7 +37,7 @@ Moved out of CLAUDE.md (principle 15) so a feature's keys do not touch the file 
   sun time and season on Terra, with "polar night" or "polar day" where Sol does not cross the horizon that day, Sol's height, Luna's phase, lit share, elongation and height), World (air, weather, `Felt`:
   the felt temperature at the eye, the air's and the mean radiant temperature; field, seed, sizes), Player; Position's
   `Looking at` the look-at panel's lines; the compass has the ground's name in a tag at its right (the biome, Luna's,
-  Mars's or the icy moon's kind of ground, else the rock province; none on a gas giant), faded in when it changes; the compass line ends with the felt temperature at the eye, `12.4 °C` (the
+  Mars's or the icy moon's kind of ground, else the rock province; none on a gas giant), for 6 s when it changes; the line under the compass says the world and the season for 6 s when they are new, and the felt temperature at the eye only while it gets through your clothes or suit (bare: under 10 or over 30 °C; F3 has them all; the setting `Coordinates in creative` puts those there), `-4 °C` (the
   operative temperature of the air and the heat of lava in sight within 48 m, by 384 rays a few a frame, a set in about half a second;
   a wall blocks it; in lava, the lava's), worked out four times a second; the look-at panel
   under the compass names the block or the fluid (the sea's water, a river, lava, oil) the crosshair meets first, with its
@@ -74,7 +74,9 @@ Moved out of CLAUDE.md (principle 15) so a feature's keys do not touch the file 
   which machines wait for it; and which machines make it and use it, how much each kind: click one to find the nearest. "Too few make it: build more"
   stands there when all that make it work, all of it is used and others still wait. When all your machines together have made and dug 1 000 things a card says so to
   everyone, and again at each ten times that. The watts at its top right open the same page for power: made, used, how long the batteries last, and what takes the most.
-  Off-screen: `acts="1:say:/start compute,6:factory"`, `globe:mode:factory`; `factory:0` clicks the first row,
+  "Plan how many" on an item's page: set how many you want a minute with - and +, and it lists the machines that takes, step by step down to the ore, with how many
+  of each you have. It goes by the machines you already use; fuel and power are not in it.
+  Off-screen: `acts="1:say:/start compute,6:factory"`, `globe:mode:factory`; `factory:plan:9` the open item's plan at 60 a minute; `factory:0` clicks the first row,
   `factory:item:iron ingot` opens an item and `factory:item:power` the power, `factory:span:1` shows its hour, `factory:rows:8` turns the list.
 - Signal lights ([draft]): every machine has a small light on top. Green: it works. Amber, slowly breathing: it waits (nothing to do, or full; a battery or flywheel: nearly empty). Red, blinking twice: it is stuck
   (no power, a missing part, no water). By night they, your lamps, fires and lit windows are seen from the air and from orbit. `glints=0` on the command line leaves all
@@ -724,26 +726,25 @@ Moved out of CLAUDE.md (principle 15) so a feature's keys do not touch the file 
 - Spaceships ([draft]): lay `launch pad` blocks as a floor and build on them, of any blocks: what is joined to the `cockpit` is the ship. It
   needs a `ship engine` (845 kN, lifts about 60 t) under it with nothing right below it but the pad, and a `fuel tank` (1000 kg); `ship hull` and `ship window`
   are the light walls. Use `propellant canister`s on a tank to fill it (250 kg each, the empty canister comes back). The place button on the cockpit sits you down
-  and the ship says which keys do what. Before it leaves the ground a checklist stands at the left (destination, engines, fuel, life support, way up, crew,
-  the map of Luna): GO, CHECK (your own risk) or NO GO. With no NO GO, a tap of jump, or a world picked with the map key, starts the count: 10 s on a ship's first flight, 5 later.
+  and the ship says which keys do what. Before it leaves the ground a checklist stands at the left: READY or NOT READY, and under it only what is wrong (of destination, engines,
+  fuel, life support, way up, crew, the map of Luna): red keeps it down, amber is your own risk. When READY, a tap of jump, or a world picked with the map key, starts the count: 10 s on a ship's first flight, 5 later.
   The engines light at 3 and it climbs to 30 m by itself; sprint (Ctrl), or the same world picked again, stops the count. Everyone on the server is told of a first flight and of a trip to another
   world. A ship that cannot fly shows all that is wrong with it on the same list. Check: `cargo test -p server tests::liftoff`.
-  On another world the list has a line "Way home": enough fuel to fly to Terra, or how many canisters more that takes; the panel shown on landing says it too.
-  The list also says how the ship stands: "Balance" (even, or too heavy on a side) and "Reach" (how many worlds its fuel takes it to, and how many of those one way; the map shows which). Beside it stands
-  a picture of your craft, an airship's too while it stands on the ground: cut open and seen from its side, with a small one from behind, and what flies it framed and named (cockpit,
-  fuel, engines; wheel, burner, propellers). A ship's shows the middle of its weight on the line it belongs on. Too heavy on a side, the large picture is the one from behind, and an arrow and a
-  line of words say which way to move weight. A leak in the cabin is framed red. Check: `cargo test -p client shipcheck`.
+  On another world the list has a line "Way home" when there is not enough fuel to fly to Terra: how many canisters more that takes. The panel shown on landing always has it.
+  "Reach" stands there when the fuel takes it to no other world, or to some but not back; the map shows which. At the right stands a picture of your craft, an airship's too while it
+  stands on the ground: cut open and seen from its side, what flies it framed and named (cockpit, fuel, engines; wheel, burner, propellers). Too heavy on one side, the ship is seen from behind, and the
+  middle of its weight, an arrow and "Move weight left" say what to do (on a screen too small for the picture the list says it). A leak in the cabin is framed red. Check: `cargo test -p client shipcheck`.
   In flight jump climbs, sprint (Ctrl) sinks and lands, crouch (Shift) gets you up from the seat, forward, back and the sides fly it
   the way you look; let go and it hovers. Over 1,500 m the air has ended and it flies free: a push goes on until you brake (back), and with enough
   speed sideways (about 350 m/s, 2 km over Terra) it goes round with the engines off; with less it falls. A line in the sky shows where you go with the engines off: green stays up, amber and red comes down, a cross where. On it stand its highest and lowest point, and a ring where to burn for the world you picked, which is ringed and named in the sky too. With only what coming down takes left in the tanks it says so and lands. **Y turns the ship by hand** (low down it hovers until you first turn it or burn): W and S tip its top
   forward and back, A and D sideways, Q and E roll it, Space burns along the way its engines point and sprint (Ctrl) burns gently; let go it stays so. A ball at the
   bottom shows sky, ground and the directions of the flight, and 1 to 7, in the hotbar's place, have the computer hold one: still, prograde, retrograde, radial out and in, normal and
   antinormal, each with a plain word under its sign (Still, Ahead, Back, Up, Down, Left, Right). The keys that fly it stand at the left, those of the computer's way or of yours, whichever holds. Under 60 m, or falling too fast to stop in time, the computer flies it again; Y, X or a trip hands it back too. **To another world** the autopilot climbs, tips over into an orbit, waits for the side away from its goal, burns there, is braked into an orbit at the goal, goes round a little and lands; a world too small to go round it leaves and meets straight.
-  Between two worlds a line under the strip shows how far of the way is behind you and where to look for the world you fly to (over you, behind you); the view from outside rises over your ship, so that you see that world past it. "Whole ship" on the checklist warns of hull, engines or legs that touch the ship but stand off the launch pad: they stay behind.
+  Between two worlds a line shows how far of the way is behind you (with the time left, for who walks about); the view from outside rises over your ship, so that you see that world past it. "Whole ship" on the checklist warns of hull, engines or legs that touch the ship but stand off the launch pad: they stay behind.
   Come down on another world and its name stands large on the screen, with whether anybody was ever there before you and what waits outside for you in what you wear: the air, the cold or heat, the pull. Everyone else hears who landed where.
   Take the stick or press Y on the way up or in orbit and the goal stays marked: the strip counts down to the burn, a ring in the sky says "Burn here", and the crossing begins once your own way leads there. The goal catches the ship and you have it back in orbit. It costs no more than the autopilot; a burn elsewhere only makes your orbit wider. `/stage burn` begins 30 s before that burn by hand, `/stage auto` the same with the autopilot (both need the full-size world: at `planet=768` there is no orbit to wait in). Check: `cargo test -p server the_autopilot_goes a_pilot_flies_to_luna a_trip`.
   A ship that strikes the ground at 15 m/s or more breaks where it is weakest, more pieces the faster, with a bang,
-  dust and a crater (a few metres, 16 m at the most); the pieces lie there as blocks, its cargo round them, its propellant is gone. A ship that comes fast through air burns: fire round it, a tail behind it, shaking and a roar (it harms nothing, and there is none without air). A huge ship never lands, but with empty tanks and a path that ends in the air it breaks up there, and you stand on the ground unhurt. `/stage` puts you straight into one of these to look at or to film, in creative and from the ground (the ready-made ship is built beside you): `/stage pad` at the helm with the lift-off checklist up, `/stage orbit` and `/stage fall` at the helm 2,200 m up, on a green path and on a red one, `/stage hand` turning it by hand, `/stage trip`, `burn` and `auto` as above and below, `/stage arrive [Mars]` the last seconds of a trip and the landing after it, `/stage entry` at the helm 1,700 m up, coming in at 260 m/s in fire, `/stage streak [m/s]` (240) a burning ship that crosses the sky before you and strikes, `/stage huge` a huge ship with empty tanks that breaks up in the air ahead, `/stage crash [m/s]` (45, 1 to 300) a ship that falls 45 m ahead of you (off-screen `run=play flat=1 planet=768 save=0 seconds=15 acts="1:say:/playmode creative,2:m:0:-470,4:say:/stage crash 40,4.4:photo"`). **X matches speed**: look at another ship or
+  dust and a crater (a few metres, 16 m at the most); the pieces lie there as blocks, its cargo round them, its propellant is gone. A ship that comes fast through air burns: fire round it, a tail behind it, shaking and a roar (it harms nothing, and there is none without air). A huge ship never lands, but with empty tanks and a path that ends in the air it breaks up there, and you stand on the ground unhurt. `/stage` puts you straight into one of these to look at or to film, in creative and from the ground (the ready-made ship is built beside you): `/stage pad` at the helm with the lift-off checklist up, `/stage orbit` and `/stage fall` at the helm 2,200 m up, on a green path and on a red one, `/stage hand` turning it by hand, `/stage trip`, `burn` and `auto` as above and below, `/stage arrive [Mars]` the last seconds of a trip and the landing after it, `/stage entry` at the helm 1,700 m up, coming in at 260 m/s in fire, `/stage dock` in one that flies the last 50 m or so to the space station with its tanks low (a station with fuel is put up if there is none, and stays), `/stage streak [m/s]` (240) a burning ship that crosses the sky before you and strikes, `/stage huge` a huge ship with empty tanks that breaks up in the air ahead, `/stage crash [m/s]` (45, 1 to 300) a ship that falls 45 m ahead of you (off-screen `run=play flat=1 planet=768 save=0 seconds=15 acts="1:say:/playmode creative,2:m:0:-470,4:say:/stage crash 40,4.4:photo"`). **X matches speed**: look at another ship or
   the station (within 3 km) and the ship goes as that goes, look anywhere else and it stands still over the ground; X again, or a new push on the stick, lets go. Under 300 m
   the landing view at the right shows the ground under the ship from straight above, its footprint green where it stands even and red where it does not.
   Engines count where they stand: a ship whose weight is far off its engines handles slower (never less than half, and it never tips over), and without `side thruster`s it brakes and
@@ -942,6 +943,14 @@ Moved out of CLAUDE.md (principle 15) so a feature's keys do not touch the file 
   a field of ice spires.
 - Look for ice arches, boulders, stone tables, crystals and frost blades on the icy moons of Jupiter, Saturn and Uranus.
 
+## Rare finds ([draft])
+
+- Once you have copper tools, now and then something rare turns up 450 to 1200 m away: a card says what and which way, a gold ring marks it on the map, the
+  minimap and in the world with the minutes left. 25 minutes later it is gone, but not while you are near it.
+- **Fresh meteorite:** five star iron in its crater; three and a stick at the workbench, with a hammer, make a pick or an axe a third faster than steel.
+  **Crystal hollow:** steps lead down to glowing amethyst (a lamp without power) and six diamonds. **Rich vein:** some 130 blocks of ore in an open trench.
+- Try them: `/find`, or `/find meteorite`, `/find hollow`, `/find vein` (creative or spectator); `/find go` sets you beside it, and once more into it. Numbers: `data/finds.toml`.
+
 ## Starting a playtest at any age ([draft])
 
 - F10, the first rows, or `/start <name>` in the chat: `steam` (bare hands), `iron`, `electric`, `compute`, `space` (the first launch), `ship`
@@ -1058,11 +1067,14 @@ ordinary and `play` builds have no hooks at all.
 - Pinned recipes (2026-12-26): in the inventory, P over an item (or the pin on a row of the recipe window) puts what the recipe takes on the screen, under the goal: how many
   you hold of how many, green when you have enough. Shift with it asks for one make more, P again takes it down, and it goes by itself once all of it came in. Four at most; kept in
   `pinned.txt` beside the settings (a line a pin, `2 workbench`). Survival only.
+  Where a part is itself made of something, the foot of the list says what is still to gather for all the pins together, down to ore, logs and what else no recipe makes, less what
+  you hold already; another ore of the same metal you hold counts as well. The fires' fuel, the crucible and the machines are not
+  counted. "You hold all it takes": nothing more to fetch, only to make.
 - Refill the hotbar (2026-12-26, Settings > Controls, on by default): put down the last block of a stack, eat the last bite or break a tool, and the next stack of the same comes out
   of the pack's rows into that slot. A stack you drop or move yourself is not replaced.
 - What your chests hold (2026-12-26): in the inventory, a click on RECIPES above the item list turns it to STORED: everything in the chests on this world, the most first, with
-  how many; the search works on it too. Left click an item there, or press F over any item in the inventory, and the window closes and its nearest five chests are marked in the
-  world with how many each holds, for two minutes or until you open them. None here: the item says how much lies on other worlds or in ships in flight. Off-screen `stored`, `find`.
+  how many; the search works on it too. Left click an item there, or press F over any item in the inventory, and the window closes and every chest, shelf and machine that holds it
+  (48 at most) gets a pulsing orange frame, seen through walls, the nearest five with how many each holds, for two minutes or until you open them. None here: the item says how much lies on other worlds or in ships in flight. Off-screen `stored`, `find`.
 - Beside the menu (Esc, 2026-12-26): who else is playing, how far off or on which world, and what you did in this world: time, walked on foot, blocks dug and placed, crafted, deaths. The server
   counts and saves it under your name, from this version on.
 - Copy settings (2026-12-26): `I` on a machine or a ghost copies what it is set to, `O` on another gives it that; `O` held does every machine you sweep over. An assembler's recipe goes on any
@@ -1076,6 +1088,8 @@ ordinary and `play` builds have no hooks at all.
 - The `+` of a recipe (2026-12-26) lays it out from your pack; with Shift it lays the recipe out for as many as your pack makes, so Shift and a click on the result makes them all.
 - Stack nearby (2026-12-26): the button beside Sort in the inventory puts what the pack's rows hold into the chests within 16 m that hold the same already, the nearest first;
   a card says what went. The hotbar stays; request chests, machines and chests aboard a flying ship get nothing. Off-screen `stash`.
+- Lock a place (2026-12-26): `L` over a place in your pack's rows locks it (a small padlock), L again frees it. Sort, a chest's Stack and Stack nearby leave what lies in it alone, and Sort
+  leaves an empty one empty; by hand you still take and put as you like. The lock is the place's, not the item's: U moves the rows past it. Kept in `locked.txt` beside the settings, for every world and for your drone's pack too (act `lock`).
 - Pick block in survival (2026-12-26): the middle mouse button on a block takes the same block in hand: from the hotbar, else out of the pack into an empty hotbar slot (none empty:
   in exchange for what is in hand). A block you have none of itself, but what it drops, gives that. With none at all, or with Shift, it is a ghost of it as before.
 - Plan (2026-12-26): in the recipe window, beside Recipes and Uses: how many machines making so many of the item a minute takes, step by step down to what comes out of the

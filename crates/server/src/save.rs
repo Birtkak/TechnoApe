@@ -300,6 +300,9 @@ pub struct Save<P = [u8; 4], H = DevHeat> {
     /// What each player did, by name (`engine::tally`).
     #[serde(skip)]
     pub tallies: std::collections::BTreeMap<String, engine::tally::Tally>,
+    /// The rare find that lies somewhere, or the wait for the next (`finds`), by name.
+    #[serde(skip)]
+    pub finds: crate::finds::File,
     /// Each player's upgrades (`engine::boosts`), by their names.
     #[serde(skip)]
     pub boosts: std::collections::BTreeMap<String, Vec<(String, u8)>>,
@@ -385,8 +388,8 @@ pub fn registry() -> Vec<(u16, String)> {
 impl<P, H> Save<P, H> {
     /// This save with `pieces` and `dev_heat` in place of its own (another version's layout).
     fn with<Q, D>(self, pieces: Q, dev_heat: D) -> Save<Q, D> {
-        let Save { version, seed, bodies, pieces: _, blocks, edits, players, water, made, removed, sea_extra, tick, air, reaches, rain, held, gen, dev_heat: _, heat, booked, kinds, chambers, crust, snow, ground, gens, looks, rigid, land, scars, carts, melts, pipes, steam, charge, cable_heat, pipe_heat, works, balloons, spans, cooling, pipe_kinds, belts, ships, robots, elevators, holes, airships, old_ends, yards, quiet, cranes, rovers, carried, aims, weight, alarms, marks, crafts, faults, acid, ends, left, out, taken, street, output, lasts, reached, tallies, boosts } = self;
-        Save { version, seed, bodies, pieces, blocks, edits, players, water, made, removed, sea_extra, tick, air, reaches, rain, held, gen, dev_heat, heat, booked, kinds, chambers, crust, snow, ground, gens, looks, rigid, land, scars, carts, melts, pipes, steam, charge, cable_heat, pipe_heat, works, balloons, spans, cooling, pipe_kinds, belts, ships, robots, elevators, holes, airships, old_ends, yards, quiet, cranes, rovers, carried, aims, weight, alarms, marks, crafts, faults, acid, ends, left, out, taken, street, output, lasts, reached, tallies, boosts }
+        let Save { version, seed, bodies, pieces: _, blocks, edits, players, water, made, removed, sea_extra, tick, air, reaches, rain, held, gen, dev_heat: _, heat, booked, kinds, chambers, crust, snow, ground, gens, looks, rigid, land, scars, carts, melts, pipes, steam, charge, cable_heat, pipe_heat, works, balloons, spans, cooling, pipe_kinds, belts, ships, robots, elevators, holes, airships, old_ends, yards, quiet, cranes, rovers, carried, aims, weight, alarms, marks, crafts, faults, acid, ends, left, out, taken, street, output, lasts, reached, tallies, finds, boosts } = self;
+        Save { version, seed, bodies, pieces, blocks, edits, players, water, made, removed, sea_extra, tick, air, reaches, rain, held, gen, dev_heat, heat, booked, kinds, chambers, crust, snow, ground, gens, looks, rigid, land, scars, carts, melts, pipes, steam, charge, cable_heat, pipe_heat, works, balloons, spans, cooling, pipe_kinds, belts, ships, robots, elevators, holes, airships, old_ends, yards, quiet, cranes, rovers, carried, aims, weight, alarms, marks, crafts, faults, acid, ends, left, out, taken, street, output, lasts, reached, tallies, finds, boosts }
     }
 }
 
@@ -989,6 +992,7 @@ impl<P, H> Save<P, H> {
             part("lasts", &self.lasts),
             part("reached", &self.reached),
             part("tallies", &self.tallies),
+            part("finds", &self.finds),
             part("boosts", &self.boosts),
         ]
         .into_iter()
@@ -1021,6 +1025,7 @@ impl Save {
                 "lasts" => read(b, &mut self.lasts),
                 "reached" => read(b, &mut self.reached),
                 "tallies" => read(b, &mut self.tallies),
+                "finds" => read(b, &mut self.finds),
                 "boosts" => read(b, &mut self.boosts),
                 _ => Err("no part this build knows".into()),
             };

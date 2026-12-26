@@ -19,6 +19,7 @@ mod tally;
 mod street;
 mod bodies;
 mod melts;
+mod finds;
 mod fire;
 mod farm;
 mod devtools;

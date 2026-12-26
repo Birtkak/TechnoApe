@@ -516,6 +516,12 @@ impl App {
                 Recv::Msg(ToClient::Ping { id, name, at }) => self.pinged(id, name, at),
                 Recv::Msg(ToClient::Shared { by, spot }) => self.shared(by, spot),
                 Recv::Msg(ToClient::SharedPlan { by, item }) => self.print_shared(by, item),
+                Recv::Msg(ToClient::Find(f)) => {
+                    self.find = f;
+                    self.marks.retain(|m| m.colour != crate::nav::FIND_K);
+                    // (told anew every ten seconds: the minutes on it need no clock of their own)
+                    self.marks.extend(f.map(|f| crate::nav::find_mark(&self.world, &f)));
+                }
                 Recv::Msg(ToClient::Tethers(v)) => {
                     self.world.set_frames(&v);
                     self.models.tethers.told(v, std::time::Instant::now());
@@ -525,7 +531,9 @@ impl App {
                 // what this player charted before, kept by the server (bugs/2026-11-30_20-01-19)
                 Recv::Msg(ToClient::Charts(b)) => self.globe.merge(&b),
                 Recv::Msg(ToClient::Marks { death, home }) => {
+                    let find = self.marks.iter().position(|m| m.colour == crate::nav::FIND_K).map(|k| self.marks.remove(k));
                     self.marks = crate::nav::game_marks(&self.world, death);
+                    self.marks.extend(find);
                     let home = home.map(|b| (b.body as usize, self.world.block_centre(b) - self.world.bodies[b.body as usize].centre));
                     if crate::nav::home_moved(&mut self.waypoints, &mut self.home, home) {
                         self.save_waypoints();

@@ -293,6 +293,15 @@ fn an_items_page_says_who_makes_and_uses_it() {
     assert_eq!(o.parts.made[0].at, if far(2) < far(3) { b[2] } else { b[3] });
     assert_eq!(o.parts.used.iter().map(|p| (p.machine, p.n, p.at)).collect::<Vec<_>>(), [(BLOCKS.id("assembler"), 1, b[1])]);
     assert!((o.parts.used[0].rate - rate.used).abs() < 0.01 && o.parts.short, "{:?}", o.parts);
+    // the plan of a thing they do make: by the kind most of them are, how many there are, and out of what they took; and it comes with the page
+    let (iron, ore) = (item("iron ingot"), item("bog iron"));
+    for k in [2, 3, 4] {
+        let m = s.world.block(b[k]);
+        s.factory.note(s.tick, key(b[k]), m, &[(ore, -1), (iron, 1)]);
+    }
+    let plan = s.needs_of(iron, &s.look_over(b[0].body));
+    assert_eq!(plan.iter().map(|n| (n.item, n.machine, n.have)).collect::<Vec<_>>(), [(iron, BLOCKS.id("electric furnace"), 2), (ore, 0, 0)]);
+    assert_eq!(o.needs[0].item, what);
     // (more than is used: the assembler is only not reached)
     work(&mut s, &[2, 3, 4, 4]);
     wait(&mut s, 6.0);

@@ -1,7 +1,7 @@
-//! The ship check (ADR 0614; the developer, 2026-12-23; drawn anew 2026-12-26: "super ugly and unclear"): while a craft stands on the ground with
-//! its pilot at the helm, a picture of it beside the list, cut open and seen from its right side and from behind, made from its own blocks and models.
-//! What flies it shows through its walls, framed in a colour and named; for a ship also where the middle of its weight is, and which way to move it
-//! when that is not over the engines. The words are the launch checklist's "Balance" line too (`liftoff.rs`).
+//! The ship check (ADR 0614; the developer, 2026-12-23; drawn anew 2026-12-26: "super ugly and unclear", then "still a lot of text and clutter"):
+//! while a craft stands on the ground with its pilot at the helm, a picture of it at the right, cut open and seen from its side, made from its own
+//! blocks and models. What flies it shows through its walls, framed in a colour, its name beside it in the same colour. Only when a ship's weight
+//! is not over its engines it shows the middle of that too, and one line says which way to move it.
 use crate::app::App;
 use crate::guide::{Cam, Canvas, Looks, Pic};
 use crate::hud::{self, Paint, LINE};
@@ -10,7 +10,7 @@ use engine::blocks::BLOCKS;
 use engine::guides::Scene;
 use engine::rigid::Rigid;
 use engine::ship::{Helm, Pad, SHIPS};
-use engine::trim::{cells, pushes, Shown};
+use engine::trim::{cells, Shown};
 use glam::{DVec3, IVec3, Vec2, Vec3};
 use std::cell::RefCell;
 use std::collections::BTreeSet;
@@ -18,8 +18,6 @@ use std::sync::Arc;
 
 const AMBER: [f32; 4] = [1.0, 0.78, 0.35, 1.0];
 const YELLOW: [f32; 4] = [1.0, 0.92, 0.25, 1.0];
-const GREEN: [f32; 4] = [0.45, 0.95, 0.55, 1.0];
-const GREY: [f32; 4] = [0.66, 0.71, 0.78, 1.0];
 const DARK: [f32; 4] = [0.05, 0.06, 0.08, 1.0];
 /// What the picture stands on: lighter than a dark hull, darker than a light one.
 const STAGE: [f32; 4] = [0.20, 0.27, 0.36, 0.95];
@@ -28,17 +26,17 @@ const GROUND: [f32; 4] = [0.42, 0.48, 0.55, 1.0];
 const WIDE: f32 = 420.0;
 const LEAST: f32 = 240.0;
 const COUNT: f32 = 140.0;
-/// Its top, under the pilot's strip, and what is kept free under it, over the hotbar.
-const TOP: f32 = 176.0;
+/// Its top, under the pilot's strip, what is kept free under it, over the hotbar, and how much of the screen the picture may be high.
+pub(crate) const TOP: f32 = 176.0;
 const BAR: f32 = 130.0;
+const HIGH: f32 = 0.42;
 /// Pixels a metre: no larger than this, and a picture smaller than that is no use.
 const PX_MOST: f32 = 30.0;
 const PX_LEAST: f32 = 1.0;
 /// Room round the craft in its picture, m.
 const ROUND: f32 = 0.6;
-/// The column of the names, with the small picture over them, and that picture's most and least height, px.
-const NAMES: f32 = 128.0;
-const SMALL: (f32, f32) = (130.0, 48.0);
+/// The least width of the picture, px.
+const NARROW: f32 = 110.0;
 
 /// What a craft is flown by, in the order the names are looked for.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -61,7 +59,7 @@ impl Kind {
             Kind::Fuel => [0.45, 0.70, 1.0, 1.0],
             Kind::Engine | Kind::Propeller => [1.0, 0.60, 0.26, 1.0],
             Kind::Motor => [0.80, 0.66, 1.0, 1.0],
-            Kind::Burner => [1.0, 0.50, 0.42, 1.0],
+            Kind::Burner => YELLOW,
             Kind::Leak => [1.0, 0.22, 0.16, 1.0],
         }
     }
@@ -99,7 +97,7 @@ pub(crate) fn stands(h: &Helm) -> bool {
     h.pad != Pad::Off || h.bag.is_some_and(|b| b.ground <= 1.0 && h.speed < 0.1)
 }
 
-/// One picture of the craft: which way is right on it, its stage (UI px), the craft's lowest corner on it, px a metre and where that corner is.
+/// The picture of the craft: which way is right on it, its stage (UI px), the craft's lowest corner on it, px a metre and where that corner is.
 #[derive(Clone, Copy, Debug)]
 struct Side {
     right: DVec3,
@@ -153,35 +151,24 @@ fn ends(b: &Rigid, right: DVec3, tops: Tops) -> Option<[Vec2; 2]> {
     (lo.x < hi.x).then_some([lo, hi])
 }
 
-/// The two pictures inside `at`: from the side as large as it fits, and at its upper left, over room for `names` names, a small one from behind;
-/// `behind`: the large one from behind and the small one from the side.
-/// Under each is a line for the words. Where it is too low for both (over a storm's warning) the large one alone.
-fn lay_out(b: &Rigid, nose: DVec3, tops: Tops, at: [f32; 4], names: usize, behind: bool) -> Option<Vec<Side>> {
+/// The picture inside `at`, as large as it fits, at its right end; the first `names.0` px of `at` are for `names.1` names. From its right side, or
+/// from `behind`.
+fn lay_out(b: &Rigid, nose: DVec3, tops: Tops, at: [f32; 4], names: (f32, usize), behind: bool) -> Option<Side> {
     let [x, y, w, h] = at;
-    let across = nose.cross(DVec3::Z);
-    let rights = if behind { [across, nose] } else { [nose, across] };
-    let e = [ends(b, rights[0], tops)?, ends(b, rights[1], tops)?];
-    let wide = e.map(|[lo, hi]| hi.x - lo.x + 2.0 * ROUND);
-    let high = e[0][1].y - e[0][0].y + 2.0 * ROUND;
-    let (big, named) = (w - NAMES - 8.0, names as f32 * LINE);
-    let listed = LINE + 8.0 + named;
-    let px = (big / wide[0]).min((h - LINE - 2.0) / high).min(PX_MOST);
-    if px < PX_LEAST || h < named + LINE {
+    let right = if behind { nose.cross(DVec3::Z) } else { nose };
+    let e = ends(b, right, tops)?;
+    let (wide, high) = (e[1].x - e[0].x + 2.0 * ROUND, e[1].y - e[0].y + 2.0 * ROUND);
+    let (room, named) = (w - names.0 - 8.0, names.1 as f32 * LINE);
+    let px = (room / wide).min((h - 2.0) / high).min(PX_MOST);
+    if px < PX_LEAST || h < named {
         return None;
     }
-    let first = |tall: f32| Side::new(rights[0], [x + NAMES + 8.0, y, big, tall], e[0], px);
-    if h < listed + SMALL.1 + LINE {
-        return Some(vec![first((high * px + 2.0).max(named).min(h - LINE).floor())]);
-    }
-    // (as high as the craft, and no less than the names beside it take)
-    let small = (NAMES / wide[1]).min(SMALL.0 / high).min(px);
-    let tall = (high * px + 2.0).max(listed + (high * small + 2.0).max(SMALL.1)).min(h - LINE).floor();
-    let room = (tall - listed).min(SMALL.0);
-    let small = small.min((room - 2.0) / high);
-    Some(vec![first(tall), Side::new(rights[1], [x, y, NAMES, (high * small + 2.0).max(SMALL.1).min(room).floor()], e[1], small)])
+    // (no wider than the craft, and no lower than the names beside it)
+    let (long, tall) = ((wide * px).max(NARROW).min(room).floor(), (high * px + 2.0).max(named).min(h).floor());
+    Some(Side::new(right, [x + w - long, y, long, tall], e, px))
 }
 
-/// The cells of one picture that `kind` covers, (row, column).
+/// The cells of the picture that `kind` covers, (row, column).
 type Shape = BTreeSet<(i32, i32)>;
 
 fn shape(s: &Side, at: impl Iterator<Item = IVec3>) -> Shape {
@@ -237,37 +224,25 @@ fn arrow(p: &mut Paint, from: (f32, f32), way: f32, long: f32, c: [f32; 4]) {
     }
 }
 
-/// What is laid over one picture: the frames of what flies the craft, the push of its side thrusters, the middle of its weight and the line it
-/// belongs on.
-fn marks(p: &mut Paint, b: &Rigid, s: &Side, shapes: &[(Kind, Shape)], t: Option<&Shown>) {
+/// What is laid over the picture: the frames of what flies the craft and, when its weight `t` is off, the middle of that, the line it belongs on and
+/// the way to it.
+fn marks(p: &mut Paint, s: &Side, shapes: &[(Kind, Shape)], t: Option<&Shown>) {
     let [x, _, w, _] = s.stage;
     p.rect(x, s.at.y, w, 2.0, GROUND, 0);
     for (k, shape) in shapes {
         frame(p, s, shape, k.colour());
     }
-    let Some(t) = t else { return };
-    let mut had = BTreeSet::new();
-    for (c, m) in cells(b) {
-        let Some((way, _)) = pushes(m, t.flip).filter(|p| p.0.z == 0.0) else { continue };
-        let (q, way) = (s.along(c.as_dvec3() + 0.5), way.dot(s.right).round() as f32);
-        // (one that pushes to or from who looks has no arrow here)
-        if way != 0.0 && had.insert((q.y.floor() as i32, way as i32)) {
-            let from = s.on(Vec2::new(if way > 0.0 { s.hi.x } else { s.lo.x }, q.y));
-            arrow(p, (from.0 + 2.0 * way, from.1), way, s.px.clamp(8.0, 16.0), Kind::Engine.colour());
-        }
-    }
+    let Some(t) = t.filter(|t| !even(t)) else { return };
     let mid = s.along(Vec3::from_array(t.mid).as_dvec3());
     let push = mid.x - s.along(DVec3::new(t.off[0] as f64, t.off[1] as f64, 0.0)).x;
     let ((line, top), (at, y)) = (s.on(Vec2::new(push, s.hi.y)), s.on(mid));
-    let c = if even(t) { GREEN } else { AMBER };
     let mut k = top;
     while k < s.at.y {
-        p.rect(line.round() - 1.0, k, 2.0, 5.0_f32.min(s.at.y - k), c, 0);
+        p.rect(line.round() - 1.0, k, 2.0, 5.0_f32.min(s.at.y - k), AMBER, 0);
         k += 9.0;
     }
-    // (the way its weight has to go, over it)
     let far = line - at;
-    if !even(t) && far.abs() > 3.0 {
+    if far.abs() > 3.0 {
         arrow(p, (at, y - 2.0 * size(s) as f32), far.signum(), far.abs().max(24.0), AMBER);
     }
     weight(p, (at, y), size(s));
@@ -289,25 +264,26 @@ fn aside(t: &Shown) -> bool {
     !even(t) && right.abs() > ahead.abs()
 }
 
-/// What the balance says in words, and what to do about it.
-fn balance(t: &Shown) -> Vec<String> {
+/// What to do about its balance; None: nothing.
+fn balance(t: &Shown) -> Option<&'static str> {
     let (ahead, right) = off(t);
-    let (heavy, to) = match (aside(t), right > 0.0, ahead > 0.0) {
-        _ if even(t) => return vec!["Balanced".into()],
-        (true, true, _) => ("on the right", "left"),
-        (true, false, _) => ("on the left", "right"),
-        (false, _, true) => ("in front", "back"),
-        (false, _, false) => ("at the back", "forward"),
-    };
-    vec![format!("Too heavy {heavy}"), format!("Steers at {:.0} %: move weight {to}", t.even * 100.0)]
+    match (aside(t), right > 0.0, ahead > 0.0) {
+        _ if even(t) => None,
+        (true, true, _) => Some("Move weight left"),
+        (true, false, _) => Some("Move weight right"),
+        (false, _, true) => Some("Move weight back"),
+        (false, _, false) => Some("Move weight forward"),
+    }
 }
 
-/// The panel at the right of the screen, ended over `under`, and where in it the picture goes: after how many of its rects, and the pictures' sides.
+/// The panel at the right of the screen, ended over `under`, and where in it the picture goes: after how many of its rects, and its side.
 /// None where there is no room beside the craft. `t`: a ship's balance (an airship hangs under its bag and needs none).
-fn panel(p: &mut Paint, b: &Rigid, nose: DVec3, t: Option<&Shown>, tops: Tops, leak: &[IVec3], under: f32) -> Option<(usize, Vec<Side>)> {
+fn panel(p: &mut Paint, b: &Rigid, nose: DVec3, t: Option<&Shown>, tops: Tops, leak: &[IVec3], under: f32) -> Option<(usize, Side)> {
     let floats = t.is_none();
     let w = WIDE.min(p.w / 2.0 - COUNT - 16.0).floor();
-    let most = (p.h - BAR).min(under - 16.0) - TOP;
+    if w < LEAST {
+        return None;
+    }
     // (a seat's name is its own: no two are the same)
     let mut found: Vec<(Kind, Vec<IVec3>)> = Kind::ALL.iter().map(|k| (*k, Vec::new())).collect();
     for (c, m) in cells(b) {
@@ -317,124 +293,78 @@ fn panel(p: &mut Paint, b: &Rigid, nose: DVec3, t: Option<&Shown>, tops: Tops, l
     }
     found[Kind::Leak as usize].1 = leak.to_vec();
     found.retain(|f| !f.1.is_empty());
-    let (head, behind) = (LINE + 14.0, t.is_some_and(aside));
-    let cols = ((w - 24.0) / hud::text_width("n")) as usize;
-    let says: Vec<String> = t.map(balance).into_iter().flatten().flat_map(|l| hud::wrap(&l, cols)).collect();
-    let [tall, wide, long] = [DVec3::Z, nose.cross(DVec3::Z), nose].map(|way| ends(b, way, tops).map_or(0.0, |[lo, hi]| if way == DVec3::Z { hi.y - lo.y } else { hi.x - lo.x }));
-    let dims = hud::wrap(&format!("{tall:.0} m high, {long:.0} long, {wide:.0} wide"), cols);
-    let foot = (says.len() + dims.len()) as f32 * LINE + 10.0;
-    if w < LEAST {
-        return None;
-    }
-    let (x, y) = (p.w - w - 16.0, TOP);
-    let sides = lay_out(b, nose, tops, [x + 12.0, y + head, w - 24.0, most - head - foot], found.len() + t.is_some() as usize, behind)?;
-    let below = sides[0].stage[1] + sides[0].stage[3] + LINE;
-    let h = below - y + foot;
-    hud::glass(p, x, y, w, h);
-    p.text(x + 12.0, y + 8.0, if floats { "YOUR AIRSHIP" } else { "YOUR SHIP" }, AMBER);
-    let words = [["back", "front"], ["left", "right"]];
-    for (k, s) in sides.iter().enumerate() {
-        let ends = words[k ^ behind as usize];
-        let [x, y, w, h] = s.stage;
-        p.rect(x, y, w, h, STAGE, 0);
-        p.text(x, y + h + 3.0, ends[0], GREY);
-        p.text(x + w - hud::text_width(ends[1]), y + h + 3.0, ends[1], GREY);
-    }
+    let says = hud::wrap(t.and_then(balance).unwrap_or(""), ((w - 24.0) / hud::text_width("n")) as usize);
+    let says: Vec<&String> = says.iter().filter(|l| !l.is_empty()).collect();
+    let foot = if says.is_empty() { 0.0 } else { says.len() as f32 * LINE + 4.0 };
+    let most = ((p.h - BAR).min(under - 16.0) - TOP - 24.0 - foot).min(p.h * HIGH);
+    let col = found.iter().map(|f| hud::text_width(f.0.name(floats))).fold(0.0, f32::max);
+    let s = lay_out(b, nose, tops, [p.w - 16.0 - w + 12.0, TOP + 12.0, w - 24.0, most], (col, found.len()), t.is_some_and(aside))?;
+    let [left, top, wide, tall] = s.stage;
+    let own = says.iter().map(|l| hud::text_width(l)).fold(col + 8.0 + wide, f32::max) + 24.0;
+    let x = p.w - 16.0 - own;
+    hud::glass(p, x, TOP, own, tall + 24.0 + foot);
+    p.rect(left, top, wide, tall, STAGE, 0);
     let at = p.out.len();
-    let shapes: Vec<Vec<(Kind, Shape)>> = sides.iter().map(|s| found.iter().map(|f| (f.0, shape(s, f.1.iter().copied()))).collect()).collect();
-    for (s, shapes) in sides.iter().zip(&shapes) {
-        marks(p, b, s, shapes, t);
-    }
-    // the names, each with a line to the nearest of what it names on the large picture, in the order those stand
-    let s = &sides[0];
-    let mut names: Vec<(&str, [f32; 4], (f32, f32))> = shapes[0].iter().map(|(k, shape)| {
+    let shapes: Vec<(Kind, Shape)> = found.iter().map(|f| (f.0, shape(&s, f.1.iter().copied()))).collect();
+    marks(p, &s, &shapes, t);
+    // the names, each as high as what it names but clear of the one over it and none under the picture; of those at one height the left one first
+    let mut names: Vec<(Kind, f32, i32)> = shapes.iter().map(|(k, shape)| {
         let row = shape.iter().map(|c| c.0).sum::<i32>() as f32 / shape.len() as f32;
-        let near = shape.iter().min_by(|a, b| ((a.0 as f32 - row).abs() + a.1 as f32 * 0.5).total_cmp(&((b.0 as f32 - row).abs() + b.1 as f32 * 0.5))).expect("those with none are left out");
-        (k.name(floats), k.colour(), s.on(Vec2::new(near.1 as f32, near.0 as f32 + 0.5)))
+        (*k, s.on(Vec2::new(0.0, row + 0.5)).1.round(), shape.iter().map(|c| c.1).min().unwrap_or(0))
     }).collect();
-    if let Some(t) = t {
-        let (a, m) = s.on(s.along(Vec3::from_array(t.mid).as_dvec3()));
-        names.push(("Weight", YELLOW, (a - size(s) as f32, m)));
-    }
-    // (of two at one height the nearer first, or their lines cross)
-    names.sort_by(|a, b| (a.2 .1 / 4.0).round().total_cmp(&(b.2 .1 / 4.0).round()).then(a.2 .0.total_cmp(&b.2 .0)));
-    // (each as high as what it names, but under the small picture and its words, clear of the one over it, and none under the picture)
-    let (top, end) = (sides.get(1).map_or(s.stage[1], |s| s.stage[1] + s.stage[3] + LINE + 6.0), s.stage[1] + s.stage[3]);
+    names.sort_by(|a, b| a.1.total_cmp(&b.1).then(a.2.cmp(&b.2)));
     let n = names.len();
     let mut last = top - LINE;
-    for (k, (name, c, (ax, ay))) in names.into_iter().enumerate() {
-        let ty = (ay - 8.0).max(last + LINE).min(end - (n - k) as f32 * LINE).max(last + LINE).round();
-        last = ty;
-        p.text_plain(x + 12.0, ty, name, c);
-        let from = (x + 16.0 + hud::text_width(name), ty + 8.0);
-        let elbow = (s.stage[0], ty + 8.0);
-        let thin = [c[0], c[1], c[2], 0.85];
-        if elbow.0 > from.0 {
-            p.rect(from.0, from.1 - 0.5, elbow.0 - from.0, 1.0, thin, 0);
-        }
-        p.line(elbow, (ax, ay), 1.5, thin);
-        p.rect(ax - 2.0, ay - 2.0, 4.0, 4.0, c, 0);
+    for (k, (kind, y, _)) in names.into_iter().enumerate() {
+        last = (y - 8.0).min(top + tall - (n - k) as f32 * LINE).max(last + LINE).round();
+        let name = kind.name(floats);
+        p.text_plain(left - 8.0 - hud::text_width(name), last, name, kind.colour());
     }
-    let mut ty = below + 6.0;
-    let c = if t.is_some_and(even) { GREEN } else { AMBER };
-    for (l, c) in says.iter().map(|l| (l, c)).chain(dims.iter().map(|l| (l, GREY))) {
-        p.text(x + 12.0, ty, l, c);
-        ty += LINE;
+    for (k, l) in says.iter().enumerate() {
+        p.text(x + 12.0, top + tall + 8.0 + k as f32 * LINE, l, AMBER);
     }
-    Some((at, sides))
+    Some((at, s))
 }
 
-/// Both pictures of `b` in one canvas, its corner that of their stages: what it is built of, cut open through its middle and darker the
+/// The picture of `b`, as large as its stage: what it is built of, cut open through its middle and darker the
 /// further in, and over that what flies it.
-fn picture(b: &Rigid, sides: &[Side], ui: f32, looks: &Looks, floats: bool, size: (usize, usize)) -> Canvas {
-    let mut out = Canvas::new(size.0, size.1);
+fn picture(b: &Rigid, s: &Side, ui: f32, looks: &Looks, floats: bool) -> Canvas {
     let line = ui.round().max(1.0) as usize;
-    let corner = corner(sides);
-    for s in sides {
-        let cam = s.cam(ui);
-        let deep = |c: IVec3| grid(c.as_dvec3() + 0.5).dot(cam.e);
-        let (n, sum, far) = cells(b).map(|c| deep(c.0)).fold((0.0f32, 0.0f32, f32::MAX), |(n, s, f), d| (n + 1.0, s + d, f.min(d)));
-        // (through the middle of its blocks: a door let down before it does not move that)
-        let cut = (sum / n.max(1.0)).round() + 0.01;
-        let (mut hull, mut works) = (Scene::default(), Scene::default());
-        for (c, m) in cells(b) {
-            let at = [c.y, c.z, c.x];
-            if does(m, floats).is_some() {
-                works.cells.insert(at, (m, 1.0));
-            } else if deep(c) <= cut || looks.top(m) > 1.5 {
-                // (a nose of one block is whole or not there)
-                hull.cells.insert(at, (m, 1.0));
-            }
+    let cam = s.cam(ui);
+    let mut out = Canvas::new(cam.w, cam.h);
+    let deep = |c: IVec3| grid(c.as_dvec3() + 0.5).dot(cam.e);
+    let (n, sum, far) = cells(b).map(|c| deep(c.0)).fold((0.0f32, 0.0f32, f32::MAX), |(n, s, f), d| (n + 1.0, s + d, f.min(d)));
+    // (through the middle of its blocks: a door let down before it does not move that)
+    let cut = (sum / n.max(1.0)).round() + 0.01;
+    let (mut hull, mut works) = (Scene::default(), Scene::default());
+    for (c, m) in cells(b) {
+        let at = [c.y, c.z, c.x];
+        if does(m, floats).is_some() {
+            works.cells.insert(at, (m, 1.0));
+        } else if deep(c) <= cut || looks.top(m) > 1.5 {
+            // (a nose of one block is whole or not there)
+            hull.cells.insert(at, (m, 1.0));
         }
-        // (what stands before the cut with nothing behind it hides nothing and is kept: a leg, a ladder, a door let down)
-        let column = |c: IVec3| (c.z, c.as_dvec3().dot(s.right).round() as i32);
-        let behind: BTreeSet<(i32, i32)> = hull.cells.keys().chain(works.cells.keys()).map(|a| column(IVec3::new(a[2], a[0], a[1]))).collect();
-        for (c, m) in cells(b).filter(|c| !behind.contains(&column(c.0))) {
-            hull.cells.insert([c.y, c.z, c.x], (m, 1.0));
-        }
-        // (a face to who looks is as light as its paint; `Canvas::quad` lights it from the side)
-        let lit = 1.0 / Canvas::shade(cam.e);
-        let (x0, y0) = (((s.stage[0] - corner.0) * ui) as usize, ((s.stage[1] - corner.1) * ui) as usize);
-        for (scene, dims) in [(&hull, true), (&works, false)] {
-            let mut c = crate::guide::shot(&cam, None, scene, 0.0, looks, line);
-            c.outline(line);
-            for (k, px) in c.px.iter().enumerate().filter(|p| p.1[3] != 0) {
-                // (depth: from the cut, where it is lightest, to the far wall)
-                let mid = cam.mid.dot(cam.e);
-                let f = if dims { lit * (0.92 - 0.5 * ((c.z[k] + cut - mid) / (cut - far).max(1.0)).clamp(0.0, 1.0)) } else { lit };
-                let (x, y) = (x0 + k % c.w, y0 + k / c.w);
-                if x < out.w && y < out.h {
-                    out.px[y * size.0 + x] = [(px[0] as f32 * f).min(255.0) as u8, (px[1] as f32 * f).min(255.0) as u8, (px[2] as f32 * f).min(255.0) as u8, 255];
-                }
-            }
+    }
+    // (what stands before the cut with nothing behind it hides nothing and is kept: a leg, a ladder, a door let down)
+    let column = |c: IVec3| (c.z, c.as_dvec3().dot(s.right).round() as i32);
+    let behind: BTreeSet<(i32, i32)> = hull.cells.keys().chain(works.cells.keys()).map(|a| column(IVec3::new(a[2], a[0], a[1]))).collect();
+    for (c, m) in cells(b).filter(|c| !behind.contains(&column(c.0))) {
+        hull.cells.insert([c.y, c.z, c.x], (m, 1.0));
+    }
+    // (a face to who looks is as light as its paint; `Canvas::quad` lights it from the side)
+    let lit = 1.0 / Canvas::shade(cam.e);
+    for (scene, dims) in [(&hull, true), (&works, false)] {
+        let mut c = crate::guide::shot(&cam, None, scene, 0.0, looks, line);
+        c.outline(line);
+        for (k, px) in c.px.iter().enumerate().filter(|p| p.1[3] != 0) {
+            // (depth: from the cut, where it is lightest, to the far wall)
+            let mid = cam.mid.dot(cam.e);
+            let f = if dims { lit * (0.92 - 0.5 * ((c.z[k] + cut - mid) / (cut - far).max(1.0)).clamp(0.0, 1.0)) } else { lit };
+            out.px[k] = [(px[0] as f32 * f).min(255.0) as u8, (px[1] as f32 * f).min(255.0) as u8, (px[2] as f32 * f).min(255.0) as u8, 255];
         }
     }
     out
-}
-
-/// The top left of the stages.
-fn corner(sides: &[Side]) -> (f32, f32) {
-    sides.iter().fold((f32::MAX, f32::MAX), |c, s| (c.0.min(s.stage[0]), c.1.min(s.stage[1])))
 }
 
 /// What the panel is made from: made again when one of these changes, for walking a big ship's cells takes milliseconds.
@@ -447,8 +377,8 @@ struct Kept {
     n: [u32; 2],
     craft: Arc<Rigid>,
     rects: Vec<hud::Rect>,
-    /// Where the picture goes among them, and the pictures' sides.
-    drawn: Option<(usize, Arc<[Side]>)>,
+    /// Where the picture goes among them, and its side.
+    drawn: Option<(usize, Side)>,
 }
 
 /// The panel as last made and its picture.
@@ -456,6 +386,13 @@ struct Kept {
 pub(crate) struct Drawn {
     kept: RefCell<Option<Kept>>,
     pub(crate) pic: RefCell<Pic>,
+}
+
+impl Drawn {
+    /// Whether the panel stood on the screen when it was last drawn: it tells the balance then.
+    pub(crate) fn up(&self) -> bool {
+        self.kept.borrow().as_ref().is_some_and(|k| k.drawn.is_some())
+    }
 }
 
 impl App {
@@ -489,19 +426,16 @@ impl App {
                 let looks = Looks { models: pic.models.iter().collect(), season };
                 b.cells.iter().copied().collect::<BTreeSet<u16>>().into_iter().map(|m| (m, looks.top(m))).collect()
             };
-            let drawn = panel(&mut own, b, nose, t.as_ref(), &|m| tops.get(&m).copied().unwrap_or(1.0), &leak, under).map(|(at, sides)| (at, sides.into()));
+            let drawn = panel(&mut own, b, nose, t.as_ref(), &|m| tops.get(&m).copied().unwrap_or(1.0), &leak, under);
             let had = kept.as_ref().map_or([0; 2], |k| k.n);
             let n = [had[0].wrapping_add(same.is_none() as u32), had[1].wrapping_add(1)];
             *kept = Some(Kept { of, n, craft: same.unwrap_or_else(|| Arc::new(b.clone())), rects: own.out, drawn });
         }
         let Some(k) = kept.as_ref() else { return };
-        if let Some((at, sides)) = &k.drawn {
-            let (x, y) = corner(sides);
-            let far = sides.iter().fold((0.0f32, 0.0f32), |f, s| (f.0.max(s.stage[0] + s.stage[2]), f.1.max(s.stage[1] + s.stage[3])));
-            let (w, high) = (far.0 - x, far.1 - y);
-            let size = ((w * ui) as usize, (high * ui) as usize);
-            let (b, sides, floats) = (k.craft.clone(), sides.clone(), t.is_none());
-            pic.ask([k.n[0], k.n[1], 0, 0, 0, 0, 0, size.0 as u32, size.1 as u32, 0], move |models| picture(&b, &sides, ui, &Looks { models: models.iter().collect(), season }, floats, size));
+        if let Some((at, s)) = k.drawn {
+            let ([x, y, w, high], cam) = (s.stage, s.cam(ui));
+            let (b, floats) = (k.craft.clone(), t.is_none());
+            pic.ask([k.n[0], k.n[1], 0, 0, 0, 0, 0, cam.w as u32, cam.h as u32, 0], move |models| picture(&b, &s, ui, &Looks { models: models.iter().collect(), season }, floats));
             pic.place = Some((p.out.len() + at, [x / p.w, y / p.h, w / p.w, high / p.h]));
         }
         p.out.extend(&k.rects);
@@ -559,7 +493,7 @@ mod tests {
     }
 
     /// At every size of the screen: a ship too heavy on its left is seen large from behind, the middle of its weight left of the line it belongs
-    /// on, and told to move it right; one too heavy in front from the side; an even one is balanced.
+    /// on, and told to move it right; one too heavy in front from the side; of an even one nothing is said, and it takes less room.
     #[test]
     fn the_panel_shows_where_the_weight_is() {
         let (left, front, flat) = (ship(|c| c.y > 5 && c.z > 2), ship(|c| c.x > 4 && c.z > 2), ship(|_| false));
@@ -567,26 +501,27 @@ mod tests {
         let mut drawn = 0;
         for (_, _, _, w, h) in crate::ui_fit::ui_sizes() {
             let at = format!("{w} x {h}");
-            for (b, behind, say) in [(&left, true, "Tooheavyontheleft"), (&front, false, "Tooheavyinfront")] {
+            for (b, behind, say) in [(&left, true, "Moveweightright"), (&front, false, "Moveweightback")] {
                 let (t, mut p) = (shown(b), Paint::new(w, h));
-                let Some((_, sides)) = panel(&mut p, b, DVec3::X, Some(&t), &|_| 1.0, &[], h) else {
+                let Some((_, s)) = panel(&mut p, b, DVec3::X, Some(&t), &|_| 1.0, &[], h) else {
                     assert!(p.out.is_empty(), "{at}: half a panel");
                     continue;
                 };
                 drawn += 1;
                 fits(&p, h, &at);
-                assert_eq!(sides[0].right.y != 0.0, behind, "{at}: the large picture is the one that shows it");
-                assert!(sides.get(1).is_none_or(|s| s.px <= sides[0].px), "{at}");
-                let far = sides[0].along(DVec3::new(t.off[0] as f64, t.off[1] as f64, 0.0)).x;
+                assert_eq!(s.right.y != 0.0, behind, "{at}: the picture is the one that shows it");
+                let far = s.along(DVec3::new(t.off[0] as f64, t.off[1] as f64, 0.0)).x;
                 assert!(if behind { far < -0.3 } else { far > 0.3 }, "{at}: {far}");
                 let said = words(&p);
-                assert!([say, "Weight", "Fuel", "Cockpit", "Engines", "YOURSHIP"].iter().all(|w| said.contains(w)), "{at}: {said}");
+                assert!([say, "Fuel", "Cockpit", "Engines"].iter().all(|w| said.contains(w)), "{at}: {said}");
             }
         }
         assert!(drawn > 40, "{drawn}");
         let (t, mut p) = (Shown { even: 1.0, ..shown(&flat) }, Paint::new(1280.0, 720.0));
         panel(&mut p, &flat, DVec3::X, Some(&t), &|_| 1.0, &[], 720.0).expect("room for it");
-        assert!(words(&p).contains("Balanced") && !words(&p).contains("Steers"), "{}", words(&p));
+        let said = words(&p);
+        assert!(["Fuel", "Cockpit", "Engines"].iter().filter(|w| said.contains(*w)).count() == 2 && said.trim().lines().count() == 2, "its two names and no more: {said}");
+        assert!(p.out.iter().all(|r| r.colour != YELLOW && r.colour != AMBER), "no weight to move");
     }
 
     /// A hole in its left wall is framed and named; over the radiation of a world without air, a storm's line under it too, the panel still ends
@@ -599,13 +534,13 @@ mod tests {
             for storm in [false, true] {
                 let mut p = Paint::new(w, h);
                 let rad = crate::hud::radiation_y(h, storm, 0);
-                let sides = panel(&mut p, &b, DVec3::X, Some(&t), &|_| 1.0, &leak, rad - 10.0);
-                assert!(sides.is_some() || h < 700.0, "{w} x {h}: no drawing");
+                let s = panel(&mut p, &b, DVec3::X, Some(&t), &|_| 1.0, &leak, rad - 10.0);
+                assert!(s.is_some() || h < 700.0, "{w} x {h}: no drawing");
                 fits(&p, rad - 10.0, &format!("{w} x {h}"));
-                let Some((_, sides)) = sides else { continue };
+                let Some((_, s)) = s else { continue };
                 assert!(words(&p).contains("Airleak"), "{w} x {h}");
-                let (x, y) = sides[0].on(sides[0].along(DVec3::new(3.5, 8.5, 7.5)));
-                let red = |r: &&hud::Rect| r.glyph == 0 && r.colour == Kind::Leak.colour() && ((r.xy[0] + 1.0) / 2.0 * w - x).abs() < sides[0].px + 3.0 && ((1.0 - r.xy[3]) / 2.0 * h - y).abs() < 2.0 * sides[0].px + 3.0;
+                let (x, y) = s.on(s.along(DVec3::new(3.5, 8.5, 7.5)));
+                let red = |r: &&hud::Rect| r.glyph == 0 && r.colour == Kind::Leak.colour() && ((r.xy[0] + 1.0) / 2.0 * w - x).abs() < s.px + 3.0 && ((1.0 - r.xy[3]) / 2.0 * h - y).abs() < 2.0 * s.px + 3.0;
                 assert!(p.out.iter().filter(red).count() >= 4, "{w} x {h}: a frame round the hole");
             }
         }
@@ -625,19 +560,20 @@ mod tests {
         let mut p = Paint::new(1280.0, 720.0);
         panel(&mut p, &b, DVec3::X, None, &|_| 1.0, &[], 720.0).expect("room for it");
         let said = words(&p);
-        assert!(["YOURAIRSHIP", "Wheel", "Burner", "Propellers", "9mhigh,9long,5wide"].iter().all(|w| said.contains(w)) && !said.contains("Weight") && !said.contains("Balanced"), "{said}");
+        assert_eq!(said, "Wheel\nBurner\nPropellers\n", "from left to right, as they stand");
     }
 
     /// The front is at the right of the picture from the side, the right at the right of the one from behind.
     #[test]
-    fn the_words_under_the_pictures_are_true() {
+    fn it_is_seen_from_its_right_or_from_behind() {
         let b = ship(|_| false);
         for nose in [DVec3::X, DVec3::NEG_X, DVec3::Y] {
-            let s = lay_out(&b, nose, &|_| 1.0, [0.0, 0.0, 400.0, 300.0], 3, false).unwrap();
-            let x = |k: usize, v: DVec3| s[k].on(s[k].along(v)).0;
-            assert!(x(0, nose) > x(0, -nose) && x(1, nose.cross(DVec3::Z)) > x(1, -nose.cross(DVec3::Z)), "{nose}");
-            // (seen from its right, and from behind)
-            assert!(s[0].cam(1.0).e.dot(grid(nose.cross(DVec3::Z))) > 0.99 && s[1].cam(1.0).e.dot(grid(-nose)) > 0.99, "{nose}");
+            let right = nose.cross(DVec3::Z);
+            for (behind, way, from) in [(false, nose, right), (true, right, -nose)] {
+                let s = lay_out(&b, nose, &|_| 1.0, [0.0, 0.0, 400.0, 300.0], (90.0, 3), behind).unwrap();
+                let x = |v: DVec3| s.on(s.along(v)).0;
+                assert!(x(way) > x(-way) && s.cam(1.0).e.dot(grid(from)) > 0.99, "{nose} {behind}");
+            }
         }
     }
 
@@ -651,22 +587,21 @@ mod tests {
             _ if c.min_element() == 0 || c.max_element() == 6 => "ship hull",
             _ => "",
         });
-        let sides = lay_out(&b, DVec3::X, &|_| 1.0, [0.0, 0.0, 400.0, 300.0], 3, false).unwrap();
-        let size = (400, 300);
-        let c = picture(&b, &sides, 1.0, &Looks { models: Vec::new(), season: (0.0, 0.0) }, false, size);
-        for s in &sides {
-            let at = |x: f64, y: f64, z: f64| {
-                let (x, y) = s.on(s.along(DVec3::new(x, y, z)));
-                c.px[y as usize * size.0 + x as usize]
+        for behind in [false, true] {
+            let s = lay_out(&b, DVec3::X, &|_| 1.0, [0.0, 0.0, 400.0, 300.0], (90.0, 3), behind).unwrap();
+            let c = picture(&b, &s, 1.0, &Looks { models: Vec::new(), season: (0.0, 0.0) }, false);
+            let on = |q: Vec2| {
+                let (x, y) = s.on(q);
+                c.px[(y - s.stage[1]) as usize * c.w + (x - s.stage[0]) as usize]
             };
+            let at = |x: f64, y: f64, z: f64| on(s.along(DVec3::new(x, y, z)));
             let light = |p: [u8; 4]| p[..3].iter().map(|v| *v as u32).sum::<u32>();
             let (rim, far, tank) = (at(0.5, 0.5, 3.4), at(1.8, 1.8, 3.4), at(5.4, 5.4, 5.4));
             assert!(rim[3] == 255 && far[3] == 255 && tank[3] == 255);
             assert!(light(far) * 5 < light(rim) * 4, "{rim:?} {far:?}: the far wall is darker");
             let bare = at(1.6, 1.6, 5.4);
             assert!(light(tank).abs_diff(light(bare)) > 60 && light(at(5.4, 5.4, 1.6)).abs_diff(light(far)) < 60, "{tank:?} {bare:?}: the tank is where it stands");
-            let (x, y) = s.on(Vec2::new(s.lo.x - 0.3, 3.0));
-            assert_eq!(c.px[y as usize * size.0 + x as usize][3], 0, "nothing beside it");
+            assert_eq!(on(Vec2::new(s.lo.x - 0.3, 3.0))[3], 0, "nothing beside it");
         }
     }
 }

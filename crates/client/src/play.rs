@@ -2037,6 +2037,7 @@ impl App {
             "press" | "rpress" if self.menu == Some(Menu::Inventory) => self.inv_click(a == "rpress", false),
             "release" => self.inv_release(),
             "stack" if self.menu == Some(Menu::Inventory) => self.quick_stack(),
+            "lock" if self.menu == Some(Menu::Inventory) => self.lock_key(),
             "stash" if self.menu == Some(Menu::Inventory) => self.stash(),
             // the cutter by script (ADR 0420): cutter:<button> (Turn Y, Flip X, Craft, ...), cutter:cube:x y z,
             // cutter:row:k, each the pointer put there and clicked; cutter:name:<text>, cutter:look:yaw,pitch
@@ -4126,17 +4127,11 @@ impl App {
             }
             self.ball_draw(&mut p);
             rects.extend(p.out);
-        } else if let Some((to, eta, told, pace, _)) = self.voyage.filter(|v| v.2.elapsed().as_secs() < 3 && !title) {
-            // (who walks about on a trip sees how long yet)
-            let mut p = hud::Paint::new(lw, lh);
-            let name = |b: u16| self.world.rows.get(b as usize).map_or("?".to_string(), |r| r.name.clone());
-            crate::ways::voyage(&mut p, to, eta - told.elapsed().as_secs_f32() * pace, name);
-            rects.extend(p.out);
         }
         if !title {
             let mut p = hud::Paint::new(lw, lh);
             self.doze_draw(&mut under.glow);
-            self.pods_draw(&mut p);
+            self.trip_draw(&mut p);
             rects.extend(p.out);
         }
         if !title {
@@ -4255,7 +4250,7 @@ impl App {
             self.vote_btns = hud::vote(&mut paint, q, self.typing.is_some());
         }
         // the compass and the waypoints (docs/design/navigation.md): in both modes; where you are in numbers
-        // only in creative (ADR 0077)
+        // only in creative, with the setting "Coordinates" on
         let mut label_y = 10.0;
         let (eye, fwd) = (p.pos, p.fwd);
         let on = self.world.frame_at(eye);
@@ -4283,7 +4278,10 @@ impl App {
                 .collect();
             let colour = |p: &nav::Waypoint| nav::colour(p.colour);
             if let Some(line) = nav::space_line(wd, eye) {
-                label_y = hud::place_tag(&mut paint, &line) + 10.0;
+                // (between two worlds the way says where one is)
+                if !self.crosses() {
+                    label_y = hud::place_tag(&mut paint, &line) + 10.0;
+                }
             } else if on != engine::world::INERTIAL {
                 let b = &wd.bodies[on];
                 let rel = eye - b.centre;
@@ -4297,21 +4295,20 @@ impl App {
                 // (the friends' go with the waypoints' switch)
                 let (theirs, friend) = if self.settings.on(S::Marks) { self.friends_marks(eye, up, heading) } else { Default::default() };
                 marks.extend(theirs);
-                let place = if self.creative { format!("{}  {}  {:.0} m up", b.name, nav::geo_text(nav::geo(rel, self.meridian(on))), rel.length() - b.radius) } else { b.name.clone() };
-                let mut text = vec![(place, [0.85, 0.9, 0.95])];
-                // the felt temperature at the eye beside the place, cold blue to hot red
-                if let Some(f) = &self.sensed.felt {
-                    text.push((format!("{:.1} °C", f.temp), nav::temp_colour(f.temp as f32)));
-                }
-                // and on the home the season where you stand (bugs/2026-11-25_20-12-18): the year is the home's
-                if on == 0 {
-                    // (the city's sun stands where it is all year)
-                    text.push(if wd.bodies[0].city.is_some() { ("Endless evening".into(), [1.0, 0.72, 0.5]) } else { nav::season_tag(up, wd.time, wd.sky.year) });
-                }
+                // the season where one stands is the home's year's (bugs/2026-11-25_20-12-18); the city's sun stands where it is all year
+                let season = (on == 0).then(|| if b.city.is_some() { ("Endless evening".into(), [1.0, 0.72, 0.5]) } else { nav::season_tag(up, wd.time, wd.sky.year) });
+                let suit = engine::items::suit_worn(&self.inv).and_then(|(k, s)| Some((s, self.inv[k]?.payload)));
+                let felt = self.sensed.felt.as_ref().map(|f| {
+                    let body = suit.and_then(|(s, used)| engine::vitals::suit_step(&s, used, false, Some(f.temp), 1.0, 0.0).2).unwrap_or(f.temp);
+                    nav::Felt { air: f.temp, body, warmth: engine::items::warmth(&self.inv) }
+                });
+                // (creative's, for who asks for them)
+                let at = (self.creative && self.settings.on(S::Coords)).then(|| format!("{}  {:.0} m up", nav::geo_text(nav::geo(rel, self.meridian(on))), rel.length() - b.radius));
+                let mut text = self.told.line(self.start.elapsed().as_secs_f64(), &b.name, at, season, felt);
                 text.extend(friend);
                 label_y = hud::compass(&mut paint, heading, &marks, &text) + 10.0;
                 // the ground's name beside it (its biome, else its kind of ground or province), looked up only when
-                // the column under the feet changes, faded in over 0.4 s when the name does
+                // the column under the feet changes, faded in over 0.4 s when the name does, and out again after `nav::NEW_S`
                 let blk = wd.block_at(self.view_at());
                 let col = (blk.body as usize, blk.face, blk.pos.x, blk.pos.y);
                 if col != self.ground_label.0 {
@@ -4324,7 +4321,9 @@ impl App {
                 if let Some(n) = self.vent_ground().or_else(|| self.flood_ground().map(Into::into)) {
                     hud::ground_tag(&mut paint, &n, 1.0);
                 } else if let Some(n) = self.ground_label.1 {
-                    hud::ground_tag(&mut paint, n, self.ground_label.2.elapsed().as_secs_f32() / 0.4);
+                    let since = self.ground_label.2.elapsed().as_secs_f32();
+                    // (new ground says its name and is done)
+                    hud::ground_tag(&mut paint, n, (since / 0.4).min((nav::NEW_S as f32 - since) / 0.4));
                 }
             }
             // this frame's view, as `frame` makes it after this: from the camera, the up kept off the look
@@ -4364,6 +4363,7 @@ impl App {
             crate::rovers::draw(self, &mut paint);
             crate::strikes::draw(self, &mut under.marks, &vp, eye);
             crate::signals::draw(self, &mut under.marks, &vp, eye);
+            crate::stores::draw(self, &mut under.marks, &vp, eye);
             self.signs(&mut under.world, &vp, eye);
             // 4. the nearest sixteen are drawn: more would crowd the view and the HUD's room for rectangles
             let mut here = here;
