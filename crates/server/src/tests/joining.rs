@@ -305,7 +305,7 @@ fn a_client_of_another_wire_version_is_told_why_and_let_go() {
     s.tick();
     let got = drain(&links[0]);
     assert!(matches!(got.first(), Some(ToClient::Welcome { version, .. }) if *version == engine::net::PROTOCOL), "{:?}", got.first());
-    let why = format!("server is version {}, client {}: update", engine::net::PROTOCOL, engine::net::PROTOCOL + 1);
+    let why = engine::net::other_version(engine::net::PROTOCOL, engine::net::PROTOCOL + 1).unwrap();
     assert!(got.contains(&ToClient::Chat(why)), "told why");
     assert!(s.clients.is_empty(), "let go");
     assert!(matches!(links[0].try_recv(), Recv::Closed), "its link closed");

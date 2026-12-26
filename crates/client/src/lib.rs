@@ -654,7 +654,7 @@ pub fn main() {
     while let Some((next, win)) = session(args, &mut el, threads, window) {
         if next.iter().any(|a| a == update::RESTART) {
             if let Some((dir, exe)) = update::folder() {
-                update::restart(&dir, &exe);
+                update::restart(&dir, &exe, next.iter().filter(|a| *a != update::RESTART));
             }
             return;
         }
@@ -687,6 +687,38 @@ fn to_title(run: &str, args: &Args) -> bool {
     run == "play" && args.0.contains_key("connect") && args.get("onscreen", 0) == 1
 }
 
+/// Where a played `connect=` run goes whose server is of another build. A friends' build takes the home server's own by itself and joins again
+/// (`after=`); one that cannot, or whose update is not handed out yet, goes to the title with the reason.
+fn update_and_join(args: &Args, why: &str) -> Vec<String> {
+    let home = menu::server_addr(&args.s("connect", "")) == menu::TOWER;
+    let folder = update::folder().filter(|_| home);
+    let ready = folder.is_some().then(|| folder.as_ref().is_some_and(|(d, _)| update::newer(d).is_some()));
+    refused(args, why, ready)
+}
+
+/// `update_and_join`'s arguments; `ready`: whether an update waits, None for a build or a server that has none.
+fn refused(args: &Args, why: &str, ready: Option<bool>) -> Vec<String> {
+    match ready {
+        Some(true) => {
+            let mut a = title_with_note(args, "");
+            a.retain(|a| !a.starts_with("note="));
+            a.extend(["update=1".into(), format!("after={}", args.s("connect", "")), format!("name={}", args.s("name", "player"))]);
+            a
+        }
+        // (the server is put out some minutes before the game its page hands out: `tools/deploy.sh`)
+        Some(false) => title_with_note(args, "The server and your game differ: an update is on its way. Try again in a few minutes"),
+        None => title_with_note(args, why),
+    }
+}
+
+/// What the updated game starts with (`refused`): the server joined as the same player, or nothing, the title.
+fn join_after(args: &Args) -> Vec<String> {
+    let Some(addr) = args.0.get("after") else { return Vec::new() };
+    let mut a: Vec<String> = ["run=play".into(), "onscreen=1".into(), format!("connect={addr}"), format!("name={}", args.s("name", "player"))].into();
+    a.extend(args.0.get("settings").map(|s| format!("settings={s}")));
+    a
+}
+
 /// The title's line for a server that does not answer (the home server is reached over Tailscale, ADR 0130).
 fn no_answer(addr: &str) -> String {
     format!("No answer from the server at {addr}. Is Tailscale on and signed in?")
@@ -711,7 +743,8 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, mut window: O
     // update=1 (`main`): the Tower's newer build downloaded and laid over the folder under the title's bar, then started
     let loading = loading.or_else(|| {
         let (dir, exe) = update::folder().filter(|_| args.get("update", 0) == 1)?;
-        Some(menu::Loading::start(vec![update::RESTART.into()], "Updating TechnoApe", move || update::run(dir, exe)))
+        let then = std::iter::once(update::RESTART.into()).chain(join_after(&args)).collect();
+        Some(menu::Loading::start(then, "Updating TechnoApe", move || update::run(dir, exe)))
     });
     if loading.is_some() {
         for (k, v) in [("run", "play"), ("title", "1"), ("save", "0"), ("record", "0"), ("planet", "768")] {
@@ -867,21 +900,22 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, mut window: O
             Ok(ToClient::Welcome { version, id, seed, bodies, blocks, items, gen }) => {
                 // a server of another wire version: the reason, before anything else of its Welcome is read
                 if let Some(why) = engine::net::other_version(version, engine::net::PROTOCOL) {
+                    eprintln!("[technoape] the server speaks version {version}, this game {}", engine::net::PROTOCOL);
                     if to_title(&run, &args) {
-                        return Err(title_with_note(&args, &why));
+                        return Err(update_and_join(&args, &why));
                     }
                     panic!("{why}");
                 }
                 if let Err(why) = engine::world::known_generation(gen).and_then(|g| engine::bodies::known_bodies(bodies.len(), g)) {
                     if to_title(&run, &args) {
-                        return Err(title_with_note(&args, &why));
+                        return Err(update_and_join(&args, &why));
                     }
                     panic!("{why}");
                 }
                 if let Some(why) = other_build(blocks, items) {
                     // a player goes back to the title with the reason; a scripted or measured run fails loudly
                     if to_title(&run, &args) {
-                        return Err(title_with_note(&args, why));
+                        return Err(update_and_join(&args, why));
                     }
                     panic!("{why} (data/blocks.toml, data/items.toml)");
                 }
@@ -1775,6 +1809,22 @@ mod tests {
         assert!(!to_title("fly", &run(&[("connect", "box"), ("onscreen", "1")])));
         assert!(!to_title("play", &run(&[("onscreen", "1")])), "singleplayer has no server to refuse it");
         assert!(no_answer("box:7777").contains("box:7777") && no_answer("box:7777").contains("Tailscale"));
+    }
+
+    /// The home server was updated while a friend's game ran: the game updates itself, starts again and joins as the same player.
+    #[test]
+    fn a_friends_game_updates_itself_when_the_server_was() {
+        let me = args(&[("connect", "box:7777"), ("run", "play"), ("onscreen", "1"), ("name", "bob"), ("rejoin", "12"), ("settings", "x.txt")]);
+        let to = |v: Vec<String>| parse_args(v.into_iter());
+        let title = to(refused(&me, "why", Some(true)));
+        assert!(title.get("update", 0) == 1 && title.get("title", 0) == 1 && !title.0.contains_key("connect") && !title.0.contains_key("note"), "{:?}", title.0);
+        let again = to(join_after(&title));
+        assert_eq!(["run", "onscreen", "connect", "name", "settings"].map(|k| again.s(k, "")), ["play", "1", "box:7777", "bob", "x.txt"]);
+        assert!(join_after(&args(&[("update", "1")])).is_empty(), "an update at the game's start ends at the title");
+        // (nothing handed out yet, and a build that has no updates)
+        let note = |ready| to(refused(&me, "why", ready)).s("note", "");
+        assert!(note(Some(false)).contains("in a few minutes"));
+        assert_eq!(note(None), "why");
     }
 
     const DATA: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../data");
