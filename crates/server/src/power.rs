@@ -52,7 +52,7 @@ fn lamp_level(share: f64, n: usize) -> usize {
 }
 
 /// The row a turned twin `m` is a turn of and its quarter turns (a turned screen, [draft]); any other block itself, 0.
-fn turn_of(m: u16) -> (u16, u8) {
+pub(super) fn turn_of(m: u16) -> (u16, u8) {
     BLOCKS.get(m).map_or((m, 0), |d| (d.faces.unwrap_or(m), d.turn))
 }
 
@@ -195,6 +195,11 @@ impl Power {
     /// The share of its power the machine at cell k got at the last step; None: it wanted none then.
     pub fn shares_at(&self, k: PileKey) -> Option<f32> {
         self.shares.get(&k).copied()
+    }
+
+    /// What the machine at cell k drew or gave at the last step, W; None: it asked nothing.
+    pub(super) fn drew(&self, k: PileKey) -> Option<f64> {
+        self.metered.get(&k).copied()
     }
 
     /// Whether the panel at cell k had no sun at its last look.

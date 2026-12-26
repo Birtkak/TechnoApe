@@ -77,6 +77,8 @@ fn a_flux_mast_gives_power_by_its_giant_and_open_sky() {
         }
         let got = s.mast(b);
         assert!(share.contains(&got), "{moon:?} roofed {roofed}: {got}");
+        let why = if roofed { Some(engine::factory::Why::Roofed) } else if moon.is_none() { Some(engine::factory::Why::NoField) } else { None };
+        assert_eq!(s.mast_lacks(b), why, "{moon:?} roofed {roofed}");
         // a roof put over it later counts from its next look on
         if moon.is_some() && !roofed {
             s.world.set_block(Block { pos: b.pos + glam::IVec3::Z * 3, ..b }, BLOCKS.id("stone"));
