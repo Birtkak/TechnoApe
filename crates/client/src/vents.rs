@@ -75,11 +75,12 @@ impl App {
         }
     }
 
-    /// What the ground's tag says inside a vent's area, None outside.
-    pub(crate) fn vent_ground(&self) -> Option<&'static str> {
+    /// What the ground's tag says inside a vent's area, at rest with when it goes next, None outside.
+    pub(crate) fn vent_ground(&self) -> Option<String> {
         let (b, k, _) = self.world.vent_at(self.me.pos)?;
         let now = self.world.vent_now(b, k)?.1;
-        let [quiet, stirs, goes] = match self.world.vents(b)[k].kind {
+        let v = &self.world.vents(b)[k];
+        let [quiet, stirs, goes] = match v.kind {
             Kind::Lava if self.world.ice_vents(b) => ["ice volcano", "ice volcano: about to erupt", "ice volcano: spitting slush"],
             Kind::Lava => ["vent area", "vent area: about to erupt", "vent area: erupting"],
             Kind::Sinks => ["sinking crust", "sinking crust: about to drop", "sinking crust: dropping"],
@@ -87,9 +88,9 @@ impl App {
             Kind::Cracks(_) => ["cracking ice", "cracking ice: about to tear", "cracking ice: tearing"],
         };
         Some(match now {
-            Phase::Stirs => stirs,
-            Phase::Erupts(_) => goes,
-            _ => quiet,
+            Phase::Stirs => stirs.into(),
+            Phase::Erupts(_) => goes.into(),
+            _ => resting(quiet, v.kind.words()[1], v.next_in(self.world.bodies[b].map()?.seed as u64, k, self.world.time)),
         })
     }
 
@@ -115,7 +116,7 @@ impl App {
             let name = match now {
                 Phase::Stirs => format!("{what}, {does} in {:.0} s", e.start - self.world.time),
                 Phase::Erupts(_) => format!("{what}, {doing}"),
-                _ => what.to_string(),
+                _ => resting(what, does, v.next_in(seed, k, self.world.time)),
             };
             if awake || edge > 10.0 {
                 p.text_px(x + edge.max(LEAST_PX) + 5.0, y - 6.0, &name, [RED[0], RED[1] + 0.2, RED[2] + 0.2, 0.95], hud::SMALL);
@@ -139,9 +140,27 @@ fn ring(v: &Vent, radius: f64, edge: f32, at: &dyn Fn(DVec3) -> Option<(f32, f32
         .collect()
 }
 
+/// A vent at rest: its name, what it does and in how many minutes (bug 2026-12-25_23-15-15: one waited at an ice volcano that
+/// was three quarters of an hour from its next eruption, and nothing said so).
+fn resting(what: &str, does: &str, secs: f64) -> String {
+    format!("{what}, {does} in {:.0} min", (secs / 60.0).ceil())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_vent_at_rest_says_when_it_goes_next() {
+        assert_eq!(resting("ice volcano", "erupts", 2650.0), "ice volcano, erupts in 45 min");
+        let v = Vent { dir: DVec3::Z, reach: 100.0, kind: Kind::Lava };
+        for t in (0..20_000).step_by(37) {
+            let (t, n) = (t as f64, v.next_in(7, 3, t as f64));
+            assert!(n > 0.0 && n < 2.0 * v.every());
+            assert_eq!(v.eruption(7, 3, t + n).start, t + n);
+            assert!(v.eruption(7, 3, t).start <= t || v.eruption(7, 3, t).start == t + n);
+        }
+    }
 
     #[test]
     fn it_shakes_harder_towards_the_eruption_and_less_far_off() {

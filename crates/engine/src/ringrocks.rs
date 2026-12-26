@@ -3,6 +3,7 @@
 //! everyone sees the same one and nothing is kept or sent. They go round as anything in orbit there does: in lanes, each with the
 //! time round of its own radius, so a ship that orbits along with them drifts slowly past the next lanes.
 use crate::belts::{mix, smooth, Dice, Going, Id, Rock, Seen, SHAPES};
+use crate::rocks::{Near, LEAST_M};
 use crate::same::{turn_z, Same};
 use crate::world::World;
 use glam::{DVec3, I64Vec3};
@@ -49,6 +50,53 @@ pub fn flash(id: Id) -> f32 {
 /// The rocks of the rings round `eye` (against the stars) now, for one who goes as `going` says, into `out`; with `look` (a way and
 /// the cosine of how far to its sides is seen) at least all of those in that view.
 pub fn near(world: &World, eye: DVec3, going: Going, look: Option<(DVec3, f64)>, out: &mut Vec<Seen>) {
+    within(world, eye, going, look, (0.0, f64::INFINITY), out);
+}
+
+/// Those a ship meets (`rocks::along`).
+pub(crate) fn along(world: &World, x: DVec3, v: DVec3, reach: &impl Fn(f64, f64) -> [f64; 3], out: &mut Vec<Near>) {
+    let (t, h, mut l) = (world.time, 0.5, Vec::new());
+    // (they go round it at some hundreds of m/s: as far as a ship can come to them in that time, at the speed it has against the planet)
+    let far = |side: f64| {
+        let speed = (0..world.bodies.len()).filter(|&b| !world.rows[b].rings.is_empty()).map(|b| (world.pose(b, t).centre.distance(x), b)).min_by(|a, b| a.0.total_cmp(&b.0)).map_or(0.0, |(r, b)| {
+            let planet = (world.pose(b, t + h).centre - world.pose(b, t - h).centre) / (2.0 * h);
+            v.distance(planet) + (crate::orbit::mu(world, b) / r.max(1.0)).sqrt()
+        });
+        let [behind, ahead, wide] = reach(side, speed);
+        behind.max(ahead).max(wide)
+    };
+    if !world.rows.iter().enumerate().take(world.bodies.len()).any(|(b, r)| {
+        let widest = r.rings.iter().filter(|x| x.dust < 1.0).map(|x| x.outer as f64).fold(0.0, f64::max) * world.bodies[b].radius;
+        widest > 0.0 && world.pose(b, t).centre.distance(x) < widest + CLASSES[3].0 * REACH
+    }) {
+        return;
+    }
+    within(world, x, Going::Against(v), None, (LEAST_M, far(CLASSES[3].0)), &mut l);
+    for s in l.iter().filter(|s| s.rock.radius >= LEAST_M && s.radius > 0.0) {
+        let (b, k) = ((s.rock.id.room.x >> 32) as usize, s.rock.id.room.x & 0xffff_ffff);
+        let side = CLASSES[s.rock.id.class as usize].0;
+        let rate = lane(crate::orbit::mu(world, b), side, k).rate;
+        let at = |t: f64, on: f64| {
+            let p = world.pose(b, t);
+            p.centre + p.rot * (turn_z(rate * on) * s.rock.at)
+        };
+        let rot = world.pose(b, t).rot;
+        out.push(Near {
+            id: s.rock.id,
+            shape: s.rock.shape,
+            off: s.from_eye,
+            turn: s.turn,
+            vel: (at(t + h, h) - at(t - h, -h)) / (2.0 * h),
+            spin: rot * s.rock.axis * s.rock.spin,
+            radius: s.radius,
+            shown: s.radius / s.rock.radius,
+            side,
+        });
+    }
+}
+
+/// `near` for the classes with rocks of `least` m or more alone, and no farther off than `most` m.
+fn within(world: &World, eye: DVec3, going: Going, look: Option<(DVec3, f64)>, (least_m, most_m): (f64, f64), out: &mut Vec<Seen>) {
     let t = world.time;
     let farthest = CLASSES[3].0 * REACH;
     for (b, row) in world.rows.iter().enumerate().take(world.bodies.len()) {
@@ -79,11 +127,12 @@ pub fn near(world: &World, eye: DVec3, going: Going, look: Option<(DVec3, f64)>,
             // (a room gone by in a few pictures shows nothing but a flicker)
             let shown = 1.0 - smooth(4.0, 14.0, speed / side);
             let reach = side * REACH;
-            if shown < 0.02 || p.z.abs() > reach + deep {
+            if shown < 0.02 || p.z.abs() > reach + deep || most < least_m {
                 continue;
             }
             let mid = (r / side).floor() as i64;
-            let n = REACH.ceil() as i64;
+            let rooms = (most_m / side + 1.5).min(REACH);
+            let n = rooms.ceil() as i64;
             for k in (mid - n).max(1)..=mid + n {
                 let l = lane(mu, side, k);
                 let Some(ring) = row.rings.iter().filter(icy).find(|x| l.r > x.inner as f64 * big && l.r < x.outer as f64 * big) else { continue };
@@ -92,7 +141,7 @@ pub fn near(world: &World, eye: DVec3, going: Going, look: Option<(DVec3, f64)>,
                 let mine = (turned - round).rem_euclid(TAU) / TAU * l.rooms;
                 let here = mine.floor() as i64;
                 // (as many to each side as are in reach at this lane)
-                let wide = (REACH * REACH - ((k - mid) * (k - mid)) as f64).max(0.0).sqrt().ceil() as i64;
+                let wide = (rooms * rooms - ((k - mid) * (k - mid)) as f64).max(0.0).sqrt().ceil() as i64;
                 for along in -wide..=wide {
                     // (none of this room's in view: how far off its middle is, the ring's bend left out, which is far under a room; a
                     // room reaches 0.71 of its side from there, and its layers up and down)

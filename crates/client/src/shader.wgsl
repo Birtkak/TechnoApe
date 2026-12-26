@@ -416,10 +416,10 @@ fn texel_a(mat: u32, face: u32, cell: vec3i, at: vec2f, hgt: f32, sn: vec3f) -> 
         // the fringe came out as stray rows of grass down the side (bug 2026-11-11_17-48-16, ADR 0041)
         let along = select(ti.x, ti.y, dir / 2u == 1u);
         let fringe = 2.0 + floor(hash(cell * i32(n) + vec3i(along, 7, i32(dir))) * 3.0);
-        if (floor(hgt * n) < n - fringe) { m = looks[m].side; }
+        if (floor(hgt * n) < n - fringe) { m = looks[m].side & 0xffffu; }
     } else if (painted == 0u && dir != 4u) {
         // any other block's side is its own id unless it names one (the mask drops metal and light)
-        m = looks[m].side;
+        m = looks[m].side & 0xffffu;
     }
     painted = face_paint(m, dir);
     // on a side, x runs left to right as seen from outside and y down from its top edge (t is (y, z) on an x
@@ -1066,7 +1066,7 @@ fn terrain_lit(i: VOut, col_in: vec3f, fpx: f32) -> GOut {
     // another world's ground, seen through this one's air or as small as its point of light
     var before = vec3f(0.0);
     if (body != u32(g.sun_col.w)) { before = air_before(normalize(i.rel)) + own_point(body, i.rel); }
-    out += before;
+    out += before + molten_disc(body);
     // (that light is not its paint's: with no albedo the post pass leaves it as it is, `direct_smooth`; faded, so the ground's own
     // light from around does not go out at once in the first thin air)
     diffuse *= 1.0 - smoothstep(0.0, 0.03, max(before.r, max(before.g, before.b)));

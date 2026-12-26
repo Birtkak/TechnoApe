@@ -1,0 +1,74 @@
+# server rack (a draft of Claude's, listed in data/drafts.txt; drawn by tools/decor-models.py), painted boxes at 32 px a metre:
+# a black rack of machines, their lamps blinking
+colours = []
+
+[[part]]
+name = "body"
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [1.0, 0.0, 3.0]
+size = [30, 32, 27]
+uv = [0, 0]
+
+[[part.boxes]]
+at = [0.4, 0.2, 1.6]
+size = [2, 32, 3]
+uv = [114, 0]
+
+[[part.boxes]]
+at = [29.6, 0.2, 1.6]
+size = [2, 32, 3]
+uv = [124, 0]
+
+[[part.boxes]]
+at = [3.0, 29.4, 1.8]
+size = [26, 2, 2]
+uv = [186, 0]
+
+[[part]]
+name = "glow"
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [3.0, 2.0, 2.3]
+size = [12, 26, 1]
+uv = [134, 0]
+
+[[part.boxes]]
+at = [12.0, 30.0, 1.4]
+size = [8, 1, 1]
+uv = [0, 59]
+
+[[part]]
+name = "blink"
+pivot = [4.0, 4.0, 0.5]
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [3.0, 2.0, 1.9]
+size = [12, 26, 1]
+uv = [160, 0]
+
+[[clip]]
+name = "blink"
+length = 2.4
+loop = true
+key = [
+  { part = "blink", t = 0.000, move = [0.0, 0.0, 0.0], ease = "step" },
+  { part = "blink", t = 0.300, move = [0.0, 0.5, 0.0], ease = "step" },
+  { part = "blink", t = 0.600, move = [0.0, 0.25, 0.0], ease = "step" },
+  { part = "blink", t = 0.900, move = [0.0, 0.75, 0.0], ease = "step" },
+  { part = "blink", t = 1.200, move = [0.0, 0.0, 0.0], ease = "step" },
+  { part = "blink", t = 1.500, move = [0.0, 0.25, 0.0], ease = "step" },
+  { part = "blink", t = 1.800, move = [0.0, 0.75, 0.0], ease = "step" },
+  { part = "blink", t = 2.100, move = [0.0, 0.5, 0.0], ease = "step" },
+  { part = "blink", t = 2.400, move = [0.0, 0.0, 0.0], ease = "step" },
+]
+
+[[state]]
+name = "placed"
+clip = "blink"

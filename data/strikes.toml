@@ -1,0 +1,145 @@
+# Meteorites on the worlds with no air to stop them (crates/engine/src/strikes.rs, crates/server/src/skyfall.rs): most of those worlds lie still under a
+# sky that is not. Every number is a taste default, the developer may change it. A shower comes to who walks out under the open sky, told `warn_s` seconds
+# ahead with each place marked, and none comes down within `clear_m` of anything built, dug or parked: a base and a mine are safe, a walk is not.
+#
+# `warn_s`: s of warning. `apart_s`: s between two of a shower. `first_m`: how far from where the walker stood its first comes down, the nearest and the
+# farthest, m; `rest_m` the same for the rest of it. `crater_m`: how wide a crater is, the least and the most; on a tiny moon less (a twentieth of its
+# radius, at least the least). `hurts`: the health (of 20) it takes from who stands at its crater's rim, less farther off, none past `reach` times its
+# radius; in the crater nobody lives.
+warn_s = 25.0
+apart_s = 3.0
+first_m = [6.0, 28.0]
+rest_m = [25.0, 90.0]
+crater_m = [6.0, 13.0]
+hurts = 14
+reach = 3.0
+clear_m = 50.0
+
+# One shower in each `every_s` seconds of the world's clock for each walker, of 1 to `most` meteorites. A world left out has none: Io's lava buries each
+# crater, Europa and Enceladus are smooth and have dangers of their own, and air burns them up over Terra, Mars, Venus and Titan.
+[[world]]
+body = "Luna"
+every_s = 1200.0
+most = 2
+
+[[world]]
+body = "Mercury"
+every_s = 900.0
+most = 3
+
+[[world]]
+body = "Ganymede"
+every_s = 1200.0
+most = 2
+
+# (the most cratered ground there is)
+[[world]]
+body = "Callisto"
+every_s = 700.0
+most = 5
+
+[[world]]
+body = "Amalthea"
+every_s = 700.0
+most = 3
+
+[[world]]
+body = "Mimas"
+every_s = 800.0
+most = 4
+
+[[world]]
+body = "Tethys"
+every_s = 800.0
+most = 4
+
+[[world]]
+body = "Dione"
+every_s = 1000.0
+most = 3
+
+[[world]]
+body = "Rhea"
+every_s = 800.0
+most = 4
+
+[[world]]
+body = "Iapetus"
+every_s = 800.0
+most = 4
+
+[[world]]
+body = "Hyperion"
+every_s = 800.0
+most = 3
+
+[[world]]
+body = "Phoebe"
+every_s = 800.0
+most = 3
+
+[[world]]
+body = "Miranda"
+every_s = 1200.0
+most = 2
+
+[[world]]
+body = "Ariel"
+every_s = 1200.0
+most = 2
+
+[[world]]
+body = "Umbriel"
+every_s = 800.0
+most = 4
+
+[[world]]
+body = "Titania"
+every_s = 900.0
+most = 3
+
+[[world]]
+body = "Oberon"
+every_s = 800.0
+most = 4
+
+[[world]]
+body = "Puck"
+every_s = 900.0
+most = 2
+
+[[world]]
+body = "Proteus"
+every_s = 900.0
+most = 3
+
+[[world]]
+body = "Nereid"
+every_s = 900.0
+most = 3
+
+[[world]]
+body = "Pluto"
+every_s = 1500.0
+most = 2
+
+[[world]]
+body = "Charon"
+every_s = 1000.0
+most = 3
+
+# (in the middle of the asteroid belt)
+[[world]]
+body = "Ceres"
+every_s = 600.0
+most = 5
+
+[[world]]
+body = "Phobos"
+every_s = 900.0
+most = 2
+
+[[world]]
+body = "Deimos"
+every_s = 900.0
+most = 2

@@ -13,6 +13,7 @@ mod launches;
 mod liftoff;
 mod spectator;
 mod starts;
+mod stores;
 mod street;
 mod bodies;
 mod melts;
@@ -26,6 +27,7 @@ mod overlay;
 mod power;
 mod lightning;
 mod dangers;
+mod rocks;
 mod voyage;
 mod radiation;
 mod machines;
@@ -84,6 +86,7 @@ mod blueprints;
 mod route;
 mod swarm;
 mod friends;
+mod worlds;
 
 fn server_with(n: usize) -> (Server, Vec<Link<ToServer, ToClient>>) {
     server_of(n, engine::world::GENERATION)

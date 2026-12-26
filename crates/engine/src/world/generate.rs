@@ -21,7 +21,8 @@ pub fn generate_raw(body: &Body, key: Key, edits: &[(u32, u16)]) -> Gen {
     let z_air = c0.z + (P - 1 + SKIRT) as i32;
     let r_air = body.layer_r((z_air as f64 + 0.5) * s);
     // caves are carved at level 0 only: a coarser cell is too big to show one (world-data.md)
-    let caved = key.level == 0 && body.tile_caves(key.face, key.pos.x, key.pos.y).any(|c| {
+    let sea = key.level == 0 && body.shell_sea.as_ref().is_some_and(|s| { let (lo, hi) = s.reach(body); lo < c0.z + P as i32 && hi > c0.z });
+    let caved = sea || key.level == 0 && body.tile_caves(key.face, key.pos.x, key.pos.y).any(|c| {
         let d = (c.at - (c0.as_dvec3() + P as f64 * 0.5)).abs();
         d.x.max(d.y) < c.r + P as f64 * 0.5 && d.z < c.h.max(c.r) + P as f64 * 0.5
     }) || key.level == 0 && body.pool_dug(key.face, key.pos.x, key.pos.y, c0.z, c0.z + P as i32);
@@ -78,7 +79,7 @@ pub fn generate_raw(body: &Body, key: Key, edits: &[(u32, u16)]) -> Gen {
     }
     if caved {
         for (y, x) in (0..P).flat_map(|y| (0..P).map(move |x| (y, x))) {
-            for (lo, hi) in body.col_caves(key.face, c0.x + x as i32, c0.y + y as i32) {
+            for (lo, hi) in body.col_caves(key.face, c0.x + x as i32, c0.y + y as i32).iter() {
                 for z in (lo - c0.z).max(0)..(hi - c0.z).min(P as i32) {
                     cells[pidx(x, y, z as usize)] = 0;
                     any_air = true;

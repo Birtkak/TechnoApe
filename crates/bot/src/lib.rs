@@ -68,6 +68,8 @@ pub enum Cmd {
     Report,
     /// A chat line or a '/' command (ADR 0023): the rest of the line.
     Say(String),
+    /// The map shows this body (its number in `data/bodies.toml`), so its air is asked for; 0: the home, no other air.
+    Map(u16),
     /// Items (ADR 0074): report slots, move within them, throw, pile at a cell, creative grid by name.
     Slots,
     Shift(u16, u16, u16),
@@ -136,6 +138,7 @@ pub fn parse(line: &str) -> Result<Option<Cmd>, String> {
         "block" => Cmd::Block(v()?),
         "report" => Cmd::Report,
         "say" => Cmd::Say(w[1..].join(" ")),
+        "map" => Cmd::Map(num(1)? as u16),
         "slots" => Cmd::Slots,
         "move" => Cmd::Shift(num(1)? as u16, num(2)? as u16, num(3)? as u16),
         "sort" => Cmd::Sort,
@@ -573,7 +576,7 @@ impl Bot {
                 // (a bot draws no sea: ADR 0255)
                 Recv::Msg(ToClient::Waves { .. }) => {}
                 // (nor a map: what it charted is the game's)
-                Recv::Msg(ToClient::Cells(_) | ToClient::Opened { .. } | ToClient::Voyage { .. } | ToClient::Slipway { .. } | ToClient::Charts(_) | ToClient::Satellites(_) | ToClient::Tethers(_) | ToClient::Aways(_) | ToClient::Overlay(_) | ToClient::Signs(_) | ToClient::LiftOff(_) | ToClient::Factory(_) | ToClient::Alarms(_) | ToClient::FarSky { .. } | ToClient::QuietVents(_) | ToClient::Rooms(_) | ToClient::Pots(_) | ToClient::Totals(_) | ToClient::Gas(_)) => {}
+                Recv::Msg(ToClient::Cells(_) | ToClient::Opened { .. } | ToClient::Voyage { .. } | ToClient::Slipway { .. } | ToClient::Charts(_) | ToClient::Satellites(_) | ToClient::Tethers(_) | ToClient::Aways(_) | ToClient::Overlay(_) | ToClient::Stores(_) | ToClient::Signs(_) | ToClient::LiftOff(_) | ToClient::Factory(_) | ToClient::Alarms(_) | ToClient::FarSky { .. } | ToClient::QuietVents(_) | ToClient::Rooms(_) | ToClient::Pots(_) | ToClient::Totals(_) | ToClient::Gas(_)) => {}
                 // a far tile's coarse copy takes the whole one back (ADR 0250)
                 Recv::Msg(ToClient::FarWater(v)) => {
                     if let Some(w) = self.world.as_mut() {
@@ -833,6 +836,7 @@ impl Bot {
                     }).collect::<Vec<_>>().join(",")
                 ));
             }
+            Cmd::Map(b) => self.link.send(ToServer::FarSky((*b > 0).then_some(*b))),
             Cmd::Say(t) => {
                 // the play mode it asks for (the server answers in chat; shortcut: a refusal is not read back)
                 if let ["/playmode" | "/gamemode", m, ..] = t.split_whitespace().collect::<Vec<_>>()[..] {

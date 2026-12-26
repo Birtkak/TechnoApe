@@ -1,0 +1,80 @@
+# cairn (a draft of Claude's, listed in data/drafts.txt; drawn by tools/decor-models.py), painted boxes at 32 px a metre:
+# flat stones stacked to a point, moss on them
+colours = []
+
+[[part]]
+name = "body"
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [5.0, 0.0, 7.0]
+size = [22, 6, 18]
+turn = [0, 8, 0]
+uv = [80, 0]
+
+[[part.boxes]]
+at = [6.0, 0.6, 6.0]
+size = [20, 5, 20]
+turn = [0, 15, 0]
+uv = [0, 0]
+
+[[part.boxes]]
+at = [7.0, 5.6, 8.0]
+size = [18, 5, 16]
+turn = [0, 40, 0]
+uv = [0, 25]
+
+[[part.boxes]]
+at = [8.0, 6.2, 7.0]
+size = [16, 4, 18]
+turn = [0, 47, 0]
+uv = [160, 0]
+
+[[part.boxes]]
+at = [8.5, 10.2, 10.0]
+size = [15, 5, 12]
+turn = [0, -12, 0]
+uv = [122, 25]
+
+[[part.boxes]]
+at = [9.5, 10.8, 9.0]
+size = [13, 4, 14]
+turn = [0, -5, 0]
+uv = [68, 25]
+
+[[part.boxes]]
+at = [10.0, 14.8, 10.5]
+size = [12, 5, 11]
+turn = [0, 25, 0]
+uv = [0, 46]
+
+[[part.boxes]]
+at = [11.0, 15.4, 9.5]
+size = [10, 4, 13]
+turn = [0, 32, 0]
+uv = [176, 25]
+
+[[part.boxes]]
+at = [11.5, 19.4, 12.0]
+size = [9, 4, 8]
+turn = [0, 66, 0]
+uv = [80, 46]
+
+[[part.boxes]]
+at = [12.5, 20.0, 11.0]
+size = [7, 3, 10]
+turn = [0, 73, 0]
+uv = [46, 46]
+
+[[part.boxes]]
+at = [13.0, 23.0, 13.0]
+size = [6, 4, 6]
+turn = [0, 10, 0]
+uv = [138, 46]
+
+[[part.boxes]]
+at = [14.0, 23.6, 12.0]
+size = [4, 3, 8]
+turn = [0, 17, 0]
+uv = [114, 46]

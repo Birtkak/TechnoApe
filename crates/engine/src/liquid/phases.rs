@@ -37,6 +37,8 @@ const CP_AIR: f64 = 1005.0;
 /// a sphere of radius r is k dT / r at its face (Carslaw and Jaeger), r half the block (4 W/(m^2 K) of rock).
 const ROCK_K: f64 = 2.0;
 const ROCK_LAYER: f64 = 0.5;
+/// How long a hole down to the sea under a shell of ice stays open before a block of ice closes it at the top, s (taste default: time to step in).
+pub const SKIN_S: f64 = 25.0;
 
 /// Heat transfer between a surface at about `t` C and the air and sky, W/(m^2 K): free convection (`H_AIR`, none in
 /// no air) and radiation at emissivity `e`, linearised (4 e sigma T^3: about 5 at 15 C).
@@ -258,6 +260,10 @@ impl Liquids {
             if n.kind != crate::fluids::WATER || n.water == 0 || n.stack != 1 || self.heat.contains_key(&a) {
                 continue;
             }
+            // (the sea under a shell of ice is at rest under it; only a hole open to space freezes over)
+            if n.ceil != OPEN && g.shell_level(n.col).is_some_and(|l| (n.floor as i64) * U < l) {
+                continue;
+            }
             // (before the air: it keeps the column's height, which the air asks, 26 us made in a crater)
             let [hf, hs] = g.heats(n.col, [n.floor as f64, n.surface() as f64 / U as f64]);
             let (ta, p) = g.air(n.col, n.surface() as f64 / U as f64);
@@ -402,8 +408,25 @@ impl Liquids {
     pub(super) fn water_heat(&mut self, g: &impl Ground, a: u32, mut h: Therm, dt: f64, ph: &Phases, out: &mut Vec<(Col, i32, u8)>) -> Option<Therm> {
         let water = crate::fluids::WATER;
         let n = &self.nodes[a as usize];
-        let (c, ceil, w, top, layered) = (n.col, n.ceil, n.water, n.surface(), n.stack > 1);
+        let (c, floor, ceil, w, top, layered) = (n.col, n.floor, n.ceil, n.water, n.surface(), n.stack > 1);
         let on_top = n.layer + 1 == n.stack;
+        if (ceil != OPEN || w >= 2 * U) && g.shell_level(c).is_some_and(|l| (floor as i64) * U < l) {
+            // the sea under a shell of ice: at rest under it. In a hole open to space the rush of the water and its vapour keep the skin
+            // broken for `SKIN_S`; then the top block freezes and is a lid like the rest
+            if ceil != OPEN {
+                return None;
+            }
+            h.age += dt;
+            if h.age < SKIN_S || out.iter().any(|o| o.0 == c && o.2 == water) {
+                return Some(h);
+            }
+            *self.froze.entry(water).or_default() += U;
+            out.push((c, (top - 1).div_euclid(U) as i32, water));
+            self.nodes[a as usize].water -= U;
+            self.wake(a);
+            self.dirty.insert(c, ());
+            return None;
+        }
         let (ta, p) = g.air(c, top as f64 / U as f64);
         let tb = ph.boils_at(p);
         // ice over it: blocks over its gap's ceiling

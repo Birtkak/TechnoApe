@@ -1602,7 +1602,95 @@ def hover_arm(k):
     apart(k)
 
 
+def work(sound, clip=None, light=None):
+    """The state of a machine that runs: its sound, its clip, and a light (name, where in pixels, colour, strength)."""
+    point = f'\n[[point]]\nname = "{light[0]}"\npart = "body"\nat = {[round(v / 4, 3) for v in light[1]]}\n' if light else ""
+    clip = f'clip = "{clip}"\n' if clip else ""
+    shine = f'light = {{ point = "{light[0]}", colour = "{light[2]}", strength = {light[3]} }}\n' if light else ""
+    return f'{point}\n[[state]]\nname = "working"\n{clip}{shine}sound = "{sound}"\n'
+
+
+def spin(part, axis, secs):
+    """A clip "spin": the part once round its hinge in so many seconds."""
+    turn = lambda q: [90 * q if a == axis else 0 for a in "xyz"]
+    keys = "".join(f'  {{ part = "{part}", t = {round(secs * q / 4, 3)}, turn = {turn(q)} }},\n' for q in range(5))
+    return f'\n[[clip]]\nname = "spin"\nlength = {secs}\nloop = true\nkey = [\n{keys}]\n'
+
+
+def electrolyser(k):
+    k.box((0, 0, 0), (32, 4, 32), DARK, 2)
+    # two baths behind glass, bubbles rising off their plates, between three cast frames
+    def bath(f):
+        f.rect(0, 0, f.w, f.h, "indigo rich", 4)
+        f.rect(0, 0, f.w, 3, "indigo rich", 6)
+        for x in range(2, f.w - 1, 4):
+            f.rect(x, 5, 1, f.h - 7, COPPER, 3)
+        for _ in range(f.w * f.h // 22):
+            f.set(k.rnd.randrange(f.w), k.rnd.randrange(4, f.h - 1), "glint rich", 6)
+
+    k.box((3, 4, 4), (26, 17, 24), "indigo rich", 4, side=bath)
+    for x in (0.3, 14, 27.7):
+        k.box((x, 3.6, 2), (4, 20, 28), IRON, 3, side=lambda f: f.frame(IRON, 3, 1, False) if f.w > 8 else [f.set(1 + q % 2, 2 + q * 4, IRON, 6) for q in range(5)])
+    k.box((0.8, 20.8, 2.6), (30, 3, 27), STEEL, 3)
+    # a dome over each bath: hydrogen's red, oxygen's white, their pipes meeting nowhere
+    for x, ramp, i in ((8.9, "red petal rich", 3), (23.1, "alumina rich", 5)):
+        k.drum((x, 23.4, 18), (5, 11), "y", ramp, i, 4)
+        k.drum((x, 28.2, 18), (2, 7), "y", ramp, i - 1, 3)
+        k.box((x - 1, 23.3, 24.4), (2, 7, 2), COPPER, 3)
+    # the bus bar that feeds the plates, on two porcelain feet
+    for x in (6, 23):
+        k.box((x, 23.2, 4.4), (3, 3, 3), "alumina rich", 4)
+    k.box((3, 26, 4), (26, 2, 4), COPPER, 3, top=lambda f: [f.rect(x, 1, 2, 2, COPPER, 1) for x in (4, 21)])
+    k.box((12.6, 5.4, 0.6), (7, 9, 2), DARK, 3, front=frame(DARK, 3, 1))
+    dial(k, 13.4, 8, -0.6, 5)
+    k.tail = work("vat.bubble", light=("glass", (16, 14, 1), "blue lamp", 0.5))
+
+
+def airfilter(k):
+    k.box((0, 0, 6), (32, 3, 20), DARK, 2)
+    for x in (0.2, 27.8):
+        k.box((x, 2.6, 7), (4, 27, 18), "alumina rich", 4, every=frame("alumina rich", 4, 1))
+    for y in (2.8, 26.2):
+        k.box((3.6, y, 7.2), (25, 4, 17), "alumina rich", 3)
+    # the pleats, a fold every other pixel, seen from the front; a wire guard over them
+    for q in range(8):
+        k.box((4.3 + q * 3, 6.4, 9.4 + q % 2 * 0.7), (2, 20, 6), "glint rich", 6 - q % 2)
+    k.box((4, 6.2, 11), (24, 20, 4), "coal lump rich", 1)
+    for y in (12, 19):
+        k.box((3.8, y, 8.4), (24, 1, 1), STEEL, 4)
+    # behind them the fan, in a round mouth
+    for a, b, w, h in ((4, 6, 24, 3), (4, 23.6, 24, 3), (3.9, 8, 3, 17), (25.1, 8, 3, 17)):
+        k.box((a, b, 19), (w, h, 5), "alumina rich", 3)
+    lamp(k, 29, 23, 6.4, "glaze green rich", 6)
+    k.box((28.7, 7, 6.2), (2, 8, 1), DARK, 2)
+    k.part = "fan"
+    k.hinge["fan"] = (16, 16.4, 20)
+    for q in range(3):
+        k.box((6.5, 14.4, 19.6 + q * 0.2), (19, 4, 1), STEEL, 4 - q % 2, turn=[0.0, 18.0, 60.0 * q])
+    k.drum((16, 16.4, 18.8), (4, 6), "z", "ember rich", 3, 3)
+    k.tail = spin("fan", "z", 0.6) + work("fan.blow", clip="spin")
+
+
+def flywheel(k):
+    k.box((1, 0, 1), (30, 4, 30), DARK, 2, top=lambda f: f.frame(DARK, 3, 2))
+    # the iron rotor in its drum of thin air, a port of glass on every side to see it by
+    k.drum((16, 3.8, 16), (17, 28), "y", STEEL, 2, 4, side=lambda f: (f.rect(0, 1, f.w, 2, STEEL, 4), f.rect(0, f.h - 3, f.w, 2, STEEL, 4), f.rect(3, 6, f.w - 6, 6, "coal lump rich", 1), f.rect(3, 7, f.w - 6, 4, "bronze rich", 4), f.rect(3, 8, f.w - 6, 1, "bronze rich", 6)) if f.w < 14 else None)
+    k.drum((16, 20.6, 16), (3, 30), "y", IRON, 4, 4)
+    for q in range(8):
+        r = math.radians(45 * q + 22.5)
+        k.box((16 + 12.6 * math.cos(r) - 1, 23.2, 16 + 12.6 * math.sin(r) - 1), (2, 1, 2), STEEL, 6)
+    # the motor that spins it up and draws it down again, and its two terminals
+    k.drum((16, 23.4, 16), (6, 14), "y", COPPER, 2, 4, side=lambda f: f.louvres(0, 1, f.w, f.h - 2, COPPER, 2, 2))
+    k.drum((16, 29, 16), (2, 10), "y", DARK, 3, 4)
+    for x, ramp in ((7, "red petal rich"), (22, "coal lump rich")):
+        k.box((x, 23.3, 2.8), (3, 4, 3), "alumina rich", 4)
+        k.box((x + 0.6, 27, 3.3), (2, 2, 2), ramp, 3)
+
+
 MODELS = {
+    "electrolyser": ("two glass baths of bubbling water between iron frames, a red and a white gas dome and a copper bar on top", electrolyser),
+    "air filter": ("a white frame with a pleated filter in front (-z), a fan in its back", airfilter),
+    "electric flywheel": ("a round steel drum with its bronze rotor behind glass, a copper motor on its lid", flywheel),
     "bloomery": ("a square stack of clay brick, its two top courses drawn in, a tapping hole at its foot (-z), charcoal in its open throat", bloomery),
     "player drone": ("a low striped pad, a lit ring and an orange cross on it, clamps and a small mast", hover_pad),
     "player drone body": ("a cream hull on four jets, two blue eyes behind dark glass, orange shoulders, a cutter and a gripper", hover_body),

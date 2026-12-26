@@ -139,6 +139,11 @@ fn reaches(w: f32, right: f32) -> bool {
     w / 2.0 - WIDE - 8.0 < right
 }
 
+/// Where the ball and its words lie on a screen of `w` x `h`: left, top, right and foot.
+pub(crate) fn edges(w: f32, h: f32) -> [f32; 4] {
+    [w / 2.0 - WIDE, h - TOP, w / 2.0 + WIDE, h - FOOT]
+}
+
 impl App {
     /// Whether this player turns a ship by hand.
     pub(crate) fn steers(&self) -> bool {

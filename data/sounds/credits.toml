@@ -2283,3 +2283,17 @@ source = "https://www.npmjs.com/package/game-sound-effects/v/0.2.6"
 licence = "CC0"
 author = "Kenney and authors on OpenGameArt and Freesound, collected by Anvol"
 title = "generator-2, drill-2, lever-1 and 2, impactMetal_light_000 to 004, wrench-1 (tools/machine-sounds.py)"
+
+[[credit]]
+name = "robot.fly.wav"
+source = "https://www.npmjs.com/package/game-sound-effects/v/0.2.6"
+licence = "CC0"
+author = "Kenney and authors on OpenGameArt and Freesound, collected by Anvol"
+title = "helicopter-2 and 3, airplane-2, generator-2 (tools/machine-sounds.py)"
+
+[[credit]]
+name = "drone.fly.wav"
+source = "https://www.npmjs.com/package/game-sound-effects/v/0.2.6"
+licence = "CC0"
+author = "Kenney and authors on OpenGameArt and Freesound, collected by Anvol"
+title = "airplane-2, fridge-3, hiss-1 and 3, lever-1 and 2 (tools/machine-sounds.py)"

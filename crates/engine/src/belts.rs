@@ -1,6 +1,6 @@
 //! The rocks between the worlds ([draft] the belts, `data/belts.toml`): the asteroid belt, Jupiter's two swarms, the Kuiper
 //! belt and the strays. Each has a place, a size, a shape and a turn of its own from the world's seed and its number
-//! (`Id`), so every player sees the same one there and one can later be landed on or mined; nothing is kept or sent.
+//! (`Id`), so every player sees the same one there and one can later be landed on or mined; nothing is kept or sent. Ships strike them (`rocks`).
 //!
 //! They stand in classes, each four times as large and as far apart as the one before. Up to a belt's `largest` they are
 //! what is really there, seen while a ship is slow. A crossing goes at up to some thousands of km/s, where a rock of a real
@@ -152,7 +152,7 @@ pub(crate) fn smooth(a: f64, b: f64, x: f64) -> f64 {
     k * k * (3.0 - 2.0 * k)
 }
 
-fn room_of(class: u8) -> f64 {
+pub(crate) fn room_of(class: u8) -> f64 {
     ROOM * (1u64 << (2 * class)) as f64
 }
 
@@ -203,13 +203,14 @@ pub fn rock(seed: u64, home: f64, id: Id) -> Option<Rock> {
         colour: kind.colour.map(|c| c * shade),
         lay: DQuat::from_rotation_arc(DVec3::Z, dice.way()),
         axis: dice.way(),
-        spin: 0.02 + 0.10 * dice.next(),
+        // (the large ones that are really there slower, or their skin would go by at a crash's speed)
+        spin: (0.02 + 0.10 * dice.next()) / if id.class <= row.largest { (1u64 << (2 * id.class)) as f64 } else { 1.0 },
     })
 }
 
 /// How much of its size a rock of `class` shows at, seen by one who goes at `speed` m/s, 0 to 1: those really there while they
 /// pass slowly enough to be seen, a class over `largest` only at the speeds where it passes as they do beside a slow ship.
-fn shows(class: u8, largest: u8, speed: f64) -> f64 {
+pub(crate) fn shows(class: u8, largest: u8, speed: f64) -> f64 {
     // (in classes: 0 where a rock of twice the least radius goes by its own radius five times a second)
     let q = (speed.max(1e-3) / (5.0 * 2.0 * LEAST)).log2_same() / 2.0 - class as f64;
     let slow = 1.0 - smooth(0.8, 1.8, q);
@@ -248,20 +249,25 @@ impl Going {
     }
 }
 
+/// The worlds about `eye` (against the stars) now, where each is from it and how far its room goes, its moons' with it: that is free of rocks, for they go
+/// round in it, and the ships with them.
+pub(crate) fn clear(world: &World, eye: DVec3) -> Vec<(DVec3, f64)> {
+    let widest = room_of(CLASSES - 1) * REACH;
+    (0..world.bodies.len())
+        .filter(|&i| world.bodies[i].parent == INERTIAL)
+        .map(|i| {
+            let moons = world.bodies.iter().filter(|m| m.parent == i).map(|m| m.orbit + m.radius).fold(world.bodies[i].radius, f64::max);
+            (world.pose(i, world.time).centre - eye, moons + ROUND)
+        })
+        .filter(|(c, r)| c.length() < r * 1.5 + widest)
+        .collect()
+}
+
 /// The rocks round `eye` (against the stars) now, for one who goes as `going` says, into `out`; with `look` (a way and the
 /// cosine of how far to its sides is seen) at least all of those in that view.
 pub fn near(world: &World, eye: DVec3, going: Going, look: Option<(DVec3, f64)>, out: &mut Vec<Seen>) {
     let (t, home, seed) = (world.time, world.sky.sun_dist, world.seed());
-    // the worlds about, each with its moons' room, which is free of rocks: they go round in it, and the ships with them
-    let widest = room_of(CLASSES - 1) * REACH;
-    let clear: Vec<(DVec3, f64)> = (0..world.bodies.len())
-        .filter(|&i| world.bodies[i].parent == INERTIAL)
-        .map(|i| {
-            let moons = world.bodies.iter().filter(|m| m.parent == i).map(|m| m.orbit + m.radius).fold(world.bodies[i].radius, f64::max);
-            (world.pose(i, t).centre - eye, moons + ROUND)
-        })
-        .filter(|(c, r)| c.length() < r * 1.5 + widest)
-        .collect();
+    let clear = clear(world, eye);
     for (k, row) in BELTS.iter().enumerate() {
         let Some(f) = Frame::of(world, k, t) else { continue };
         let me = f.from_inertial(eye);
@@ -308,10 +314,10 @@ pub fn near(world: &World, eye: DVec3, going: Going, look: Option<(DVec3, f64)>,
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
 
-    fn world() -> World {
+    pub(crate) fn world() -> World {
         let mut w = World::with_grid(1536, crate::bodies::moon_columns(1536), 1, None, None, 0.0, crate::world::GENERATION);
         w.time = 5000.0;
         w
@@ -322,7 +328,7 @@ mod tests {
         out
     }
     /// A place `r` home distances out in belt `k`, `deg` along from its body.
-    fn place(w: &World, k: usize, r: f64, deg: f64) -> DVec3 {
+    pub(crate) fn place(w: &World, k: usize, r: f64, deg: f64) -> DVec3 {
         let f = Frame::of(w, k, w.time).unwrap();
         f.to_inertial(turn_z(deg.to_radians()) * DVec3::X * r * w.sky.sun_dist)
     }

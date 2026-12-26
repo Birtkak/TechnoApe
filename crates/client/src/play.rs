@@ -1618,7 +1618,7 @@ impl App {
                 let (x, y) = self.pointer;
                 let under = self.menu_boxes.iter().position(|b| x >= b[0] && x < b[0] + b[2] && y >= b[1] && y < b[1] + b[3]).map(|v| v + self.scroll);
                 match (self.menu, self.sel.or(under)) {
-                    (Some(Menu::Worlds), Some(k)) if k < self.worlds.len() => self.set_menu(Some(Menu::Remove(k))),
+                    (Some(Menu::Worlds), Some(k)) => self.ask_remove(k),
                     (Some(Menu::Waypoints), Some(k)) if k > 0 => self.remove_waypoint(k - 1),
                     _ => {}
                 }
@@ -1682,7 +1682,7 @@ impl App {
             // P: the map on its Factory view (ADR 0592)
             "factory" => self.toggle_factory(),
             a if a.starts_with("alarm:") => self.alarm_shown(&a[6..]),
-            a if a.starts_with("factory:") => self.factory_row(a[8..].parse().unwrap_or(0)),
+            a if a.starts_with("factory:") => self.factory_page(&a[8..]),
             // F7: the overlays' page ([draft], `overlays`), and the overlays themselves by name (acts=)
             "overlays" => {
                 let shut = self.menu == Some(Menu::Overlays);
@@ -1880,7 +1880,9 @@ impl App {
             // the recipe window's tab k (cat:k), its rows scrolled (wheel:n), JEI's keys over the pointer
             a if a.starts_with("cat:") && self.menu == Some(Menu::Inventory) => self.recipe_view.choose(a[4..].parse().unwrap_or(0)),
             a if a.starts_with("wheel:") && self.menu == Some(Menu::Inventory) => self.scroll_by(a[6..].parse().unwrap_or(1)),
-            "recipes" | "uses" | "favourite" | "pin" if self.menu == Some(Menu::Inventory) => self.screen_key(a),
+            "recipes" | "uses" | "favourite" | "pin" | "find" if self.menu == Some(Menu::Inventory) => self.screen_key(a),
+            // the item list: recipes, or what the chests hold
+            "stored" if self.menu == Some(Menu::Inventory) && self.crafting() => self.stores_turn(),
             "viewback" if self.menu == Some(Menu::Inventory) => {
                 self.recipe_view.back();
                 self.lack.clear();
@@ -1918,7 +1920,7 @@ impl App {
                 Some(Menu::Pause) | Some(Menu::Confirm) => None,
                 Some(Menu::Page(_) | Menu::Credits) => Some(self.home()),
                 Some(Menu::Title | Menu::Worlds) => Some(Menu::Title),
-                Some(Menu::Remove(_) | Menu::NewWorld) => Some(Menu::Worlds),
+                Some(Menu::Remove(..) | Menu::NewWorld) => Some(Menu::Worlds),
                 Some(Menu::Waypoints) => Some(self.waypoints_back),
                 Some(Menu::Waypoint(_)) => Some(self.waypoint_back()),
                 Some(Menu::Pick(j, _)) => Some(Menu::Waypoint(j)),
@@ -2079,7 +2081,8 @@ impl App {
                 } else if let Some((x, y)) = a.strip_prefix("m:").and_then(|r| r.split_once(':')) {
                     self.mouse.0 += x.parse().unwrap_or(0.0);
                     self.mouse.1 += y.parse().unwrap_or(0.0);
-                } else {
+                } else if !crate::settings::ACTS.iter().any(|k| k.press == a || k.release == a) {
+                    // (a key with nothing to do here, as Manual flight's away from a helm, is only ignored)
                     self.note(format!("unknown act {a:?}"));
                 }
             }
@@ -2334,7 +2337,10 @@ impl App {
             // (its head where it is: drawn 300 m before the eye on its line of sight, it went along with whoever moved and
             // hung before the clouds, bugs/2026-12-08_21-04-14)
             self.fx.play_scaled("meteor fireball", &here, head_scale(m.5, (c + p).distance(self.cam.0)));
-            self.fx.play_scaled("meteor smoke", &here, (m.5 / 1.9).clamp(1.0, 60.0) as f32);
+            // (no smoke hangs where there is no air: it glows from what it was, a light to see it by)
+            if self.world.rows.get(at.body as usize).is_none_or(|r| r.air) {
+                self.fx.play_scaled("meteor smoke", &here, (m.5 / 1.9).clamp(1.0, 60.0) as f32);
+            }
             // its light on what it passes over, where it really is
             match m.4 {
                 Some(h) => self.fx.moved(h, &here),
@@ -2417,6 +2423,9 @@ impl App {
 
     /// The field of view drawn now, in degrees: the setting's, widened by a sprint, narrowed by the zoom.
     pub(crate) fn fov(&self) -> f64 {
+        if self.home() == Menu::Title {
+            return crate::menu::TITLE_FOV;
+        }
         2.0 * (((self.settings.get(S::Fov) + self.sprint_fov).to_radians() / 2.0).tan() / (self.zoom * self.photo.as_ref().map_or(1.0, |p| p.zoom))).atan().to_degrees()
     }
 
@@ -3659,13 +3668,10 @@ impl App {
         let missing = self.drawn.streaming.0;
         let f = Self::load_fill(missing, &mut self.load_peak);
         let mut paint = hud::Paint::new(lw, lh);
-        paint.rect(0.0, 0.0, lw, lh, [0.015, 0.02, 0.035, 1.0], 0);
-        let (bw, bh, y) = ((lw * 0.5).min(720.0), 14.0, lh * 0.55);
-        let x = (lw - bw) / 2.0;
-        paint.text(x, y - 2.0 * hud::LINE - 6.0, "TechnoApe", [1.0, 1.0, 1.0, 0.95]);
-        paint.text(x, y - hud::LINE - 6.0, &format!("Loading the universe: {missing} chunks to go  {:.0}%", f * 100.0), [0.8, 0.85, 0.9, 0.95]);
-        paint.rect(x - 2.0, y - 2.0, bw + 4.0, bh + 4.0, [0.0, 0.0, 0.0, 0.6], 0);
-        paint.rect(x, y, bw * f, bh, [0.45, 0.8, 0.4, 0.95], 0);
+        let secs = self.start.elapsed().as_secs_f32();
+        hud::night(&mut paint, secs);
+        let (what, stage) = if self.home() == Menu::Title { ("Starting the game", String::new()) } else { ("Loading the universe", if missing > 0 { format!("{missing} chunks to go") } else { String::new() }) };
+        hud::loading(&mut paint, what, &stage, f, false);
         let n = paint.out.len().min(hud::RECTS_MAX);
         let gpu = self.gpu.as_ref().unwrap();
         gpu.write_verts(&gpu.ui_buf, bytemuck::cast_slice(&paint.out[..n]));
@@ -3680,6 +3686,7 @@ impl App {
         }
         self.globe_frame();
         self.factory_frame();
+        self.stores_frame();
         self.alarms_frame();
         self.launches_frame();
         // lines=stdin: each line as if typed and sent; a line being typed, the place in lines sent before, and those
@@ -3927,12 +3934,15 @@ impl App {
             self.landing_draw(&mut p);
             rects.extend(p.out);
         }
+        // (where the panel of what ails the ship lies: the keys of a craft keep off it)
+        let mut ails = None;
         if let Some((d, at)) = self.danger.as_ref().filter(|_| !title) {
             let mut p = hud::Paint::new(lw, lh);
             // (nobody sleeps through a meteoroid that matters, `Server::wakes`: who sleeps has nowhere to run from it)
             let mut d = d.clone();
             d.coming = d.coming.filter(|_| self.ship_pace() == 1.0);
             hud::danger(&mut p, &d, at.elapsed().as_secs_f32() * self.ship_pace(), self.start.elapsed().as_secs_f32(), self.trip_foot().1);
+            ails = crate::modes::bounds(&p);
             rects.extend(p.out);
         }
         if !title && !self.creative && !self.spectator && self.avatar.is_none() {
@@ -3961,7 +3971,9 @@ impl App {
                 hud::steam(&mut p, left as f32, engine::items::suit_worn(&self.inv).is_some());
             }
             hud::core(&mut p, self.core.0, self.core.1.map_or(f32::MAX, |s| s.elapsed().as_secs_f32()), self.start.elapsed().as_secs_f32());
-            hud::radiation(&mut p, self.rad.0, self.rad.1, self.rad.2, self.rad.3.elapsed().as_secs_f32(), self.start.elapsed().as_secs_f32());
+            hud::core_word(&mut p, self.core.0, self.breath < engine::vitals::MAX);
+            let panes = engine::items::suit_worn(&self.inv).is_some() as usize + engine::items::steam_worn(&self.inv).is_some() as usize;
+            hud::radiation(&mut p, self.rad.0, self.rad.1, self.rad.2, self.rad.3.elapsed().as_secs_f32(), self.start.elapsed().as_secs_f32(), panes);
             rects.extend(p.out);
         }
         // a pick-up held: its progress round the crosshair
@@ -3992,17 +4004,25 @@ impl App {
             // (the opened chat has what the cards said)
             // (and all of it stands over what is told in the middle, where the screen is too narrow for both)
             let told = if self.menu.is_none() && !self.f3 { crate::signals::words(self, &mut paint).or_else(|| self.print_draw(&mut paint, season)) } else { None };
-            let over = crate::notices::clear_of(told, crate::notices::card_right());
+            // (nor over the word beside the core's sign)
+            let word = if self.creative || self.spectator || self.avatar.is_some() { None } else { hud::core_word_at(lw, self.core.0, self.breath < engine::vitals::MAX) };
+            let clear = |right: f32| crate::notices::clear_of(told, right).max(crate::notices::clear_of(word, right));
+            let over = clear(crate::notices::card_right());
             let lift = if self.typing.is_some() { 0.0 } else { self.notices_draw(&mut paint, p.fwd, over) };
             cards = if lift > 0.0 { crate::notices::FOOT.max(over) + lift } else { 0.0 };
             let lift = if lift > 0.0 { lift + hud::chat_over(over).max(0.0) } else { lift };
-            let lift = lift.max(hud::chat_over(crate::notices::clear_of(told, hud::chat_right())));
+            let cards = lift;
+            let lift = lift.max(hud::chat_over(clear(hud::chat_right())));
             // (nor does it run under what the tool in hand looks for, on a narrow screen)
             let under = self.seeking().filter(|_| !self.looking && self.scope.is_none()).is_some_and(|(_, set)| sought(lw, set).2 - 8.0 < hud::chat_right());
             let lift = if under { lift.max(hud::chat_over(SOUGHT_UP + 8.0)) } else { lift };
             let lift = self.ball_lift(lw).map_or(lift, |l| lift.max(l));
-            let foot = self.liftoff.foot.get().max(self.modes_draw(&mut paint));
-            under_list = foot;
+            // (where the cards begin, or the chat with a few lines while it says something: the pilot's keys end over that)
+            let says = lines.iter().any(|l| l.0 < hud::CHAT_SECS);
+            let under = lh - hud::CHAT_FOOT - if says { lift + 4.0 * hud::LINE } else { cards };
+            let foot = self.liftoff.foot.get().max(self.modes_draw(&mut paint, under, ails));
+            // (what ails a ship reaches over the left on a narrow screen: the overlays' pane goes under it)
+            under_list = ails.filter(|a| a[0] < 12.0 + crate::overlays::WIDE).map_or(foot, |a| foot.max(a[3]));
             (self.chat_rows, self.chat_scroll) = hud::chat(&mut paint, &lines, self.typing.as_deref(), self.typing.as_deref().filter(|_| self.bug.is_none()).map(|t| self.field.marks(t, caret)), at, &hints, self.pick, self.chat_scroll, (lift, foot));
         }
         // a vote, for a minute or till answered (bugs/2026-11-30_20-11-03)
@@ -4029,6 +4049,8 @@ impl App {
                 .chain(&self.marks)
                 .chain(&self.factory.mark)
                 .filter(|p| p.body < wd.bodies.len() && self.settings.on(S::Marks))
+                // (the chests just asked for show with the marks switched off too)
+                .chain(self.stores.marks.iter().map(|m| &m.1).filter(|p| p.body < wd.bodies.len()))
                 .map(|p| {
                     let (rot, off) = wd.place(p.body, on);
                     (p, rot * p.rel + off, rot * p.rel.normalize())
@@ -4071,8 +4093,8 @@ impl App {
                     }
                     (self.ground_label.0, self.ground_label.1) = (col, name);
                 }
-                if let Some(n) = self.vent_ground().or_else(|| self.flood_ground()) {
-                    hud::ground_tag(&mut paint, n, 1.0);
+                if let Some(n) = self.vent_ground().or_else(|| self.flood_ground().map(Into::into)) {
+                    hud::ground_tag(&mut paint, &n, 1.0);
                 } else if let Some(n) = self.ground_label.1 {
                     hud::ground_tag(&mut paint, n, self.ground_label.2.elapsed().as_secs_f32() / 0.4);
                 }
@@ -4112,6 +4134,7 @@ impl App {
             crate::drone::draw(self, &mut paint, lw, lh);
             crate::avatar::draw(self, &mut paint, lw, lh);
             crate::rovers::draw(self, &mut paint);
+            crate::strikes::draw(self, &mut under.marks, &vp, eye);
             crate::signals::draw(self, &mut under.marks, &vp, eye);
             self.signs(&mut under.world, &vp, eye);
             // 4. the nearest sixteen are drawn: more would crowd the view and the HUD's room for rectangles
@@ -4295,7 +4318,7 @@ impl App {
             self.menu_boxes = boxes;
         } else if let Some(m) = self.menu {
             let cause = self.dead.clone().unwrap_or_default();
-            let noted = self.title_note.clone().unwrap_or_else(|| "Pillars of Simulation Engine".into());
+            let noted = self.title_note.clone().unwrap_or_else(|| "From bare hands to other worlds".into());
             let lost = self.reconnect.as_ref().map_or(String::new(), |(r, at)| r.text(at.elapsed().as_secs_f64()));
             if m == Menu::Dead {
                 // the world under it darker and a little red, before the menu's own shade
@@ -4324,7 +4347,7 @@ impl App {
                 Menu::Title => ("TechnoApe", noted.as_str()),
                 Menu::Worlds => ("Singleplayer", "A world carries on from its save. Right click or Delete removes one."),
                 Menu::NewWorld => ("New universe", "The same seed and size always make the same universe. Click a row to change it."),
-                Menu::Remove(_) => ("Remove world", "It moves to saves/removed/ and can be put back by hand."),
+                Menu::Remove(..) => ("Remove world", "It moves to saves/removed/ and can be put back by hand."),
                 Menu::Waypoints => ("Waypoints", crate::menu::WAY_HINT),
                 Menu::Waypoint(_) => ("Waypoint", whereabouts.as_str()),
                 Menu::Pick(_, row) => (["Colour", "Icon", "Shown"][row.clamp(nav::COLOUR_ROW, nav::VIEW_ROW) - 1], "Click to select. Esc or Back cancels."),
@@ -4352,7 +4375,7 @@ impl App {
             let tones = tones.get(self.scroll.min(tones.len())..end.min(tones.len())).unwrap_or(&[]);
             let pics = pics.get(self.scroll.min(pics.len())..end.min(pics.len())).unwrap_or(&[]);
             let picker = matches!(m, Menu::Pick(..));
-            let boxes = if picker { hud::tile_boxes(lw, lh, items.len() - 1) } else { hud::menu_boxes(lw, lh, items, sliders) };
+            let boxes = if picker { hud::tile_boxes(lw, lh, items.len() - 1) } else if crate::menu::as_cards(m) { hud::card_boxes(lw, lh, items) } else { hud::menu_boxes(lw, lh, items, sliders) };
             let (x, y) = self.pointer;
             let under = boxes.iter().position(|b| x >= b[0] && x < b[0] + b[2] && y >= b[1] && y < b[1] + b[3]);
             // the keyboard's row is the lit one until the pointer moves
@@ -4364,7 +4387,7 @@ impl App {
             };
             // the page slides in over a tenth of a second, the lit row out as long (ADR 0030)
             let now = Instant::now();
-            let began = self.splash.as_mut().map(|s| *s.get_or_insert(now));
+            let began = self.splash.as_mut().map(|s| *s.get_or_insert_with(crate::boot::shown));
             if began.is_some_and(|b| (now - b).as_secs_f32() >= hud::SPLASH_SECONDS) {
                 self.splash = None;
                 self.menu_since = now;
@@ -4381,9 +4404,12 @@ impl App {
             let marks = self.edit.as_ref().filter(|_| self.bug.is_none() && self.typing.is_none()).map(|e| self.field.marks(&e.1, caret));
             let items = if picker { &[] } else { items };
             if self.splash.is_some() {
-                hud::splash(&mut paint, crate::upscale::DLSS_BUILT);
+                hud::splash(&mut paint, crate::upscale::DLSS_BUILT, self.start.elapsed().as_secs_f32());
             } else {
-                hud::menu(&mut paint, title, items, sliders, tones, pics, hint, hover, marks, self.scroll - heads, ease);
+                hud::menu(&mut paint, title, items, sliders, tones, pics, hint, hover, marks, self.scroll - heads, ease, crate::menu::as_cards(m));
+                if m == Menu::Title {
+                    hud::version(&mut paint, gpu::BUILD);
+                }
                 hud::more_rows(&mut paint, &boxes, self.scroll, self.menu_items().len());
             }
             if let (Menu::Screen, Some((_, Ok(r)))) = (m, &self.screen) {
@@ -4412,7 +4438,8 @@ impl App {
         // a new world's bake or a server's map under way: the stage and a bar across the foot of the screen
         if let Some(l) = &self.loading {
             let (stage, f) = l.progress.get();
-            let quit = hud::loading(&mut paint, l.what, &stage, f);
+            paint.rect(0.0, 0.0, lw, lh, [0.0, 0.02, 0.05, 0.55], 0);
+            let quit = hud::loading(&mut paint, l.what, &stage, f, true);
             self.menu_boxes = vec![quit];
         }
         // the bug report's form over everything, the menus too

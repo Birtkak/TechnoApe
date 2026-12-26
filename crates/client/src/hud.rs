@@ -396,7 +396,7 @@ fn chat_colour(line: &str) -> [f32; 3] {
 }
 
 /// How high over the foot of the view the closed chat ends, px.
-const CHAT_FOOT: f32 = 128.0;
+pub const CHAT_FOOT: f32 = 128.0;
 
 /// Where the widest line of the closed chat ends, px from the left.
 pub fn chat_right() -> f32 {
@@ -1076,24 +1076,114 @@ pub const ACTION: u8 = 255;
 /// `HEAD + t` marks a group's heading drawn in `TINTS[t]`.
 pub const HEAD: u8 = 200;
 
-/// A world being made or fetched: the screen dimmed, the game's name, what is done (`what`), the stage and a
-/// bar with its share, centred, and one button under it to quit: its box (the review of bugs/2026-11-25_19-56-13).
-pub fn loading(p: &mut Paint, what: &str, stage: &str, f: f32) -> [f32; 4] {
-    p.rect(0.0, 0.0, p.w, p.h, [0.0, 0.02, 0.05, 0.55], 0);
-    let (bw, bh) = ((p.w * 0.5).min(720.0), 14.0);
-    let (x, y) = ((p.w - bw) / 2.0, p.h * 0.55);
-    logo(p, (p.w - 9.0 * 7.0 * 12.0) / 2.0, y - 200.0, 12.0);
-    let title = what.to_uppercase();
-    p.text_px((p.w - title.len() as f32 * ADV * PX * 1.5) / 2.0, y - 60.0, &title, CYAN, PX * 1.5);
-    let s = format!("{stage}  {:.0}%", f * 100.0);
-    p.text_px((p.w - s.len() as f32 * ADV * PX) / 2.0, y - LINE - 6.0, &s, [0.85, 0.9, 0.95, 1.0], PX);
-    cut(p, x - 3.0, y - 3.0, bw + 6.0, bh + 6.0, PANEL);
-    p.rect(x, y, bw * f.clamp(0.0, 1.0), bh, [0.42, 0.86, 0.45, 0.95], 0);
-    let (qw, qh) = (160.0, 40.0);
-    let q = [(p.w - qw) / 2.0, y + bh + 48.0, qw, qh];
-    cut(p, q[0], q[1], qw, qh, PANEL);
-    p.text_px((p.w - 4.0 * ADV * PX) / 2.0, q[1] + (qh - LINE) / 2.0 + 4.0, "Quit", [0.85, 0.9, 0.95, 1.0], PX);
+/// Night over a planet's edge, the ground under every start-up and loading screen: stars, and the curve of a world with
+/// the light of its air along it. `secs` moves the stars' twinkle.
+pub fn night(p: &mut Paint, secs: f32) {
+    p.rect(0.0, 0.0, p.w, p.h, [0.015, 0.02, 0.035, 1.0], 0);
+    let mut seed = 0x9e37_79b9u32;
+    let mut next = || {
+        seed ^= seed << 13;
+        seed ^= seed >> 17;
+        seed ^= seed << 5;
+        (seed >> 8) as f32 / (1u32 << 24) as f32
+    };
+    for k in 0..140 {
+        let (x, y, bright, warm) = (next() * p.w, next() * p.h * 0.9, next(), next());
+        // (whole pixels: a star between two would swell and shrink as the window is dragged)
+        let size = if k % 9 == 0 { 3.0 } else { 2.0 };
+        let a = (0.12 + 0.6 * bright * bright) * (0.8 + 0.2 * (secs * (0.6 + bright) + k as f32).sin());
+        p.rect(x.floor(), y.floor(), size, size, if warm > 0.75 { [1.0, 0.86, 0.66, a] } else { [0.78, 0.88, 1.0, a] }, 0);
+    }
+    // the planet, in columns of 4: its top at `EDGE` of the height, its light strongest right of the middle, where the sun comes up
+    const STEP: f32 = 4.0;
+    let (r, top) = (p.w * 1.5, p.h * EDGE);
+    for k in 0..(p.w / STEP).ceil() as usize {
+        let x = k as f32 * STEP;
+        let off = x + STEP / 2.0 - p.w / 2.0;
+        let y = ((top + r - (r * r - off * off).sqrt()) / STEP).round() * STEP;
+        let sun = (-((x / p.w - 0.64) / 0.26).powi(2)).exp();
+        for (over, tall, a) in [(44.0, 20.0, 0.05), (24.0, 12.0, 0.12), (12.0, 8.0, 0.26), (4.0, 4.0, 0.6)] {
+            p.rect(x, y - over, STEP, tall, [0.3, 0.68, 1.0, a * (0.15 + 0.85 * sun)], 0);
+        }
+        p.rect(x, y, STEP, 4.0, [0.55 + 0.4 * sun, 0.8 + 0.15 * sun, 1.0, 0.25 + 0.75 * sun], 0);
+        let mut at = y + 4.0;
+        for (tall, c) in [(12.0, [0.05, 0.2, 0.34]), (24.0, [0.035, 0.13, 0.24]), (p.h, [0.02, 0.07, 0.14])] {
+            let tall = f32::min(tall, p.h - at);
+            if tall <= 0.0 {
+                break;
+            }
+            let lit = 0.35 + 0.65 * sun;
+            p.rect(x, at, STEP, tall, [0.012 + c[0] * lit, 0.016 + c[1] * lit, 0.03 + c[2] * lit, 1.0], 0);
+            at += tall;
+        }
+    }
+}
+
+/// Where `night`'s planet begins, of the height.
+const EDGE: f32 = 0.86;
+
+/// The icon's ape in its helmet, `size` across, round (x, y).
+fn ape(p: &mut Paint, x: f32, y: f32, size: f32) {
+    let dot = size / crate::icon::DOTS as f32;
+    for &(rx, ry, w, c) in crate::icon::runs() {
+        p.rect(x - size / 2.0 + rx * dot, y - size / 2.0 + ry * dot, w * dot, dot, c, 0);
+    }
+}
+
+/// Text centred on the screen.
+fn centred(p: &mut Paint, y: f32, s: &str, colour: [f32; 4], px: f32) {
+    p.text_px(((p.w - s.chars().count() as f32 * ADV * px) / 2.0).floor(), y, s, colour, px);
+}
+
+/// The size of the name on the loading screens, pixels a dot, and its width.
+const LOGO: f32 = 12.0;
+const LOGO_W: f32 = 9.0 * 7.0 * LOGO - 2.0 * LOGO;
+
+/// A start or a world loading: the game's name, what is done (`what`), the stage and a bar with its share that the ape
+/// rides, a line on how the game works, and what it is built with; `quit` a button under the bar: its box (the review of
+/// bugs/2026-11-25_19-56-13). Over whatever is drawn before it (`night`, or the title's world). 
+pub fn loading(p: &mut Paint, what: &str, stage: &str, f: f32, quit: bool) -> [f32; 4] {
+    let (bw, bh) = ((p.w * 0.5).min(720.0).floor(), 14.0);
+    let (x, y) = (((p.w - bw) / 2.0).floor(), (p.h * 0.53).floor());
+    logo(p, ((p.w - LOGO_W) / 2.0).floor(), y - 212.0, LOGO);
+    centred(p, y - 86.0, &what.to_uppercase(), CYAN, PX * 1.5);
+    let share = format!("{:.0}%", f * 100.0);
+    centred(p, y - 56.0, &if stage.is_empty() { share } else { format!("{stage}  {share}") }, [0.85, 0.9, 0.95, 1.0], PX);
+    cut(p, x - 3.0, y - 3.0, bw + 6.0, bh + 6.0, [0.03, 0.06, 0.1, 0.9]);
+    let done = (bw * f.clamp(0.0, 1.0)).floor();
+    p.rect(x, y, done, bh, [0.42, 0.86, 0.45, 0.95], 0);
+    p.rect(x, y, done, 4.0, [0.72, 1.0, 0.72, 0.5], 0);
+    ape(p, x + done, y + bh / 2.0, 48.0);
+    let q = [((p.w - 160.0) / 2.0).floor(), y + bh + 36.0, 160.0, 40.0];
+    if quit {
+        cut(p, q[0], q[1], q[2], q[3], [0.05, 0.09, 0.14, 0.9]);
+        centred(p, q[1] + (q[3] - LINE) / 2.0 + 4.0, "Quit", [0.85, 0.9, 0.95, 1.0], PX);
+    }
+    centred(p, q[1] + q[3] + 42.0, TIPS[(crate::boot::clock() / TIP_S) as usize % TIPS.len()], [0.62, 0.74, 0.86, 1.0], PX);
+    built_with(p, crate::upscale::DLSS_BUILT);
     q
+}
+
+/// What the loading screens tell, one after another: true in every world and from the first day, no key named (they may
+/// have been changed).
+const TIPS: [&str; 8] = [
+    "The journal shows what you can make next, and what it leads to.",
+    "Cold? Wear clothes, get out of the wind or stand by a fire.",
+    "Your things stay where you died. A waypoint shows the place.",
+    "Sleep in a bed to pass the night and to make it your home.",
+    "Fire needs air. In space, a rocket brings its own.",
+    "A chest needs a funnel to fill a belt or to empty one.",
+    "The recipe list shows how each thing is made and what it is for.",
+    "The map shows the whole planet. Turn it, and look at other worlds too.",
+];
+/// How long each stands, s.
+const TIP_S: f64 = 7.0;
+
+#[test]
+fn every_tip_fits_the_narrowest_screen() {
+    for t in TIPS {
+        assert!(text_width(t) < 1024.0 - 32.0, "{t}");
+    }
 }
 
 /// The loading screen while the graphics card's programs are made (`boot::Making`), `done` of `parts` after `secs`; the Quit button's box. After
@@ -1101,14 +1191,19 @@ pub fn loading(p: &mut Paint, what: &str, stage: &str, f: f32) -> [f32; 4] {
 /// after 5 s it says why.
 pub fn preparing(p: &mut Paint, done: u32, parts: u32, secs: f32) -> [f32; 4] {
     let s = secs as u32;
-    let q = loading(p, "Preparing the graphics", &format!("{}:{:02}  {done} of {parts} parts", s / 60, s % 60), prepared(secs));
-    let (bw, y) = ((p.w * 0.5).min(720.0), p.h * 0.55);
-    let (x, w) = ((p.w - bw) / 2.0, bw * 0.12);
-    p.rect(x + (bw - w) * (0.5 - 0.5 * (secs * 1.6).cos()), y, w, 14.0, [1.0, 1.0, 1.0, 0.28], 0);
+    let f = prepared(secs);
+    // (how many there are is known a moment later)
+    let count = if parts > 0 { format!("  {done} of {parts} parts") } else { String::new() };
+    let q = loading(p, "Preparing the graphics", &format!("{}:{:02}{count}", s / 60, s % 60), f, true);
+    // (along the done part, short of the ape)
+    let bw = (p.w * 0.5).min(720.0).floor();
+    let (x, y, room) = (((p.w - bw) / 2.0).floor(), (p.h * 0.53).floor(), bw * f - 24.0);
+    let w = (bw * 0.08).min(room);
+    if w > 0.0 {
+        p.rect(x + (room - w) * (secs * 0.7).fract(), y, w, 14.0, [1.0, 1.0, 1.0, 0.28], 0);
+    }
     if secs >= 5.0 {
-        for (k, l) in PREPARING.iter().enumerate() {
-            p.text_px((p.w - l.len() as f32 * ADV * PX) / 2.0, q[1] + q[3] + 28.0 + k as f32 * (LINE + 6.0), l, [0.85, 0.9, 0.95, 1.0], PX);
-        }
+        centred(p, q[1] + q[3] + 16.0, PREPARING, [0.95, 0.97, 1.0, 1.0], PX);
     }
     q
 }
@@ -1129,38 +1224,101 @@ fn the_bar_of_the_graphics_never_stands_still() {
 }
 
 /// Why `preparing` takes long, said once it does.
-const PREPARING: [&str; 2] = ["The first start after an update can take a few minutes.", "After that, the game starts in seconds."];
+const PREPARING: &str = "The first start after an update takes a few minutes, the next ones seconds.";
 
-/// The start-up splash's lines under the logo: the technology the game is built with. NVIDIA's licence wants DLSS named on
+/// The technology the game is built with, at the foot of the loading screens and the splash. NVIDIA's licence wants DLSS named on
 /// a game's splash screen; its logo needs NVIDIA's written approval first, so words only, and only in a build with DLSS.
-pub fn splash_lines(dlss: bool) -> Vec<&'static str> {
-    let mut l = vec!["POWERED BY"];
-    if dlss {
-        l.push("NVIDIA DLSS");
-    }
-    l.extend(["AMD FidelityFX Super Resolution 3", "Pillars of Simulation Engine"]);
-    l
+pub fn built_with_lines(dlss: bool) -> [&'static str; 2] {
+    [if dlss { "NVIDIA DLSS     AMD FidelityFX Super Resolution 3" } else { "AMD FidelityFX Super Resolution 3" }, "Pillars of Simulation Engine"]
 }
 
-/// How long the splash stands before the title, unless a key or click ends it.
-pub const SPLASH_SECONDS: f32 = 2.5;
-
-/// The start-up splash (a double-clicked game only, lib.rs): the logo, `splash_lines` centred under it, and NVIDIA's
-/// trademark notice at the foot in a DLSS build.
-pub fn splash(p: &mut Paint, dlss: bool) {
-    p.rect(0.0, 0.0, p.w, p.h, [0.0, 0.02, 0.05, 1.0], 0);
-    // (high enough that the lines stay clear of the notice on the lowest UI, 600)
-    let y = p.h * 0.28;
-    logo(p, (p.w - 9.0 * 7.0 * 12.0) / 2.0, y, 12.0);
-    let mut at = y + 190.0;
-    for (k, l) in splash_lines(dlss).into_iter().enumerate() {
-        let (px, colour) = if k == 0 { (PX, CYAN) } else { (PX * 1.5, [0.92, 0.95, 1.0, 1.0]) };
-        p.text_px((p.w - l.len() as f32 * ADV * px) / 2.0, at, l, colour, px);
-        at += if k == 0 { 40.0 } else { 44.0 };
+/// `built_with_lines`, and under them NVIDIA's trademark notice in a DLSS build.
+fn built_with(p: &mut Paint, dlss: bool) {
+    let y = p.h - if dlss { 92.0 } else { 56.0 };
+    for (k, l) in built_with_lines(dlss).into_iter().enumerate() {
+        centred(p, y + k as f32 * LINE, l, [0.8, 0.88, 0.96, 1.0], PX);
     }
     if dlss {
         for (k, l) in ["NVIDIA and the NVIDIA logo are trademarks and/or registered trademarks of", "NVIDIA Corporation in the U.S. and other countries."].into_iter().enumerate() {
-            p.text_px((p.w - l.len() as f32 * ADV * PX * 0.75) / 2.0, p.h - 70.0 + k as f32 * 20.0, l, [0.6, 0.68, 0.78, 1.0], PX * 0.75);
+            centred(p, y + 50.0 + k as f32 * 18.0, l, [0.6, 0.68, 0.78, 1.0], PX * 0.75);
+        }
+    }
+}
+
+/// How long what the game is built with stands on the screen at the least before the title, the loading screens before it
+/// counted (`boot::shown`), unless a key or click ends it.
+pub const SPLASH_SECONDS: f32 = 2.5;
+
+/// What is left of `SPLASH_SECONDS` once the game is ready (a double-clicked game only, lib.rs): the loading screen, its bar gone.
+pub fn splash(p: &mut Paint, dlss: bool, secs: f32) {
+    night(p, secs);
+    let y = (p.h * 0.53).floor();
+    logo(p, ((p.w - LOGO_W) / 2.0).floor(), y - 212.0, LOGO);
+    built_with(p, dlss);
+}
+
+/// The build's name in the title's lower right corner, for whoever asks a friend which one they have.
+pub fn version(p: &mut Paint, build: &str) {
+    let s = format!("Version {build}");
+    p.text_px(p.w - text_width(&s) - 20.0, p.h - 32.0, &s, [0.7, 0.8, 0.9, 0.8], PX);
+}
+
+/// The title page's rows and the world list's: a name with a line under it (after the label's `:`), or a plain low one.
+/// Their boxes on a UI `w` x `h`, all as wide as the widest needs, `high` for the rows with a line.
+pub fn card_boxes(w: f32, h: f32, items: &[String]) -> Vec<[f32; 4]> {
+    let mut y = (h * 0.36).max(200.0).floor();
+    let wide = items.iter().map(|l| {
+        let (name, line) = card(l);
+        (name.chars().count() as f32 * ADV * MENU_PX).max(line.chars().count() as f32 * ADV * SMALL) + 48.0
+    });
+    let wide = wide.fold(440.0, f32::max).min(w - 32.0);
+    let x = 96f32.min(w - 16.0 - wide).max(16.0).floor();
+    items
+        .iter()
+        .map(|l| {
+            let b = [x, y, wide, if card(l).1.is_empty() { CARD_LOW } else { CARD }];
+            y += b[3] + CARD_GAP;
+            b
+        })
+        .collect()
+}
+
+/// A card's height with and without a line under its name, and the room between two.
+pub const CARD: f32 = 62.0;
+pub const CARD_LOW: f32 = 42.0;
+pub const CARD_GAP: f32 = 8.0;
+
+/// A label's name and the line under it.
+fn card(label: &str) -> (&str, &str) {
+    label.split_once(':').map_or((label, ""), |(n, l)| (n, l.trim()))
+}
+
+/// The cards of `card_boxes`: `tones` as `menu`'s (the line in the tone's colour), `ACTION` the one to press first, filled.
+fn cards(p: &mut Paint, boxes: &[[f32; 4]], items: &[String], tones: &[u8], hover: Option<usize>, slid: impl Fn(usize) -> f32) {
+    for (k, (b, label)) in boxes.iter().zip(items).enumerate() {
+        let (lit, tone, (name, line)) = (hover == Some(k), tones.get(k).copied().unwrap_or(0), card(label));
+        let [x, y, w, h] = [b[0] + slid(k), b[1], b[2], b[3]];
+        let tint = (tone as usize).checked_sub(3).and_then(|t| TINTS.get(t)).map_or([0.66, 0.75, 0.85, 1.0], |c| [c[0], c[1], c[2], 1.0]);
+        let mark = if tone == ACTION { [0.42, 0.86, 0.45, 1.0] } else { CYAN };
+        if lit {
+            for (grow, a) in [(8.0, 0.07), (5.0, 0.12), (3.0, 0.2)] {
+                cut(p, x - grow, y - grow, w + 2.0 * grow, h + 2.0 * grow, [mark[0], mark[1], mark[2], a]);
+            }
+            cut(p, x, y, w, h, mark);
+        } else {
+            cut(p, x, y, w, h, if tone == ACTION { [0.06, 0.2, 0.12, 0.8] } else { [PANEL[0], PANEL[1], PANEL[2], 0.6] });
+            p.rect(x, y + 2.0, 4.0, h - 4.0, [mark[0], mark[1], mark[2], if tone == ACTION { 1.0 } else { 0.5 }], 0);
+        }
+        // (the capitals 7 dots high; the two lines as one block in the middle)
+        let tall = 7.0 * MENU_PX + if line.is_empty() { 0.0 } else { 9.0 + 7.0 * SMALL };
+        let ty = y + ((h - tall) / 2.0).floor();
+        let ink = [0.01, 0.06, 0.12, 1.0];
+        if lit {
+            p.text_flat(x + 22.0, ty, name, ink, MENU_PX);
+            p.text_flat(x + 22.0, ty + 7.0 * MENU_PX + 9.0, line, [0.02, 0.12, 0.2, 1.0], SMALL);
+        } else {
+            p.text_px(x + 22.0, ty, name, [0.96, 0.98, 1.0, 1.0], MENU_PX);
+            p.text_px(x + 22.0, ty + 7.0 * MENU_PX + 9.0, line, tint, SMALL);
         }
     }
 }
@@ -1176,8 +1334,8 @@ fn numbers(tones: &[u8], n: usize, first: usize) -> Vec<Option<usize>> {
     (0..n).map(|k| (!is_head(tones.get(k).copied().unwrap_or(0))).then(|| { at += 1; at })).collect()
 }
 
-/// `pics` are the rows' pictures; `first`: how many numbered rows are scrolled past.
-pub fn menu(p: &mut Paint, title: &str, items: &[String], sliders: &[Slider], tones: &[u8], pics: &[Pic], hint: &str, hover: Option<usize>, marks: Option<Marks>, first: usize, ease: (f32, f32)) {
+/// `pics` are the rows' pictures; `first`: how many numbered rows are scrolled past. `as_cards`: the rows as `cards` (the title, the world list).
+pub fn menu(p: &mut Paint, title: &str, items: &[String], sliders: &[Slider], tones: &[u8], pics: &[Pic], hint: &str, hover: Option<usize>, marks: Option<Marks>, first: usize, ease: (f32, f32), as_cards: bool) {
     // the world a little darker under any menu but the title's, whose backdrop is the picture
     if title != GAME_NAME {
         p.rect(0.0, 0.0, p.w, p.h, [0.0, 0.01, 0.03, 0.35], 0);
@@ -1186,9 +1344,11 @@ pub fn menu(p: &mut Paint, title: &str, items: &[String], sliders: &[Slider], to
         let t = t.clamp(0.0, 1.0);
         t * t * (3.0 - 2.0 * t)
     };
+    // the rows come in from the left one after another; the lit one stands out a little to the right
+    let slid = |k: usize, lit: bool| -36.0 * (1.0 - smooth(ease.0 * (1.0 + 0.12 * items.len() as f32) - 0.12 * k as f32)) + if lit { 8.0 * smooth(ease.1) } else { 0.0 };
     let contrast = CONTRAST.load(std::sync::atomic::Ordering::Relaxed);
     let dark = if contrast { 0.94 } else { 0.45 };
-    let boxes = menu_boxes(p.w, p.h, items, sliders);
+    let boxes = if as_cards { card_boxes(p.w, p.h, items) } else { menu_boxes(p.w, p.h, items, sliders) };
     let (x, top) = boxes.first().map_or((96.0, p.h * 0.36), |b| (b[0], b[1]));
     // the hint in as many lines as the UI's width needs, three at the most: the elevator's desk lists what it still takes
     let hint_lines = wrap(hint, ((p.w - x - 38.0) / (ADV * PX * 1.25)).max(10.0) as usize);
@@ -1198,10 +1358,11 @@ pub fn menu(p: &mut Paint, title: &str, items: &[String], sliders: &[Slider], to
         }
     };
     // (as far as the widest row reaches, where the rows came nearer the edge on a narrow UI)
-    let shade = (x + 900.0).max(boxes.iter().map(|b| b[0] + b[2] + 40.0).fold(0.0, f32::max));
+    // (the cards' is no wider than they are: the title's planet stands beside them)
+    let shade = (if as_cards { x } else { x + 900.0 }).max(boxes.iter().map(|b| b[0] + b[2] + 40.0).fold(0.0, f32::max));
     p.rect(0.0, 0.0, shade, p.h, [0.0, 0.02, 0.05, dark], 0);
-    for k in 0..16 {
-        p.rect(shade + k as f32 * 16.0, 0.0, 16.0, p.h, [0.0, 0.02, 0.05, dark * (1.0 - (k as f32 + 1.0) / 17.0)], 0);
+    for k in 0..64 {
+        p.rect(shade + k as f32 * 4.0, 0.0, 4.0, p.h, [0.0, 0.02, 0.05, dark * (1.0 - (k as f32 + 1.0) / 65.0)], 0);
     }
     if title == GAME_NAME {
         logo(p, x, top - 190.0, 12.0);
@@ -1211,12 +1372,14 @@ pub fn menu(p: &mut Paint, title: &str, items: &[String], sliders: &[Slider], to
         p.text_px(x + 22.0, top - 150.0, &title.to_uppercase(), [1.0, 1.0, 1.0, 1.0], PX * 3.0);
         hint_at(p, top - 92.0);
     }
+    if as_cards {
+        return cards(p, &boxes, items, tones, hover, |k| slid(k, hover == Some(k)));
+    }
     let lp = MENU_PX;
     let numbers = numbers(tones, boxes.len(), first);
     for (k, (b, label)) in boxes.iter().zip(items).enumerate() {
         let lit = hover == Some(k);
-        // the rows come in from the left one after another; the lit one stands out a little to the right
-        let dx = -36.0 * (1.0 - smooth(ease.0 * (1.0 + 0.12 * items.len() as f32) - 0.12 * k as f32)) + if lit { 8.0 * smooth(ease.1) } else { 0.0 };
+        let dx = slid(k, lit);
         let b = &[b[0] + dx, b[1], b[2], b[3]];
         let ty = b[1] + (b[3] - 7.0 * lp) / 2.0;
         let tone = tones.get(k).copied().unwrap_or(0);
@@ -2293,10 +2456,11 @@ pub fn suit(p: &mut Paint, air: f32, charge: f32, helium: bool) {
     glass(p, x, y0, pw, VITALS_H);
     let tx = x + 36.0;
     for (k, (v, colour, name)) in [(air, BREATH, "O2"), if helium { (charge, [0.55, 0.62, 1.0, 1.0], "HE3") } else { (charge, [1.0, 0.78, 0.30, 1.0], "BAT") }].into_iter().enumerate() {
-        let by = y0 + 7.0 + k as f32 * (bar_h + 6.0);
+        // (a letter's height apart, or the two names run into each other)
+        let by = y0 + 5.0 + k as f32 * (8.0 * PX);
         p.rect(tx, by, track, bar_h, [0.10, 0.14, 0.19, 0.9], 0);
         p.rect(tx, by, track * v.clamp(0.0, 1.0), bar_h, colour, 0);
-        p.text(x + pw - 8.0 - text_width(name), by - 2.0, name, [1.0, 1.0, 1.0, 0.9]);
+        p.text(x + pw - 8.0 - text_width(name), by - 4.0, name, [1.0, 1.0, 1.0, 0.9]);
     }
     let low = air < 0.2 || charge < 0.2;
     brackets(p, [x - 3.0, y0 - 3.0, pw + 6.0, VITALS_H + 6.0], 7.0, low, if low { WARN } else { CYAN });
@@ -2335,6 +2499,28 @@ pub fn core(p: &mut Paint, tenths: i16, since: f32, t: f32) {
             }
         }
     }
+}
+
+/// The core in a word beside its sign, for who does not know the pictures; none while it is well.
+pub fn core_name(level: usize) -> &'static str {
+    ["Freezing", "Cold", "", "Warm", "Overheated"][level]
+}
+
+/// Where `core_word` stands on a view `w` wide: its left edge and how far over the foot its top is. None: it is not there, one being well or the
+/// breath's pane lying in its place (`breath`: that is shown).
+pub fn core_word_at(w: f32, tenths: i16, breath: bool) -> Option<(f32, f32)> {
+    let name = core_name(core_level(tenths as f32 / 10.0));
+    (!breath && !name.is_empty()).then(|| (w / 2.0 - 16.0 - 12.0 - 12.0 - text_width(name), -core_y(0.0) - 5.0))
+}
+
+/// `core_name` left of the sign, in the sign's colour. The cards and the chat stand over it (`core_word_at`).
+pub fn core_word(p: &mut Paint, tenths: i16, breath: bool) {
+    let Some((x, up)) = core_word_at(p.w, tenths, breath) else { return };
+    let level = core_level(tenths as f32 / 10.0);
+    let c = [[0.45, 0.85, 1.0], [0.72, 0.9, 0.96], [1.0; 3], [1.0, 0.75, 0.42], [1.0, 0.5, 0.3]][level];
+    let (name, y) = (core_name(level), p.h - up);
+    p.rect(x, y, text_width(name) + 12.0, LINE, PANEL, 0);
+    p.text((x + 6.0).round(), y + 3.0, name, [c[0], c[1], c[2], 1.0]);
 }
 
 /// What ails the ship one is aboard (ADR 0610, `dangers::Told`), top middle, under the pilot's strip when one sits there: a meteoroid on its
@@ -2423,23 +2609,29 @@ pub fn hole_tag(p: &mut Paint, at: (f32, f32), far: f32, aimed: bool, mark: Mark
     p.text((x - w / 2.0).round(), y + 20.0, &s, c);
 }
 
-/// The radiation readout beside the core's sign (`ToClient::Radiation`): the dose, mSv, and the rate, mSv a game
+/// The radiation readout, up right of the core's sign (`ToClient::Radiation`): the dose, mSv, and the rate, mSv a game
 /// hour, yellow, orange from half the sick dose, red past it; under it a solar storm coming or on, its seconds
-/// counted down from `ago` s since it was told. Nothing while there is no dose, rate or storm to show.
-pub fn radiation(p: &mut Paint, dose: f32, rate: f32, storm: Option<(bool, u32)>, ago: f32, t: f32) {
+/// counted down from `ago` s since it was told. `panes`: how many of a suit's and a steam pack's panes lie there. Nothing while there is no dose, rate or storm to show.
+pub fn radiation(p: &mut Paint, dose: f32, rate: f32, storm: Option<(bool, u32)>, ago: f32, t: f32, panes: usize) {
     if dose < 0.05 && rate < 0.05 && storm.is_none() {
         return;
     }
     let sick = engine::radiation::RAD.sick_msv as f32;
     let colour = if dose >= sick { [1.0, 0.3, 0.25, 1.0] } else if dose >= sick / 2.0 { [1.0, 0.6, 0.2, 1.0] } else { [0.95, 0.9, 0.35, 1.0] };
-    // (two lines from a line over the core's sign: the second clear of the hunger row under it)
-    let (x, y) = (p.w / 2.0 + 16.0 + 10.0, core_y(p.h) + 28.0 - 2.0 * LINE);
-    p.text(x, y, &format!("{dose:.1} mSv  +{rate:.1}/h"), colour);
+    // over the held thing's name and over the panes of a suit and a steam pack
+    let over = (core_y(p.h) - 12.0 - LINE).min(core_y(p.h) + 38.0 - panes as f32 * (VITALS_H + 8.0));
+    let (x, y) = (p.w / 2.0 + 16.0 + 10.0, over - 6.0 - LINE * if storm.is_some() { 2.0 } else { 1.0 });
+    let mut row = |k: usize, s: &str, c: [f32; 4]| {
+        let y = y + k as f32 * LINE;
+        p.rect(x, y - 3.0, text_width(s) + 12.0, LINE, PANEL, 0);
+        p.text(x + 6.0, y, s, c);
+    };
+    row(0, &format!("Radiation {dose:.1} mSv +{rate:.1}/h"), colour);
     if let Some((on, secs)) = storm {
         let left = (secs as f32 - ago).max(0.0) as u32;
-        let line = if on { format!("SOLAR STORM {}:{:02} left", left / 60, left % 60) } else { format!("solar storm in {}:{:02}", left / 60, left % 60) };
+        let line = if on { format!("Solar storm {}:{:02} left", left / 60, left % 60) } else { format!("Solar storm in {}:{:02}", left / 60, left % 60) };
         let blink = if on && (t * 2.0) as u32 % 2 == 0 { 0.55 } else { 1.0 };
-        p.text(x, y + LINE, &line, [1.0, 0.35 + 0.4 * (!on) as u8 as f32, 0.2, blink]);
+        row(1, &line, [1.0, 0.35 + 0.4 * (!on) as u8 as f32, 0.2, blink]);
     }
 }
 
@@ -2820,6 +3012,63 @@ pub(crate) mod tests {
         // just changed: whiter
         let bright = |q: &[Rect]| q.iter().map(|r| r.colour[0] + r.colour[1] + r.colour[2]).sum::<f32>();
         assert!(bright(&draw(370, 0.0)) > bright(&q) + 10.0);
+    }
+
+    /// Edges on the screen, x from the left and y from the top, of what `draw` puts on it.
+    fn edges(w: f32, h: f32, draw: impl Fn(&mut Paint)) -> [f32; 4] {
+        let mut p = Paint::new(w, h);
+        draw(&mut p);
+        p.out.iter().fold([f32::MAX, f32::MAX, 0.0, 0.0], |e, r| {
+            let (x, y) = ([r.xy[0], r.xy[2]].map(|x| (x + 1.0) / 2.0 * w), [r.xy[3], r.xy[1]].map(|y| (1.0 - y) / 2.0 * h));
+            [e[0].min(x[0]), e[1].min(y[0]), e[2].max(x[1]), e[3].max(y[1])]
+        })
+    }
+
+    /// The dose, and a storm under it, lie clear of the suit worn against it, of the steam pack over that and of the held thing's name.
+    #[test]
+    fn the_radiation_lies_over_the_suit_and_the_steam_worn() {
+        for (w, h) in [(800.0, 600.0), (1280.0, 720.0), (1920.0, 1080.0)] {
+            // (panes, the suit worn, the steam pack worn)
+            for (panes, worn, steamed) in [(0, false, false), (1, true, false), (1, false, true), (2, true, true)] {
+                for storm in [None, Some((true, 754)), Some((false, 754))] {
+                    let dose = edges(w, h, |p| radiation(p, 1234.5, 123.4, storm, 0.0, 0.3, panes));
+                    let suit_top = edges(w, h, |p| {
+                        if worn { suit(p, 0.5, 0.5, false) }
+                        if steamed { steam(p, 0.5, worn) }
+                    })[1];
+                    let name = core_y(h) - 6.0 - LINE - 6.0;
+                    assert!(dose[3] <= name.min(suit_top), "{w}x{h}, {panes} panes, {storm:?}: {dose:?} {suit_top} {name}");
+                    assert!(dose[2] <= w && dose[0] > w / 2.0, "{w}x{h}: {dose:?}");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn a_suits_two_names_are_read_apart() {
+        for helium in [false, true] {
+            let mut p = Paint::new(1280.0, 720.0);
+            suit(&mut p, 0.5, 0.5, helium);
+            let mut rows: Vec<(i32, i32)> = p.out.iter().filter(|r| r.glyph != 0 && r.colour[0] > 0.5).map(|r| (((1.0 - r.xy[3]) * 360.0).round() as i32, ((1.0 - r.xy[1]) * 360.0).round() as i32)).collect();
+            rows.sort();
+            rows.dedup();
+            assert!(rows.len() == 2 && rows[0].1 <= rows[1].0, "{rows:?}");
+        }
+    }
+
+    #[test]
+    fn the_core_is_named_beside_its_sign_only_when_it_is_not_well() {
+        let sign = |c: i16, breath: bool| edges(1280.0, 720.0, |p| core_word(p, c, breath));
+        assert_eq!([340, 355, 370, 390, 405].map(|c| core_name(core_level(c as f32 / 10.0))), ["Freezing", "Cold", "", "Warm", "Overheated"]);
+        assert_eq!(sign(370, false)[2], 0.0, "well: no word");
+        for c in [340, 355, 390, 405] {
+            let e = sign(c, false);
+            assert!(e[2] <= 640.0 - 16.0 && e[1] >= core_y(720.0) - 6.0 && e[3] <= core_y(720.0) + 38.0, "{c}: {e:?}");
+            assert_eq!(sign(c, true)[2], 0.0, "the breath's pane is there");
+            // where the cards and the chat are told it is
+            let (left, up) = core_word_at(1280.0, c, false).unwrap();
+            assert!((e[0] - left).abs() < 0.1 && (720.0 - e[1] - up).abs() < 0.1, "{e:?} {left} {up}");
+        }
     }
 
     #[test]

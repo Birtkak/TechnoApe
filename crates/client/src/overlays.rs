@@ -527,7 +527,7 @@ fn network(l: &Line) -> [String; 2] {
 }
 
 const ROW: f32 = 22.0;
-const WIDE: f32 = 376.0;
+pub(crate) const WIDE: f32 = 376.0;
 /// Under the minimap, and over the cards at the lower left.
 const TOP: f32 = 200.0;
 const FOOT: f32 = 140.0;
@@ -653,8 +653,19 @@ impl App {
                 said[k].truncate(1);
             }
         }
-        let rows = said.iter().map(Vec::len).sum::<usize>() + 1;
-        let (x, y) = (12.0, top.min((h - rows as f32 * ROW - 12.0).max(0.0)));
+        let stand = |said: &[Vec<Said>]| {
+            let rows = said.iter().map(Vec::len).sum::<usize>() + 1;
+            (rows, 12.0, top.min((h - rows as f32 * ROW - 12.0).max(0.0)))
+        };
+        // (on a narrow screen it reached a diver's gauge and the ball of who flies by hand: the names alone there)
+        let (rows, x, y) = stand(&said);
+        let edges = [x, y, x + WIDE, y + rows as f32 * ROW + 12.0];
+        let gauge = self.dives().then(|| crate::rovers::gauge(p.w, h));
+        let ball = self.steers().then(|| crate::ball::edges(p.w, h));
+        if gauge.into_iter().chain(ball).any(|b| crate::modes::on(edges, b)) {
+            said.iter_mut().for_each(|part| part.truncate(1));
+        }
+        let (rows, x, y) = stand(&said);
         hud::glass(p, x, y, WIDE, rows as f32 * ROW + 12.0);
         let ink = [0.85, 0.9, 0.95, 1.0];
         for (k, s) in said.iter().flatten().enumerate() {

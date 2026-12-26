@@ -18,7 +18,43 @@ pub(super) struct Site {
     search: Option<Search>,
 }
 
+/// How far beside a probe a ship is sent, m.
+const OFF_PROBE: f64 = 24.0;
+
+/// Where each pilot last set off from on each body, as the way there from its middle in its own frame.
+pub(super) type Left = BTreeMap<(String, u16), DVec3>;
+
 impl Server {
+    /// The ship flown by player `name` at `p` sets off: a later trip back to this body on which nobody picks a place ends here.
+    pub(super) fn sets_off(&mut self, name: String, p: DVec3) {
+        let here = self.world.near(p);
+        if let Some(d) = (p - self.world.bodies[here].centre).try_normalize().filter(|_| !self.world.bodies[here].gas) {
+            self.left.insert((name, here as u16), d);
+        }
+    }
+
+    /// The place on body `to` that client i means by naming the body alone, and what that place is: where it last set off from there (its base), else
+    /// beside the probe, where the supply pods come down.
+    pub(super) fn known_place(&self, i: usize, to: u16) -> Option<(DVec3, &'static str)> {
+        let back = self.left.get(&(self.clients[i].player.name.clone(), to)).map(|d| (*d, "Lands where you left from."));
+        // (a hull's room off it, so that where nothing round is even the ship does not come down on the probe itself)
+        let probe = || {
+            let b = self.beacon(to)?;
+            let d = self.world.block_centre(b) - self.world.bodies[to as usize].centre;
+            Some(((d + d.normalize().any_orthonormal_vector() * OFF_PROBE).normalize(), "Lands beside the probe."))
+        };
+        back.or_else(probe)
+    }
+
+    pub(super) fn left_file(&self) -> Vec<(String, u16, DVec3)> {
+        self.left.iter().map(|((n, b), d)| (n.clone(), *b, *d)).collect()
+    }
+
+    pub(super) fn load_left(&mut self, f: &[(String, u16, DVec3)]) {
+        // (kept to the bit; a damaged save's place is none)
+        self.left = f.iter().filter(|x| (x.1 as usize) < self.world.bodies.len() && x.2.is_normalized()).map(|(n, b, d)| ((n.clone(), *b), *d)).collect();
+    }
+
     /// Client i, at a ship's helm, picked a place to land: at `dir` from the middle of body `to`. Flies there with `go`; else its pilot is told what it takes.
     pub(super) fn land_at(&mut self, i: usize, to: u16, dir: [f64; 3], go: bool) {
         let raw = DVec3::from_array(dir);
