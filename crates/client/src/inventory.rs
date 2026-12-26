@@ -2720,7 +2720,7 @@ impl App {
         for (a, b, n) in moves {
             self.send_items((Holder::Ape, a as u16), (Holder::Ape, b as u16), n);
         }
-        self.lack = lack.into_iter().map(|k| (k, wanted(r, k))).collect();
+        self.lack = missing(&self.inv, r, lack);
         self.recipe_view.close();
     }
 
@@ -3069,6 +3069,7 @@ impl App {
             if inside(l.out, p) && self.furnace.is_none() {
                 if let Some(r) = RECIPES.matched(&self.inv, self.bench.is_some()).filter(|_| self.lifted.is_none()) {
                     self.window_moved = true;
+                    self.lack.clear();
                     self.link.send(ToServer::Craft { recipe: r.name.clone(), n: if shift { u16::MAX } else { 1 } });
                     self.audio.play("ui.tick", None, 1.0, 1.0, false);
                 }
@@ -3078,7 +3079,15 @@ impl App {
         let spot = l.spots.iter().find(|s| inside(s.2, p)).map(|s| (s.0, s.1));
         match (self.lifted, spot) {
             (None, Some((h, i))) => {
-                let Some(st) = self.slot_at(h, i) else { return };
+                let Some(st) = self.slot_at(h, i) else {
+                    // a red cell of the grid: its thing's recipe, or uses, as from the list
+                    if let Some(item) = self.hovered_item() {
+                        self.audio.play("ui.tick", None, 1.0, 1.0, false);
+                        self.recipe_view.show(item, right);
+                        self.lack.clear();
+                    }
+                    return;
+                };
                 if shift {
                     if let Some(to) = self.across(h, i, st) {
                         self.put_items((h, i), to, st.n);
@@ -3594,7 +3603,7 @@ impl App {
                 }
             }
             // what goes in a red cell, faint: the recipe's window is closed by now
-            if let Some(item) = lacks.then(|| self.lack.iter().find(|c| c.0 == i as usize - CRAFT_AT).and_then(|c| c.1)).flatten() {
+            if let Some(item) = (lacks && st.is_none()).then(|| self.lack.iter().find(|c| c.0 == i as usize - CRAFT_AT).and_then(|c| c.1)).flatten() {
                 let s = Stack::new(item, 1);
                 self.icon(p, s, b[0] + 6.0, b[1] + 6.0, 40.0, season, false);
                 p.rect(b[0] + 1.0, b[1] + 1.0, b[2] - 2.0, b[3] - 2.0, [RED[0], RED[1], RED[2], 0.4], 0);
@@ -5063,6 +5072,11 @@ fn a_tooltip_says_a_tools_uses_and_not_what_is_seen() {
     assert_eq!(tip(Holder::Ground, Stack::new(granite, 1)), None);
 }
 
+/// The cells `fill_plan` found nothing for with what goes there. One that could not be cleared names nothing: its thing may well be held.
+fn missing(slots: &[Slot], r: &Recipe, lack: Vec<usize>) -> Vec<(usize, Option<u16>)> {
+    lack.into_iter().map(|k| (k, wanted(r, k).filter(|_| slots[CRAFT_AT + k].is_none()))).collect()
+}
+
 /// What `r` wants in cell `k` of the 3 x 3 grid it is laid in from the top left: the first thing that does, as its picture has it.
 fn wanted(r: &Recipe, k: usize) -> Option<u16> {
     (k / 3 < r.h && k % 3 < r.w).then(|| r.cells[k / 3 * r.w + k % 3].as_ref()?.first().copied()).flatten()
@@ -5072,9 +5086,16 @@ fn wanted(r: &Recipe, k: usize) -> Option<u16> {
 fn a_cell_fill_found_nothing_for_names_what_goes_there() {
     // (nothing in the pack: every cell of the flint axe is red, and tells its own thing)
     let r = RECIPES.named("flint axe").unwrap();
-    let lack = fill_plan(&vec![None; items::SLOTS], r, true).unwrap().1;
-    let names: Vec<&str> = lack.iter().map(|&k| ITEMS.name(wanted(r, k).unwrap())).collect();
-    assert_eq!((lack, names[0], names.last().copied()), (vec![0, 1, 3, 4, 7], "flint", Some("twig")));
+    let told = |s: &[Slot], r: &Recipe| -> Vec<(usize, Option<&str>)> {
+        missing(s, r, fill_plan(s, r, true).unwrap().1).into_iter().map(|(k, i)| (k, i.map(|i| ITEMS.name(i)))).collect()
+    };
+    let mut s = vec![None; items::SLOTS];
+    assert_eq!(told(&s, r), [(0, Some("flint")), (1, Some("flint")), (3, Some("flint")), (4, Some("plant fibre")), (7, Some("twig"))]);
+    assert_eq!(told(&s, RECIPES.named("flint shovel").unwrap()), [(0, Some("flint")), (3, Some("plant fibre")), (6, Some("twig"))]);
+    // a cell something else lies in with no room to put it by: red, and no word of what may be held all the same
+    items::usable(&s.clone()).for_each(|k| s[k] = Some(Stack::new(ITEMS.named("flint").unwrap(), 1)));
+    s[CRAFT_AT] = Some(Stack::new(ITEMS.named("iron ingot").unwrap(), 1));
+    assert_eq!(told(&s, r)[0], (0, None));
     assert_eq!((wanted(r, 2), wanted(r, 8)), (None, None));
 }
 
