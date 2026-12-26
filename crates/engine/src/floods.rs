@@ -353,8 +353,12 @@ impl crate::world::World {
         if share <= 0.0 {
             return 0.0;
         }
-        use crate::swell::{height, strength, MOST};
-        MOST * share * strength(body.map().map_or(0, |m| m.seed as u64), self.time) * height(d, body.radius, body.interior.surface_g, self.time)
+        use crate::swell::{height, MOST};
+        MOST * share * self.sea_runs(b) * height(d, body.radius, body.interior.surface_g, self.time)
+    }
+    /// How hard the slow sea of body `b` runs now, 0 to 1 of its most: by its spell of weather, and at its most while a hurricane blows.
+    pub fn sea_runs(&self, b: usize) -> f64 {
+        crate::swell::strength(self.bodies[b].map().map_or(0, |m| m.seed as u64), self.time).max(crate::hurricane::hard(self, b, self.time))
     }
     /// How hard a flood's storm rains at unit direction `d` of body `b`, 0 to 1: all over its valley and a way round it.
     pub fn flood_rain(&self, b: usize, d: DVec3) -> f64 {

@@ -382,6 +382,8 @@ pub struct Ambience {
     pub near_us: u32,
     /// the look round under way, a ring a frame
     pub scan: Scan,
+    /// the lifts with someone in them round here (`frame::hear`)
+    pub(crate) lifts: Vec<crate::frame::hear::Winch>,
 }
 
 impl Ambience {

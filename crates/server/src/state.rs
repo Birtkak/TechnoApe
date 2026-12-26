@@ -195,6 +195,7 @@ impl Server {
             loaders: Vec::new(),
             funnels: BTreeSet::new(),
             takers: Vec::new(),
+            full_ends: HashMap::new(),
             old_ends: Default::default(),
             split: BTreeSet::new(),
             belts_told: false,

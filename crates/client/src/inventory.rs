@@ -214,6 +214,8 @@ const WIN_H: f32 = 640.0;
 const CARD_PX: f32 = hud::SMALL;
 /// The Sort button's name.
 const SORT: &str = "Sort";
+/// The button that shows all a machine makes.
+const MAKES: &str = "Recipes";
 /// The button that puts the pack's rows away into the chests round about.
 const STASH: &str = "Stack nearby";
 /// Two clicks on a slot this close (s) are a double-click.
@@ -451,6 +453,8 @@ pub(crate) struct Layout {
     pub chest_sort: [f32; 4],
     /// A chest's Stack button at the right end of its heading: the pack's items it holds moved in (2026-11-30).
     pub stack: [f32; 4],
+    /// A machine's Recipes button at the right end of its title: all it makes (`App::makes`).
+    pub makes: [f32; 4],
     /// A cutter's rows of presets and designs, its view, its buttons (`cutter::BUTTONS`) and its name field.
     pub cut_rows: Vec<[f32; 4]>,
     pub cut_view: [f32; 4],
@@ -608,6 +612,10 @@ pub(crate) fn layout(lw: f32, lh: f32, screen: Screen, (grid, scroll): (&[u16], 
     // the window in the middle of the room between the favourites and the list
     let (left, top_y) = ((fw + (lw - dw - fw - pw) / 2.0).floor(), ((lh - ph) / 2.0).max(8.0).floor());
     l.panel = [left, top_y, pw, ph];
+    if matches!(screen, Screen::Furnace(..)) {
+        let w = MAKES.len() as f32 * hud::ADV * CARD_PX + 16.0;
+        l.makes = [left + pw - PAD - w, top_y + 15.0, w, 20.0];
+    }
     let (x0, ct) = (left + PAD, top_y + TITLE_H);
     let (hx, hot_y);
     match screen {
@@ -1024,7 +1032,7 @@ fn the_screens_put_every_slot_apart_and_inside_the_panel() {
             // the Sort button on the pack's heading, a chest's Stack on its own (2026-11-30)
             assert_eq!((l.sort[2] > 0.0, l.stack[2] > 0.0), (!creative && open > items::ROWS_AT, chest), "{at}: Sort and Stack");
             assert_eq!(l.stash[2] > 0.0, matches!(screen, Screen::Inventory) && open > items::ROWS_AT, "{at}: Stack nearby");
-            own.extend([l.sort, l.stack, l.stash].into_iter().filter(|b| b[2] > 0.0));
+            own.extend([l.sort, l.stack, l.stash, l.makes].into_iter().filter(|b| b[2] > 0.0));
             for (k, b) in own.iter().enumerate() {
                 assert!(within(l.panel, *b), "{at}: box {k} {b:?} out of the panel");
                 assert!(own[..k].iter().all(|o| !over(*o, *b)) && l.spots.iter().all(|s| !over(s.2, *b)), "{at}: box {k} over another");
@@ -1232,7 +1240,7 @@ pub(crate) fn cat_name(cat: Cat) -> String {
             let name = cap(ITEMS.name(f.block));
             // (the crusher and its like by either since the Electric age's `use` rows)
             let shaft = engine::shaft::SHAFTS.of(f.block).is_some();
-            if by_wire(f) && shaft { format!("{name}, turned by a shaft or run by wire") } else if by_wire(f) { format!("{name}, run by wire") } else if f.driven { format!("{name}, turned by a shaft") } else { name }
+            if by_wire(f) && shaft { format!("{name}, by shaft or wire") } else if by_wire(f) { format!("{name}, by wire") } else if f.driven { format!("{name}, by shaft") } else { name }
         }),
     }
 }
@@ -1240,6 +1248,16 @@ pub(crate) fn cat_name(cat: Cat) -> String {
 pub(crate) fn cap(s: &str) -> String {
     let mut c = s.chars();
     c.next().map_or(String::new(), |f| f.to_uppercase().chain(c).collect())
+}
+
+/// The crusher's name ran under the arrows of its pages.
+#[test]
+fn a_categorys_name_ends_before_its_pages() {
+    let mut l = layout(1280.0, 720.0, Screen::Inventory, (&[], 0), (&[], 0, 8), &[], items::ROWS_AT, None);
+    win_layout(&mut l, 1, 1, None);
+    for c in [Cat::Hand, Cat::Bench, Cat::Crucible].into_iter().chain((0..fires().len()).map(Cat::Fire)).chain(machines().into_iter().map(Cat::Machine)) {
+        assert!(hud::text_width(&cat_name(c)) <= l.win_name[2], "{}", cat_name(c));
+    }
 }
 
 /// Every card there is, in order.
@@ -1375,7 +1393,7 @@ fn a_machines_works_are_named_for_the_machine_and_no_fire() {
     let rubble = id("chalcopyrite rubble");
     let crush = uses_of(rubble).into_iter().find(|c| matches!(c, Card::Work(k) if RECIPES.works[*k].machine == Some(id("crusher")))).expect("rubble is crushed in a crusher");
     assert_eq!(cat_of(crush), machine("crusher"));
-    assert_eq!(cat_name(cat_of(crush)), "Crusher, turned by a shaft or run by wire");
+    assert_eq!(cat_name(cat_of(crush)), "Crusher, by shaft or wire");
     assert_eq!(catalysts(cat_of(crush)), [id("crusher")]);
     // the crusher is a tab of the rubble's uses, and its crushing a row of it
     let mut s = Shown::default();
@@ -1613,6 +1631,8 @@ fn a_machine_windows_words_are_clear_of_its_slots() {
             if let Some(i) = spot(IN).filter(|_| !d.assembles) {
                 words.push([i[0], i[1] + SIZE + 8.0, hud::text_width("Needs a shaft or wired power"), 16.0]);
             }
+            // its name and the Recipes button beside it
+            assert!(l.makes[0] > l.panel[0] + PAD + 14.0 + name.len() as f32 * hud::ADV * hud::PX * 1.5 + 8.0, "{name}: Recipes over its name");
             for (k, w) in words.iter().enumerate() {
                 assert!(l.spots.iter().all(|s| !over(s.2, *w)), "{name}: words {k} over a slot");
                 assert!(words[..k].iter().all(|o| !over(*o, *w)), "{name}: words {k} over others");
@@ -1683,6 +1703,17 @@ fn a_categorys_catalysts_are_its_stations_and_a_stations_uses_are_all_of_it() {
         let want: Vec<Card> = all_cards().filter(|c| cats.contains(&cat_of(*c))).collect();
         assert!(!want.is_empty() && want.iter().all(|c| uses.contains(c)), "{}: {uses:?}", ITEMS.name(station));
     }
+    // (its window's button shows them; none where nothing is made)
+    assert!(["crusher", "fuel works", "bloomery", "assembler"].iter().all(|n| makes_any(id(n)) && !uses_of(id(n)).is_empty()));
+    assert!(!makes_any(id("generator")) && !makes_any(id("planks")));
+    // (and first what it makes itself, not what is built with it)
+    for n in ["crusher", "fuel works", "bloomery", "electric furnace", "assembler"] {
+        let mut s = Shown::default();
+        s.show_station(id(n), own_cat(id(n)));
+        assert_eq!(s.cat(), Some(own_cat(id(n))), "{n}");
+        assert!(catalysts(own_cat(id(n))).contains(&id(n)), "{n}");
+    }
+    assert_eq!(own_cat(id("assembler")), Cat::Hand);
     // and a station shown takes the category asked for
     let mut s = Shown::default();
     s.show_station(crucible, Cat::Crucible);
@@ -1748,6 +1779,19 @@ fn a_rows_fill_fills_that_rows_recipe() {
 pub(crate) fn recipes_of(item: u16) -> Vec<Card> {
     let crafts = RECIPES.rows.iter().enumerate().filter(|r| r.1.out.0 == item).map(|r| Card::Craft(r.0));
     crafts.chain(RECIPES.works.iter().enumerate().filter(|w| w.1.outputs().any(|o| o.0 == item)).map(|w| Card::Work(w.0))).collect()
+}
+
+/// Whether station `m` makes anything: a generator does not. (Asked every frame its window is open, so found once.)
+fn makes_any(m: u16) -> bool {
+    static MAKERS: std::sync::OnceLock<std::collections::HashSet<u16>> = std::sync::OnceLock::new();
+    MAKERS.get_or_init(|| all_cards().flat_map(|c| catalysts(cat_of(c))).collect()).contains(&m)
+}
+
+/// The category machine `m` is there for: its own works, its fire's, else what is laid on a grid.
+fn own_cat(m: u16) -> Cat {
+    let is = |k: &usize| RECIPES.furnaces[*k].block == m;
+    // (an assembler's works are the grid's)
+    machines().into_iter().filter(|k| !RECIPES.furnaces[*k].assembles).find(is).map(Cat::Machine).or_else(|| fires().iter().position(is).map(Cat::Fire)).unwrap_or(Cat::Hand)
 }
 
 /// Every recipe `item` goes into: a grid recipe with it in a cell, a work taking it in, as the second metal or as
@@ -2055,6 +2099,11 @@ impl App {
     /// The open furnace's row (`recipes::FurnaceDef`).
     fn furnace_def(&self) -> Option<&'static engine::recipes::FurnaceDef> {
         RECIPES.furnace(self.store_block(self.furnace.as_ref()?.0))
+    }
+
+    /// The open machine, where it makes anything: its Recipes button shows that (`uses_of` a station).
+    fn makes(&self) -> Option<u16> {
+        self.furnace_def().map(|d| d.block).filter(|m| makes_any(*m))
     }
 
     /// The rows the grid or the viewer scrolls by at most.
@@ -2503,7 +2552,7 @@ impl App {
             let parts = self.win_slots(&l).into_iter().map(|s| s.0).chain(l.win_tabs).chain(l.plan_by.into_iter().take(2).filter(|_| v.plan.is_some())).chain(back).chain([l.win_close]).chain(l.cat_tabs.iter().copied()).chain(pages).chain(fills).chain(pins);
             return parts.chain(docks).filter(|b| b[2] > 0.0).find(|b| inside(*b, p));
         }
-        let parts = l.spots.iter().map(|s| s.2).chain(docks).chain([l.out, l.sort, l.stash, l.stack, l.chest_sort]).chain(l.tabs.iter().copied());
+        let parts = l.spots.iter().map(|s| s.2).chain(docks).chain([l.out, l.sort, l.stash, l.stack, l.chest_sort]).chain(self.makes().map(|_| l.makes)).chain(l.tabs.iter().copied());
         parts.filter(|b| b[2] > 0.0).find(|b| inside(*b, p))
     }
 
@@ -2675,6 +2724,12 @@ impl App {
             self.search_on = true;
             (self.inv_tab, self.inv_scroll, self.dock_scroll) = (SEARCH, 0, 0);
             self.audio.play("ui.tick", None, 1.0, 1.0, false);
+            return;
+        }
+        if let Some(m) = self.makes().filter(|_| self.lifted.is_none() && inside(l.makes, p)) {
+            self.audio.play("ui.tick", None, 1.0, 1.0, false);
+            self.recipe_view.show_station(m, own_cat(m));
+            self.lack.clear();
             return;
         }
         // the list's title: every recipe, or what the chests hold
@@ -3042,6 +3097,9 @@ impl App {
             _ => self.open_block().and_then(|b| BLOCKS.get(self.world.block(b))).map_or("BLOCK".into(), |d| d.name.to_uppercase()),
         };
         p.text_px(px0 + PAD + 14.0, py0 + 13.0, &title, [1.0; 4], hud::PX * 1.5);
+        if self.makes().is_some() {
+            button(p, l.makes, MAKES, false, [1.0; 4], pointer);
+        }
         p.rect(px0 + PAD, py0 + TITLE_H - 6.0, pw - 2.0 * PAD, 1.0, [CYAN[0], CYAN[1], CYAN[2], 0.25], 0);
         let dim = [0.55, 0.62, 0.7, 0.9];
         let small = hud::SMALL;

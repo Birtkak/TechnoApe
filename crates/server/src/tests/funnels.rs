@@ -109,6 +109,27 @@ fn a_machine_needs_no_funnel() {
     assert_eq!((has(&s, at(0, 0, 0), "dirt"), got), (9, 9));
 }
 
+/// A line that stands before a full machine is asked again soon: room made, the next goes in within half a second, and then as fast as they come.
+#[test]
+fn a_full_machine_is_asked_again() {
+    let (mut s, _l) = server_with(0);
+    let at = stand(&mut s, (2, 1, 0), &[(0, 0, 0, "chest"), (1, 0, 1, "funnel 2"), (1, 0, 0, "conveyor"), (2, 0, 0, "conveyor"), (3, 0, 0, "bloomery")]);
+    let k = key(at(3, 0, 0));
+    let log = ITEMS.named("log").unwrap();
+    let most = ITEMS.stack(log);
+    let holds = |s: &Server| s.furnaces.get(&k).map_or(0, |f| f.slots.iter().flatten().filter(|t| t.item == log).map(|t| t.n).sum::<u16>());
+    fill(&mut s, at(0, 0, 0), &[("log", most), ("log", most), ("log", most)]);
+    wait(&mut s, 40.0);
+    let full = holds(&s);
+    assert!(full >= most && s.world.belts.stacks().count() >= 8, "{full}");
+    for take in [1, 1, 6] {
+        let f = s.furnaces.get_mut(&k).unwrap();
+        f.slots.iter_mut().flatten().find(|t| t.item == log).unwrap().n -= take;
+        wait(&mut s, 0.5 + take as f32 * 0.2);
+        assert_eq!(holds(&s), full);
+    }
+}
+
 /// A save of before funnels: its belts go on as they did, a funnel standing over each end at a chest within a second; one with something over it goes on
 /// without, through a save too, until that is gone. Belts laid since at a chest get none.
 #[test]
@@ -313,6 +334,7 @@ fn a_belt_tunnel_goes_under_a_wall() {
     let was = loose(&s);
     assert!(held >= 6, "{held}");
     set(&mut s, 2, AIR);
-    s.tick();
+    // (what lies on a belt that is gone is looked for four times a second)
+    wait(&mut s, 0.25);
     assert_eq!(loose(&s) - was, held);
 }

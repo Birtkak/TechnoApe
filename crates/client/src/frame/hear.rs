@@ -2,6 +2,66 @@
 use super::*;
 use crate::ambience::Far;
 
+/// The sound of a lift under way, and how far off it is gone, m.
+pub(crate) const LIFT: &str = "lift.run";
+pub(crate) const LIFT_M: f32 = 20.0;
+
+/// A lift's car with someone in it: where it is, where it was when it last had moved `STIR` m and when that was, and when it was last seen.
+pub(crate) struct Winch {
+    at: DVec3,
+    mark: (DVec3, Instant),
+    seen: Instant,
+    /// It has moved since it was first seen.
+    went: bool,
+}
+const STIR: f64 = 0.05;
+/// How long a car is remembered that is not seen, or that stands, s: another's feet, drawn a little late, are between two of its cells now and then.
+const HOLD: f64 = 0.4;
+
+impl Winch {
+    /// Its winch turns: a car held up by a brown-out or by someone in its way is silent.
+    fn runs(&self, now: Instant) -> bool {
+        self.went && now.saturating_duration_since(self.mark.1).as_secs_f64() < HOLD
+    }
+}
+
+/// The `cars` with someone in them this frame taken into those of the frames before: the same one twice (its rider and that rider's own figure) is one.
+fn winches(known: &mut Vec<Winch>, cars: impl Iterator<Item = DVec3>, now: Instant) {
+    for at in cars {
+        match known.iter_mut().find(|w| w.at.distance(at) < 1.2) {
+            Some(w) => {
+                (w.at, w.seen) = (at, now);
+                if at.distance(w.mark.0) > STIR {
+                    (w.mark, w.went) = ((at, now), true);
+                }
+            }
+            None => known.push(Winch { at, mark: (at, now), seen: now, went: false }),
+        }
+    }
+    known.retain(|w| now.saturating_duration_since(w.seen).as_secs_f64() < HOLD);
+}
+
+#[test]
+fn a_lift_is_heard_while_it_moves() {
+    let t0 = Instant::now();
+    let mut known = Vec::new();
+    let mut run = |from: f64, till: f64, y: &dyn Fn(f64) -> Option<f64>| {
+        let mut t = from;
+        while t < till {
+            let car = y(t).map(|y| DVec3::Y * y);
+            winches(&mut known, car.into_iter().chain(car), t0 + std::time::Duration::from_secs_f64(t));
+            t += 0.01;
+        }
+        (known.len(), known.iter().filter(|w| w.runs(t0 + std::time::Duration::from_secs_f64(t))).count())
+    };
+    assert_eq!(run(0.0, 0.3, &|_| Some(0.0)), (1, 0), "someone got in: it stands");
+    assert_eq!(run(0.3, 1.0, &|t| Some(2.0 * (t - 0.3))), (1, 1), "it rides, once, though named twice");
+    assert_eq!(run(1.0, 1.1, &|_| None), (1, 1), "between two cells");
+    assert_eq!(run(1.1, 1.6, &|t| Some(2.0 * (t - 0.3))), (1, 1));
+    assert_eq!(run(1.6, 2.1, &|_| Some(2.6)), (1, 0), "a brown-out holds it up");
+    assert_eq!(run(2.1, 2.6, &|_| None), (0, 0), "they got out");
+}
+
 /// What the weather and the water are at the head, as `hear` took them: the sky and the fog are drawn from it too.
 pub(super) struct Heard {
     pub title: bool,
@@ -55,6 +115,9 @@ impl App {
         let dust = if body.is_some() { engine::duststorm::thick(&self.world, cf, self.world.time) as f32 } else { 0.0 };
         let [thin, deep] = crate::ambience::far_winds(pa, gas, left, dust);
         let cover = crate::ambience::shelter(self.audio.room.0);
+        // (a hurricane howls over the haze's hush)
+        let gale = if body.is_some() { (engine::hurricane::wind(&self.world, p.pos).length() / 14.0).min(1.0) as f32 } else { 0.0 };
+        let thin = thin.max(0.9 * gale);
         self.audio.hold("wind.thin", thin * cover);
         self.audio.hold("wind.deep", deep * cover * self.ambience.gas);
         self.audio.hold("suit.air", crate::ambience::suit(on && !self.spectator && engine::items::suit_worn(&self.inv).is_some(), air.max(deep)));
@@ -239,12 +302,30 @@ impl App {
             self.robots.heard(&self.world, p.pos, &mut fliers);
             self.drones_heard(p.pos, &mut fliers);
             self.rotors_heard(p.pos, Instant::now(), &mut fliers);
+            // (and what rides: boats, carts on rails, a lift's car with someone in it)
+            self.boats_heard(p.pos, &mut fliers);
+            self.carts_heard(p.pos, Instant::now(), &mut fliers);
+            let cars = self.models.lifted.iter().map(|(b, over)| {
+                let c = self.world.block_centre(*b);
+                c + phys::up(&self.world, c) * *over as f64
+            });
+            winches(&mut self.ambience.lifts, cars, Instant::now());
+            for w in self.ambience.lifts.iter().filter(|w| w.runs(Instant::now())) {
+                fliers.add_at(LIFT, w.at - p.pos, LIFT_M, 1.0);
+            }
         }
         let (fliers, own) = (fliers.heard(&[]), if title { 0.0 } else { self.own_jets() });
-        for row in [crate::robots::FLY, crate::drone::FLY, crate::rigid::MILL, crate::rigid::PROPELLER] {
+        for row in [crate::robots::FLY, crate::drone::FLY, crate::rigid::MILL, crate::rigid::PROPELLER, crate::rovers::BOAT, crate::carts::ROLL, LIFT] {
             let (g, way) = fliers.iter().find(|f| f.0 == row).map_or((0.0, DVec3::ZERO), |f| (f.1 * self.audio.carry, f.2));
-            // (one's own jets are heard through the frame, where there is no air too, and from no side)
-            let own = if row == crate::drone::FLY { own } else { 0.0 };
+            // (one's own jets are heard through the frame, where there is no air too, and from no side; what one rides, through its seat)
+            let own = match row {
+                _ if title => 0.0,
+                crate::drone::FLY => own,
+                crate::rovers::BOAT => 0.5 * self.boat_pace(),
+                crate::carts::ROLL => 0.5 * self.rides().map_or(0.0, |s| s.rolls(Instant::now())),
+                LIFT if self.seat.is_some_and(|(s, _)| self.ambience.lifts.iter().any(|w| w.runs(Instant::now()) && w.at.distance(s) < 1.0)) => 0.5,
+                _ => 0.0,
+            };
             self.audio.hold_from(row, g.max(own), if own > g { DVec3::ZERO } else { way });
         }
         self.audio.hold("airship.burner", if title { 0.0 } else { self.blaze * air });
