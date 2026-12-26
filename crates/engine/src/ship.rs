@@ -808,6 +808,8 @@ pub struct Way {
     /// Its `Goal`'s code.
     pub to: u16,
     pub can: Can,
+    /// Whether the trip leaves the ship propellant to come back on; true where there is no trip, or nothing to come back from.
+    pub back: bool,
     /// The minutes there, or why not, in a word or two; and what else matters, a few words, often none.
     pub short: String,
     pub say: String,

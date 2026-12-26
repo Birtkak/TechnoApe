@@ -994,6 +994,8 @@ The developer's call (2026-12-23): lift-off with a mission control checklist, a 
 - Not saved: a ship saved on its pad stands there as blocks after the load, its trip called off, and its next count is the short one. Otherwise a cockpit that never left its pad keeps
   its first flight.
 - Formats: `ToClient::LiftOff`, last variant, PROTOCOL 0x7A_002F. No save change.
+- Reach counts the worlds and names none; the map's Travel list shows which, a name grey when the ship cannot go there and yellow when it cannot come back
+  (the developer, 2026-12-25). `ship::Way::back` carries it, PROTOCOL 0x7A_004A. A giant without a way back is grey: the autopilot refuses it.
 Claude's defaults, for the developer to judge: the lengths of the count, the 30 m, the block over the ship and the missing air as no go.
 
 ### Dangers on a ship's crossing (ADR 0610, 2026-12-23)
