@@ -1062,6 +1062,11 @@ pub static RECIPES: std::sync::LazyLock<Recipes> = std::sync::LazyLock::new(|| R
 /// cell's tool wears a use (`keep`); one worn away counts as taken, its leftover (a saw's stick) as given. Returns the
 /// count made, items taken, and items a worn tool left.
 pub fn make(slots: &mut Vec<Slot>, r: &Recipe, n: u32) -> (u32, Vec<u16>, Vec<u16>) {
+    make_sparing(slots, r, n, &mut || true)
+}
+
+/// The same, each use of a kept tool asked of `wears`: false, it costs the tool nothing (`boosts::Boosts::spares`).
+pub fn make_sparing(slots: &mut Vec<Slot>, r: &Recipe, n: u32, wears: &mut dyn FnMut() -> bool) -> (u32, Vec<u16>, Vec<u16>) {
     let (mut used, mut left) = (Vec::new(), Vec::new());
     for made in 0..n {
         let g = grid(slots);
@@ -1074,6 +1079,9 @@ pub fn make(slots: &mut Vec<Slot>, r: &Recipe, n: u32) -> (u32, Vec<u16>, Vec<u1
         for (k, c) in s[CRAFT_AT..CRAFT_AT + CRAFT].iter_mut().enumerate() {
             let Some(st) = *c else { continue };
             if kept[k] {
+                if ITEMS.get(st.item).is_some_and(|d| d.tool.is_some()) && !wears() {
+                    continue;
+                }
                 if items::wear(c) {
                     took.push(st.item);
                     gave.extend(c.map(|l| l.item));

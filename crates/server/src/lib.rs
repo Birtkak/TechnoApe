@@ -16,6 +16,7 @@ pub mod factory_run;
 
 use engine::net::{local, Link, Player, Recv, ToClient, ToServer, REACH, TICK_HZ};
 use engine::blocks::{AIR, BLOCKS};
+use engine::boosts::Boosts;
 use engine::edit::{self, Shape};
 use engine::events::Event;
 use engine::items::{self, Holder, Slot, Stack, ITEMS};
@@ -57,6 +58,7 @@ mod power;
 mod shafts;
 mod signals;
 mod boilers;
+mod boosts;
 mod pings;
 mod pipes;
 mod carts;
@@ -462,6 +464,9 @@ struct Client {
     laid: Vec<u32>,
     /// A survival break of a rigid body's block begun (`Server::body_edit`): the body, its cell, the clock then.
     body_dig: Option<(u32, glam::IVec3, f64)>,
+    /// The upgrades it made for itself, as last told to it (None: not yet), and the uses its tools were put to, for those that cost none (`boosts`).
+    boosts: Option<Boosts>,
+    uses: u32,
     /// Workbench opened (`ToServer::Use`, ADR 0140): its 3 x 3 counts within `items::BENCH_REACH` (`Server::at_bench`).
     bench: Option<Block>,
     /// Furnace it opened (`ToServer::Use`, ADR 0141) within `BENCH_REACH`, and as last sent (`ToClient::Furnace`).
@@ -1032,6 +1037,8 @@ pub struct Server {
     tallies: BTreeMap<String, engine::tally::Tally>,
     /// The rare find that lies somewhere, or the wait for the next (`finds`).
     finds: finds::Finds,
+    /// The upgrades each made for itself, by its name (`boosts`): a client's own are a copy (`Client::boosts`).
+    boosts: BTreeMap<String, Boosts>,
 }
 
 #[cfg(test)]
