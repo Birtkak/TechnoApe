@@ -98,6 +98,7 @@ pub mod meteorites;
 pub mod mesh;
 pub mod models;
 pub mod multiblocks;
+pub mod needs;
 pub mod net;
 pub mod notice;
 pub mod overlay;

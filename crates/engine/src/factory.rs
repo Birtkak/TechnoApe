@@ -1,5 +1,6 @@
 //! The factory overview (ADR 0592, the map's Factory view): what a planet's machines made and used of each item, per minute, and which of them stand still and
 //! why. The server counts as its machines work (`Count`) and looks the machines over only while someone has the overview open.
+use crate::needs::{Need, NEEDS};
 use crate::output::{Graph, Moved, Output, POWER};
 use crate::world::Block;
 use serde::{Deserialize, Serialize};
@@ -232,6 +233,8 @@ pub struct Overview {
     pub graph: Option<Graph>,
     /// Who makes and uses it.
     pub parts: Parts,
+    /// What one of it a minute takes, as things are made there now ([draft], `needs`).
+    pub needs: Vec<Need>,
 }
 
 /// Rows of a list at most, and places.
@@ -252,6 +255,8 @@ impl Overview {
             && self.rates.iter().all(|r| crate::items::ITEMS.known(r.item) && rate(r.made) && rate(r.used))
             && self.graph.as_ref().is_none_or(Graph::fits)
             && self.parts.fits()
+            && self.needs.len() <= NEEDS
+            && self.needs.iter().all(Need::fits)
             && self.stuck.iter().all(|s| item(s.item) && (s.machine == 0 || crate::blocks::BLOCKS.get(s.machine).is_some()))
     }
 }
