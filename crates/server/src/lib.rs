@@ -42,6 +42,7 @@ mod wreck;
 mod stage;
 mod cutter;
 mod factory;
+mod acidrain;
 mod alarms;
 mod lights;
 mod overlay;
@@ -511,6 +512,8 @@ struct Client {
     crust: Option<(Block, u32)>,
     /// The vent whose area it is in, by body and vent (`run_vents`): told as it comes in.
     vent: Option<(usize, usize)>,
+    /// The world and what it was told of the acid rain there (`acid_rain`): 0 nothing or over, 1 it rains, 2 it comes.
+    acid: (usize, u32),
     /// The valley that floods on whose ground it is, by body and valley (`run_floods`): told as it comes in.
     valley: Option<(usize, usize)>,
     sent_rad: Option<(u32, u32, Option<(bool, u32)>)>,
@@ -642,6 +645,8 @@ pub struct Server {
     storm_phase: Option<u8>,
     /// Each body's dust storm's phase at the last tick (`duststorm::at`: 0 calm, 1 on, 2 warned): a change is said.
     dust_phase: HashMap<usize, u32>,
+    /// The acid rain's state (`acidrain`).
+    acid: acidrain::Acid,
     /// Each vent's eruption and its phase when last looked at, by body and vent (`run_vents`).
     vent_phase: HashMap<(usize, usize), (u64, engine::vents::Phase)>,
     /// Each valley's flood and its phase, the same way (`run_floods`).

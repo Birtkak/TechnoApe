@@ -8,6 +8,9 @@ pub const POINTS: usize = 60;
 /// The seconds a point of each span holds.
 pub const SPANS: [u32; 3] = [10, 60, 600];
 
+/// Stands for power among the items: its line counts kJ.
+pub const POWER: u16 = crate::blocks::AIR;
+
 /// Made and used.
 pub type Moved = (u32, u32);
 
@@ -60,7 +63,7 @@ pub struct Graph {
 
 impl Graph {
     pub fn fits(&self) -> bool {
-        crate::items::ITEMS.known(self.item) && self.spans.iter().all(|s| s.len() == POINTS)
+        (self.item == POWER || crate::items::ITEMS.known(self.item)) && self.spans.iter().all(|s| s.len() == POINTS)
     }
 }
 
@@ -102,7 +105,7 @@ impl Output {
 
     /// The items the machines of `body` ever moved, the most made first.
     pub fn items(&self, body: u16) -> Vec<u16> {
-        let mut v: Vec<_> = self.lines.range((body, 0)..=(body, u16::MAX)).map(|(k, l)| (std::cmp::Reverse(l.ever.0.max(l.ever.1)), k.1)).collect();
+        let mut v: Vec<_> = self.lines.range((body, 0)..=(body, u16::MAX)).filter(|(k, _)| k.1 != POWER).map(|(k, l)| (std::cmp::Reverse(l.ever.0.max(l.ever.1)), k.1)).collect();
         v.sort_unstable();
         v.into_iter().map(|e| e.1).collect()
     }
@@ -129,7 +132,7 @@ impl Output {
         self.lines = std::mem::take(&mut self.lines)
             .into_iter()
             .filter(|((b, _), l)| (*b as usize) < bodies && l.spans.iter().zip(SPANS).all(|(r, s)| r.v.len() <= POINTS + 1 && r.at <= secs / s as u64))
-            .filter_map(|((b, i), l)| Some(((b, now(i)?), l)))
+            .filter_map(|((b, i), l)| Some(((b, if i == POWER { i } else { now(i)? }), l)))
             .collect();
     }
 }

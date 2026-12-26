@@ -27,6 +27,8 @@ enum Craft {
     /// The camera drone looked through, and the player drone.
     Camera,
     Drone,
+    /// The star telescope looked through: none either.
+    Telescope,
     /// No craft at all: a spectator, whom F10's sky events make of a player (`creative`: one who played so before).
     Spectator { creative: bool },
 }
@@ -82,6 +84,7 @@ fn told(on: &On) -> Vec<Row> {
             "{hammer}: home  {place}: leave",
         ]),
         Some(Craft::Drone) => row("Player drone".into(), hud::CYAN, &["{forward} {left} {back} {right}: fly", "{jump}: up  {down}: down", "{sprint}: fast", "{match_speed}: leave it"]),
+        Some(Craft::Telescope) => row("Star telescope".into(), hud::CYAN, &["Wheel: zoom", "{place}: leave"]),
         // (what ends it is the last line, all that a small window may keep: `short`)
         Some(Craft::Spectator { creative }) => row("You only watch".into(), hud::CYAN, &["{jump}: up  {down}: down", "Wheel: faster, slower", if creative { "Play on: {chat}, /playmode creative" } else { "Play on: {chat}, /playmode survival" }]),
         None => {}
@@ -182,7 +185,9 @@ impl App {
         let own = !self.spectator && self.drone.is_none() && self.avatar.is_none() && self.helm.is_none() && self.rover_in().is_none();
         let warp = self.clock.filter(|_| self.lies().is_none()).map_or(1, |c| c.1 as u64);
         let hammer = (self.hammer && own).then_some((self.tool.kind, self.tool.height));
-        let craft = if self.drone.is_some() {
+        let craft = if self.mount.is_some() {
+            Some(Craft::Telescope)
+        } else if self.drone.is_some() {
             Some(Craft::Camera)
         } else if self.avatar.is_some() {
             Some(Craft::Drone)
@@ -250,6 +255,7 @@ mod tests {
         assert_eq!(say(Craft::Beside), ["Shift: get out"]);
         assert_eq!(say(Craft::Camera)[4], "H: home  Right click: leave");
         assert_eq!(say(Craft::Drone)[3], "X: leave it");
+        assert_eq!(say(Craft::Telescope), ["Wheel: zoom", "Right click: leave"]);
         assert_eq!(say(Craft::Spectator { creative: false }), ["Space: up  Shift: down", "Wheel: faster, slower", "Play on: T, /playmode survival"]);
         use crate::ways::tests::helm;
         use engine::ship::{Helm, Leg, Pad};
@@ -265,7 +271,7 @@ mod tests {
     #[test]
     fn a_pilots_keys_run_over_nothing() {
         for (.., w, h) in crate::ui_fit::ui_sizes() {
-            for ship in [Craft::ShipByHand, Craft::Ship { beside: false, high: false }, Craft::Rover, Craft::Diver, Craft::Camera, Craft::Drone, Craft::Spectator { creative: true }] {
+            for ship in [Craft::ShipByHand, Craft::Ship { beside: false, high: false }, Craft::Rover, Craft::Diver, Craft::Camera, Craft::Drone, Craft::Telescope, Craft::Spectator { creative: true }] {
                 let rows = named(&On { craft: Some(ship), hammer: None, warp: 100 }, &Settings::default());
                 let (wide, tall) = size(&rows);
                 let (x, y) = place((wide, tall), (w, h), 0.0, false);

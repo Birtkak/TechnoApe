@@ -518,3 +518,100 @@ fn an_old_line_becomes_a_fast_one() {
     eprintln!("a line brings {slow} a second, and fast {quick}");
     assert!(slow > 11.0 && quick > 1.8 * slow, "{slow} then {quick}");
 }
+
+/// A machine's settings go on others of its kind: a recipe onto an assembler, with what lay in it for the old one given back; a filter, the
+/// old one given back (or, with no room, nothing changed) and the new one paid out of the pack, asked for when there is none; a sign's writing
+/// whole; a switch's rule, not its links; onto a ghost over what stands; never onto something else.
+#[test]
+fn settings_go_from_one_machine_to_another() {
+    let (mut s, links) = server_with(1);
+    let l = &links[0];
+    let b = machines_at(&mut s, l, &[(0, 0, 0, "assembler"), (2, 0, 0, "assembler"), (0, 2, 0, "sorter"), (2, 2, 0, "sorter"), (0, 4, 0, "wooden sign"), (2, 4, 0, "wooden sign"), (4, 0, 0, "chest"), (6, 0, 0, "automatic switch 2"), (6, 2, 0, "automatic switch 2")]);
+    let id = |n: &str| ITEMS.named(n).unwrap();
+    let copy = |s: &mut Server, k: usize| order(s, l, Order::Sets { at: b[k], put: false });
+    let paste = |s: &mut Server, k: usize| order(s, l, Order::Sets { at: b[k], put: true });
+    s.clients[0].creative = false;
+    s.clients[0].slots.fill(None);
+    // nothing copied yet, nothing set to copy: nothing happens
+    paste(&mut s, 1);
+    copy(&mut s, 0);
+    assert!(s.furnaces.get(&key(b[1])).is_none_or(|f| f.choice.is_none()));
+    // the recipe
+    s.furnaces.entry(key(b[0])).or_default().choice = Some("chest".into());
+    copy(&mut s, 0);
+    let f = s.furnaces.entry(key(b[1])).or_default();
+    f.choice = Some("ladder".into());
+    f.slots[0] = Some(Stack::new(id("stick"), 7));
+    paste(&mut s, 1);
+    assert_eq!(items::count(&s.clients[0].slots, id("stick")), 7, "the old recipe's parts come back");
+    s.clients[0].slots.fill(None);
+    assert_eq!(s.furnaces[&key(b[1])].choice.as_deref(), Some("chest"));
+    // not onto a sorter
+    paste(&mut s, 2);
+    assert!(s.chests.get(&key(b[2])).is_none_or(|v| v.iter().all(|t| t.is_none())));
+    // the filter: the old one comes back, the new one is paid
+    put(&mut s, b[2], 0, "planks", 1);
+    put(&mut s, b[3], 0, "flint", 1);
+    s.clients[0].slots[0] = Some(Stack::new(id("planks"), 5));
+    copy(&mut s, 2);
+    paste(&mut s, 3);
+    wait(&mut s, 2.0);
+    let n = |s: &Server, i: &str| items::count(&s.clients[0].slots, id(i));
+    assert_eq!(s.chests[&key(b[3])][0].map(|t| t.item), Some(id("planks")));
+    assert_eq!((n(&s, "planks"), n(&s, "flint")), (4, 1));
+    // once more changes nothing
+    paste(&mut s, 3);
+    wait(&mut s, 2.0);
+    assert_eq!((n(&s, "planks"), n(&s, "flint")), (4, 1));
+    // the writing, over a longer one
+    for (k, t) in [(4, "In"), (5, "Copper|and iron|to the left")] {
+        let text = engine::signs::slots(BLOCKS.id("wooden sign"), &engine::signs::lines(t));
+        let mut v = vec![None; items::CHEST_SLOTS];
+        v[..text.len()].copy_from_slice(&text);
+        s.chests.insert(key(b[k]), v);
+    }
+    copy(&mut s, 4);
+    paste(&mut s, 5);
+    assert_eq!(s.chests[&key(b[5])], s.chests[&key(b[4])]);
+    // a chest is not set to anything: what was copied stays
+    copy(&mut s, 6);
+    s.chests.remove(&key(b[5]));
+    paste(&mut s, 5);
+    assert_eq!(s.chests[&key(b[5])], s.chests[&key(b[4])]);
+    // no room for the old filter: it stays
+    let flint = Some(Stack::new(id("flint"), 1));
+    s.chests.get_mut(&key(b[3])).unwrap()[0] = flint;
+    copy(&mut s, 2);
+    s.clients[0].slots.fill(Some(Stack::new(id("stick"), ITEMS.stack(id("stick")))));
+    paste(&mut s, 3);
+    assert_eq!(s.chests[&key(b[3])][0], flint);
+    // no planks to pay with: said, and copied from there all the same
+    s.clients[0].slots.fill(None);
+    drain(l);
+    l.send(ToServer::Plan(Order::Sets { at: b[3], put: true }));
+    s.tick();
+    assert!(drain(l).into_iter().any(|m| matches!(m, ToClient::Notice(n) if n.todo == "Missing: 1 planks")));
+    copy(&mut s, 3);
+    s.clients[0].slots.fill(None);
+    let sets = &s.bots.marks.hands[&s.clients[0].player.id].sets.as_ref().unwrap().1;
+    assert_eq!(sets.items, vec![(0, Stack::new(id("planks"), 1))]);
+    // a switch's rule; what each is linked to stays its own
+    use engine::signal::Signal;
+    let [mine, other] = [(true, vec![(id("planks"), 2)], IVec3::new(0, 1, 0)), (false, vec![], IVec3::new(1, 0, 0))].map(|(starts, goods, o)| Signal { starts, goods, links: vec![o] });
+    s.chests.insert(key(b[7]), mine.slots());
+    s.chests.insert(key(b[8]), other.slots());
+    copy(&mut s, 7);
+    paste(&mut s, 8);
+    assert_eq!(s.signal_at(b[8]), Signal { links: other.links, ..mine });
+    // a ghost of the better assembler, laid over the plain one
+    let better = robots::twin(BLOCKS.id("industrial assembler"), BLOCKS.id("industrial assembler"), 0);
+    let mut p = Blueprint::one(better);
+    p.cells[0].sets = None;
+    order(&mut s, l, Order::Hold(p));
+    stamp(&mut s, l, b[1], 0, true);
+    assert_eq!(s.bots.plans.get(&key(b[1])).map(|w| w.choice.clone()), Some(None));
+    copy(&mut s, 0);
+    paste(&mut s, 1);
+    assert_eq!(s.bots.plans.get(&key(b[1])).map(|w| w.choice.clone()), Some(Some("chest".into())));
+    assert_eq!(at(&s, b[1]), "assembler");
+}
