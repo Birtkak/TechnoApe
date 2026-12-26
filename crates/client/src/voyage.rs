@@ -67,6 +67,12 @@ impl App {
         Some((at - rot * s.body.shape.as_ref()?.com, rot))
     }
 
+    /// The middle of cell `c` of body `id` as it is drawn this frame.
+    pub(crate) fn ship_cell(&self, id: u32, c: IVec3) -> Option<DVec3> {
+        let (o, rot) = self.drawn_deck(id)?;
+        Some(o + rot * (c.as_dvec3() + 0.5))
+    }
+
     /// Another player aboard this one's ship as drawn at `now`: as far as it got in there, where the ship is drawn, and its speed in it.
     pub(crate) fn seen_aboard(&self, s: &crate::looks::Seen, now: Instant) -> Option<(DVec3, f64)> {
         let (id, was, is) = s.deck?;
