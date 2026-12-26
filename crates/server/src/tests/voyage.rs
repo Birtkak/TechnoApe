@@ -1,6 +1,6 @@
 //! What a long trip is spent with (`server::voyage`): seats and pods aboard, the ship's own time while its crew sleeps, what breaks and is
 //! mended, the garden and the telescope.
-use super::dangers::{chat, crossing, oxygen, run, L};
+use super::dangers::{chat, crossing, join, oxygen, run, L};
 use super::*;
 use engine::dangers::{Broken, Strain, DANGERS};
 use engine::voyage::VOYAGE;
@@ -392,4 +392,40 @@ fn a_ping_aboard_is_on_the_ship() {
     let far = s.clients[1].phys.pos + DVec3::X * 2000.0;
     let other = s.world.rigid.spawn(IVec3::ONE, vec![BLOCKS.id("stone")], far, glam::DQuat::IDENTITY, false);
     assert_eq!(ping(&mut s, PingAt::Ship(other, [0; 3])), vec![None; 2], "too far to see");
+}
+
+/// `/goto <friend>` in creative: beside them, aboard the ship they sit in and gone along with it; not in survival, not to a dead one or to oneself.
+#[test]
+fn going_to_a_friend_leads_aboard_their_ship() {
+    let (mut s, l, tx) = crossing(&["ann", "bob"], 1200.0);
+    let cy = join(&mut s, &tx, "cy lee");
+    let ship = |s: &Server| s.world.rigid.get(s.ships[0].body).unwrap().pos;
+    let far = |s: &Server, k: usize| s.clients[k].phys.pos.distance(ship(s));
+    let say = |s: &mut Server, l: &L, t: &str| {
+        drain(l);
+        l.send(ToServer::Chat(t.into()));
+        s.tick();
+        chat(l).join(" ")
+    };
+    assert!(far(&s, 2) > 100.0);
+    let told = say(&mut s, &cy, "/goto ann");
+    assert!(told.contains("creative") && far(&s, 2) > 100.0, "{told}");
+    say(&mut s, &cy, "/playmode creative");
+    // (ann sits at the helm)
+    let told = say(&mut s, &cy, "/goto Ann");
+    assert!(told.contains("gone to ann"), "{told}");
+    run(&mut s, 5.0);
+    assert!(s.ships[0].riders.contains_key("cy lee") && s.clients[2].seat.is_none() && far(&s, 2) < 10.0, "{} m off", far(&s, 2));
+    assert!(!phys::blocked(&s.world, s.clients[2].phys.pos), "in a wall");
+    assert!(s.ships[0].pilot == Some(s.clients[0].player.id), "ann keeps the helm");
+    assert!(say(&mut s, &cy, "/goto cy lee").contains("that is you"));
+    // (to one who stands, a name with a space in it)
+    say(&mut s, &l[1], "/playmode creative");
+    assert!(say(&mut s, &l[1], "/goto CY lee").contains("gone to cy lee"));
+    assert!(s.clients[1].phys.pos.distance(s.clients[2].phys.pos) < 1.0);
+    say(&mut s, &l[1], "/playmode survival");
+    say(&mut s, &l[1], "/hurt 100");
+    let told = say(&mut s, &cy, "/goto bob");
+    assert!(told.contains("bob is dead"), "{told}");
+    assert!(say(&mut s, &cy, "/goto nobody").contains("friend"));
 }

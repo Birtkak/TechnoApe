@@ -153,6 +153,22 @@ impl App {
         Some(between(&n.from, &n.seen.at, (self.posed_at.duration_since(n.at).as_secs_f64() * engine::net::TICK_HZ).min(1.0)))
     }
 
+    /// Whom this player bumps into, as they are drawn (`engine::bump`; the server's own list is `Server::note_bumps`).
+    pub(crate) fn note_bumps(&mut self) {
+        use engine::bump::Bump;
+        let (now, me, w) = (Instant::now(), self.globe.id, &self.world);
+        let near = |p: &DVec3| p.distance_squared(self.me.pos) < 144.0;
+        let feet = |o: &engine::net::Player| self.seen.get(&o.id).map_or(DVec3::from_array(o.pos), |s| s.at(now).0);
+        let alive = |id: u32| self.seen.get(&id).is_none_or(|s| s.hurt < 255);
+        let mut v: Vec<Bump> = self.globe.others.iter().filter(|o| o.id != me && alive(o.id) && self.rover_seat(o.id).is_none()).map(|o| (o.id, feet(o))).filter(|o| near(&o.1)).map(|(id, p)| Bump::player(w, id, p)).collect();
+        v.extend(self.rovers.near.values().filter(|n| n.seen.aboard.is_none()).filter_map(|n| Some(Bump::craft(n.seen.id, n.seen.kind, &self.rover_at(n)?))).filter(|b| near(&b.pos)));
+        for (id, (a, _, _)) in self.animals.iter().filter(|(id, _)| engine::people::of(**id).is_none()) {
+            let Some(p) = self.animal_at(*id, now).filter(near).filter(|_| !self.swimmers.contains(&a.kind)) else { continue };
+            v.push(Bump::animal(w, *id, p, self.kinds.get(a.kind as usize).cloned().flatten().map_or(1.0, |k| k.2 as f64)));
+        }
+        self.world.bumps = v;
+    }
+
     /// The rover this player sits in, and in which seat.
     pub(crate) fn rover_in(&self) -> Option<(u32, usize)> {
         self.seat?;
@@ -194,6 +210,7 @@ impl App {
             }
         }
         let (mut knock, mut dust) = (None, None);
+        let kind = self.rovers.near.get(&id).map_or(0, |n| n.seen.kind);
         if let Some(m) = self.rovers.mine.as_mut().filter(|m| self.world.loaded(self.world.block_at(m.now.pos).body as usize)) {
             m.debt += dt.min(0.1);
             while m.debt >= phys::DT {
@@ -202,6 +219,7 @@ impl App {
                 let up = phys::up(&self.world, m.now.pos);
                 let (fell, flew) = (-m.now.vel.dot(up), !m.now.on);
                 let struck = (row.step)(&self.world, &mut m.now, stick, phys::DT).1;
+                let struck = struck.max(engine::bump::halt(&self.world, m.id, kind, &m.prev, &mut m.now, phys::DT));
                 let hard = struck.max(if flew && m.now.on { fell } else { 0.0 });
                 if hard > 1.5 {
                     knock = Some(hard);

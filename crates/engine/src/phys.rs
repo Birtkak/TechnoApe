@@ -519,7 +519,7 @@ pub fn holds(world: &World, p: &Player, b: Block) -> bool {
 }
 
 /// Moves `pos` by `d`, stopping at the first solid block; true when it hit something.
-fn slide(world: &World, pos: &mut DVec3, d: DVec3) -> bool {
+pub(crate) fn slide(world: &World, pos: &mut DVec3, d: DVec3) -> bool {
     if d.length_squared() == 0.0 {
         return false;
     }

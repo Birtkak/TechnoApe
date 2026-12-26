@@ -1185,6 +1185,8 @@ pub struct World {
     /// The rigid bodies (ADR 0226): the server's own, stepped each tick; a client's as the server last told it
     /// (`Bodies::news`). Players stand on them and aim at them (bugs/2026-11-26_14-51-04).
     pub rigid: crate::rigid::Bodies,
+    /// Whom one bumps into (`bump`): the server's each tick, a client's each frame as it was last told. Not saved.
+    pub bumps: Vec<crate::bump::Bump>,
     /// The places, by body, whose vents never erupt (`vents`): someone had built there before there were marks. A body in it has been judged.
     pub quiet: std::collections::BTreeMap<u16, Vec<[f64; 3]>>,
     /// Fall lakes being stored a few columns a tick (`World::work_falls`, ADR 0236 stage 1): the server's.

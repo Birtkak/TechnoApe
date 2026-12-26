@@ -381,3 +381,119 @@ fn a_geyser_throws_a_rover() {
     assert!(top > 15.0 && s.rovers.list[0].put == put, "driven: {top:.0} m, put back {} times", s.rovers.list[0].put.wrapping_sub(put));
     assert!(s.rovers.list[0].at.pos.distance(there.pos) < 0.1);
 }
+
+/// Two on one spot drift apart, softly; one walks past another who stands in the way; and nobody is pushed off an edge.
+#[test]
+fn players_shoulder_each_other_aside() {
+    let (mut s, l, at) = floor(2);
+    ready(&mut s);
+    let spot = |x: i32, y: i32| Block { pos: at.pos + IVec3::new(x, y, 0), ..at };
+    (0..2).for_each(|i| stand(&mut s, i, spot(0, 0)));
+    run(&mut s, 1.0);
+    let apart = |s: &Server| s.clients[0].phys.pos.distance(s.clients[1].phys.pos);
+    assert!((0.5..0.75).contains(&apart(&s)), "{} m", apart(&s));
+    // (through the other, straight on)
+    stand(&mut s, 0, spot(-3, 0));
+    stand(&mut s, 1, spot(0, 0));
+    let (from, way) = (s.clients[0].phys.pos, s.clients[0].phys.fwd);
+    l[0].send(ToServer::Input(Input { mv: [1.0, 0.0], fwd: way.as_vec3().to_array(), ..Default::default() }));
+    run(&mut s, 2.0);
+    let went = (s.clients[0].phys.pos - from).dot(way);
+    assert!(went > 6.0, "held up: {went} m");
+    l[0].send(ToServer::Input(Input::default()));
+    // (at the floor's edge)
+    stand(&mut s, 0, spot(20, 0));
+    stand(&mut s, 1, spot(20, 0));
+    let out = way * 0.4;
+    s.clients[1].phys.pos += out;
+    s.clients[0].phys.pos += out - way * 0.2;
+    run(&mut s, 2.0);
+    assert!((0..2).all(|i| s.clients[i].phys.on_ground && phys::blocked(&s.world, s.clients[i].phys.pos - phys::up(&s.world, s.clients[i].phys.pos) * 0.2)), "one fell off");
+}
+
+/// A rover that stands is solid to who walks into it, one that drives throws who is in its way and does not hurt them, and another rover stops it.
+#[test]
+fn a_rover_is_solid_and_throws_who_is_in_its_way() {
+    let (mut s, l, at) = floor(3);
+    ready(&mut s);
+    let spot = |x: i32, y: i32| Block { pos: at.pos + IVec3::new(x, y, 0), ..at };
+    let ahead = (s.world.block_centre(spot(1, 0)) - s.world.block_centre(spot(0, 0))).normalize();
+    let feet = |s: &Server, b: Block| s.world.block_centre(b) - phys::up(&s.world, s.world.block_centre(b)) * 0.49;
+    let mut add = |s: &mut Server, x: i32, y: i32| {
+        let (id, p) = (s.rovers.list.len() as u32 + 1, feet(s, spot(x, y)));
+        s.rovers.list.push(crate::rovers::Rover::new(id, 0, Drive::at(&s.world, p, ahead), rover::RANGE));
+        id
+    };
+    let (mine, parked) = (add(&mut s, -14, 0), add(&mut s, 12, 0));
+    let walk = |fwd: DVec3| ToServer::Input(Input { mv: [1.0, 0.0], fwd: fwd.as_vec3().to_array(), ..Default::default() });
+    stand(&mut s, 2, spot(8, 0));
+    l[2].send(walk(ahead));
+    run(&mut s, 3.0);
+    let gap = (s.rovers.list[1].at.pos - s.clients[2].phys.pos).dot(ahead);
+    assert!(gap > 1.6, "walked into it: {gap} m from its middle");
+    l[2].send(ToServer::Input(Input::default()));
+    stand(&mut s, 2, spot(-18, 10));
+    // (ann drives at bob)
+    stand(&mut s, 0, spot(-14, 2));
+    stand(&mut s, 1, spot(-3, 0));
+    l[0].send(ToServer::Rover(Order::Ride(mine)));
+    s.tick();
+    assert_eq!(s.rovers.list[0].seats[0], Some(s.clients[0].player.id));
+    let (was, health) = (s.clients[1].phys.pos, s.clients[1].vitals.health);
+    let (mut d, mut thrown, mut struck) = (s.rovers.list[0].at, 0f64, 0f64);
+    for _ in 0..(6.0 * TICK_HZ) as usize {
+        for _ in 0..3 {
+            let before = d;
+            rover::step(&s.world, &mut d, Stick { go: 1.0, ..Default::default() }, 1.0 / (3.0 * TICK_HZ));
+            struck = struck.max(engine::bump::halt(&s.world, mine, 0, &before, &mut d, 1.0 / (3.0 * TICK_HZ)));
+        }
+        l[0].send(ToServer::Rover(Order::Drive { id: mine, at: d, lamp: false, up: false }));
+        s.tick();
+        thrown = thrown.max((s.clients[1].phys.pos - was).length());
+    }
+    assert!(thrown > 1.0, "thrown {thrown} m");
+    assert!(s.clients[1].vitals.health == health && s.clients[1].vitals.dead.is_none(), "not hurt by a friend");
+    let gap = (s.rovers.list[1].at.pos - s.rovers.list[0].at.pos).dot(ahead);
+    assert!((2.7..4.0).contains(&gap) && struck > 3.0, "stopped {gap} m from it, struck at {struck} m/s");
+}
+
+/// An animal gives way to who walks at it, and one a rover drives into is thrown and hurt, or dies and leaves its meat.
+#[test]
+fn a_rover_runs_down_an_animal() {
+    let (mut s, l, at) = floor(1);
+    ready(&mut s);
+    let spot = |x: i32, y: i32| Block { pos: at.pos + IVec3::new(x, y, 0), ..at };
+    let ahead = (s.world.block_centre(spot(1, 0)) - s.world.block_centre(spot(0, 0))).normalize();
+    let p = s.world.block_centre(spot(0, 0));
+    let up = phys::up(&s.world, p);
+    let d = (p - s.world.bodies[0].centre).normalize();
+    let id = s.herds.add(&s.world, "bison", d, ahead, s.herds.clock).expect("a bison");
+    let put = |s: &mut Server, at: DVec3| {
+        let a = s.herds.sites.values_mut().flat_map(|h| h.animals.iter_mut()).find(|a| a.id == id).unwrap();
+        (a.p.pos, a.p.vel) = (at, DVec3::ZERO);
+    };
+    put(&mut s, p - up * 0.49);
+    stand(&mut s, 0, spot(0, 0));
+    run(&mut s, 0.5);
+    let far = s.herds.find(id).unwrap().p.pos.distance(s.clients[0].phys.pos);
+    assert!(far > 0.4, "stands in the bison: {far} m");
+    stand(&mut s, 0, spot(-10, 5));
+    let mut r = crate::rovers::Rover::new(1, 0, Drive::at(&s.world, s.world.block_centre(spot(-2, 0)) - up * 0.49, ahead), rover::RANGE);
+    (r.at.vel, r.seats[0]) = (ahead * 12.0, Some(s.clients[0].player.id));
+    s.rovers.list.push(r);
+    (s.clients[0].rides, s.clients[0].seat) = (true, Some((DVec3::ZERO, DVec3::INFINITY)));
+    put(&mut s, p - up * 0.49 - ahead * 0.4);
+    drain(&l[0]);
+    s.note_bumps();
+    s.rovers();
+    assert_eq!(s.herds.wounds.get(&id).map(|w| w.taken), Some(4), "hurt once");
+    s.rovers();
+    assert_eq!(s.herds.wounds.get(&id).map(|w| w.taken), Some(4), "and not again at once");
+    let v = s.herds.find(id).unwrap().p.vel;
+    assert!(v.dot(ahead) > 2.0, "thrown ahead: {v}");
+}
+
+/// Each player's game has loaded and runs: from then on they bump into each other.
+fn ready(s: &mut Server) {
+    s.clients.iter_mut().for_each(|c| (c.falls_told, c.input) = (true, Some(Input::default())));
+}

@@ -28,6 +28,7 @@ pub mod blocks;
 pub mod blueprint;
 pub mod boat;
 pub mod breakup;
+pub mod bump;
 pub mod bodies;
 pub mod belt;
 pub mod belts;

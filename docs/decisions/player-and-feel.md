@@ -201,6 +201,15 @@ shiver and pant need air on the body, a living ape and the head out of water (re
 is the ground's glow). Open: the breath shows the cold only where the felt temperature drops under 5 C (on Mars the
 felt temperature still read 13 C in a test run, a separate matter).
 
+### Players, animals and rovers bump into each other [draft, 2026-12-26]
+Asked for by the developer as one of the fixes (rovers, players and animals passed through one another); how it feels is Claude's pick. Players and animals part
+softly, at most 2 m/s, under a walk: nobody is held up by a friend in a doorway, and nobody is pushed off an edge of more than a block. A craft (`rover::KINDS`)
+is solid to them and to other craft. From 4 m/s on one that drives into somebody throws them at 0.7 of its speed (at most 9 m/s): a player is not hurt, an
+animal loses a point for every 3 m/s. Aboard a ship nobody bumps: its corridors are narrow and it moves. `engine::bump` holds the rule and `World::bumps` who is
+there; the server and the player's own client step it alike, what differs is a correction as any other. The driver's client stops its craft at another
+(`bump::halt`). Neither the wire nor the save changes.
+Alternatives rejected: solid players (a friend blocks a tunnel); a hit that hurts friends (names are unprotected and lag would decide it).
+
 ### Knees, elbows and a run that leaves the ground; rounder apes [0253, 2026-11-27]
 The developer (2026-11-27): the figures should look better and their walk and run were too quick; chosen "knees and
 new shapes". A creature row may name `knees` (a part under each leg) and `elbows` (a part under each arm), none or

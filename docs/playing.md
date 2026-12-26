@@ -102,7 +102,9 @@ Moved out of CLAUDE.md (principle 15) so a feature's keys do not touch the file 
 - The rover (ADR 0627, Space Age): put it down with the place button where three by two blocks are free, right click to get in; a friend takes the other
   seat. The walk keys drive, jump brakes, left click is its lamps, crouch gets out, F5 shows it from outside. The keys of whatever you drive, fly or steer stand at the left while you do. Right click on the crate on its back
   opens it (27 slots); left click takes the rover up when the crate is empty. It drives up one block, not two. 12 km on a full battery (over the hotbar stand how far it still goes and how fast it drives); its roof fills that in
-  the sun, a `rover charger` (2 kW by wire) within 5 m in a minute and a half, and an empty one still crawls. Park it in a ship's cabin to take it along.
+  the sun, a `rover charger` (2 kW by wire) within 5 m in a minute and a half, and an empty one still crawls. Park it in a ship's cabin to take it along. It is solid: nobody walks
+  through it, another rover stops it, and from 4 m/s on it throws who is in its way (a friend is not hurt, an animal is). Players and animals shoulder each other aside softly, so a friend in a doorway never holds you up
+  and nobody is pushed off an edge.
   Off-screen: `/give rover`, then `acts=` with `R` on the ground, `R` on the rover, `walk`, `jump` to brake and `steer:0.5` (left).
 - A flat-world scene of pipes, cables, clear pipe states or boiler parts, framed and scored (a sheet with only grass fails rather than
   passing): `python -I tools/scene_shot.py --scene pipes --out out/scene-pipes.png`, `--scene clear` for a 3 x 3
@@ -1039,6 +1041,7 @@ ordinary and `play` builds have no hooks at all.
 - `/elevator [1-5]` in creative: an elevator of that stage, and you in its yard.
 - The monolith (ADR 0591, generation 36, new worlds only): a dark tower a kilometre tall with lit seams and carved signs, 2 to 3 km from the start.
   Nothing digs, melts or breaks it. `/goto monolith` (creative) goes to its foot. Its signs go on under the ground, all the way down.
+- `/goto <friend's name>` (creative, spectator): beside them, also aboard the ship they fly in. The map's card of a friend has it as **Go there**.
 - Held left click goes on (2026-12-23): in survival from block to block, also after looking at nothing for a moment, and over plants looked at one after another; creative the same at its own pace. Shift and right click with a block or a filled bucket in hand puts it against a chest, a workbench or a door instead of opening it. Low things (a bedroll, a bench, a planter; `low` in `data/blocks.toml`) are walked onto without a jump. A stack taken with the pointer out of a furnace, a chest or the crafting cells has left it at once. Food is eaten only while the hunger bar is not full.
 - Home (the last bed) is a waypoint of yours like the others: rename, hide or delete it from the waypoint list or the map. Deleted, it comes back only with another bed. Waypoints on a server you join by its address are kept on your computer (`saves/servers/`), a file for each name and world there: a world of another seed, size or generation begins with none.
 - A recipe of two or three different things, one of each (a saw and a log, a hammer and an ingot, a head and a stick), is made however they lie in the grid (2026-12-23); the others keep their pattern.

@@ -757,6 +757,7 @@ impl Server {
         let steps = ((self.debt + 1e-9) / phys::DT) as u32;
         self.debt -= steps as f64 * phys::DT;
         STEP_LAPS.set((0.0, 0.0));
+        self.note_bumps();
         for c in &mut self.clients {
             // a dead player's input moves nothing (ADR 0040)
             let dead = c.vitals.dead.is_some();
@@ -779,6 +780,7 @@ impl Server {
                     let before = c.phys;
                     let t0 = std::time::Instant::now();
                     let sprinted = if sat(c, &self.world, &inp) { false } else { phys::step(&self.world, &mut c.phys, &inp, phys::DT) };
+                    bumped(c, &self.world);
                     c.last = inp;
                     let t1 = std::time::Instant::now();
                     live(c, &mut self.world, &self.gas, &before, &inp, sprinted, &mut deaths);
@@ -1071,6 +1073,7 @@ impl Server {
         let who: Vec<usize> = (0..self.clients.len()).filter(|&i| !self.clients[i].spectator && self.world.frame_at(self.clients[i].phys.pos) == 0).collect();
         let prey: Vec<bool> = who.iter().map(|&i| self.clients[i].falls_told && !self.clients[i].creative && self.clients[i].avatar.is_none() && self.clients[i].vitals.dead.is_none()).collect();
         let bites = self.herds.tick_with(&self.world, &players, &prey, t, steps as f64 * phys::DT);
+        self.herds.shoved(&self.world, steps as f64 * phys::DT);
         for (k, kind, from) in bites {
             let (what, n) = (self.herds.kinds[kind as usize].name.clone(), self.herds.kinds[kind as usize].bite);
             let c = &mut self.clients[who[k]];
@@ -1944,12 +1947,20 @@ fn queued_step(c: &mut Client, world: &mut World, gas: &engine::gas::Gas, warp: 
     let before = c.phys;
     let t0 = std::time::Instant::now();
     let sprinted = if sat(c, world, &inp) { false } else { phys::step_at(world, &mut c.phys, &inp, phys::DT) };
+    bumped(c, world);
     c.last = inp;
     let t1 = std::time::Instant::now();
     live(c, world, gas, &before, &inp, sprinted, deaths);
     STEP_LAPS.set((STEP_LAPS.get().0 + (t1 - t0).as_secs_f32() * 1000.0, STEP_LAPS.get().1 + t1.elapsed().as_secs_f32() * 1000.0));
     (c.acked, c.player.pitch) = (seq, inp.pitch);
     true
+}
+
+/// Client c out of whom it walked into, after its step (`bump`): one on its feet, not in a seat, dead or flown as a drone.
+fn bumped(c: &mut Client, world: &World) {
+    if c.seat.is_none() && c.avatar.is_none() && c.vitals.dead.is_none() {
+        engine::bump::shove(world, &mut c.phys, engine::bump::Who::Player(c.player.id), (engine::bump::APE, phys::HEIGHT), phys::DT);
+    }
 }
 
 /// What a player sinking in a gas planet's air is told, once each (`was`: the planet, and what it was told there last): the cloud, the layer under the clouds or

@@ -768,7 +768,8 @@ impl App {
                 let (b, rel) = self.globe_spot(Pick::Friend(id))?;
                 let name = g.others.iter().find(|o| o.id == id)?.name.clone();
                 let lines = vec![line(Sign::Ape, format!("On {}", w.bodies[b].name), WHITE), line(Sign::Do, far(b, rel), GREY)];
-                let acts = land(b).into_iter().chain([act(Act::Mark, "Make a waypoint")]).collect();
+                let there = (self.creative || self.spectator).then(|| act(Act::Goto, "Go there"));
+                let acts = land(b).into_iter().chain(there).chain([act(Act::Mark, "Make a waypoint")]).collect();
                 Some(Card { title: name, lines, acts, pic: None })
             }
             Some(Pick::Site) => {
@@ -977,6 +978,12 @@ impl App {
                 self.set_menu(Some(Menu::Waypoint(k)));
             }
             (Act::Share, Some(Pick::Waypoint(k))) => self.share_waypoint(k),
+            (Act::Goto, Some(Pick::Friend(id))) => {
+                if let Some(name) = self.globe.others.iter().find(|o| o.id == id).map(|o| o.name.clone()) {
+                    self.link.send(ToServer::Chat(format!("/goto {name}")));
+                    self.set_menu(None);
+                }
+            }
             (Act::Hide, Some(Pick::Waypoint(k))) => self.hide_waypoint(k),
             (Act::Delete, Some(Pick::Waypoint(k))) => self.remove_waypoint(k),
             (Act::Mined, Some(Pick::Finding(at))) => {
