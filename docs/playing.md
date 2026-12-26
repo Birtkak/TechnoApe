@@ -808,6 +808,8 @@ Moved out of CLAUDE.md (principle 15) so a feature's keys do not touch the file 
   the ship and named at the top of the screen. The place button on the spot, 12 times, mends it; with a `copper pipe` (leak) or a `copper wire` (short circuit) in the pack 3 times. A builder robot
   in a robot station aboard does it by itself in 20 s. A ship whose engines push twice what it needs leaks half as often. `/shipfault [coolant, short]` (creative) breaks something.
 - Life on a long flight ([draft], `data/voyage.toml`; all of it works in any ship with a cabin):
+  Between two worlds jump, held at the helm, boosts the engines (data/voyage.toml `[boost]`): the hotter the bar, the faster, up to six times;
+  too long over its red end, which moves, and they stop and a coolant pipe bursts. Try: `/stage trip Luna`, then hold Space.
   `sleeping pod` (`["PGP","PBP","PWP"]`: hull panel, glass, bed, wiring harness; two blocks long): the place button lies down in it, jump or the down key gets up. Between two worlds, with everyone
   aboard in one, the trip runs up to 100 times as fast, so any takes about half a minute; the rest of the world goes on at its own pace. The crew is woken 45 s before the end, and
   at once when something needs hands that no robot sees to. What the ship does on the way (its garden, repairs, meteoroids, oxygen lost) goes on at the ship's pace.

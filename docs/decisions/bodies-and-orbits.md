@@ -1057,6 +1057,20 @@ large window, a telescope that maps the ores ahead) and pods that skip the wait.
   the flags. Block ids 3580 to 3589.
 Claude's defaults, for the developer to judge: every number in `data/voyage.toml` and `[fault]` in `data/dangers.toml`.
 
+### The engines are boosted on the way to another world ([draft, 2026-12-26])
+
+The developer, 2026-12-26: "We still dont really have anything to do during spaceflights untill i guess u got a whole arkship"; of six ideas they chose three, this one as "Balance heat
+and fuel at the helm. Do it well and you arrive much sooner; push too hard and something breaks".
+
+- Jump held at the helm between two worlds heats the engines; the ship goes faster by the square of the heat, up to six times. A bar in the pilot's strip shows the heat and a red end
+  whose edge wanders, so holding a rhythm is not enough. Over 2.5 s in the red with the engines on they stop for 15 s and a coolant pipe bursts (the fault of ADR 0674).
+- Only the way along the crossing goes faster (`trip.boost.pace` in `Server::cross`), not the ship's own time: breath, garden and leaks go by the clock. The last 45 s are at the ship's own speed.
+- It is a wish, never a need: a trip nobody boosts is as it was, and it lets go by itself with nobody at the helm.
+- It never touches what the rest of the way and the landing take, nor the way back from where nothing fills the tanks. The first time it takes what the way back needed elsewhere, a card says so.
+- *Rejected:* a green band to keep a needle in, which asks for the same whatever one dares; here more heat is more speed and more risk.
+- Not saved. Formats: `ship::Helm.boost`.
+Claude's defaults, for the developer to judge: every number in `[boost]` of `data/voyage.toml`.
+
 ### A ship that crashes breaks where it is weakest and leaves a crater (ADR 0640, 2026-12-23)
 
 The developer, 2026-12-23: "I also think a fast crashing spaceship doesnt cause a small impact effect and/or crater" and "The ship should also break on its

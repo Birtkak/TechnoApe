@@ -28,3 +28,21 @@ near_blocks = 50.0
 scan_s = 6.0
 reach_m = 400.0
 blocks = 50.0
+
+# The engine boost: between two worlds the pilot holds a key, the engines get hot and the ship goes faster, up to `most` times its own speed as
+# the heat nears 1 (it goes by the square of the heat). Full on they gain a whole heat in `heat_s` seconds (up to 1.45 times slower on engines
+# with thrust to spare) and lose it over `cool_s`. The red begins somewhere between the two of `red`, wandering all the time; `bear_s` seconds
+# in it and the engines stop for `rest_s`, and in a ship with a closed cabin a coolant pipe bursts too. The speed follows the heat over `gain_s`
+# up and `ebb_s` down. The last `quiet_s` seconds of a crossing are flown at the ship's own speed. A second full on burns what `spend` m/s
+# of speed take that ship; the propellant for the rest of the way and the landing is never touched, nor, where nothing can be filled, for the way back.
+[boost]
+most = 6.0
+heat_s = 4.5
+cool_s = 8.0
+red = [0.62, 0.94]
+bear_s = 2.5
+rest_s = 15.0
+gain_s = 5.0
+ebb_s = 12.0
+quiet_s = 45.0
+spend = 0.7
