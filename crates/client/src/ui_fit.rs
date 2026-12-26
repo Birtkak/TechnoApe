@@ -49,7 +49,7 @@ fn the_interface_scale_leaves_at_least_the_least_ui_and_keeps_the_font_whole() {
     assert_eq!([auto(1920, 1080), auto(2560, 1440), auto(3840, 2160), auto(3440, 1440), auto(1440, 2560), auto(1280, 720)], [1.0, 1.5, 2.0, 1.5, 1.0, 1.0]);
     // a chosen scale too large for the window is held to what fits; one under it stays
     assert_eq!((ui_scale(2.0, 1280, 720), ui_scale(2.0, 1920, 1080), ui_scale(0.75, 1280, 720)), (1.0, 1.5, 0.75));
-    // all of the pause menu's six rows but Quit game without a scroll on the least UI
+    // five rows of a menu without a scroll on the least UI
     assert!(crate::menu::menu_fit(UI_MIN.1 as f32) >= 5, "{} rows fit 600", crate::menu::menu_fit(UI_MIN.1 as f32));
     // a window under the least UI draws it smaller by as much
     assert_eq!(ui_scale(0.0, 512, 300), 0.5);

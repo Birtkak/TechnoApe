@@ -53,10 +53,14 @@ impl Notes {
         self.list.sort_by_key(|n| n.1);
     }
 
-    /// The page's rows, `cols` letters at the most: a new one (`typed`: being written, its end shows), every note with its box, Back.
-    pub(crate) fn rows(&self, typed: Option<String>, cols: usize) -> Vec<String> {
-        let end = |t: String| t.chars().skip(t.chars().count().saturating_sub(cols.saturating_sub(10))).collect::<String>();
-        let new = typed.map_or("New note".to_string(), |t| format!("New note: {}", end(t)));
+    /// The page's rows, `cols` letters at the most: a new one (`typed`: being written and where its caret is, which always shows), every note with its box, Back.
+    pub(crate) fn rows(&self, typed: Option<(String, usize)>, cols: usize) -> Vec<String> {
+        let new = typed.map_or("New note".to_string(), |(t, caret)| {
+            // (the caret's mark and a selection's bracket stand before it)
+            let (n, room) = (t.chars().count(), cols.saturating_sub(10));
+            let shown: String = t.chars().skip((caret + 2).max(room).min(n).saturating_sub(room)).take(room).collect();
+            format!("New note: {shown}")
+        });
         let notes = self.list.iter().map(|(t, done)| fit(&format!("[{}] {t}", if *done { 'x' } else { ' ' }), cols));
         std::iter::once(new).chain(notes).chain(["Back".to_string()]).collect()
     }
@@ -145,8 +149,9 @@ mod tests {
         assert!(n.add("  more copper ") && n.add("roof over the bloomery") && !n.add("   "));
         n.list[1].1 = true;
         assert_eq!(n.rows(None, 60), ["New note", "[ ] roof over the bloomery", "[x] more copper", "Back"]);
-        assert_eq!(n.rows(Some("ro".into()), 60)[0], "New note: ro");
-        assert_eq!(n.rows(Some("roof over the bloomery".into()), 20)[..2], ["New note: e bloomery", "[ ] roof over the.."]);
+        assert_eq!(n.rows(Some(("ro".into(), 2)), 60)[0], "New note: ro");
+        assert_eq!(n.rows(Some(("roof over the bloomery_".into(), 22)), 20)[..2], ["New note:  bloomery_", "[ ] roof over the.."]);
+        assert_eq!(n.rows(Some(("_roof over the bloomery".into(), 0)), 20)[0], "New note: _roof over", "the caret at the start shows");
         assert_eq!(n.text(), "- roof over the bloomery\nx more copper\n");
         assert_eq!(Notes::parse(&n.text()), n.list);
         // what is no note is passed over, a wild one cut
@@ -175,7 +180,7 @@ mod tests {
         for (_, _, _, lw, lh) in crate::ui_fit::ui_sizes() {
             // (the page's rows at their longest)
             let long = Notes { list: vec![("w".repeat(WIDTH), false)], file: None };
-            for b in hud::menu_boxes(lw, lh, &long.rows(Some("w".repeat(WIDTH + 1)), hud::menu_cols(lw)), &[]) {
+            for b in hud::menu_boxes(lw, lh, &long.rows(Some(("w".repeat(WIDTH + 1), WIDTH)), hud::menu_cols(lw)), &[]) {
                 assert!(b[0] + b[2] <= lw, "{lw}x{lh}: a row at {b:?}");
             }
             for n in [1, 4, 9] {

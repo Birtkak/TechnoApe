@@ -898,7 +898,7 @@ impl App {
                 let rows: Vec<_> = self.waypoints.iter().map(|p| (p.name.clone(), self.waypoint_far(p).map_or("?".into(), nav::far_text), self.world.bodies.get(p.body).map_or("?".into(), |b| b.name.clone()))).collect();
                 ["New waypoint here".to_string()].into_iter().chain(nav::list_rows(&rows, way_cols(self.ui_size().0))).chain(["Back".into()]).collect()
             }
-            Some(Menu::Notes) => self.notes.rows(self.edit.as_ref().map(|e| self.field.label(&e.1)), hud::menu_cols(self.ui_size().0)),
+            Some(Menu::Notes) => self.notes.rows(self.edit.as_ref().map(|e| (self.field.label(&e.1), self.field.place(&e.1).0)), hud::menu_cols(self.ui_size().0)),
             Some(Menu::Waypoint(k)) => {
                 let Some(p) = self.waypoints.get(k) else { return vec!["Back".into()] };
                 let name = self.edit.as_ref().map_or(p.name.clone(), |e| self.field.label(&e.1));
@@ -1042,7 +1042,15 @@ impl App {
             if keeps_typing(e, v.map(|v| v + self.scroll), self.menu_sliders().get(e).is_some_and(|s| s.is_some())) {
                 return;
             }
+            // (a note kept moves the rows down: the click only ends the typing, or it would tick or remove another one)
+            let notes = (self.menu == Some(Menu::Notes)).then_some(self.notes.list.len());
             self.submit();
+            if let Some(n) = notes {
+                if v.is_some_and(|v| matches!(waypoint_row(v + self.scroll, n), Some(WayRow::Back))) {
+                    self.set_menu(Some(Menu::Pause));
+                }
+                return;
+            }
         }
         let Some(v) = v else {
             if let Some(k) = self.side_under(&self.menu_boxes).filter(|_| self.menu == Some(Menu::Waypoints)) {
@@ -1093,6 +1101,8 @@ impl App {
         let (Some(Row::Set(s)), Some(v)) = (self.page_row(k), k.checked_sub(self.scroll).filter(|v| *v < self.menu_boxes.len())) else { return };
         let (t, _) = self.slider_parts(v, k);
         self.settings.slide(s, ((self.pointer.0 - t[0]) / t[2]) as f64);
+        // (the crosshair and the chat follow the drag)
+        hud::set_look(&self.settings);
     }
 
     /// Keeps the settings in their file.
