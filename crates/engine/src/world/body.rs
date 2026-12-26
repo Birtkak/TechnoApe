@@ -698,7 +698,8 @@ impl Body {
             b.jitter.get_noise_3d(p.x as f32, p.y as f32, p.z as f32).abs()
         });
         match stage {
-            0 => [if wave(400.0) > 0.42 || (!far && wave(40.0) > 0.5) { crust } else { magma }, magma],
+            // (a plate is crust to its foot: with magma under it every step of a slope showed a glowing stripe)
+            0 => [if wave(400.0) > 0.42 || (!far && wave(40.0) > 0.5) { crust } else { magma }; 2],
             1 if wave(400.0) < 0.05 => [magma, magma],
             1 => [if !far && wave(30.0) < 0.1 { crust } else { basalt }, magma],
             _ => [basalt, basalt],

@@ -2395,7 +2395,8 @@ layer = [
 ]
 chain = [{ highpass = 32 }, { lowpass = 1500, q = 0.6 }]
 
-# the metal that bends: a heavy groan, as a hull's under a load no hull was made for
+# the metal that bends: a heavy groan, as a hull's under a load no hull was made for (round, with no rattle in it: the developer
+# reported the first one, and the arc's loud spit, as weird, bug 2026-12-25_23-09-28)
 [[sound]]
 name = "deep.groan"
 bus = "world"
@@ -2406,15 +2407,14 @@ variants = 5
 pitch = 0.25
 mix = -2
 layer = [
-  { wave = "triangle", freq = [92, 61], attack = 0.5, decay = 3.6 },
-  { wave = "triangle", freq = [148, 117], attack = 0.7, decay = 3.0, delay = 0.2, gain = 0.6 },
-  { wave = "sine", freq = [411, 372], attack = 0.6, decay = 2.4, delay = 0.4, gain = 0.3 },
-  { wave = "noise", freq = [420, 210], q = 4.0, attack = 0.4, decay = 2.4, gain = 0.5 },
+  { wave = "sine", freq = [86, 62], attack = 0.7, decay = 2.6 },
+  { wave = "sine", freq = [131, 104], attack = 0.9, decay = 2.2, delay = 0.2, gain = 0.45 },
+  { wave = "noise", freq = [240, 130], q = 2.0, attack = 0.6, decay = 2.0, gain = 0.35 },
 ]
-chain = [{ tremolo = 11, depth = 0.6 }, { drive = 2.4 }, { lowpass = 1400 }, { reverb = 0.9, damping = 0.4, mix = 0.45 }]
-spread = { tremolo = 5, lowpass = 400 }
+chain = [{ lowpass = 600 }, { reverb = 0.9, damping = 0.6, mix = 0.4 }]
+spread = { lowpass = 150 }
 
-# an arc of its currents: a spit and a crackle
+# an arc of its currents: a soft crackle, far off
 [[sound]]
 name = "deep.arc"
 bus = "world"
@@ -2423,16 +2423,15 @@ near = 12
 gain = 0.5
 variants = 6
 pitch = 0.3
-mix = 11
+mix = 0
 layer = [
-  { wave = "noise", freq = [5200, 1500], q = 0.9, attack = 0.001, decay = 0.05 },
-  { wave = "noise", freq = [6200, 2800], q = 1.4, attack = 0.001, decay = 0.03, delay = 0.07, gain = 0.8 },
-  { wave = "noise", freq = [4300, 1800], q = 1.2, attack = 0.001, decay = 0.04, delay = 0.13, gain = 0.7 },
-  { wave = "noise", freq = [5600, 2200], q = 1.4, attack = 0.001, decay = 0.12, delay = 0.21, gain = 0.6 },
-  { wave = "triangle", freq = [118, 96], attack = 0.004, decay = 0.35, gain = 0.6 },
+  { wave = "noise", freq = [1500, 600], q = 0.9, attack = 0.004, decay = 0.05 },
+  { wave = "noise", freq = [1900, 900], q = 1.2, attack = 0.004, decay = 0.03, delay = 0.07, gain = 0.6 },
+  { wave = "noise", freq = [1300, 500], q = 1.0, attack = 0.004, decay = 0.08, delay = 0.15, gain = 0.6 },
+  { wave = "sine", freq = [110, 84], attack = 0.01, decay = 0.3, gain = 0.8 },
 ]
-chain = [{ lowpass = 6000 }, { reverb = 0.7, damping = 0.5, mix = 0.3 }]
-spread = { lowpass = 1500 }
+chain = [{ lowpass = 1800 }, { reverb = 0.8, damping = 0.6, mix = 0.4 }]
+spread = { lowpass = 400 }
 
 # diamonds that knock on one another as they fall: small, clear, no two alike
 [[sound]]
@@ -2469,7 +2468,7 @@ layer = [
 ]
 chain = [{ highpass = 30 }, { lowpass = 700, q = 0.6 }]
 
-# and it gives under all that weighs on it: a creak that ends in a crack
+# and it gives under all that weighs on it: a swell that ends in a dull crack
 [[sound]]
 name = "deep.crack"
 bus = "world"
@@ -2479,13 +2478,12 @@ gain = 0.7
 variants = 6
 pitch = 0.3
 layer = [
-  { wave = "triangle", freq = [130, 205], attack = 0.3, decay = 0.9, gain = 0.6 },
-  { wave = "noise", freq = [380, 640], q = 4.0, attack = 0.25, decay = 0.7, gain = 0.4 },
-  { wave = "noise", freq = [2400, 300], q = 0.8, attack = 0.001, decay = 0.22, delay = 0.55 },
-  { wave = "sine", freq = [900, 60], attack = 0.002, decay = 0.7, delay = 0.55, gain = 0.8 },
+  { wave = "sine", freq = [96, 128], attack = 0.35, decay = 0.7, gain = 0.5 },
+  { wave = "noise", freq = [1100, 220], q = 0.8, attack = 0.004, decay = 0.18, delay = 0.55, gain = 0.7 },
+  { wave = "sine", freq = [260, 54], attack = 0.004, decay = 0.6, delay = 0.55 },
 ]
-chain = [{ tremolo = 21, depth = 0.4 }, { drive = 1.8 }, { lowpass = 2800 }, { reverb = 0.9, damping = 0.45, mix = 0.4 }]
-spread = { tremolo = 6, lowpass = 700 }
+chain = [{ lowpass = 1200 }, { reverb = 0.9, damping = 0.6, mix = 0.4 }]
+spread = { lowpass = 300 }
 
 # the suit's own air, all there is to hear where nothing else is: a soft fan that breathes a little
 [[sound]]

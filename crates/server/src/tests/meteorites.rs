@@ -405,6 +405,18 @@ fn a_small_meteorite_is_foreseen_through_the_sea() {
     assert_eq!(s.meteors.len(), 1, "{:?}", drain(&l).iter().filter(|m| matches!(m, ToClient::Chat(_))).collect::<Vec<_>>());
 }
 
+#[test]
+fn many_strikes_throw_no_more_blocks_than_the_tick_can_move() {
+    let (mut s, _links) = server_with(1);
+    let (pole, _) = on_land(&s);
+    let up = phys::up(&s.world, pole);
+    let t = engine::impact::Thrown { block: BLOCKS.id("stone"), pos: pole + up * 5.0, v: up * 60.0, w: DVec3::ZERO };
+    for _ in 0..3 {
+        s.throw_ejecta(vec![t.clone(); 100]);
+    }
+    assert_eq!((s.world.rigid.list.len(), s.flying.len()), (160, 160), "bugs/2026-12-25_23-44-35: a tick of 102 ms");
+}
+
 /// ADR 0350: ejecta faster than the solver holds fly by gravity alone until they meet the ground, where the contact
 /// rule makes a body or crater of their own matter, never the meteorite's iron (review: craters bred craters).
 #[test]
