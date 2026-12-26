@@ -46,3 +46,7 @@ uv = [20, 88]
 at = [21.0, 5.0, -1.2]
 size = [8, 4, 2]
 uv = [0, 88]
+
+[[state]]
+name = "working"
+sound = "lathe.cut"

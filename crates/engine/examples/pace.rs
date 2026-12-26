@@ -97,9 +97,9 @@ const PLAN: &[(&str, &[(&str, f64)])] = &[
     ("solar-panel", &[("silicon", 8.0), ("solar panel", 8.0)]),
     ("titanium", &[("mining drill", 1.0), ("titanium ingot", 64.0)]),
     ("superconductors", &[("superconducting tape", 32.0), ("superconducting cable", 8.0)]),
-    ("space-elevator", &[("wire drawer", 7.0), ("induction furnace", 3.0), ("space elevator", 1.0), ("tether spool", 371.0), ("tether deployer", 1.0), ("climber car", 1.0)]),
+    ("space-elevator", &[("wire drawer", 7.0), ("induction furnace", 3.0), ("space elevator", 1.0), ("tether spool", 165.0), ("tether deployer", 1.0), ("climber car", 1.0)]),
     ("pod-pads", &[("pod pad", 1.0)]),
-    ("huge-ship", &[("ship engine", 1.0), ("cockpit", 1.0), ("fuel tank", 90.0), ("ship hull", 150.0), ("ship window", 12.0), ("airlock hatch", 1.0), ("ship life support", 1.0), ("docking clamp", 1.0), ("propellant canister", 360.0)]),
+    ("huge-ship", &[("ship engine", 1.0), ("cockpit", 1.0), ("fuel tank", 90.0), ("ship hull", 393.0), ("ship window", 12.0), ("airlock hatch", 1.0), ("ship life support", 1.0), ("docking clamp", 1.0), ("propellant canister", 360.0)]),
     ("mars-landing", &[("propellant canister", 92.0), ("oxygen tank", 4.0)]),
     ("sabatier-reactor", &[("sabatier reactor", 1.0)]),
     ("methalox", &[("methane tank", 16.0)]),
@@ -112,8 +112,8 @@ const PLAN: &[(&str, &[(&str, f64)])] = &[
     ("callisto-landing", &[("propellant canister", 600.0), ("oxygen tank", 4.0)]),
     ("shocked-iron", &[("iridium", 65.0)]),
     ("isotope-column", &[("isotope column", 1.0), ("deuterium", 864.0)]),
-    ("magnetic-nozzle", &[("magnetic nozzle", 2.0)]),
-    ("fusion-drive", &[("fusion drive core", 8.0)]),
+    ("magnetic-nozzle", &[("magnetic nozzle", 1.0)]),
+    ("fusion-drive", &[("fusion drive core", 4.0)]),
     ("fusion-engine", &[("fusion ship engine", 1.0), ("fusion cell", 27.0)]),
 ];
 /// The world a step lands on: what lies there is to be had from it on.
