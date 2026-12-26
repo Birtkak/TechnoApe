@@ -1060,6 +1060,22 @@ layer = [
 ]
 chain = [{ tremolo = 30, depth = 1.0 }, { tremolo = 1.5, depth = 0.9 }, { lowpass = 6000 }]
 
+# One cricket near by: three soft trills. Every take has its own note and pace.
+[[sound]]
+name = "cricket"
+bus = "world"
+reach = 30
+gain = 0.12
+variants = 8
+pitch = 0.18
+layer = [
+  { wave = "sine", freq = [2250, 2190], attack = 0.05, decay = 0.13, delay = 0.00, gain = 0.6 },
+  { wave = "sine", freq = [2250, 2190], attack = 0.05, decay = 0.13, delay = 0.36, gain = 0.9 },
+  { wave = "sine", freq = [2250, 2190], attack = 0.05, decay = 0.13, delay = 0.74, gain = 1.0 },
+]
+chain = [{ tremolo = 24, depth = 0.95 }, { lowpass = 3400 }, { reverb = 0.3, damping = 0.7, mix = 0.15 }]
+spread = { tremolo = 7 }
+
 # --- snow: a soft crunch, a squeak of packed flakes ---
 [[sound]]
 name = "step.snow"

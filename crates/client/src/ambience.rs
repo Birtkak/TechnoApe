@@ -48,6 +48,11 @@ pub fn crickets(day: f32, temp: f32, rain: f32, life: f32, air: f32, room: f32) 
     0.5 * (1.0 - ramp(day, 0.1, 0.5)) * ramp(temp, 10.0, 18.0) * dry(rain) * life * air * (1.0 - room.clamp(0.0, 1.0))
 }
 
+/// How loud the many crickets far off are at `t` s, of 1: they swell and sink, never twice alike.
+pub fn chorus(t: f64) -> f32 {
+    (0.55 + 0.2 * (t * 0.23).sin() + 0.15 * (t * 0.087 + 1.0).sin()) as f32
+}
+
 /// Owl calls a second (the row `owl`): one or two a minute on a dry night over growing ground, frost or no frost.
 pub fn owls(day: f32, temp: f32, rain: f32, life: f32, air: f32, room: f32) -> f32 {
     0.025 * (1.0 - ramp(day, 0.02, 0.2)) * ramp(temp, -12.0, -4.0) * dry(rain) * life * air * (1.0 - room.clamp(0.0, 1.0))
@@ -343,6 +348,8 @@ pub enum Far {
     Ice,
     Rock,
     Pebbles,
+    /// One cricket near by, over the many far off.
+    Cricket,
     /// In a gas planet's deep layers: a groan of its liquid metal, an arc in it, a gem that knocks on another, its bed that cracks.
     Groan,
     Arc,
@@ -364,7 +371,7 @@ pub struct Ambience {
     /// seconds to the next cave drip
     drip_next: f64,
     /// seconds to the next of each `Far`
-    far_next: [f64; 8],
+    far_next: [f64; 9],
     /// the light at the last look and whether it was growing (`morning`)
     light: f32,
     growing: bool,
@@ -520,6 +527,13 @@ mod tests {
         let grows: Vec<bool> = (0..100).map(|k| a.morning(day(k))).collect();
         assert!(grows[10] && grows[45] && !grows[55] && !grows[95]);
         assert!(!a.morning(day(99)) && !a.morning(day(99)), "a stopped clock keeps what it was");
+    }
+
+    #[test]
+    fn the_crickets_swell_and_sink_and_never_stop() {
+        let all: Vec<f32> = (0..600).map(|t| chorus(t as f64)).collect();
+        let (lo, hi) = all.iter().fold((f32::MAX, 0f32), |(a, b), v| (a.min(*v), b.max(*v)));
+        assert!((0.15..0.3).contains(&lo) && (0.8..1.0).contains(&hi), "{lo} to {hi}");
     }
 
     #[test]

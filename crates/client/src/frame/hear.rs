@@ -360,7 +360,11 @@ impl App {
             self.audio.play("bird", Some(at), 1.0, 1.0, false);
         }
         let crickets = crate::ambience::crickets(day, here.temp, here.rain, life, air, room);
-        self.audio.hold("crickets", crickets);
+        self.audio.hold("crickets", crickets * crate::ambience::chorus(t));
+        // (one near by sings alone now and then, each its own note and pace: bugs/2026-12-26_15-02-03)
+        if let Some(at) = self.ambience.far(Far::Cricket, 1.4 * crickets, dt, p.pos, p.up, p.fwd, (5.0, 20.0), -1.2) {
+            self.audio.play("cricket", Some(at), 1.0, 1.0, false);
+        }
         if !title {
             self.living(dt, p, crate::living::Mood { life, blow: blow as f64, night: 2.0 * crickets });
         }

@@ -84,7 +84,7 @@ What a place sounds of by itself (`crates/client/src/ambience.rs`, played in `fr
 | Where | What is heard | Row |
 |---|---|---|
 | growing ground, morning | birds, three times as many as in the evening's half light | `bird` |
-| growing ground, night | crickets when it is warm; an owl once or twice a minute | `crickets`, `owl` |
+| growing ground, night | crickets when it is warm; an owl once or twice a minute | `crickets`, `cricket`, `owl` |
 | caves | drips and the cave's air; now and then a few pebbles come down | `cave.drip`, `cave`, `cave.stone` |
 | ice, on any world (`Near::ice`) | a creak or a far crack, more as the sun comes and goes | `ice.creak`, `ice.crack` |
 | rock on a world without air | a knock as it warms or cools, most at sunrise and sunset | `rock.settle` |
