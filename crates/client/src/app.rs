@@ -396,6 +396,8 @@ pub(crate) struct App {
     pub(crate) crossed: ([u16; 2], f32),
     /// How far the camera behind the helm has risen over the ship for that way, 0 to 1 (`play::over_ship`).
     pub(crate) risen: f64,
+    /// The view of the space station while the ship docks there (`docking`).
+    pub(crate) docking: crate::docking::Docking,
     /// The seat or bed of a ship in flight this player is in (`ToClient::Berth`), and how dark a sleeper's view is, 0 to 1.
     pub(crate) berth: Option<engine::voyage::Berth>,
     pub(crate) dozed: f32,
@@ -615,6 +617,8 @@ pub(crate) struct App {
     pub(crate) stores: crate::stores::State,
     /// What the player did in this world, as last told, and when it was asked for (`tally`).
     pub(crate) tally: Option<engine::tally::Tally>,
+    /// The world's own rules (`rules`).
+    pub(crate) rules: engine::rules::Rules,
     pub(crate) tally_asked: Option<std::time::Instant>,
     /// The alarms from the factories ([draft], alarms.rs).
     pub(crate) alarms: crate::alarms::State,

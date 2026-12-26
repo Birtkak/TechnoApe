@@ -6297,6 +6297,27 @@ want {want:?}");
         assert!(all.pictures[1].is_some());
     }
 
+    /// A jetpack's streams come out of its two bells, whoever wears it.
+    #[test]
+    fn a_jetpack_blows_out_of_its_bells() {
+        let id = engine::items::ITEMS.named("steam jetpack").unwrap();
+        for look in ["ape chimp brown", "ape gorilla black", "ape orangutan ginger", "ape mandrill blue"] {
+            let l = dress(&shipped(look), [0, 0, 0, 0, id]).unwrap();
+            // (as `Models::draw` stands a figure: on its feet, over its middle, a player high; +z ahead)
+            let [lo, hi] = l.bounds;
+            let k = engine::phys::HEIGHT as f32 / (hi.y - lo.y);
+            let body = l.model.parts.iter().position(|p| p.name == "body").unwrap();
+            let rest = l.model.pose(None, 0.0)[body];
+            let bells: Vec<Vec3> = l.model.parts[body].boxes.iter().filter(|b| b.size == [5, 3, 5])
+                .map(|b| ((rest * b.frame()).transform_point3(Vec3::new(2.5, 0.0, 2.5)) - Vec3::new((lo.x + hi.x) * 0.5, lo.y, (lo.z + hi.z) * 0.5)) * k).collect();
+            assert_eq!(bells.len(), 2, "{look}");
+            for at in crate::frame::nozzles(DVec3::ZERO, DVec3::Z, DVec3::Y) {
+                let off = bells.iter().map(|b| b.distance(at.as_vec3())).fold(f32::MAX, f32::min);
+                assert!(off < 0.12, "{look}: a stream from {at}, its bells at {bells:?}");
+            }
+        }
+    }
+
     /// A hat covers a head alike on both sides, not one cheek pad of the two.
     #[test]
     fn a_hat_covers_both_sides_of_a_head() {

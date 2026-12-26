@@ -27,6 +27,7 @@ mod clip;
 mod console;
 mod devtools;
 mod dials;
+mod docking;
 mod entry;
 mod boot;
 mod deep;
@@ -129,6 +130,7 @@ mod ui_fit;
 mod places;
 mod voyage;
 mod lay;
+mod rules;
 mod worlds;
 mod ways;
 mod weather;
@@ -1286,6 +1288,7 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, mut window: O
         voyage: None,
         crossed: ([0; 2], 0.0),
         risen: 0.0,
+        docking: Default::default(),
         berth: None,
         dozed: 0.0,
         helm: None,
@@ -1522,6 +1525,7 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, mut window: O
         factory: Default::default(),
         stores: Default::default(),
         tally: None,
+        rules: Default::default(),
         tally_asked: None,
         alarms: Default::default(),
         pickups: Default::default(),
