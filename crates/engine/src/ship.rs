@@ -356,6 +356,8 @@ pub struct Trip {
 #[serde(deny_unknown_fields)]
 pub struct Far {
     pub minutes: std::collections::BTreeMap<String, f64>,
+    /// The least blocks a ship is made of to set out there.
+    pub blocks: usize,
     pub item: String,
     pub kg: f64,
     pub leaves: String,

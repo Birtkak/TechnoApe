@@ -15,8 +15,9 @@ moons = 5
 station = 2
 # Where only a ship too big to land goes on these engines (the developer, 2026-12-24: huge ships reach Jupiter without fusion, small ones do not), and
 # what it burns on the way out of its chests: one `item` for each `kg` it weighs empty, each way, leaving `leaves`. Kerosene would freeze out there;
-# methane, made on Mars, does not. (A guess of ours: Ceres, on the way.)
-far = { minutes = { Ceres = 30, Jupiter = 40 }, item = "methane tank", kg = 25000, leaves = "empty tank" }
+# methane, made on Mars, does not. (A guess of ours: Ceres, on the way.) `blocks`: the least it is
+# made of to set out there; coming home it may have lost some (the developer, 2026-12-25: one small engine under a hundred tanks was enough).
+far = { blocks = 500, minutes = { Ceres = 30, Jupiter = 40 }, item = "methane tank", kg = 25000, leaves = "empty tank" }
 
 [[trip]]
 engine = "fusion"
