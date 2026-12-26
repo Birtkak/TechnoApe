@@ -157,26 +157,26 @@ fn placed_as(m: u16) -> String {
     BLOCKS.get(edit::turned_of(m)).and_then(|d| BLOCKS.get(d.alike.unwrap_or(d.id))).map_or("?".to_string(), |d| d.name.clone())
 }
 
-/// The look-at panel's lines for pole line `(a, b)` ([draft]): what the server read of its span (`ToServer::LookSpan`), its
-/// voltage and its metres.
+/// The look-at panel's lines for pole line `(a, b)` ([draft]): what the server read of its span (`ToServer::LookSpan`) and its
+/// metres.
 fn line_looked(w: &World, (a, b): (Block, Block)) -> Looked {
     let m = w.block_centre(a).distance(w.block_centre(b));
     let read = w.told_cable.filter(|c| c.0 == a).map_or(String::new(), |t| format!("Flow {:.0}/{:.0} W, Loss {:.0} W, ", t.1, t.2, t.3));
-    let note = format!("{read}{:.0} kV, {m:.0} m", engine::power::HIGH_VOLTS / 1000.0);
+    let note = format!("{read}{m:.0} m");
     Looked { what: edit::Look::Block(a), name: "Power line".into(), note, item: None, model: None }
 }
 
 /// Look-at lines for target `look` (`live`: the weather's air at the eye): a block's name, temperature, hardness, the
 /// tool it wants; a fluid's name (sea water by its salt), temperature and depth.
 pub(crate) fn looked(w: &World, look: edit::Look, live: Option<f64>) -> Looked {
-    // Snow, ice or rock in eighths on the aimed block or fluid cell (ADR 0189): named first, with depth in eighths.
+    // Snow, ice or rock in eighths on the aimed block or fluid cell (ADR 0189): named first; how deep it lies one sees.
     let (b, on) = match look {
         edit::Look::Block(b) => (b, 1),
         edit::Look::Fluid(b, _) => (b, 0),
     };
     if let Some(s) = w.snow.seen.get(&World::col(b)).filter(|s| s.z == b.pos.z + on) {
         let name = BLOCKS.get(s.block).map_or("?".to_string(), |d| capital(&d.name));
-        return Looked { what: look, name, note: format!("Depth {}/8", s.eighths), item: None, model: None };
+        return Looked { what: look, name, note: String::new(), item: None, model: None };
     }
     match look {
         edit::Look::Block(b) => {
@@ -186,6 +186,11 @@ pub(crate) fn looked(w: &World, look: edit::Look, live: Option<f64>) -> Looked {
             let b = if generator { b } else { engine::multiblocks::of(w, b).unwrap_or(b) };
             let m = w.block(b);
             let Some(_) = BLOCKS.get(m) else { return Looked { what: look, name: "?".into(), note: String::new(), item: None, model: None } };
+            let wants = still_wants(w, b);
+            let told_needs = w.told_needs.filter(|n| n.0 == look_cell(look) && wants.is_empty());
+            // (a boiler without an intake: no pipe brings it water)
+            let dry = engine::boiler::formed(m) && boiler_water(w, b).is_none();
+            let told_needs = told_needs.filter(|n| !(dry && n.1 == engine::factory::Why::NoWater));
             // (a shaft's engine or machine: its power, and that a shaft carries it, not a wire, ADR 0398)
             let power = match engine::shaft::SHAFTS.of(m).map(|p| p.kind) {
                 // (its torque falls evenly to nothing at `speed`, so it gives most at half of it)
@@ -214,24 +219,24 @@ pub(crate) fn looked(w: &World, look: edit::Look, live: Option<f64>) -> Looked {
             };
             // (a boiler with steam up: its pressure, and whether it can burst, ADR 0402)
             let hot = w.told_heat.get(&b).map_or(0.0, |h| *h as f32);
-            let steam = if engine::boiler::formed(m) || !power.is_empty() && hot >= 100.0 { format!("Steam {:.0} bar, ", if hot >= 100.0 { engine::boiler::bar(hot) } else { 0.0 }) } else { String::new() };
-            let risk = if engine::boiler::formed(m) && !engine::boiler::safe(w, b) { format!("Bursts {:.0} bar, ", engine::boiler::bar(engine::boiler::burst(w, b))) } else { String::new() };
+            let steam = if (engine::boiler::formed(m) || !power.is_empty()) && hot >= 100.0 { format!("Steam {:.0} bar, ", engine::boiler::bar(hot)) } else { String::new() };
+            let risk = if engine::boiler::formed(m) && !engine::boiler::safe(w, b) { format!("Needs a safety valve: bursts at {:.0} bar, ", engine::boiler::bar(engine::boiler::burst(w, b))) } else { String::new() };
             // (a pipe: how full of water it is and its pressure over the air's, ADR 0418)
             let water = if engine::pipes::is_cell(m) {
                 let (fill, bar, steam, temp, _, kind) = w.told_pipes.get(&b).copied().unwrap_or_default();
                 // (its liquid by name, [draft]; its steam, ADR 0425, its burst, ADR 0427, and its water's temperature, ADR 0445)
                 pipe_note(&liquid_name(kind), fill as u32, bar as f32 / 100.0, temp as f64, steam as f32 / 100.0, engine::pipes::burst(m) as f32 / 100.0)
             } else if engine::boiler::formed(m) {
-                // (a steel boiler: its water, and what holds it back, ADR 0430)
-                format!("{}, {}, ", boiler_water(w, b).map_or("Intake none".to_string(), |n| format!("Water {n}%")), boiler_holds(w, b, true))
+                // (a steel boiler: its water, and what holds it back, ADR 0430, unless the server told what it needs)
+                let holds = Some(boiler_holds(w, b, true)).filter(|s| !s.is_empty() && told_needs.is_none()).map_or(String::new(), |s| s + ", ");
+                boiler_water(w, b).map_or("Needs a boiler intake, ".to_string(), |n| format!("Water {n}%, ")) + &holds
             } else {
                 String::new()
             };
-            let wants = still_wants(w, b);
             // one word a value, live readings only (the developer, 2026-12-18): what a block is made of, its tool and its
             // tip are the item's, not the aim's; its heat only when it is hot to the touch
             // (what it needs first, before any number: why it stands still, as the server told it; an unfinished one wants its blocks first)
-            let needs = w.told_needs.filter(|n| n.0 == look_cell(look) && wants.is_empty()).map_or(String::new(), |(_, why, item)| {
+            let needs = told_needs.map_or(String::new(), |(_, why, item)| {
                 let needs = if why == engine::factory::Why::NoSun { engine::power::no_sun(w, b) } else { why.needs((item != 0).then(|| engine::items::ITEMS.name(item))) };
                 needs + ", "
             });
@@ -257,7 +262,7 @@ pub(crate) fn looked(w: &World, look: edit::Look, live: Option<f64>) -> Looked {
                     note += &format!(", {}", r.words(k));
                 }
             }
-            // a crop (ADR 0285): how far it has grown, what air it waits for and its best seasons
+            // a crop (ADR 0285): how far it has grown, what air it waits for, and out of its best seasons which those are
             if let Some((_, stage, c)) = engine::farm::crop_of(m) {
                 let ripe = stage + 1 == c.stages.len();
                 let air = w.block_temp(b, live) as f32;
@@ -266,8 +271,8 @@ pub(crate) fn looked(w: &World, look: edit::Look, live: Option<f64>) -> Looked {
                 let seasons: Vec<&str> = engine::sky::SEASONS.iter().enumerate().filter(|(k, _)| c.seasons >> k & 1 == 1).map(|(_, s)| *s).collect();
                 // (near the equator it has no seasons, so no best ones)
                 let up = w.bodies[b.body as usize].dir(b.face as usize, b.pos.x as f64 + 0.5, b.pos.y as f64 + 0.5);
-                if engine::farm::season(up, w.time, w.sky.year).is_some() {
-                    note += &format!("Best {}, ", seasons.join("/"));
+                if engine::farm::season(up, w.time, w.sky.year).is_some_and(|q| !ripe && c.seasons >> q & 1 == 0) {
+                    note += &format!("Grows best in {}, ", seasons.join(" or "));
                 }
             }
             let note = note.trim_end_matches(", ").to_string();
@@ -278,8 +283,10 @@ pub(crate) fn looked(w: &World, look: edit::Look, live: Option<f64>) -> Looked {
         edit::Look::Fluid(b, k) => {
             let row = engine::fluids::FLUIDS.now().get(k).clone();
             let name = if k == engine::fluids::WATER && w.salt(b) { "Sea water".to_string() } else { capital(&row.name) };
-            let deep = w.fluid_depth(b, k).map_or(String::new(), |d| format!(", Depth {d:.1} m"));
-            Looked { what: look, name, note: format!("Heat {:.0} °C{deep}", w.fluid_temp(b, k, live)), item: None, model: None }
+            let deep = w.fluid_depth(b, k).map(|d| format!("Depth {d:.1} m"));
+            // (as a block's: only hot to the touch or freezing)
+            let heat = Some(w.fluid_temp(b, k, live)).filter(|t| *t >= HOT_TO_TOUCH || *t <= FREEZING).map(|t| format!("Heat {t:.0} °C"));
+            Looked { what: look, name, note: heat.into_iter().chain(deep).collect::<Vec<_>>().join(", "), item: None, model: None }
         }
     }
 }
@@ -366,19 +373,20 @@ pub fn boiler_water(w: &World, b: Block) -> Option<u32> {
 }
 
 /// What holds the steel boiler at `b` back (ADR 0430, `boiler::holds`): fire (out or under 100 C), water, or demand,
-/// the least of them; "At full power" when none does; `short` for the panel.
+/// the least of them; "At full power" when none does; `short` for the panel, which says nothing of that, nor of a fire that is out (the server tells what it needs).
 pub fn boiler_holds(w: &World, b: Block, short: bool) -> String {
     let lit = w.fires.contains(&b);
     let hot = lit && w.told_heat.get(&b).is_some_and(|h| *h as f32 >= 100.0);
     let (water, used) = w.told_boilers.get(&b).copied().unwrap_or((100, 100));
     let says = match (engine::boiler::holds([hot as u8 as f32, water as f32 / 100.0, used as f32 / 100.0]), short) {
-        (None, true) => "Full".to_string(),
+        (None, true) => String::new(),
         (None, false) => "at full power".to_string(),
-        (Some((0, _)), true) => "Limit fire".into(),
+        (Some((0, _)), true) => if lit { "Heating up" } else { "" }.into(),
         (Some((0, _)), false) => (if lit { "the fire is still heating up" } else { "the fire is out" }).into(),
-        (Some((1, _)), true) => format!("Limit water {water}%"),
+        // (`water` is its share of steam left for the shaft: with its intakes full, turbines and pipes took the rest)
+        (Some((1, _)), true) => if boiler_water(w, b).is_none_or(|n| n < 50) { "Needs more water" } else { "" }.into(),
         (Some((1, _)), false) => format!("too little water: {water} % power"),
-        (Some(_), true) => format!("Limit demand {used}%"),
+        (Some(_), true) => format!("{used}% of its power used"),
         (Some(_), false) => format!("only {used} % of its power is used"),
     };
     if short { says } else { capital(&says) }
@@ -642,7 +650,7 @@ impl App {
                 None if pile.is_some() && !self.spectator => pile.map(|(b, st)| Looked {
                     what: edit::Look::Block(b),
                     name: engine::items::ITEMS.name(st.item).to_string(),
-                    note: format!("{} lying, walk over to pick up", st.n),
+                    note: format!("{}, walk over to pick up", st.n),
                     item: Some(st.item),
                     model: None,
                 }),
@@ -4493,7 +4501,7 @@ impl App {
             });
             // (a machine that stands still: where to read how it works)
             let stuck = matches!(l.what, edit::Look::Block(hit) if self.world.told_needs.is_some_and(|n| n.0 == hit));
-            let note = self.guide_key_name().filter(|_| stuck).map_or(l.note.clone(), |k| format!("{}, Hold {k}: how it works", l.note));
+            let note = self.guide_key_name().filter(|_| stuck).map_or(l.note.clone(), |k| format!("{}, Hold {k}: help", l.note));
             match l.what {
                 edit::Look::Block(hit) => {
                     let m = l.item.and_then(|i| engine::items::ITEMS.get(i)).map_or_else(|| edit::turned_of(self.world.block(hit)), |d| d.look);
@@ -5191,7 +5199,7 @@ mod looked_tests {
         let b = w.bodies[0].clone();
         let top = w.block_at(b.centre + DVec3::Z * (b.height(DVec3::Z) - 0.5));
         let at = Block { pos: top.pos + IVec3::Z * 3, ..top };
-        for (m, says) in [("portable boiler", "Shaft +375 W, "), ("portable boiler 1", "Shaft +375 W, "), ("steel boiler", "Shaft +3000 W, Steam 0 bar, Bursts 20 bar, Intake none, Limit fire, "), ("crusher", "Shaft -150 W, Wire -180 W, "), ("sawmill", "Shaft -150 W, Wire -180 W, "), ("trip hammer", "Shaft -150 W, Wire -180 W, "), ("wire drawer", "Shaft -150 W, Wire -180 W, "), ("bellows", "Shaft -150 W, "), ("dynamo", "Shaft -240 W, Wire +200 W, "), ("boiler generator", "Shaft -2970 W, Wire +2500 W, "), ("vacuum pump", "Wire -100 W, "), ("electric lamp dim", "Wire -60 W, "), ("electric lamp lit", "Wire -60 W, "), ("copper cable", "Cable 3600 W, "), ("boiler turbine", "Wire +15000 W, "), ("electric motor", "Shaft +900 W, Wire -1000 W, "), ("wooden shaft", ""), ("gearbox", "")] {
+        for (m, says) in [("portable boiler", "Shaft +375 W, "), ("portable boiler 1", "Shaft +375 W, "), ("steel boiler", "Shaft +3000 W, Needs a safety valve: bursts at 20 bar, Needs a boiler intake, "), ("crusher", "Shaft -150 W, Wire -180 W, "), ("sawmill", "Shaft -150 W, Wire -180 W, "), ("trip hammer", "Shaft -150 W, Wire -180 W, "), ("wire drawer", "Shaft -150 W, Wire -180 W, "), ("bellows", "Shaft -150 W, "), ("dynamo", "Shaft -240 W, Wire +200 W, "), ("boiler generator", "Shaft -2970 W, Wire +2500 W, "), ("vacuum pump", "Wire -100 W, "), ("electric lamp dim", "Wire -60 W, "), ("electric lamp lit", "Wire -60 W, "), ("copper cable", "Cable 3600 W, "), ("boiler turbine", "Wire +15000 W, "), ("electric motor", "Shaft +900 W, Wire -1000 W, "), ("wooden shaft", ""), ("gearbox", "")] {
             w.set_block(at, BLOCKS.id(m));
             let note = looked(&w, edit::Look::Block(at), Some(21.5)).note;
             assert_eq!(note, says.trim_end_matches(", "), "{m}");
@@ -5254,31 +5262,37 @@ mod looked_tests {
             w.set_block(c, m);
         }
         let says = |w: &World| (boiler_holds(w, b, false), boiler_holds(w, b, true));
-        assert_eq!(says(&w), ("The fire is out".to_string(), "Limit fire".to_string()));
+        assert_eq!(says(&w), ("The fire is out".to_string(), String::new()));
         (w.fires.insert(b), w.told_heat.insert(b, 75));
-        assert_eq!(says(&w).0, "The fire is still heating up");
+        assert_eq!(says(&w), ("The fire is still heating up".to_string(), "Heating up".to_string()));
         w.told_boilers.insert(b, (0, 0));
         assert_eq!(says(&w).0, "The fire is still heating up", "the fire first on a tie");
         w.told_heat.insert(b, 175);
         w.told_boilers.insert(b, (40, 70));
-        assert_eq!(says(&w), ("Too little water: 40 % power".to_string(), "Limit water 40%".to_string()));
+        assert_eq!(says(&w), ("Too little water: 40 % power".to_string(), "Needs more water".to_string()));
         w.told_boilers.insert(b, (100, 20));
-        assert_eq!(says(&w), ("Only 20 % of its power is used".to_string(), "Limit demand 20%".to_string()));
+        assert_eq!(says(&w), ("Only 20 % of its power is used".to_string(), "20% of its power used".to_string()));
         w.told_boilers.insert(b, (50, 50));
         assert!(says(&w).0.contains("little water"), "water before demand on a tie");
         w.told_boilers.remove(&b);
-        assert_eq!(says(&w), ("At full power".to_string(), "Full".to_string()));
+        assert_eq!(says(&w), ("At full power".to_string(), String::new()));
         let inlets = engine::boiler::inlets(&w, b);
         (w.told_pipes.insert(inlets[0], (80, 0, 0, 20, [0; 3], 0)), w.told_pipes.insert(inlets[1], (40, 0, 0, 20, [0; 3], 0)));
         assert_eq!(boiler_water(&w, b), Some(60));
+        w.told_boilers.insert(b, (40, 70));
+        assert_eq!(says(&w).1, "", "water enough: a turbine takes the steam");
+        w.told_boilers.remove(&b);
         let note = looked(&w, edit::Look::Block(inlets[0]), Some(21.5)).note;
-        assert!(note.contains("Water 60%, Full"), "{note}");
+        assert!(note.ends_with("Water 60%"), "{note}");
         // (a generator tells its own power, not the boiler's, ADR 0434)
         let note = looked(&w, edit::Look::Block(Block { pos: b.pos + IVec3::new(1, 1, 0), ..b }), Some(21.5)).note;
         assert!(note.starts_with("Shaft -2970 W, Wire +2500 W"), "{note}");
         w.set_block(inlets[0], BLOCKS.id("boiler wall"));
         w.set_block(inlets[1], BLOCKS.id("boiler wall"));
         assert_eq!(boiler_water(&w, b), None, "no intake");
+        w.told_needs = Some((b, engine::factory::Why::NoWater, 0));
+        let note = looked(&w, edit::Look::Block(b), Some(21.5)).note;
+        assert!(note.contains("Needs a boiler intake") && !note.contains("Needs water"), "{note}");
     }
 
     /// ADR 0455: the panel tells what an interface's machine still wants and what stands in its way; nothing of another block.
@@ -5342,7 +5356,7 @@ mod looked_tests {
         assert_eq!(say(0, 0.0, 20.0, 0.02), "Empty, ");
     }
 
-    /// A crop (ADR 0285) tells how far it has grown and its best seasons; its air only when that holds it back.
+    /// A crop (ADR 0285) tells how far it has grown, and out of them its best seasons; its air only when that holds it back.
     #[test]
     fn the_panel_tells_a_crops_stage_and_seasons() {
         let mut w = World::new(256, 32, 1);
@@ -5351,10 +5365,12 @@ mod looked_tests {
         let at = Block { pos: top.pos + IVec3::Z * 3, ..top };
         w.set_block(at, BLOCKS.id("young potato"));
         let l = looked(&w, edit::Look::Block(at), Some(21.5));
-        assert_eq!(l.note, "Stage 2/4, Best spring/autumn");
+        assert_eq!(l.note, "Stage 2/4", "in one of its best seasons");
+        w.time += w.sky.year / 4.0;
+        assert_eq!(looked(&w, edit::Look::Block(at), Some(21.5)).note, "Stage 2/4, Grows best in spring or autumn");
         w.set_block(at, BLOCKS.id("ripe carrot"));
         let l = looked(&w, edit::Look::Block(at), Some(21.5));
-        assert_eq!(l.note, "Ripe, Best spring/summer");
+        assert_eq!(l.note, "Ripe");
         // near the equator, where the compass says "no seasons", none is named
         let top = w.block_at(b.centre + DVec3::X * (b.height(DVec3::X) - 0.5));
         let at = Block { pos: top.pos + IVec3::Z * 3, ..top };
@@ -5362,7 +5378,7 @@ mod looked_tests {
         assert_eq!(looked(&w, edit::Look::Block(at), Some(21.5)).note, "Stage 2/4");
     }
 
-    /// Snow in eighths (ADR 0189) on the block aimed at is named first, with its depth and what it lies on.
+    /// Snow in eighths (ADR 0189) on the block aimed at is named first, not what it lies on.
     #[test]
     fn the_panel_names_snow_in_eighths_and_what_it_lies_on() {
         let mut w = World::new(256, 32, 1);
@@ -5373,7 +5389,7 @@ mod looked_tests {
         let snow = engine::snow::Seen { z: at.pos.z + 1, top: 0.375, eighths: 3, block: BLOCKS.id("snow") };
         w.snow.apply(&[(World::col(at), Some(snow))]);
         let l = looked(&w, edit::Look::Block(at), Some(-3.0));
-        assert_eq!((l.name.as_str(), l.note.as_str()), ("Snow", "Depth 3/8"));
+        assert_eq!((l.name.as_str(), l.note.as_str()), ("Snow", ""));
     }
 
     /// bugs/2026-12-09_19-17-37: the outline of a BlockCutter's slab was its whole cell. A piece's outline is its
