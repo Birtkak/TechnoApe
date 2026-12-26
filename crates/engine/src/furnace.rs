@@ -731,6 +731,19 @@ mod tests {
         pot.slots[CRUCIBLE] = Some(Stack::new(id("crucible"), 1));
         assert_eq!(of(&pot, "campfire", "malachite rubble"), None);
         assert_eq!(of(&empty, "trip hammer", "stick"), Some(Stuck::Alien(id("stick"))));
+        // the server's own rule (`fits`), for every fire and machine and every thing: refused with a reason, or let in
+        for d in RECIPES.furnaces.iter().filter(|d| !d.assembles) {
+            for f in [&empty, &pot] {
+                for i in ITEMS.all() {
+                    let s = Stack::new(i, 1);
+                    let mut new = f.slots.clone();
+                    new[IN] = Some(s);
+                    if f.slots[CRUCIBLE].is_none() || d.crucible.is_some() {
+                        assert_eq!(f.refuses(d, &RECIPES, s).is_none(), fits(&new, &f.slots, &RECIPES, d, &None), "{} in {}", ITEMS.name(i), d.block);
+                    }
+                }
+            }
+        }
     }
 
     /// ADR 0414: a fuel is an energy, and a fire burns it at its own power: a twig lasts its joules over the fire's watts, so
