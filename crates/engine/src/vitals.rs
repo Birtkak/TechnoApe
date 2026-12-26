@@ -1317,15 +1317,37 @@ mod tests {
         let (dusk, _) = last(-20.0);
         assert!((night - 1200.0).abs() <= 1.0, "a Luna night hour: {night} s");
         assert!(dusk > 4.0 * night, "milder cold, longer: {dusk} s");
-        assert_eq!(suit_power_draw(&s, 30.0), 0.0);
-        // it heats, it does not cool: over its warm the heat comes through, charged or not
-        assert_eq!(suit_step(&s, 0, false, Some(60.0), 1.0, 1.0).2, Some(60.0), "no free shield from the heat");
+        assert_eq!(suit_power_draw(&s, 25.0), 0.0);
         assert_eq!(suit_step(&s, p, false, Some(-180.0), 1.0, 1.0).2, Some(-180.0), "flat: the cold bites");
         // a charging bench: back to full, and no more
         let id = crate::items::ITEMS.named("space suit").unwrap();
         let mut worn = crate::items::Stack { item: id, n: 1, payload: p };
         assert!((crate::items::charge(&mut worn, 1e9) - s.battery_j).abs() < 1.0);
         assert_eq!(crate::items::charge(&mut worn, 1.0), 0.0);
+    }
+
+    /// Every suit takes Luna's noon (112 C felt) for as long as the space suit takes her night, some 20 minutes, and flat the heat comes
+    /// through; on Mercury's (346 C) the mirror suit outlasts all of them that have no helium to burn.
+    #[test]
+    fn every_suit_stands_lunas_noon() {
+        let lasts = |s: &crate::items::Suit, felt: f64| {
+            let (mut p, mut t) = (0, 0.0);
+            while crate::items::suit_left(s, p).1 > 0.0 && t < 1e5 {
+                let (q, _, f) = suit_step(s, p, false, Some(felt), 1.0, 1.0);
+                assert_eq!(f, Some(SUIT_COOL));
+                (p, t) = (q, t + 1.0);
+            }
+            assert_eq!(suit_step(s, p, false, Some(felt), 1.0, 1.0).2, Some(felt), "flat: the heat comes through");
+            t / 60.0
+        };
+        let row = |n: &str| crate::items::ITEMS.get(crate::items::ITEMS.named(n).unwrap()).unwrap().suit.unwrap();
+        for n in ["space suit", "storm suit", "belt suit", "lunar armour", "hard suit", "mirror suit"] {
+            assert!(lasts(&row(n), 112.0) >= 19.0, "{n}: {} min", lasts(&row(n), 112.0));
+        }
+        let mirror = lasts(&row("mirror suit"), 346.0);
+        for n in ["space suit", "storm suit", "belt suit"] {
+            assert!(lasts(&row(n), 346.0) < 0.8 * mirror, "{n} on Mercury: {} min, the mirror suit {mirror}", lasts(&row(n), 346.0));
+        }
     }
 
     /// The mirror suit ([draft]) holds the body at `SUIT_COOL` through Mercury's noon for a quarter of an hour, and warm through her
