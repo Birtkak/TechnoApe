@@ -1301,7 +1301,7 @@ with no whole block or glass in the 32 blocks over it. It
 is not harmed and runs on by itself, so nobody loses anything while away. What carries, serves a player or keeps them alive runs on, and no
 alarm is raised for it. The card before the storm says so, the machine's panel says "put a roof over it". Nothing is saved: it follows from the clock.
 
-### Acid rain on Venus burns and stops machines without a roof [draft, 2026-12-26]
+### Acid rain on Venus burns and stops machines without a roof (ADR 0720, 2026-12-26)
 The second of the three bigger dangers, picked for the developer by the coordinator, so theirs to change. Once a day it rains acid all over Venus
 (`data/acidrain.toml`), told 90 s ahead by a card. It takes a point of health in 6 s from who stands out in it, and one after another stops up to three machines
 that make things, only those with no whole block or glass in the 32 blocks over them and within 150 m of the player who placed them (or first used them), there in person: a friend walking by an
