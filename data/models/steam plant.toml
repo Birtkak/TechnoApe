@@ -341,6 +341,31 @@ at = [10.0, 129.5, 56.0]
 size = [12, 5, 12]
 uv = [88, 832]
 
+[[part]]
+name = "glow fire"
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [6.2, 5.2, -2.12]
+size = [12, 1, 1]
+uv = [170, 864]
+
+[[part.boxes]]
+at = [6.2, 7.8, -2.12]
+size = [12, 1, 1]
+uv = [196, 864]
+
+[[part.boxes]]
+at = [6.2, 10.4, -2.12]
+size = [12, 1, 1]
+uv = [222, 864]
+
+[[part.boxes]]
+at = [6.2, 13.0, -2.12]
+size = [12, 1, 1]
+uv = [0, 871]
+
 [[state]]
 name = "working"
 effects = [{ effect = "smoke", point = "left" }, { effect = "smoke", point = "right" }, { effect = "steam", point = "vent" }]
