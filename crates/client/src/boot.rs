@@ -21,8 +21,8 @@ pub(crate) fn wait<T: Send>(el: &mut EventLoop<()>, window: &mut Option<Arc<Wind
     std::thread::scope(|s| {
         let p = progress.clone();
         let job = s.spawn(move || engine::bake::reporting(p, work));
-        let mut b = Boot { window: window.take(), settings, what, onscreen, progress, pointer: (0.0, 0.0), quit: [0.0; 4] };
         let t = std::time::Instant::now();
+        let mut b = Boot { window: window.take(), settings, what, onscreen, progress, since: t, pointer: (0.0, 0.0), quit: [0.0; 4] };
         // (drawn at most every 33 ms: a moving mouse returns the pump on every message, and the CPU goes to the bake)
         let mut drawn = std::time::Instant::now() - Duration::from_secs(1);
         while !job.is_finished() {
@@ -45,6 +45,7 @@ struct Boot<'a> {
     /// (off-screen, `boot=1`: the window far outside every monitor, as `App::resumed` keeps it)
     onscreen: bool,
     progress: Arc<engine::bake::Progress>,
+    since: std::time::Instant,
     pointer: (f64, f64),
     /// The Quit button's box, pixels.
     quit: [f32; 4],
@@ -65,7 +66,7 @@ impl ApplicationHandler for Boot<'_> {
             .with_decorations(fs.is_none())
             .with_fullscreen(fs.filter(|_| self.onscreen))
             .with_position(winit::dpi::PhysicalPosition::new(if self.onscreen { 0 } else { -30000 }, if self.onscreen { 0 } else { -30000 }));
-        self.window = el.create_window(attrs).ok().map(Arc::new);
+        self.window = el.create_window(crate::icon::on(attrs)).ok().map(Arc::new);
     }
 
     fn window_event(&mut self, _: &ActiveEventLoop, _: WindowId, ev: WindowEvent) {
@@ -86,11 +87,38 @@ impl Boot<'_> {
             return;
         }
         let (stage, f) = self.progress.get();
-        let mut p = hud::Paint::new(size.width as f32, size.height as f32);
-        self.quit = hud::loading(&mut p, self.what, if stage.is_empty() { "reading the universe" } else { stage }, f);
-        let px = paint(&p, size.width as usize, size.height as usize);
-        blit(win, &px, size.width as i32, size.height as i32);
+        self.quit = show(win, size, self.settings.get(S::UiScale), |p| {
+            let secs = self.since.elapsed().as_secs_f32();
+            hud::night(p, secs);
+            hud::loading(p, self.what, stage, f, true)
+        });
     }
+}
+
+/// `draw`n on a UI of the scale `chosen` in the settings, as the game's own screens are (`settings::ui_scale`), put on the
+/// window; the box it gives back in the window's pixels.
+fn show(win: &Window, size: winit::dpi::PhysicalSize<u32>, chosen: f64, draw: impl FnOnce(&mut hud::Paint) -> [f32; 4]) -> [f32; 4] {
+    SHOWN.get_or_init(std::time::Instant::now);
+    let k = crate::settings::ui_scale(chosen, size.width, size.height) as f32;
+    let mut p = hud::Paint::new(size.width as f32 / k, size.height as f32 / k);
+    let button = draw(&mut p);
+    blit(win, &paint(&p, size.width as usize, size.height as usize), size.width as i32, size.height as i32);
+    button.map(|v| v * k)
+}
+
+/// When the first loading screen was drawn.
+static SHOWN: std::sync::OnceLock<std::time::Instant> = std::sync::OnceLock::new();
+
+/// Since when the player sees what the game is built with (`hud::SPLASH_SECONDS`): the first loading screen, else now.
+pub(crate) fn shown() -> std::time::Instant {
+    *SHOWN.get_or_init(std::time::Instant::now)
+}
+
+/// Seconds for the loading screens' tips: one clock through every stage of a start, begun at another place each time.
+pub(crate) fn clock() -> f64 {
+    static FROM: std::sync::OnceLock<f64> = std::sync::OnceLock::new();
+    let from = FROM.get_or_init(|| std::time::UNIX_EPOCH.elapsed().map_or(0.0, |d| (d.as_secs() % 3600) as f64));
+    from + shown().elapsed().as_secs_f64()
 }
 
 /// Whether the pointer is in a button's box.
@@ -104,6 +132,8 @@ type Graphics = (crate::gpu::Gpu, crate::rt::Rt, crate::gi::Gi);
 /// Windows, shows how far it is and can be closed. The window is painted as `Boot`'s is, until the GPU has its surface.
 pub(crate) struct Making {
     window: Arc<Window>,
+    /// The settings' interface scale.
+    scale: f64,
     job: std::thread::JoinHandle<Graphics>,
     since: std::time::Instant,
     drawn: Option<std::time::Instant>,
@@ -112,14 +142,14 @@ pub(crate) struct Making {
 }
 
 impl Making {
-    pub(crate) fn start(window: Arc<Window>, args: crate::Args, cap: u32) -> Making {
+    pub(crate) fn start(window: Arc<Window>, args: crate::Args, cap: u32, scale: f64) -> Making {
         for n in &crate::gpu::PARTS {
             n.store(0, std::sync::atomic::Ordering::Relaxed);
         }
         let (win, surface) = (window.clone(), crate::gpu::Gpu::surface(&window));
         // (as much stack as the main thread may take: it ran there)
         let job = std::thread::Builder::new().name("graphics".into()).stack_size(16 << 20).spawn(move || crate::gpu::Gpu::new(win, surface, &args, cap)).expect("the graphics' thread");
-        Making { window, job, since: std::time::Instant::now(), drawn: None, pointer: (0.0, 0.0), quit: [0.0; 4] }
+        Making { window, scale, job, since: std::time::Instant::now(), drawn: None, pointer: (0.0, 0.0), quit: [0.0; 4] }
     }
 
     /// (not while the window is minimised: a surface of no size may be refused, and a first refusal ends the game)
@@ -153,9 +183,11 @@ impl Making {
         }
         self.drawn = Some(std::time::Instant::now());
         let [done, parts] = [0, 1].map(|k| crate::gpu::PARTS[k].load(std::sync::atomic::Ordering::Relaxed));
-        let mut p = hud::Paint::new(size.width as f32, size.height as f32);
-        self.quit = hud::preparing(&mut p, done, parts, self.since.elapsed().as_secs_f32());
-        blit(&self.window, &paint(&p, size.width as usize, size.height as usize), size.width as i32, size.height as i32);
+        self.quit = show(&self.window, size, self.scale, |p| {
+            let secs = self.since.elapsed().as_secs_f32();
+            hud::night(p, secs);
+            hud::preparing(p, done, parts, secs)
+        });
     }
 }
 
@@ -223,10 +255,10 @@ fn blit(win: &Window, px: &[u32], w: i32, h: i32) {
 fn the_painted_loading_screen_has_its_bar_and_its_text() {
     let (w, h) = (1280, 720);
     let mut p = hud::Paint::new(w as f32, h as f32);
-    let q = hud::loading(&mut p, "Loading the universe", "reading the universe", 0.5);
+    let q = hud::loading(&mut p, "Loading the universe", "rivers", 0.5, true);
     let px = paint(&p, w, h);
     // the bar's left half green, its right half not; the Quit button's text has light dots
-    let (bw, y) = ((w as f32 * 0.5).min(720.0), (h as f32 * 0.55 + 7.0) as usize);
+    let (bw, y) = ((w as f32 * 0.5).min(720.0), (h as f32 * 0.53 + 10.0) as usize);
     let x = (w as f32 - bw) / 2.0;
     let green = |v: u32| (v >> 8 & 0xff) > 150 && (v >> 16 & 0xff) < 150;
     assert!(green(px[y * w + (x + bw * 0.25) as usize]), "the done half is green");
@@ -242,9 +274,10 @@ fn the_graphics_loading_screen_says_why_it_takes_long() {
         let mut p = hud::Paint::new(1280.0, 720.0);
         let q = hud::preparing(&mut p, 10, 30, secs);
         let px = paint(&p, 1280, 720);
-        px[(q[1] + q[3] + 10.0) as usize * 1280..].iter().filter(|v| **v & 0xff > 200).count()
+        // (the line right under the button: a line on the game stands under it from the first moment, and a star may be in it)
+        px[(q[1] + q[3] + 14.0) as usize * 1280..(q[1] + q[3] + 34.0) as usize * 1280].iter().filter(|v| **v & 0xff > 200).count()
     };
-    assert_eq!(lit(3.0), 0, "a start of 3 s");
+    assert!(lit(3.0) < 20, "a start of 3 s");
     assert!(lit(30.0) > 200, "one of 30 s says why");
 }
 

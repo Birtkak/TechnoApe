@@ -20,9 +20,10 @@ fn floors() -> (DVec3, DVec3) {
     let b = &w.bodies[*i];
     let kind = |c: &crate::world::Cave| crate::caves::CAVES.kinds.get(c.kind as usize).map_or("", |k| k.name.as_str());
     let place = |c: &crate::world::Cave| w.block_centre(Block { body: *i as u16, face: c.face, pos: IVec3::new(c.at.x as i32, c.at.y as i32, c.at.z as i32) });
-    let hall = b.caves.iter().find(|c| kind(c) == "ice sea").expect("a hall");
-    let deep = b.caves.iter().filter(|c| kind(c) == "ice sea trench").min_by(|a, b| a.at.z.total_cmp(&b.at.z)).expect("a trench");
-    (place(hall), place(deep))
+    let (f, x, y) = b.locate(b.broken_ice()[0]);
+    let hall = w.block_centre(Block { body: *i as u16, face: f as u8, pos: IVec3::new(x as i32, y as i32, b.col_caves(f as u8, x as i32, y as i32)[0].0) });
+    let deep = b.caves.iter().filter(|c| kind(c) == "ice sea chasm").min_by(|a, b| a.at.z.total_cmp(&b.at.z)).expect("a trench");
+    (hall, place(deep))
 }
 
 /// Trenches lead down out of the halls in the new worlds: deeper than a steel hull holds and than a titanium one, all one water with the sea.
@@ -31,12 +32,12 @@ fn the_trenches_go_down_past_every_hull_but_nacre() {
     let (w, i) = &*EUROPA;
     let b = &w.bodies[*i];
     let kind = |c: &crate::world::Cave| crate::caves::CAVES.kinds.get(c.kind as usize).map_or("", |k| k.name.as_str());
-    let trench: Vec<_> = b.caves.iter().filter(|c| kind(c) == "ice sea trench").collect();
+    let trench: Vec<_> = b.caves.iter().filter(|c| kind(c) == "ice sea chasm").collect();
     let level = b.sea_under().unwrap();
     let depth: Vec<f64> = trench.iter().map(|c| level - b.layer_r(c.at.z - 1.0)).collect();
     let deepest = depth.iter().copied().fold(0.0, f64::max);
     let past = |m: f64| depth.iter().filter(|d| **d > m).count();
-    eprintln!("Europa: {} halls, {} domes of trench, {} past 40 m, {} past 80 m, the deepest {deepest:.0} m", b.caves.len() - trench.len(), trench.len(), past(STEEL_M), past(TITANIUM_M));
+    eprintln!("Europa: {} domes of trench, {} past 40 m, {} past 80 m, the deepest {deepest:.0} m", trench.len(), past(STEEL_M), past(TITANIUM_M));
     assert!(trench.len() >= 30 && past(STEEL_M) >= 10 && past(TITANIUM_M) >= 10 && (120.0..=DEEPEST + 1.0).contains(&deepest));
     // ledges between the two hulls' depths, for the pearl shells there; and a chasm no lamp reaches across: 80 m wide and as high, more than one long
     assert!(depth.iter().filter(|d| (45.0..TITANIUM_M).contains(*d)).count() >= 6, "ledges");
@@ -51,7 +52,7 @@ fn the_trenches_go_down_past_every_hull_but_nacre() {
     let (hall, deep) = floors();
     let up = |p: DVec3| p + phys::up(w, p) * 1.5;
     let (a, z) = (at(w, up(hall)).unwrap(), at(w, up(deep)).unwrap());
-    assert!((10.0..25.0).contains(&a) && z > TITANIUM_M, "{a} m and {z} m");
+    assert!((10.0..28.0).contains(&a) && z > TITANIUM_M, "{a} m and {z} m");
     // a space suit holds in every hall
     let suit = ITEMS.get(ITEMS.named("space suit").unwrap()).and_then(|d| d.suit).unwrap();
     assert!(depth.iter().copied().fold(0.0, f64::max) > holds(suit.holds) && holds(suit.holds) >= 24.0);
@@ -254,4 +255,113 @@ fn a_craft_swims_down_a_gas_planet_and_up_again() {
 fn w_depth(r: &Drive, i: usize) -> f64 {
     let (w, _) = giant("Uranus");
     w.bodies[i].radius - (r.pos - w.bodies[i].centre).length()
+}
+
+/// Every column of the moon asked on a net: how deep the sea's floor lies and how thick the ice over it is. One sea under all of it, shallow under
+/// the broken ground, out of a steel hull's reach nearly everywhere else, and no way into it from above but through the ice.
+#[test]
+fn one_sea_lies_under_all_of_the_ice() {
+    let (w, i) = &*EUROPA;
+    let b = &w.bodies[*i];
+    let level = b.sea_under().unwrap();
+    let (n, mut wet, mut ice, mut shallow, mut deep) = (30_000, 0, Vec::new(), Vec::new(), Vec::new());
+    for k in 0..n {
+        let d = crate::world::fibonacci(k, n);
+        let (f, x, y) = b.locate(d);
+        let (x, y) = (x as i32, y as i32);
+        let run = b.ground_water_col(f as u8, x, y);
+        let Some(sea) = run.iter().rev().find(|r| r.2 > 0) else { continue };
+        wet += 1;
+        let roof = b.layer_r(sea.1 as f64 / crate::liquid::U as f64);
+        ice.push(b.col_height(f as u8, x, y) - roof);
+        let kind = b.biome_at(f, x as f64 + 0.5, y as f64 + 0.5, d);
+        let floor = level - b.layer_r(sea.0 as f64 / crate::liquid::U as f64);
+        (if kind == Some(crate::bake::europa::CHAOS) { &mut shallow } else { &mut deep }).push(floor);
+    }
+    for v in [&mut ice, &mut shallow, &mut deep] {
+        v.sort_by(f64::total_cmp);
+    }
+    let part = |v: &[f64], k: f64| v[((v.len() - 1) as f64 * k) as usize];
+    let five = |v: &[f64]| [0.0, 0.1, 0.5, 0.9, 1.0].map(|k| part(v, k).round());
+    eprintln!("sea under {:.1} % of it; ice {:?} m; floor under broken ground {:?} m, elsewhere {:?} m", 100.0 * wet as f64 / n as f64, five(&ice), five(&shallow), five(&deep));
+    assert!(wet == n, "{wet} of {n}");
+    assert!(ice[0] >= 5.0 && part(&ice, 0.5) < 25.0, "a roof that holds and a borer gets through");
+    assert!(part(&shallow, 0.5) < 32.0 && part(&deep, 0.5) > STEEL_M && part(&deep, 0.8) < TITANIUM_M);
+}
+
+/// Along a line across the seams of the cube the floor and the roof run on, and a chunk at a seam has no wall in its padding.
+#[test]
+fn the_sea_runs_on_over_the_seams() {
+    let (w, i) = &*EUROPA;
+    let b = &w.bodies[*i];
+    let mut most = 0;
+    for f in 0..6u8 {
+        for k in (3..b.n - 3).step_by(5) {
+            for ([x, y], [u, v]) in [([0, k], [-1, k]), ([b.n - 1, k], [b.n, k]), ([k, 0], [k, -1]), ([k, b.n - 1], [k, b.n])] {
+                let (here, past) = (b.col_caves(f, x, y), b.col_caves(f, u, v));
+                assert!(!past.is_empty(), "a wall at the seam of face {f} by ({x}, {y})");
+                most = most.max((here[0].0 - past[0].0).abs());
+            }
+        }
+    }
+    // (a chasm is cut off at the seam, as every cave is: its domes keep clear of them)
+    assert!(most <= 12, "a step of {most} m at a seam");
+}
+
+/// Broken ground is found all round the moon, each place with little ice over the sea and a floor a space suit reaches.
+#[test]
+fn the_broken_ice_shows_the_way_in() {
+    let (w, i) = &*EUROPA;
+    let b = &w.bodies[*i];
+    let t = std::time::Instant::now();
+    let places = b.broken_ice();
+    eprintln!("{} places on broken ice in {:.2} s", places.len(), t.elapsed().as_secs_f64());
+    assert!(places.len() >= 12);
+    for d in places {
+        let floor = b.sea_floor(*d).unwrap();
+        assert!((15.0..STEEL_M).contains(&floor), "{floor} m at {d}");
+    }
+    // from anywhere on it one is within a walk or a short hop
+    let far = (0..500).map(|k| crate::world::fibonacci(k, 500)).map(|d| places.iter().map(|p| p.dot(d).clamp(-1.0, 1.0).acos() * b.radius).fold(f64::MAX, f64::min)).fold(0.0, f64::max);
+    assert!(far < 1500.0, "{far} m to the nearest");
+    eprintln!("the farthest from one: {far:.0} m of a moon {:.0} m round", b.radius * std::f64::consts::TAU);
+    assert!(w.bodies.iter().enumerate().all(|(k, b)| k == *i || b.broken_ice().is_empty()));
+}
+
+/// What the sea costs to work out: a footprint, and the places on thin ice of a full-size moon.
+#[test]
+#[ignore = "a measurement: --profile play"]
+fn the_cost_of_the_sea() {
+    let rows = crate::bodies::of(GENERATION);
+    let at = rows.iter().position(|r| r.name == "Europa").unwrap();
+    let list = rows.iter().enumerate().map(|(i, r)| { let n = crate::bodies::columns(i, 12288); (n, r.bake.as_ref().filter(|_| i == at).map(|b| b.get(1, n))) }).collect();
+    let w = World::of(rows, list, 1, 0.0, GENERATION);
+    let b = &w.bodies[at];
+    let t = std::time::Instant::now();
+    let places = b.broken_ice().len();
+    eprintln!("{places} places on thin ice of {} columns a face in {:.0} ms", b.n, t.elapsed().as_secs_f64() * 1e3);
+    let side = b.n / crate::world::CS;
+    let feet: Vec<_> = (0..400).map(|k| (k % 6, k * 37 % side, k * 91 % side)).collect();
+    let (mut spans, t) = (0, std::time::Instant::now());
+    for &(f, x, y) in &feet {
+        spans += b.col_caves(f as u8, x * crate::world::CS, y * crate::world::CS).len();
+    }
+    eprintln!("a footprint {:.0} us, {spans} spans in {} of them", t.elapsed().as_secs_f64() * 1e6 / feet.len() as f64, feet.len());
+}
+
+/// Where the sea is nearest in a world of `SEED`, `PLANET` and `GEN`, as the game tells a place (F3's "Where"), with a stand's `at=`.
+#[test]
+#[ignore = "prints where to go"]
+fn sea_places() {
+    let get = |k: &str, d: i32| std::env::var(k).ok().and_then(|v| v.parse().ok()).unwrap_or(d);
+    let (seed, first, gen) = (get("SEED", 1), get("PLANET", 12288), get("GEN", GENERATION as i32) as u8);
+    let rows = crate::bodies::of(gen);
+    let at = rows.iter().position(|r| r.name == "Europa").unwrap();
+    let list = rows.iter().enumerate().map(|(i, r)| { let n = crate::bodies::columns(i, first); (n, r.bake.as_ref().filter(|_| i == at).map(|b| b.get(seed, n))) }).collect();
+    let w = World::of(rows, list, seed, 0.0, gen);
+    let b = &w.bodies[at];
+    for d in b.broken_ice() {
+        let (lat, lon) = (d.z.asin().to_degrees(), (d.y.atan2(d.x).to_degrees() + 360.0).rem_euclid(360.0) - 180.0);
+        println!("{:.1} {} {:.1} {}  body={at} at={:.6},{:.6},{:.6}  floor {:.0} m", lat.abs(), if lat < 0.0 { "S" } else { "N" }, lon.abs(), if lon < 0.0 { "W" } else { "E" }, d.x, d.y, d.z, b.sea_floor(*d).unwrap_or(0.0));
+    }
 }

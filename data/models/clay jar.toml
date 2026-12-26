@@ -1,0 +1,194 @@
+# clay jar (a draft of Claude's, listed in data/drafts.txt; drawn by tools/decor-models.py), painted boxes at 32 px a metre:
+# a round-bellied jar with two ears and a painted band
+colours = []
+
+[[part]]
+name = "body"
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [9.5, 0.0, 13.5]
+size = [13, 3, 5]
+uv = [180, 44]
+
+[[part.boxes]]
+at = [9.5, 0.015, 13.5]
+size = [13, 3, 5]
+turn = [0.0, 45.0, 0.0]
+uv = [216, 44]
+
+[[part.boxes]]
+at = [9.5, 0.03, 13.5]
+size = [13, 3, 5]
+turn = [0.0, 90.0, 0.0]
+uv = [0, 54]
+
+[[part.boxes]]
+at = [9.5, 0.045, 13.5]
+size = [13, 3, 5]
+turn = [0.0, 135.0, 0.0]
+uv = [36, 54]
+
+[[part.boxes]]
+at = [7.0, 2.6, 12.5]
+size = [18, 4, 7]
+uv = [54, 32]
+
+[[part.boxes]]
+at = [7.0, 2.615, 12.5]
+size = [18, 4, 7]
+turn = [0.0, 45.0, 0.0]
+uv = [104, 32]
+
+[[part.boxes]]
+at = [7.0, 2.63, 12.5]
+size = [18, 4, 7]
+turn = [0.0, 90.0, 0.0]
+uv = [154, 32]
+
+[[part.boxes]]
+at = [7.0, 2.645, 12.5]
+size = [18, 4, 7]
+turn = [0.0, 135.0, 0.0]
+uv = [204, 32]
+
+[[part.boxes]]
+at = [5.0, 6.0, 11.5]
+size = [22, 9, 9]
+uv = [0, 0]
+
+[[part.boxes]]
+at = [5.0, 6.015, 11.5]
+size = [22, 9, 9]
+turn = [0.0, 45.0, 0.0]
+uv = [62, 0]
+
+[[part.boxes]]
+at = [5.0, 6.03, 11.5]
+size = [22, 9, 9]
+turn = [0.0, 90.0, 0.0]
+uv = [124, 0]
+
+[[part.boxes]]
+at = [5.0, 6.045, 11.5]
+size = [22, 9, 9]
+turn = [0.0, 135.0, 0.0]
+uv = [186, 0]
+
+[[part.boxes]]
+at = [6.5, 14.6, 12.0]
+size = [19, 4, 8]
+uv = [52, 18]
+
+[[part.boxes]]
+at = [6.5, 14.615, 12.0]
+size = [19, 4, 8]
+turn = [0.0, 45.0, 0.0]
+uv = [106, 18]
+
+[[part.boxes]]
+at = [6.5, 14.63, 12.0]
+size = [19, 4, 8]
+turn = [0.0, 90.0, 0.0]
+uv = [160, 18]
+
+[[part.boxes]]
+at = [6.5, 14.645, 12.0]
+size = [19, 4, 8]
+turn = [0.0, 135.0, 0.0]
+uv = [0, 32]
+
+[[part.boxes]]
+at = [9.0, 18.0, 13.0]
+size = [14, 3, 6]
+uv = [20, 44]
+
+[[part.boxes]]
+at = [9.0, 18.015, 13.0]
+size = [14, 3, 6]
+turn = [0.0, 45.0, 0.0]
+uv = [60, 44]
+
+[[part.boxes]]
+at = [9.0, 18.03, 13.0]
+size = [14, 3, 6]
+turn = [0.0, 90.0, 0.0]
+uv = [100, 44]
+
+[[part.boxes]]
+at = [9.0, 18.045, 13.0]
+size = [14, 3, 6]
+turn = [0.0, 135.0, 0.0]
+uv = [140, 44]
+
+[[part.boxes]]
+at = [11.0, 20.6, 14.0]
+size = [10, 3, 4]
+uv = [72, 54]
+
+[[part.boxes]]
+at = [11.0, 20.615, 14.0]
+size = [10, 3, 4]
+turn = [0.0, 45.0, 0.0]
+uv = [100, 54]
+
+[[part.boxes]]
+at = [11.0, 20.63, 14.0]
+size = [10, 3, 4]
+turn = [0.0, 90.0, 0.0]
+uv = [128, 54]
+
+[[part.boxes]]
+at = [11.0, 20.645, 14.0]
+size = [10, 3, 4]
+turn = [0.0, 135.0, 0.0]
+uv = [156, 54]
+
+[[part.boxes]]
+at = [9.5, 23.4, 13.5]
+size = [13, 2, 5]
+uv = [184, 54]
+
+[[part.boxes]]
+at = [9.5, 23.415, 13.5]
+size = [13, 2, 5]
+turn = [0.0, 45.0, 0.0]
+uv = [220, 54]
+
+[[part.boxes]]
+at = [9.5, 23.43, 13.5]
+size = [13, 2, 5]
+turn = [0.0, 90.0, 0.0]
+uv = [0, 62]
+
+[[part.boxes]]
+at = [9.5, 23.445, 13.5]
+size = [13, 2, 5]
+turn = [0.0, 135.0, 0.0]
+uv = [36, 62]
+
+[[part.boxes]]
+at = [9.513, 24.6, 9.5]
+size = [13, 1, 13]
+uv = [0, 18]
+
+[[part.boxes]]
+at = [5.4, 14.0, 14.5]
+size = [2, 7, 3]
+uv = [0, 44]
+
+[[part.boxes]]
+at = [6.8, 19.6, 14.52]
+size = [4, 2, 3]
+uv = [72, 62]
+
+[[part.boxes]]
+at = [24.6, 14.0, 14.5]
+size = [2, 7, 3]
+uv = [10, 44]
+
+[[part.boxes]]
+at = [21.2, 19.6, 14.52]
+size = [4, 2, 3]
+uv = [86, 62]

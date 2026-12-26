@@ -1,0 +1,94 @@
+# flight chair (a draft of Claude's, listed in data/drafts.txt; drawn by tools/decor-models.py), painted boxes at 32 px a metre:
+# a white shell with blue pads, yellow straps and a stick
+colours = []
+
+[[part]]
+name = "body"
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [8.0, 0.0, 7.0]
+size = [16, 2, 20]
+uv = [92, 0]
+
+[[part.boxes]]
+at = [12.0, 2.0, 11.0]
+size = [8, 9, 10]
+uv = [52, 25]
+
+[[part.boxes]]
+at = [4.0, 10.0, 4.0]
+size = [24, 3, 22]
+uv = [0, 0]
+
+[[part.boxes]]
+at = [6.0, 12.4, 4.6]
+size = [20, 2, 20]
+uv = [164, 0]
+
+[[part.boxes]]
+at = [4.5, 12.0, 24.0]
+size = [23, 18, 3]
+turn = [10, 0, 0]
+uv = [0, 25]
+
+[[part.boxes]]
+at = [7.0, 13.0, 22.4]
+size = [18, 14, 2]
+turn = [10, 0, 0]
+uv = [164, 25]
+
+[[part.boxes]]
+at = [9.0, 28.4, 24.6]
+size = [14, 6, 3]
+turn = [10, 0, 0]
+uv = [0, 46]
+
+[[part.boxes]]
+at = [10.5, 29.0, 23.6]
+size = [11, 5, 2]
+turn = [10, 0, 0]
+uv = [34, 46]
+
+[[part.boxes]]
+at = [2.0, 17.6, 8.0]
+size = [4, 2, 15]
+uv = [88, 25]
+
+[[part.boxes]]
+at = [3.0, 12.0, 18.0]
+size = [2, 6, 4]
+uv = [216, 25]
+
+[[part.boxes]]
+at = [26.0, 17.6, 8.0]
+size = [4, 2, 15]
+uv = [126, 25]
+
+[[part.boxes]]
+at = [27.0, 12.0, 18.0]
+size = [2, 6, 4]
+uv = [228, 25]
+
+[[part.boxes]]
+at = [27.0, 19.4, 9.0]
+size = [2, 4, 2]
+uv = [60, 46]
+
+[[part.boxes]]
+at = [27.013, 23.0, 9.013]
+size = [2, 2, 2]
+uv = [68, 46]
+
+[[part.boxes]]
+at = [10.4, 14.6, 21.4]
+size = [2, 14, 1]
+turn = [10, 0, 0]
+uv = [204, 25]
+
+[[part.boxes]]
+at = [19.6, 14.6, 21.4]
+size = [2, 14, 1]
+turn = [10, 0, 0]
+uv = [210, 25]

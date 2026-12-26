@@ -311,7 +311,8 @@ impl App {
                             let d = |a: &[f32; 3]| DVec3::from_array(a.map(|x| x as f64));
                             let ticks = (*secs as f64 * engine::net::TICK_HZ).round() as usize;
                             let path = engine::impact::flight(&self.world, self.world.block_centre(*at) + d(from), d(v), *size as f64, 1.0 / engine::net::TICK_HZ, ticks);
-                            self.meteors.push((Instant::now(), *at, path, *secs as f64, None, *size as f64));
+                            let rings = crate::strikes::rings(&self.world, *at, &path, *size as f64);
+                            self.meteors.push((Instant::now(), *at, path, *secs as f64, None, *size as f64, rings));
                         }
                         if let engine::events::Event::Impact { at, radius, joules } = e {
                             let far = self.world.block_centre(*at).distance(self.me.pos);
@@ -491,6 +492,7 @@ impl App {
                         self.set_menu(Some(crate::menu::Menu::Inventory));
                     }
                 }
+                Recv::Msg(ToClient::Stores(t)) => self.stores_told(t),
                 Recv::Msg(ToClient::Factory(o)) => self.factory.told = Some(o),
                 Recv::Msg(ToClient::Signs(v)) => {
                     v.iter().for_each(|(b, s)| self.models.set_at_work(*b, *s == Some(engine::factory::Sign::Works)));

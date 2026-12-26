@@ -13,9 +13,12 @@ const PIT: i32 = 32;
 /// What a column has at its top.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Top {
-    /// The first free layer over it: over the water's surface where it is water.
+    /// The first free layer over it: over the liquid's surface where there is one.
     pub z: i32,
+    /// Water, or another cold liquid (Titan's methane).
     pub water: bool,
+    /// A liquid that burns what comes near (Io's lava lakes).
+    pub lava: bool,
 }
 
 /// What a place is to a ship that comes down on it.
@@ -24,8 +27,10 @@ pub enum Spot {
     Even,
     /// Its ground rises and falls by this many layers.
     Uneven(i32),
-    /// Water under some of it: a ship floats there, but stands on nothing.
+    /// Water, or another cold liquid, under some of it: a ship floats there, but stands on nothing.
     Water,
+    /// Lava under some of it.
+    Lava,
 }
 
 /// The top of the column that holds world point `p`, seen from no higher than `p`: under a roof the ship is under too.
@@ -35,10 +40,14 @@ pub fn top(world: &World, p: DVec3) -> Top {
     let from = b.pos.z.min(ground + OVER);
     let at = |z: i32| Block { pos: IVec3::new(b.pos.x, b.pos.y, z), ..b };
     let z = (ground - PIT..from).rev().find(|z| *z < 0 || BLOCKS.solid(world.block(at(*z)))).unwrap_or(ground - PIT - 1) + 1;
-    match world.water_surface(world.block_centre(at(z))) {
-        // (a radius: the layer it lies in is water's still)
-        Some(r) => Top { z: world.bodies[b.body as usize].layer_of(r).ceil() as i32, water: true },
-        None => Top { z, water: false },
+    let p = world.block_centre(at(z));
+    match world.fluid_surface(p) {
+        // (a radius: the layer it lies in is the liquid's still)
+        Some((r, _)) => {
+            let lava = world.lava_at(p);
+            Top { z: world.bodies[b.body as usize].layer_of(r).ceil() as i32, water: !lava, lava }
+        }
+        None => Top { z, water: false, lava: false },
     }
 }
 
@@ -46,6 +55,9 @@ pub fn top(world: &World, p: DVec3) -> Top {
 pub fn spot(tops: impl IntoIterator<Item = Top>) -> Spot {
     let (mut lo, mut hi) = (i32::MAX, i32::MIN);
     for t in tops {
+        if t.lava {
+            return Spot::Lava;
+        }
         if t.water {
             return Spot::Water;
         }
@@ -71,7 +83,7 @@ mod tests {
             }
         }
         let look = |w: &World, up: i32| spot((-3..=3).flat_map(|x| (-3..=3).map(move |y| (x, y))).map(|(x, y)| top(w, w.block_centre(at(x, y, up)))));
-        assert_eq!(top(&w, w.block_centre(at(0, 0, 20))), Top { z: g + 1, water: false });
+        assert_eq!(top(&w, w.block_centre(at(0, 0, 20))), Top { z: g + 1, water: false, lava: false });
         assert_eq!(look(&w, 20), Spot::Even);
         for z in 1..=5 {
             w.set_block(at(1, 1, z), BLOCKS.id("stone"));
@@ -83,5 +95,25 @@ mod tests {
         w.set_block(at(0, 0, 12), BLOCKS.id("stone"));
         assert_eq!(top(&w, w.block_centre(at(0, 0, 9))).z, g + 1, "under the roof");
         assert_eq!(top(&w, w.block_centre(at(0, 0, 20))).z, g + 13);
+    }
+
+    /// What lies in Titan's seas is a liquid a ship floats on, and what fills Io's pits is lava: neither is the even ground of its bed.
+    #[test]
+    fn no_sea_of_methane_or_lava_is_even_ground() {
+        for (name, what) in [("Titan", Spot::Water), ("Io", Spot::Lava)] {
+            let n = 1536;
+            let mut w = World::baked_lazy(n, crate::bodies::moon_columns(n), 5, 1.0, crate::world::GENERATION, true);
+            let i = w.find(name).unwrap();
+            let body = w.loader(i).unwrap()().unwrap();
+            w.put(i, body);
+            let b = w.bodies[i].clone();
+            let over = |d: DVec3| b.centre + d * (b.radius + crate::world::AMP);
+            let wet = (0..20_000).map(|k| {
+                let (z, a) = (1.0 - k as f64 / 10_000.0, k as f64 * 2.399_963);
+                DVec3::new((1.0 - z * z).sqrt() * a.cos(), (1.0 - z * z).sqrt() * a.sin(), z).normalize()
+            }).filter(|d| w.fluid_surface(b.centre + *d * (b.height(*d) + 0.5)).is_some());
+            let all: Vec<Spot> = wet.map(|d| spot([top(&w, over(d))])).collect();
+            assert!(!all.is_empty() && all.iter().all(|s| *s == what), "{name}: {} places, not {what:?}: {:?}", all.len(), all.iter().find(|s| **s != what));
+        }
     }
 }

@@ -1,0 +1,111 @@
+# dish antenna (a draft of Claude's, listed in data/drafts.txt; drawn by tools/decor-models.py), painted boxes at 32 px a metre:
+# a white dish that looks slowly from side to side
+colours = []
+
+[[part]]
+name = "body"
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [9.0, 0.0, 9.0]
+size = [14, 3, 14]
+uv = [0, 30]
+
+[[part.boxes]]
+at = [13.0, 3.0, 15.0]
+size = [6, 9, 2]
+uv = [144, 30]
+
+[[part.boxes]]
+at = [13.0, 3.015, 15.0]
+size = [6, 9, 2]
+turn = [0.0, 45.0, 0.0]
+uv = [160, 30]
+
+[[part.boxes]]
+at = [13.0, 3.03, 15.0]
+size = [6, 9, 2]
+turn = [0.0, 90.0, 0.0]
+uv = [176, 30]
+
+[[part.boxes]]
+at = [13.0, 3.045, 15.0]
+size = [6, 9, 2]
+turn = [0.0, 135.0, 0.0]
+uv = [192, 30]
+
+[[part]]
+name = "dish"
+pivot = [4.0, 3.0, 4.0]
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [12.5, 11.4, 13.0]
+size = [7, 5, 7]
+uv = [116, 30]
+
+[[part.boxes]]
+at = [11.0, 13.0, 14.5]
+size = [10, 10, 1]
+turn = [40, 0, 0]
+uv = [208, 30]
+
+[[part.boxes]]
+at = [8.0, 10.643, 13.734]
+size = [16, 16, 1]
+turn = [40, 0, 0]
+uv = [56, 30]
+
+[[part.boxes]]
+at = [6.0, 9.286, 12.968]
+size = [20, 20, 1]
+turn = [40, 0, 0]
+uv = [166, 0]
+
+[[part.boxes]]
+at = [4.0, 7.928, 12.202]
+size = [24, 24, 1]
+turn = [40, 0, 0]
+uv = [116, 0]
+
+[[part.boxes]]
+at = [2.5, 7.071, 11.436]
+size = [27, 27, 1]
+turn = [40, 0, 0]
+uv = [60, 0]
+
+[[part.boxes]]
+at = [1.5, 6.714, 10.67]
+size = [29, 29, 1]
+turn = [40, 0, 0]
+uv = [0, 0]
+
+[[part.boxes]]
+at = [15.5, 22.0, 3.638]
+size = [1, 1, 12]
+turn = [40, 0, 0]
+uv = [90, 30]
+
+[[part.boxes]]
+at = [14.5, 24.856, 3.541]
+size = [3, 3, 3]
+turn = [40, 0, 0]
+uv = [230, 30]
+
+[[clip]]
+name = "look"
+length = 16.0
+loop = true
+key = [
+  { part = "dish", t = 0.000, turn = [0.0, -50.0, 0.0], ease = "smooth" },
+  { part = "dish", t = 7.000, turn = [0.0, 50.0, 0.0] },
+  { part = "dish", t = 8.000, turn = [0.0, 50.0, 0.0], ease = "smooth" },
+  { part = "dish", t = 15.000, turn = [0.0, -50.0, 0.0] },
+  { part = "dish", t = 16.000, turn = [0.0, -50.0, 0.0] },
+]
+
+[[state]]
+name = "placed"
+clip = "look"

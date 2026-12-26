@@ -2292,11 +2292,12 @@ colour2 = [0.80, 0.62, 0.25]
 pattern = "frame"
 metal = 0.4
 
-# The flywheel: an iron rotor spinning in its case, the energy store.
+# The flywheel: a rotor spinning in its case, the energy store.
 
 [[block]]
 id = 342
 name = "electric flywheel"
+model = "electric flywheel"
 hardness = 4.0
 tool = "pick"
 loose = true
@@ -2465,6 +2466,7 @@ tip = ["A copper pipe wrapped in fibre: it keeps its steam and water hot"]
 [[block]]
 id = 322
 name = "electrolyser"
+model = "electrolyser"
 window = "crucible"
 hardness = 3.0
 tool = "pick"
@@ -6522,6 +6524,7 @@ rim = 2
 [[block]]
 id = 1511
 name = "air filter"
+model = "air filter"
 tip = ["Cleans the air of a sealed room: 64 m3 each", "300 W by wire"]
 hardness = 3.0
 tool = "pick"
@@ -11305,3 +11308,954 @@ sound = "metal"
 colour = [0.32, 0.33, 0.35]
 colour2 = [0.72, 0.47, 0.11]
 pattern = "planks"
+
+# --- Decoration by age (the developer, 2026-12-26: "more decoration depending on tech level"; docs/decisions/items-and-crafting.md). Every age has
+# a look of its own, made of what that age gives. Ids 1800 to 2299, a hundred an age. Drawn by tools/decor-models.py. ---
+
+# The camp (the first fire and the first knife): thatch, clay, hide and loose stones.
+
+[[block]]
+id = 1800
+name = "thatch"
+decor = true
+burns = 30.0
+catches = 0.1
+hardness = 0.6
+tool = "axe"
+loose = true
+sound = "grass"
+colour = [0.62, 0.55, 0.4]
+pattern = "plain"
+
+[[block]]
+id = 1801
+name = "daub wall"
+decor = true
+hardness = 1.2
+tool = "pick"
+loose = true
+sound = "stone"
+colour = [0.65, 0.58, 0.46]
+pattern = "plain"
+
+[[block]]
+id = 1802
+name = "cobblestone"
+decor = true
+hardness = 3.0
+tool = "pick"
+loose = true
+sound = "stone"
+colour = [0.42, 0.46, 0.46]
+pattern = "plain"
+
+[[block]]
+id = 1803
+name = "log seat"
+decor = true
+model = "log seat"
+low = 0.4
+seat = true
+seat_h = 0.41
+turns = [1804]
+see = "cutout"
+burns = 50.0
+catches = 0.08
+hardness = 1.5
+tool = "axe"
+loose = true
+sound = "wood"
+colour = [0.55, 0.4, 0.24]
+pattern = "plain"
+
+[[block]]
+id = 1805
+name = "stone table"
+decor = true
+model = "stone table"
+turns = [1806]
+see = "cutout"
+hardness = 2.0
+tool = "pick"
+loose = true
+sound = "stone"
+colour = [0.42, 0.46, 0.46]
+pattern = "plain"
+
+[[block]]
+id = 1807
+name = "standing torch"
+decor = true
+model = "standing torch"
+solid = false
+flame = true
+see = "cutout"
+light = [0.55, 0.36, 0.16]
+burns = 50.0
+catches = 0.08
+hardness = 0.5
+tool = "axe"
+loose = true
+sound = "wood"
+colour = [0.55, 0.4, 0.24]
+pattern = "plain"
+
+[[block]]
+id = 1808
+name = "clay lamp"
+decor = true
+model = "clay lamp"
+solid = false
+flame = true
+turns = [1809, 1810, 1811]
+see = "cutout"
+light = [0.26, 0.16, 0.07]
+hardness = 0.3
+tool = "pick"
+loose = true
+sound = "stone"
+colour = [0.62, 0.32, 0.15]
+pattern = "plain"
+
+[[block]]
+id = 1812
+name = "clay jar"
+decor = true
+model = "clay jar"
+see = "cutout"
+hardness = 0.8
+tool = "pick"
+loose = true
+sound = "stone"
+colour = [0.62, 0.32, 0.15]
+pattern = "plain"
+
+[[block]]
+id = 1813
+name = "hide rug"
+decor = true
+model = "hide rug"
+solid = false
+turns = [1814]
+see = "cutout"
+burns = 30.0
+catches = 0.1
+hardness = 0.6
+tool = "axe"
+loose = true
+sound = "grass"
+colour = [0.45, 0.31, 0.18]
+pattern = "plain"
+
+[[block]]
+id = 1815
+name = "drying rack"
+decor = true
+model = "drying rack"
+turns = [1816]
+see = "cutout"
+burns = 50.0
+catches = 0.08
+hardness = 1.5
+tool = "axe"
+loose = true
+sound = "wood"
+colour = [0.55, 0.4, 0.24]
+pattern = "plain"
+
+[[block]]
+id = 1817
+name = "hide screen"
+decor = true
+model = "hide screen"
+fence = true
+see = "cutout"
+burns = 30.0
+catches = 0.1
+hardness = 0.6
+tool = "axe"
+loose = true
+sound = "grass"
+colour = [0.45, 0.31, 0.18]
+pattern = "plain"
+
+[[block]]
+id = 1818
+name = "cairn"
+decor = true
+model = "cairn"
+see = "cutout"
+hardness = 2.0
+tool = "pick"
+loose = true
+sound = "stone"
+colour = [0.42, 0.46, 0.46]
+pattern = "plain"
+
+# The steam works: brick, bronze, leather and wheels that turn.
+
+[[block]]
+id = 1900
+name = "red bricks"
+decor = true
+hardness = 3.5
+tool = "pick"
+loose = true
+sound = "stone"
+colour = [0.6, 0.28, 0.14]
+pattern = "plain"
+
+[[block]]
+id = 1901
+name = "checkered floor"
+decor = true
+hardness = 3.5
+tool = "pick"
+loose = true
+sound = "stone"
+colour = [0.6, 0.6, 0.6]
+pattern = "plain"
+
+[[block]]
+id = 1902
+name = "bronze wall"
+decor = true
+hardness = 3.0
+tool = "pick"
+loose = true
+sound = "metal"
+metal = 0.4
+colour = [0.72, 0.46, 0.16]
+pattern = "plain"
+
+[[block]]
+id = 1903
+name = "bronze railing"
+decor = true
+model = "bronze railing"
+fence = true
+see = "cutout"
+hardness = 1.5
+tool = "pick"
+loose = true
+sound = "metal"
+metal = 0.4
+colour = [0.72, 0.46, 0.16]
+pattern = "plain"
+
+[[block]]
+id = 1904
+name = "iron window"
+decor = true
+model = "iron window"
+turns = [1905]
+see = "cutout"
+hardness = 2.0
+tool = "pick"
+loose = true
+sound = "metal"
+colour = [0.42, 0.42, 0.44]
+pattern = "plain"
+
+[[block]]
+id = 1906
+name = "gas lamp"
+decor = true
+model = "gas lamp"
+solid = false
+turns = [1907, 1908, 1909]
+see = "cutout"
+light = [0.55, 0.42, 0.24]
+hardness = 0.6
+tool = "pick"
+loose = true
+sound = "metal"
+colour = [0.72, 0.46, 0.16]
+pattern = "plain"
+
+[[block]]
+id = 1910
+name = "turning gears"
+decor = true
+model = "turning gears"
+solid = false
+turns = [1911, 1912, 1913]
+see = "cutout"
+hardness = 1.0
+tool = "pick"
+loose = true
+sound = "metal"
+colour = [0.72, 0.46, 0.16]
+pattern = "plain"
+
+[[block]]
+id = 1914
+name = "puffing pipes"
+decor = true
+model = "puffing pipes"
+solid = false
+turns = [1915, 1916, 1917]
+see = "cutout"
+hardness = 1.0
+tool = "pick"
+loose = true
+sound = "metal"
+colour = [0.72, 0.43, 0.24]
+pattern = "plain"
+
+[[block]]
+id = 1918
+name = "bronze stool"
+decor = true
+model = "bronze stool"
+low = 0.45
+seat = true
+see = "cutout"
+hardness = 2.0
+tool = "pick"
+loose = true
+sound = "metal"
+colour = [0.72, 0.46, 0.16]
+pattern = "plain"
+
+[[block]]
+id = 1919
+name = "riveted table"
+decor = true
+model = "riveted table"
+see = "cutout"
+hardness = 2.0
+tool = "pick"
+loose = true
+sound = "metal"
+colour = [0.42, 0.42, 0.44]
+pattern = "plain"
+
+[[block]]
+id = 1920
+name = "globe"
+decor = true
+model = "globe"
+turns = [1921, 1922, 1923]
+see = "cutout"
+hardness = 1.0
+tool = "pick"
+loose = true
+sound = "metal"
+colour = [0.72, 0.46, 0.16]
+pattern = "plain"
+
+[[block]]
+id = 1924
+name = "small beam engine"
+decor = true
+model = "small beam engine"
+turns = [1925, 1926, 1927]
+see = "cutout"
+hardness = 2.0
+tool = "pick"
+loose = true
+sound = "metal"
+colour = [0.72, 0.46, 0.16]
+pattern = "plain"
+
+# The electric works: concrete, painted steel, wire and light in colours. Their lamps ask for no wire: they are there for their look.
+
+[[block]]
+id = 2000
+name = "concrete"
+decor = true
+hardness = 5.0
+tool = "pick"
+loose = true
+sound = "stone"
+colour = [0.52, 0.51, 0.49]
+pattern = "plain"
+
+[[block]]
+id = 2001
+name = "tread plate"
+decor = true
+hardness = 3.0
+tool = "pick"
+loose = true
+sound = "metal"
+metal = 0.4
+colour = [0.36, 0.42, 0.44]
+pattern = "plain"
+
+[[block]]
+id = 2002
+name = "white tiles"
+decor = true
+hardness = 2.5
+tool = "pick"
+loose = true
+sound = "stone"
+colour = [0.87, 0.87, 0.86]
+pattern = "plain"
+
+[[block]]
+id = 2003
+name = "red neon tube"
+decor = true
+model = "red neon tube"
+solid = false
+turns = [2004, 2005, 2006]
+see = "cutout"
+light = [0.55, 0.08, 0.06]
+hardness = 0.6
+tool = "pick"
+loose = true
+sound = "glass"
+colour = [0.75, 0.12, 0.1]
+pattern = "plain"
+
+[[block]]
+id = 2007
+name = "blue neon tube"
+decor = true
+model = "blue neon tube"
+solid = false
+turns = [2008, 2009, 2010]
+see = "cutout"
+light = [0.1, 0.3, 0.6]
+hardness = 0.6
+tool = "pick"
+loose = true
+sound = "glass"
+colour = [0.2, 0.5, 0.85]
+pattern = "plain"
+
+[[block]]
+id = 2011
+name = "green neon tube"
+decor = true
+model = "green neon tube"
+solid = false
+turns = [2012, 2013, 2014]
+see = "cutout"
+light = [0.08, 0.5, 0.32]
+hardness = 0.6
+tool = "pick"
+loose = true
+sound = "glass"
+colour = [0.2, 0.75, 0.6]
+pattern = "plain"
+
+[[block]]
+id = 2015
+name = "shade lamp"
+decor = true
+model = "shade lamp"
+solid = false
+hung = true
+see = "cutout"
+light = [0.62, 0.5, 0.34]
+hardness = 0.6
+tool = "pick"
+loose = true
+sound = "metal"
+colour = [0.2, 0.42, 0.24]
+pattern = "plain"
+
+[[block]]
+id = 2016
+name = "warning light"
+decor = true
+model = "warning light"
+solid = false
+see = "cutout"
+light = [0.5, 0.2, 0.03]
+hardness = 0.6
+tool = "pick"
+loose = true
+sound = "metal"
+colour = [0.8, 0.4, 0.1]
+pattern = "plain"
+
+[[block]]
+id = 2017
+name = "tesla coil"
+decor = true
+model = "tesla coil"
+see = "cutout"
+light = [0.12, 0.14, 0.3]
+hardness = 2.0
+tool = "pick"
+loose = true
+sound = "metal"
+colour = [0.72, 0.43, 0.24]
+pattern = "plain"
+
+[[block]]
+id = 2018
+name = "desk fan"
+decor = true
+model = "desk fan"
+turns = [2019, 2020, 2021]
+see = "cutout"
+hardness = 0.8
+tool = "pick"
+loose = true
+sound = "metal"
+colour = [0.15, 0.35, 0.6]
+pattern = "plain"
+
+[[block]]
+id = 2022
+name = "radio"
+decor = true
+model = "radio"
+turns = [2023, 2024, 2025]
+see = "cutout"
+light = [0.12, 0.08, 0.03]
+hardness = 0.8
+tool = "pick"
+loose = true
+sound = "wood"
+colour = [0.4, 0.25, 0.12]
+pattern = "plain"
+
+[[block]]
+id = 2026
+name = "swivel chair"
+decor = true
+model = "swivel chair"
+seat = true
+turns = [2027, 2028, 2029]
+see = "cutout"
+hardness = 1.5
+tool = "pick"
+loose = true
+sound = "metal"
+colour = [0.6, 0.14, 0.08]
+pattern = "plain"
+
+[[block]]
+id = 2030
+name = "steel desk"
+decor = true
+model = "steel desk"
+turns = [2031, 2032, 2033]
+see = "cutout"
+hardness = 2.0
+tool = "pick"
+loose = true
+sound = "metal"
+colour = [0.2, 0.45, 0.42]
+pattern = "plain"
+
+[[block]]
+id = 2034
+name = "chain-link fence"
+decor = true
+model = "chain-link fence"
+fence = true
+see = "cutout"
+hardness = 1.5
+tool = "pick"
+loose = true
+sound = "metal"
+colour = [0.6, 0.62, 0.63]
+pattern = "plain"
+
+[[block]]
+id = 2035
+name = "traffic cone"
+decor = true
+model = "traffic cone"
+see = "cutout"
+hardness = 0.4
+tool = "pick"
+loose = true
+sound = "grass"
+colour = [0.85, 0.4, 0.05]
+pattern = "plain"
+
+[[block]]
+id = 2036
+name = "cable reel table"
+decor = true
+model = "cable reel table"
+see = "cutout"
+burns = 50.0
+catches = 0.08
+hardness = 1.5
+tool = "axe"
+loose = true
+sound = "wood"
+colour = [0.55, 0.4, 0.24]
+pattern = "plain"
+
+# The computer room: dark cases, white glass and cold light.
+
+[[block]]
+id = 2100
+name = "light panel"
+decor = true
+joins = true
+rim = 3
+light = [0.62, 0.7, 0.8]
+hardness = 0.8
+tool = "pick"
+loose = true
+sound = "glass"
+density = 150.0
+colour = [0.92, 0.95, 1.0]
+pattern = "plain"
+
+[[block]]
+id = 2101
+name = "circuit wall"
+decor = true
+hardness = 3.0
+tool = "pick"
+loose = true
+sound = "metal"
+density = 150.0
+colour = [0.1, 0.28, 0.18]
+pattern = "plain"
+
+[[block]]
+id = 2102
+name = "data floor"
+decor = true
+hardness = 3.0
+tool = "pick"
+loose = true
+sound = "metal"
+density = 150.0
+colour = [0.15, 0.16, 0.18]
+pattern = "plain"
+
+[[block]]
+id = 2103
+name = "glass railing"
+decor = true
+model = "glass railing"
+fence = true
+see = "cutout"
+hardness = 1.0
+tool = "pick"
+loose = true
+sound = "glass"
+density = 150.0
+colour = [0.8, 0.92, 0.95]
+pattern = "plain"
+
+[[block]]
+id = 2104
+name = "server rack"
+decor = true
+model = "server rack"
+turns = [2105, 2106, 2107]
+see = "cutout"
+light = [0.04, 0.12, 0.12]
+hardness = 2.0
+tool = "pick"
+loose = true
+sound = "metal"
+density = 150.0
+colour = [0.15, 0.16, 0.18]
+pattern = "plain"
+
+[[block]]
+id = 2108
+name = "hologram globe"
+decor = true
+model = "hologram globe"
+see = "cutout"
+light = [0.12, 0.35, 0.55]
+hardness = 2.0
+tool = "pick"
+loose = true
+sound = "metal"
+density = 150.0
+colour = [0.15, 0.16, 0.18]
+pattern = "plain"
+
+[[block]]
+id = 2109
+name = "wall screen"
+decor = true
+model = "wall screen"
+solid = false
+turns = [2110, 2111, 2112]
+see = "cutout"
+light = [0.06, 0.16, 0.26]
+hardness = 1.0
+tool = "pick"
+loose = true
+sound = "metal"
+density = 150.0
+colour = [0.15, 0.16, 0.18]
+pattern = "plain"
+
+[[block]]
+id = 2113
+name = "console desk"
+decor = true
+model = "console desk"
+turns = [2114, 2115, 2116]
+see = "cutout"
+light = [0.06, 0.14, 0.2]
+hardness = 2.0
+tool = "pick"
+loose = true
+sound = "metal"
+density = 150.0
+colour = [0.85, 0.85, 0.83]
+pattern = "plain"
+
+[[block]]
+id = 2117
+name = "operator chair"
+decor = true
+model = "operator chair"
+seat = true
+turns = [2118, 2119, 2120]
+see = "cutout"
+hardness = 1.5
+tool = "pick"
+loose = true
+sound = "metal"
+density = 150.0
+colour = [0.15, 0.16, 0.18]
+pattern = "plain"
+
+[[block]]
+id = 2121
+name = "blue light strip"
+decor = true
+model = "blue light strip"
+solid = false
+turns = [2122, 2123, 2124]
+see = "cutout"
+light = [0.1, 0.3, 0.55]
+hardness = 0.6
+tool = "pick"
+loose = true
+sound = "glass"
+density = 150.0
+colour = [0.8, 0.92, 0.95]
+pattern = "plain"
+
+[[block]]
+id = 2125
+name = "violet light strip"
+decor = true
+model = "violet light strip"
+solid = false
+turns = [2126, 2127, 2128]
+see = "cutout"
+light = [0.32, 0.14, 0.5]
+hardness = 0.6
+tool = "pick"
+loose = true
+sound = "glass"
+density = 150.0
+colour = [0.8, 0.92, 0.95]
+pattern = "plain"
+
+[[block]]
+id = 2129
+name = "cable tray"
+decor = true
+model = "cable tray"
+solid = false
+turns = [2130]
+see = "cutout"
+hardness = 2.0
+tool = "pick"
+loose = true
+sound = "metal"
+density = 150.0
+colour = [0.42, 0.42, 0.44]
+pattern = "plain"
+
+[[block]]
+id = 2131
+name = "office plant"
+decor = true
+model = "office plant"
+see = "cutout"
+hardness = 0.6
+tool = "pick"
+loose = true
+sound = "grass"
+density = 150.0
+colour = [0.85, 0.85, 0.83]
+pattern = "plain"
+
+# The space base: white shells, gold foil, plants under lamps and worlds that turn.
+
+[[block]]
+id = 2200
+name = "padded wall"
+decor = true
+hardness = 2.0
+tool = "pick"
+loose = true
+sound = "grass"
+density = 150.0
+colour = [0.85, 0.85, 0.83]
+pattern = "plain"
+
+[[block]]
+id = 2201
+name = "gold foil wall"
+decor = true
+hardness = 2.0
+tool = "pick"
+loose = true
+sound = "metal"
+metal = 0.4
+density = 150.0
+colour = [0.81, 0.65, 0.13]
+pattern = "plain"
+
+[[block]]
+id = 2202
+name = "deck plate"
+decor = true
+hardness = 3.0
+tool = "pick"
+loose = true
+sound = "metal"
+density = 150.0
+colour = [0.4, 0.42, 0.46]
+pattern = "plain"
+
+[[block]]
+id = 2203
+name = "regolith bricks"
+decor = true
+hardness = 4.0
+tool = "pick"
+loose = true
+sound = "stone"
+colour = [0.7, 0.7, 0.69]
+pattern = "plain"
+
+[[block]]
+id = 2204
+name = "porthole"
+decor = true
+model = "porthole"
+turns = [2205]
+see = "cutout"
+hardness = 2.0
+tool = "pick"
+loose = true
+sound = "metal"
+density = 150.0
+colour = [0.85, 0.85, 0.83]
+pattern = "plain"
+
+[[block]]
+id = 2206
+name = "orrery"
+decor = true
+model = "orrery"
+see = "cutout"
+light = [0.5, 0.38, 0.18]
+hardness = 1.0
+tool = "pick"
+loose = true
+sound = "metal"
+density = 150.0
+colour = [0.81, 0.65, 0.13]
+pattern = "plain"
+
+[[block]]
+id = 2207
+name = "flight chair"
+decor = true
+model = "flight chair"
+seat = true
+turns = [2208, 2209, 2210]
+see = "cutout"
+hardness = 1.5
+tool = "pick"
+loose = true
+sound = "metal"
+density = 150.0
+colour = [0.85, 0.85, 0.83]
+pattern = "plain"
+
+[[block]]
+id = 2211
+name = "cabin table"
+decor = true
+model = "cabin table"
+see = "cutout"
+hardness = 2.0
+tool = "pick"
+loose = true
+sound = "metal"
+density = 150.0
+colour = [0.85, 0.85, 0.83]
+pattern = "plain"
+
+[[block]]
+id = 2212
+name = "plant tube"
+decor = true
+model = "plant tube"
+see = "cutout"
+light = [0.45, 0.16, 0.32]
+hardness = 1.0
+tool = "pick"
+loose = true
+sound = "glass"
+density = 150.0
+colour = [0.8, 0.92, 0.95]
+pattern = "plain"
+
+[[block]]
+id = 2213
+name = "landing light"
+decor = true
+model = "landing light"
+solid = false
+see = "cutout"
+light = [0.2, 0.42, 0.6]
+hardness = 0.8
+tool = "pick"
+loose = true
+sound = "metal"
+density = 150.0
+colour = [0.85, 0.85, 0.83]
+pattern = "plain"
+
+[[block]]
+id = 2214
+name = "moon flag"
+decor = true
+model = "moon flag"
+turns = [2215, 2216, 2217]
+see = "cutout"
+hardness = 0.5
+tool = "pick"
+loose = true
+sound = "metal"
+density = 150.0
+colour = [0.85, 0.4, 0.05]
+pattern = "plain"
+
+[[block]]
+id = 2218
+name = "dish antenna"
+decor = true
+model = "dish antenna"
+turns = [2219, 2220, 2221]
+see = "cutout"
+hardness = 2.0
+tool = "pick"
+loose = true
+sound = "metal"
+density = 150.0
+colour = [0.85, 0.85, 0.83]
+pattern = "plain"
+# --- End of decoration by age.

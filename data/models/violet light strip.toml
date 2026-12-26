@@ -1,0 +1,23 @@
+# violet light strip (a draft of Claude's, listed in data/drafts.txt; drawn by tools/decor-models.py), painted boxes at 32 px a metre:
+# a thin line of violet light in a white rail
+colours = []
+
+[[part]]
+name = "body"
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [0.0, 14.0, 30.6]
+size = [32, 4, 2]
+uv = [0, 0]
+
+[[part]]
+name = "glow"
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [0.0, 15.0, 30.0]
+size = [32, 2, 1]
+uv = [68, 0]

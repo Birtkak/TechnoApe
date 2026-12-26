@@ -1594,9 +1594,9 @@ const LOOPS: usize = 8;
 /// The machines heard this frame, by their looping sound: each one's voice is held once, as loud as all that make it are
 /// together and from where they are.
 #[derive(Default)]
-struct Hall(Vec<Heard>);
+pub(crate) struct Hall(Vec<Heard>);
 
-struct Heard {
+pub(crate) struct Heard {
     row: String,
     /// The nearest one's loudness, the sum of all their squares, and the ways to them by those squares.
     top: f32,
@@ -1606,7 +1606,7 @@ struct Heard {
 
 impl Hall {
     /// A machine at `to` from the ear, its sound gone at `reach` metres.
-    fn add(&mut self, row: &str, to: DVec3, reach: f32) {
+    pub(crate) fn add(&mut self, row: &str, to: DVec3, reach: f32) {
         let d = to.length();
         let g = (1.0 - d as f32 / reach).max(0.0).powi(2);
         if g <= 0.0 {
@@ -1622,7 +1622,7 @@ impl Hall {
 
     /// Each kind's row, loudness and way, the loudest `LOOPS` of them. Many of a kind are louder than one, up to twice (6 dB,
     /// from four side by side). `was`: those heard last frame stay before others about as loud, so none flutters.
-    fn heard(self, was: &[String]) -> Vec<(String, f32, DVec3)> {
+    pub(crate) fn heard(self, was: &[String]) -> Vec<(String, f32, DVec3)> {
         let mut all: Vec<_> = self.0.into_iter().map(|h| (h.sum.sqrt().min(2.0 * h.top), h.way / h.sum as f64, h.row)).collect();
         if all.len() > LOOPS {
             let rank = |g: f32, row: &String| g * if was.contains(row) { 1.25 } else { 1.0 };
@@ -5258,9 +5258,8 @@ want {want:?}");
     /// No machine that draws or makes 200 W or more works in silence: its `working` state has a sound, or its clip's strikes have.
     #[test]
     fn every_machine_at_work_is_heard() {
-        // (no noise of their own: lamps, rods that glow, rails and aerials, what moves as a whole with its own sounds; and the
-        // electrolyser and the air filter, cubes with no model yet)
-        let still = ["floodlight", "electric heater", "electric rail", "station rail", "rectenna", "radioisotope generator", "drone dock", "lift", "space elevator", "dev generator", "electrolyser", "air filter"];
+        // (no noise of their own: lamps, rods that glow, rails and aerials, what moves as a whole with its own sounds)
+        let still = ["floodlight", "electric heater", "electric rail", "station rail", "rectenna", "radioisotope generator", "drone dock", "lift", "space elevator", "dev generator"];
         let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data/models");
         let p = engine::palette::Palette::parse(include_str!("../../../data/palette.toml")).unwrap();
         let heard = |name: &str| {

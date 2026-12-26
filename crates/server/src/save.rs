@@ -273,6 +273,9 @@ pub struct Save<P = [u8; 4], H = DevHeat> {
     /// How the crossings of ships under way begin and end (`server::autopilot`), by name.
     #[serde(skip)]
     pub ends: Vec<(u32, engine::transfer::Ends)>,
+    /// Where each pilot last set off from on each body (`sites::Left`), by name.
+    #[serde(skip)]
+    pub left: Vec<(String, u16, glam::DVec3)>,
     /// The satellites and rockets under way with their cargo, and the prospecting drills and finds, as `<save>.space` and `<save>.survey` hold them
     /// (`Server::beside`), by name: written with the rest at once, so a server killed before those files are written loses and doubles nothing. None in a
     /// save of before 2026-12-25, whose files count.
@@ -285,6 +288,9 @@ pub struct Save<P = [u8; 4], H = DevHeat> {
     /// How far the first delivery's mending is in the Indigenti's city, by name: its steps done, and 1 while it goes on or 2 while it goes back.
     #[serde(skip)]
     pub street: (u32, u8),
+    /// The worlds a ship's crew has reached and whether it stood on the ground there (`arrival`), by name: none in a save of before 2026-12-26, where the journals say it.
+    #[serde(skip)]
+    pub reached: std::collections::BTreeSet<(String, bool)>,
 }
 
 /// The heat each cube of rock has lost to wells, J, by its corner's key, and each air liquefier's tanks (nitrogen, oxygen, argon), units.
@@ -367,8 +373,8 @@ pub fn registry() -> Vec<(u16, String)> {
 impl<P, H> Save<P, H> {
     /// This save with `pieces` and `dev_heat` in place of its own (another version's layout).
     fn with<Q, D>(self, pieces: Q, dev_heat: D) -> Save<Q, D> {
-        let Save { version, seed, bodies, pieces: _, blocks, edits, players, water, made, removed, sea_extra, tick, air, reaches, rain, held, gen, dev_heat: _, heat, booked, kinds, chambers, crust, snow, ground, gens, looks, rigid, land, scars, carts, melts, pipes, steam, charge, cable_heat, pipe_heat, works, balloons, spans, cooling, pipe_kinds, belts, ships, robots, elevators, holes, airships, old_ends, yards, quiet, cranes, rovers, carried, aims, weight, alarms, marks, crafts, faults, ends, out, taken, street, output } = self;
-        Save { version, seed, bodies, pieces, blocks, edits, players, water, made, removed, sea_extra, tick, air, reaches, rain, held, gen, dev_heat, heat, booked, kinds, chambers, crust, snow, ground, gens, looks, rigid, land, scars, carts, melts, pipes, steam, charge, cable_heat, pipe_heat, works, balloons, spans, cooling, pipe_kinds, belts, ships, robots, elevators, holes, airships, old_ends, yards, quiet, cranes, rovers, carried, aims, weight, alarms, marks, crafts, faults, ends, out, taken, street, output }
+        let Save { version, seed, bodies, pieces: _, blocks, edits, players, water, made, removed, sea_extra, tick, air, reaches, rain, held, gen, dev_heat: _, heat, booked, kinds, chambers, crust, snow, ground, gens, looks, rigid, land, scars, carts, melts, pipes, steam, charge, cable_heat, pipe_heat, works, balloons, spans, cooling, pipe_kinds, belts, ships, robots, elevators, holes, airships, old_ends, yards, quiet, cranes, rovers, carried, aims, weight, alarms, marks, crafts, faults, ends, left, out, taken, street, output, reached } = self;
+        Save { version, seed, bodies, pieces, blocks, edits, players, water, made, removed, sea_extra, tick, air, reaches, rain, held, gen, dev_heat, heat, booked, kinds, chambers, crust, snow, ground, gens, looks, rigid, land, scars, carts, melts, pipes, steam, charge, cable_heat, pipe_heat, works, balloons, spans, cooling, pipe_kinds, belts, ships, robots, elevators, holes, airships, old_ends, yards, quiet, cranes, rovers, carried, aims, weight, alarms, marks, crafts, faults, ends, left, out, taken, street, output, reached }
     }
 }
 
@@ -960,10 +966,12 @@ impl<P, H> Save<P, H> {
             part("crafts", &self.crafts),
             part("faults", &self.faults),
             part("ends", &self.ends),
+            part("left", &self.left),
             part("out", &self.out),
             part("taken", &self.taken),
             part("street", &self.street),
             part("output", &self.output),
+            part("reached", &self.reached),
         ]
         .into_iter()
         .flatten()
@@ -986,10 +994,12 @@ impl Save {
                 "crafts" => read(b, &mut self.crafts),
                 "faults" => read(b, &mut self.faults),
                 "ends" => read(b, &mut self.ends),
+                "left" => read(b, &mut self.left),
                 "out" => read(b, &mut self.out),
                 "taken" => read(b, &mut self.taken),
                 "street" => read(b, &mut self.street),
                 "output" => read(b, &mut self.output),
+                "reached" => read(b, &mut self.reached),
                 _ => Err("no part this build knows".into()),
             };
             if let Err(e) = got {

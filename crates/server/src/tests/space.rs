@@ -214,10 +214,25 @@ fn a_survey_satellite_finds_ore_along_its_track() {
     let t = s.world.time;
     let o = orbit::Orbit::polar(&s.world, 0, at, 900.0, t);
     s.space.kept.sats = vec![orbit::Sat { id: 1, kind: Does::Survey, orbit: o.clone(), up: t, until: f64::INFINITY }];
+    let mut whole = std::collections::BTreeSet::new();
     let mut round = |s: &mut Server| {
         for _ in 0..200 {
             s.world.time += o.period / 200.0;
-            s.survey_pass();
+            for _ in 0..TICK_HZ as usize {
+                s.tick += 1;
+                s.survey_pass();
+            }
+            // the reference: every ore body at once, its middle at its true height
+            let b = &s.world.bodies[0];
+            let rel = o.at(&s.world, s.world.time) - b.centre;
+            let (p, high) = (orbit::of(Does::Survey), rel.length() - b.radius);
+            for (k, ore) in b.ores.iter().enumerate() {
+                let big = engine::ore::MINERALS.kinds[ore.kind as usize].blocks >= p.makes_out(high, orbit::SEEN_BLOCKS);
+                if big && ore.middle(b).normalize().dot(rel.normalize()) > p.sees(high, b.radius).cos() {
+                    whole.insert((0u16, k as u32));
+                }
+            }
+            assert_eq!(s.space.kept.told, whole);
         }
         s.findings.len()
     };

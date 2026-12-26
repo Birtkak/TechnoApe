@@ -49,7 +49,7 @@ fn the_interface_scale_leaves_at_least_the_least_ui_and_keeps_the_font_whole() {
     assert_eq!([auto(1920, 1080), auto(2560, 1440), auto(3840, 2160), auto(3440, 1440), auto(1440, 2560), auto(1280, 720)], [1.0, 1.5, 2.0, 1.5, 1.0, 1.0]);
     // a chosen scale too large for the window is held to what fits; one under it stays
     assert_eq!((ui_scale(2.0, 1280, 720), ui_scale(2.0, 1920, 1080), ui_scale(0.75, 1280, 720)), (1.0, 1.5, 0.75));
-    // the title's five rows without a scroll on the least UI, and all of the pause menu's six but Quit game
+    // all of the pause menu's six rows but Quit game without a scroll on the least UI
     assert!(crate::menu::menu_fit(UI_MIN.1 as f32) >= 5, "{} rows fit 600", crate::menu::menu_fit(UI_MIN.1 as f32));
     // a window under the least UI draws it smaller by as much
     assert_eq!(ui_scale(0.0, 512, 300), 0.5);
@@ -59,11 +59,6 @@ fn the_interface_scale_leaves_at_least_the_least_ui_and_keeps_the_font_whole() {
 fn every_hud_and_menu_screen_keeps_its_text_on_the_screen_at_every_size() {
     // (the settings' pages are their own screen: settings_ui.rs checks its layout at every size)
     let mut pages: Vec<(&str, Vec<(String, hud::Slider)>)> = Vec::new();
-    pages.push((hud::GAME_NAME, ["Singleplayer".to_string(), {
-        // the longest the row says
-        let t = crate::menu::Tower { online: true, players: Some(12), version: Some("5e3c4214".into()) };
-        crate::menu::tower_row(Some(&t), "abcdef12+changes").0
-    }, "Settings".into(), "Credits".into(), "Quit game".into()].map(|t| (t, None)).to_vec()));
     pages.push(("Credits", crate::menu::credits(true).into_iter().map(|r| (r.0.to_string(), None)).collect()));
     let rows = crate::play::PLAYTEST.iter().map(|r| r.0).chain([crate::play::BIG_METEOR_ROW, crate::play::DESTROYER_ROW]).chain(crate::play::COMMAND_ROWS.iter().map(|r| r.0));
     pages.push(("Playtest", crate::play::start_rows().chain(rows.map(String::from)).map(|t| (t, None)).collect()));
@@ -88,13 +83,27 @@ fn every_hud_and_menu_screen_keeps_its_text_on_the_screen_at_every_size() {
             for first in [0, items.len() - n] {
                 let (labels, sliders): (Vec<String>, Vec<hud::Slider>) = items[first..first + n].iter().cloned().unzip();
                 let mut p = Paint::new(lw, lh);
-                hud::menu(&mut p, title, &labels, &sliders, &[], &[], "A world carries on from its save. Right click or Delete removes one.", None, None, first, (1.0, 1.0));
+                hud::menu(&mut p, title, &labels, &sliders, &[], &[], "A world carries on from its save. Right click or Delete removes one.", None, None, first, (1.0, 1.0), false);
                 hud::more_rows(&mut p, &hud::menu_boxes(lw, lh, &labels, &sliders), first, items.len());
                 check(&p, title);
                 for b in hud::menu_boxes(lw, lh, &labels, &sliders) {
                     if !on(b, lw, lh) { bad.borrow_mut().push(format!("{at}: a row of {title} at {b:?}")) }
                 }
             }
+        }
+        // the title and the world list, their rows at their longest
+        let t = crate::menu::Tower { online: true, players: Some(12), version: Some("5e3c4214".into()) };
+        let long = format!("{}, played 30 days ago", "w".repeat(35));
+        let title = [format!("Continue:   {long}"), "Singleplayer:   your worlds, or a new one".into(), crate::menu::tower_row(Some(&t), "abcdef12+changes").0, "Settings".into(), "Credits".into(), "Quit game".into()];
+        let list = vec![format!("{}:   seed -1999999999, 16 km, played 30 days ago", "w".repeat(35)); crate::menu::cards_fit(lh)];
+        for (name, items) in [(hud::GAME_NAME, &title[..]), ("Singleplayer", &list[..])] {
+            let mut p = Paint::new(lw, lh);
+            let boxes = hud::card_boxes(lw, lh, items);
+            hud::menu(&mut p, name, items, &[], &[], &[], "", None, None, 0, (1.0, 1.0), true);
+            hud::more_rows(&mut p, &boxes, 0, items.len() + 1);
+            hud::version(&mut p, "abcdef12+changes");
+            check(&p, name);
+            if !boxes.iter().all(|b| on(*b, lw, lh)) { bad.borrow_mut().push(format!("{at}: a card of {name}: {boxes:?}")) }
         }
         // the waypoint list at its longest rows, beside their Hide/Show buttons (ADR 0533)
         let wp: Vec<(String, String, String)> = (0..3).map(|k| (format!("A waypoint with a long name {k}"), "1234 km".into(), "Callisto".into())).collect();
@@ -103,7 +112,7 @@ fn every_hud_and_menu_screen_keeps_its_text_on_the_screen_at_every_size() {
         for first in [0, items.len() - n] {
             let (labels, sliders): (Vec<String>, Vec<hud::Slider>) = items[first..first + n].iter().cloned().unzip();
             let mut p = Paint::new(lw, lh);
-            hud::menu(&mut p, "Waypoints", &labels, &sliders, &[], &[], crate::menu::WAY_HINT, None, None, first, (1.0, 1.0));
+            hud::menu(&mut p, "Waypoints", &labels, &sliders, &[], &[], crate::menu::WAY_HINT, None, None, first, (1.0, 1.0), false);
             check(&p, "Waypoints");
             for b in hud::menu_boxes(lw, lh, &labels, &sliders) {
                 if !on(b, lw, lh) || !on(hud::side_box(b), lw, lh) { bad.borrow_mut().push(format!("{at}: a waypoint list row or its side button at {b:?}")) }
@@ -150,13 +159,13 @@ fn every_hud_and_menu_screen_keeps_its_text_on_the_screen_at_every_size() {
             if first > most { break }
         }
         let mut p = Paint::new(lw, lh);
-        assert!(on(hud::loading(&mut p, "Baking the planet", "rivers", 0.5), lw, lh), "{at}: the loading screen's Quit");
+        assert!(on(hud::loading(&mut p, "Baking the planet", "rivers", 0.5, true), lw, lh), "{at}: the loading screen's Quit");
         check(&p, "the loading screen");
         let mut p = Paint::new(lw, lh);
         assert!(on(hud::preparing(&mut p, 27, 30, 151.0), lw, lh), "{at}: the graphics' loading screen's Quit");
         check(&p, "the graphics' loading screen");
         let mut p = Paint::new(lw, lh);
-        hud::splash(&mut p, true);
+        hud::splash(&mut p, true, 0.0);
         check(&p, "the splash");
         // the journal and a guide: their windows inside, as large as fits
         let b = crate::book::layout(lw, lh);
@@ -181,10 +190,10 @@ fn the_credits_name_dlss_with_nvidias_notice_only_in_a_build_with_it() {
 
 #[test]
 fn the_splash_names_dlss_only_in_a_build_with_it_and_fits_a_small_screen() {
-    assert!(hud::splash_lines(true).contains(&"NVIDIA DLSS"));
-    assert!(!hud::splash_lines(false).iter().any(|l| l.contains("NVIDIA")));
-    // its widest line, the 1.5 size, on the narrowest UI (1024)
-    let widest = hud::splash_lines(true).iter().skip(1).map(|l| l.len()).max().unwrap() as f32 * hud::ADV * hud::PX * 1.5;
+    assert!(hud::built_with_lines(true)[0].contains("NVIDIA DLSS"));
+    assert!(!hud::built_with_lines(false).iter().any(|l| l.contains("NVIDIA")));
+    // its widest line on the narrowest UI (1024)
+    let widest = hud::built_with_lines(true).iter().map(|l| l.len()).max().unwrap() as f32 * hud::ADV * hud::PX;
     assert!(widest < 1024.0 - 32.0, "{widest}");
     // a world left for the title does not show it again
     assert!(!crate::menu::TITLE_ARGS.iter().any(|a| a.starts_with("splash")));
