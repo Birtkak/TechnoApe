@@ -113,13 +113,22 @@ fn every_world_can_be_lived_and_worked_on() {
                 wrong(format!("five minutes at {when} in a {} leave {left:.0} of {}, {died:?}", ITEMS.name(suit_for(&name)), vitals::MAX));
             }
         }
+        // (where dust storms blow it works through one, under its roof)
+        let storm = engine::duststorm::row(&s.world, i).map(|_| {
+            let jams = |t: f64| engine::duststorm::jams(&s.world, i, t);
+            (1..).map(|k| s.world.time + k as f64 * 30.0).find(|t| jams(*t) && jams(t + 90.0)).unwrap()
+        });
+        if let Some(t) = storm {
+            s.set_clock(t);
+            s.tick();
+        }
         // (at noon Luna's and Mercury's heat stops a machine in the open: set up by night)
         let at = place(&s, i, false);
         let up = |b: Block, z: i32| Block { pos: b.pos + glam::IVec3::Z * z, ..b };
         // a furnace and a lamp on a charged flywheel, over the ground
         let base = up(at, 6);
         s.put(0, s.world.block_centre(up(base, 6)), DVec3::X);
-        let on = set_up(&mut s, base, &[(0, 0, 0, "electric flywheel"), (0, 1, 0, "electric furnace"), (0, -1, 0, "electric lamp"), (1, 0, 0, "chest")]);
+        let on = set_up(&mut s, base, &[(0, 0, 0, "electric flywheel"), (0, 1, 0, "electric furnace"), (0, -1, 0, "electric lamp"), (1, 0, 0, "chest"), (0, 1, 2, "glass")]);
         let mut f = engine::furnace::Furnace::default();
         f.slots[engine::furnace::IN] = Some(Stack::new(ITEMS.named("hematite rubble").unwrap(), 4));
         s.furnaces.insert(key(on[1]), f);
