@@ -485,7 +485,7 @@ impl App {
 
     /// A key in the world, before the bindings: Ctrl's letters, and those that turn what is in hand. True when it was one.
     pub(crate) fn print_key(&mut self, code: KeyCode, letter: Option<char>) -> bool {
-        if self.run != "play" || self.menu.is_some() || self.texting() || !self.spawned || self.drone.is_some() || self.helm.is_some() || self.photo.is_some() {
+        if self.run != "play" || self.menu.is_some() || self.texting() || !self.spawned || self.drone.is_some() || self.helm.is_some() || self.rover_in().is_some() || self.photo.is_some() {
             return false;
         }
         use crate::settings::Act;

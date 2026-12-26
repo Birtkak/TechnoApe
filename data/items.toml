@@ -1356,7 +1356,7 @@ tip = ["Hold the place button: pulls you to a block", "Reaches 24 blocks, let go
 name = "minecart"
 stack = 1
 look = "iron"
-tip = ["Goes on a rail: ride it", "Forward pushes off, jump gets out"]
+tip = ["Goes on a rail: ride it", "Forward pushes off, crouch gets out"]
 
 [[item]]
 name = "ore cart"

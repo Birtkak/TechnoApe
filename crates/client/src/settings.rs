@@ -262,8 +262,8 @@ acts! {
     Left "left" "Left" k(KeyCode::KeyA), "" "";
     Right "right" "Right" k(KeyCode::KeyD), "" "";
     Jump "jump" "Jump, swim up, fly up" k(KeyCode::Space), "space" "";
-    Sprint "sprint" "Sprint" k(KeyCode::ControlLeft), "sprint" "";
-    Down "down" "Crouch, fly down, swim down" [Some(Bind::Key(KeyCode::ShiftLeft)), Some(Bind::Key(KeyCode::ShiftRight))], "" "";
+    Sprint "sprint" "Sprint, down in a craft" k(KeyCode::ControlLeft), "sprint" "";
+    Down "down" "Crouch, down, get out" [Some(Bind::Key(KeyCode::ShiftLeft)), Some(Bind::Key(KeyCode::ShiftRight))], "getout" "";
     RollLeft "roll_left" "Roll left (space)" k(KeyCode::KeyQ), "" "";
     RollRight "roll_right" "Roll right (space)" k(KeyCode::KeyE), "" "";
     Zoom "zoom" "Zoom" k(KeyCode::KeyC), "zoom" "unzoom";
@@ -696,6 +696,10 @@ impl Settings {
     pub fn held(&self, keys: &std::collections::HashSet<Bind>, a: Act) -> bool {
         self.binds[a as usize].iter().flatten().any(|b| keys.contains(b))
     }
+    /// The key that goes down is held: at the controls of a `craft` it is sprint's, for there the crouch key gets out.
+    pub fn sinks(&self, keys: &std::collections::HashSet<Bind>, craft: bool) -> bool {
+        self.held(keys, if craft { Act::Sprint } else { Act::Down })
+    }
     pub fn default_binds(&mut self) {
         self.binds = ACTS.iter().map(|a| a.binds).collect();
     }
@@ -1108,6 +1112,17 @@ mod tests {
         assert!(ACTS.iter().all(|a| a.key != "bucket" && a.press != "v"));
         let s = Settings::default();
         assert_eq!(s.acts_of(Bind::Key(KeyCode::KeyV)).collect::<Vec<_>>(), [Act::Emotes], "V is the emotes' since");
+    }
+
+    /// The crouch key gets out of whatever one sits in, so at the controls of a craft it does not go down as well: sprint does.
+    #[test]
+    fn the_crouch_key_gets_out_and_never_sinks_a_craft() {
+        let s = Settings::default();
+        let keys = |k: KeyCode| std::collections::HashSet::from([Bind::Key(k)]);
+        let (shift, ctrl) = (keys(KeyCode::ShiftLeft), keys(KeyCode::ControlLeft));
+        assert_eq!(ACTS[Act::Down as usize].press, "getout");
+        assert!(!s.sinks(&shift, true) && s.sinks(&ctrl, true), "in a craft");
+        assert!(s.sinks(&shift, false) && !s.sinks(&ctrl, false), "on foot, swimming or flying");
     }
 
     /// Sprint (ADR 0118): held on Left Ctrl, in the moving group, rebound and kept in the file like any action.

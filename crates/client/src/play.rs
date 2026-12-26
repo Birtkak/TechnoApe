@@ -1245,6 +1245,22 @@ pub(crate) fn third_person(solid: impl Fn(DVec3) -> bool, eye: &Pose, person: u8
 }
 
 impl App {
+    /// Up from a ship's helm or out of a rover or diving craft. A press while the camera, a drone or a page has the keys is not for the seat.
+    fn get_out(&mut self) {
+        if self.menu.is_some() || self.texting() || self.drone.is_some() || self.photo.is_some() || self.avatar.is_some() || self.mount.is_some() {
+            return;
+        }
+        if self.rover_in().is_some() {
+            self.rover_out();
+        } else if let Some(h) = self.helm {
+            // (the server takes the same word for sitting down: a second press before its answer would sit down again)
+            if self.got_up.is_none_or(|t| t.elapsed().as_secs_f64() > 0.5) {
+                self.got_up = Some(Instant::now());
+                self.link.send(ToServer::Touch { id: h.body, at: DVec3::from_array(h.seat).floor().as_ivec3().to_array() });
+            }
+        }
+    }
+
     /// Whether the view is from outside the player (F5, ADR 0208; photo mode): in play, not as a spectator (no body, ADR 0202).
     pub(crate) fn third(&self) -> bool {
         self.run == "play" && (self.person != 0 || self.photo.is_some()) && !self.spectator && self.drone.is_none() && self.avatar.is_none()
@@ -1402,13 +1418,11 @@ impl App {
             // a rigid body aimed at (bugs/2026-11-26_14-51-04): the dig button breaks its block, the place button
             // puts the block in hand on it; the server judges both and sends the body again
             // (survival's break is held for the block's dig time: `body_dig_step`)
-            // at a ship's helm (ADR 0608): the place button lets go of it, the map key shows where it can fly (`globe_ui`), and a number
-            // picks a body without it; the number again flies by hand
-            "R" if self.helm.is_some() => {
-                let h = self.helm.unwrap();
-                self.link.send(ToServer::Touch { id: h.body, at: DVec3::from_array(h.seat).floor().as_ivec3().to_array() });
-            }
-            "L" if self.helm.is_some() => {}
+            // the crouch key pressed in a seat ([draft]; a chair, a cart and a bed go by the key held, `phys::sit`)
+            "getout" => self.get_out(),
+            // at a ship's helm (ADR 0608): the map key shows where it can fly (`globe_ui`), and a number picks a body without it; the number
+            // again flies by hand
+            "L" | "R" if self.helm.is_some() => {}
             // (flown by hand they pick what the computer holds, `attitude`)
             "1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "9" if self.steers() => {
                 if let Some(h) = engine::attitude::HOLDS.get(a.parse::<usize>().unwrap() - 1) {
@@ -4302,7 +4316,7 @@ impl App {
                 Menu::Signal => ("Automatic switch", switched.as_str()),
                 Menu::Drill => ("Prospecting drill", drilled.as_str()),
                 Menu::Screen => (screen_title.as_str(), screened.as_str()),
-                Menu::Sleep => ("Sleep", "How long to sleep. Esc stays lying awake; a jump gets up."),
+                Menu::Sleep => ("Sleep", "How long to sleep. Esc stays lying awake; then crouch or jump gets up."),
             };
             let (items, sliders, tones, pics) = (self.menu_items(), self.menu_sliders(), self.menu_tones(), self.menu_pics());
             // as many rows as fit, from `scroll` on

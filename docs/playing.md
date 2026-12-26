@@ -93,7 +93,7 @@ Moved out of CLAUDE.md (principle 15) so a feature's keys do not touch the file 
   roof. X leaves it: it hangs there and keeps what it carries. Your body waits,
   unharmed. Off-screen: `/give player drone`, `/give robot station`, `/give drone console`.
 - The rover (ADR 0627, Space Age): put it down with the place button where three by two blocks are free, right click to get in; a friend takes the other
-  seat. The walk keys drive, jump brakes, left click is its lamps, right click or crouch gets out, F5 shows it from outside. Right click on the crate on its back
+  seat. The walk keys drive, jump brakes, left click is its lamps, crouch gets out, F5 shows it from outside. Right click on the crate on its back
   opens it (27 slots); left click takes the rover up when the crate is empty. It drives up one block, not two. 12 km on a full battery; its roof fills that in
   the sun, a `rover charger` (2 kW by wire) within 5 m in a minute and a half, and an empty one still crawls. Park it in a ship's cabin to take it along.
   Off-screen: `/give rover`, then `acts=` with `R` on the ground, `R` on the rover, `walk`, `jump` to brake and `steer:0.5` (left).
@@ -124,7 +124,7 @@ Moved out of CLAUDE.md (principle 15) so a feature's keys do not touch the file 
   `lamp post` (`T / S / S`; nearly two blocks tall), `fireplace` (`RRR / RTR / RRR` loose stones round a torch; its
   mouth toward you). Candle, sconce, chandelier and fireplace are fires: out under water.
   Furniture: `stool` (`P / S`), `bench` (`PPP / S S / S S`) and `armchair` (`P__ / PLP / S S`, leather) are seats
-  (right click sits, jump stands up); `bookshelf` (`PPP / LLL / PPP`), `rug` (`FF / FF / FF`, 2; walked over; rugs side by side join into one carpet, bordered only round the outside, ADR 0435),
+  (right click sits, crouch or jump stands up); `bookshelf` (`PPP / LLL / PPP`), `rug` (`FF / FF / FF`, 2; walked over; rugs side by side join into one carpet, bordered only round the outside, ADR 0435),
   `side table` (`PP / SS`).
   Things the world moves: `weathervane` (`CI / _I / _S` copper, iron, a stick; its arrow points into the wind),
   `wind chimes` (`S / F / C`; under the block above, swing and ring faster the harder it blows),
@@ -316,13 +316,13 @@ Moved out of CLAUDE.md (principle 15) so a feature's keys do not touch the file 
   26 m under those pale floors. `run=stand body=4 at=-1,0,0
   look=jupiter` stands under the giant (`at=1,0,0` the far side); `report=1` prints a `callisto` section.
 - Europa's sea (worlds of generation 38 on; her trenches from 40): `/goto europa`, `/give diving craft` and put it in the water or down a hole of 3 by 3.
-  Walk keys swim, jump goes up, crouch down, left click takes what you look at or else switches the lamps, right click gets out. The steel hull holds
+  Walk keys swim, jump goes up, sprint down, left click takes what you look at or else switches the lamps, crouch gets out. The steel hull holds
   40 m, titanium 80, nacre any depth. A space suit holds 25 m, a hard suit 150. A `vent turbine` within 2 blocks of a hot vent makes 300 kW; a closed room
   with a running `habitat air unit` is pumped dry. An icequake over 0.15 strong closes unlined holes near it. `acts=<s>:deep one` in a trench deeper than 34 m
   makes the large one come by now; else about once in five minutes.
 - The gas planets' deep: `/give nacre diving craft`, then `iridium`, `magnet` and `diamond diving craft`. From your ship in the clouds look out at the gas and right click: the craft hangs on
   the ship, and one gets in from up to 14 m off. The same keys as in the sea; it sinks 35 m/s, so Jupiter's core is six minutes down. Nacre holds to the edge of the glowing seas, iridium in them, magnet in
-  the rain, diamond everywhere. Right click within 9 m of the ship hangs it there again and stands you aboard; the ship fills its battery. In the diamond rain of Uranus and Neptune the crate fills with
+  the rain, diamond everywhere. Crouch (Shift) within 9 m of the ship hangs it there again and stands you aboard; the ship fills its battery. In the diamond rain of Uranus and Neptune the crate fills with
   diamonds, on their bed with `black ice`. With no ship near you are in it at once: `/goto uranus -4900`, right click.
 - Jupiter's other great moons (ADR 0646, block ids 3600 up; worlds of generation 38 on): `/goto io`, `/goto europa`, `/goto ganymede`. Her radiation
   belts give 7,000 mSv a day in the open on Io (sick in 5 minutes, dead in 20), 1,300 on Europa, 130 on Ganymede: two metres of ice or rock, or the belt
@@ -581,7 +581,7 @@ Moved out of CLAUDE.md (principle 15) so a feature's keys do not touch the file 
 - The `rail` (6 iron ingots round a stick, `["I I", "ISI", "I I"]`, make 16; ADR 0402): lies along your look and turns to meet the rails beside it, round a bend or up a
   block. The `driven rail` (`["IGI", "ISI", "IGI"]`: 6 iron ingots, 2 bronze cogs and a wooden shaft make 4) on a shaft pulls a cart on while the shaft turns, 8 m/s off
   one boiler, and stops it when the shaft stands. The `minecart` (5 iron plates): the place button on a rail puts it there, on the cart rides it; forward pushes off
-  the way you look, back brakes, jump gets out, the dig button takes it up. The `lift` (steel plates, an electric motor and copper wire), powered (3 kW): the place button on it stands you on its floor and it rides
+  the way you look, back brakes, crouch or jump gets out, the dig button takes it up. The `lift` (steel plates, an electric motor and copper wire), powered (3 kW): the place button on it stands you on its floor and it rides
   its shaft of free cells at 2 m/s to the next floor up (a solid cell beside the shaft with room over it), else down, or the shaft's end, and
   stands you on it there; jump gets off on the way. It rides on the power at its shaft's foot (a cable or machine beside the
   bottom cell), and waits on the way while that network falls short. With nothing that places in hand, the place button aimed into
@@ -698,14 +698,14 @@ Moved out of CLAUDE.md (principle 15) so a feature's keys do not touch the file 
   are the light walls. Use `propellant canister`s on a tank to fill it (250 kg each, the empty canister comes back). The place button on the cockpit sits you down
   and the ship says which keys do what. Before it leaves the ground a checklist stands at the left (destination, engines, fuel, life support, way up, crew,
   the map of Luna): GO, CHECK (your own risk) or NO GO. With no NO GO, a tap of jump, or a world picked with the map key, starts the count: 10 s on a ship's first flight, 5 later.
-  The engines light at 3 and it climbs to 30 m by itself; the down key, or the same world picked again, stops the count. Everyone on the server is told of a first flight and of a trip to another
+  The engines light at 3 and it climbs to 30 m by itself; sprint (Ctrl), or the same world picked again, stops the count. Everyone on the server is told of a first flight and of a trip to another
   world. A ship that cannot fly shows all that is wrong with it on the same list. Check: `cargo test -p server tests::liftoff`.
   The list also says how the ship stands: "Balance" (even, or too heavy on a side) and "Reach" (the worlds its fuel takes it to, with or without the way back), and beside it stands a
   drawing of the ship from behind and from the side, with an arrow for every engine and a yellow mark at the middle of its weight.
-  In flight jump climbs, the down key sinks and lands, forward, back and the sides fly it
+  In flight jump climbs, sprint (Ctrl) sinks and lands, crouch (Shift) gets you up from the seat, forward, back and the sides fly it
   the way you look; let go and it hovers. Over 1,500 m the air has ended and it flies free: a push goes on until you brake (back), and with enough
   speed sideways (about 350 m/s, 2 km over Terra) it goes round with the engines off; with less it falls. A line in the sky shows where you go with the engines off: green stays up, amber and red comes down, a cross where. On it stand its highest and lowest point, and a ring where to burn for the world you picked, which is ringed and named in the sky too. With only what coming down takes left in the tanks it says so and lands. **Y turns the ship by hand** (low down it hovers until you first turn it or burn): W and S tip its top
-  forward and back, A and D sideways, Q and E roll it, Space burns along the way its engines point and the crouch key burns gently; let go it stays so. A ball at the
+  forward and back, A and D sideways, Q and E roll it, Space burns along the way its engines point and sprint (Ctrl) burns gently; let go it stays so. A ball at the
   bottom shows sky, ground and the directions of the flight, and 1 to 7, in the hotbar's place, have the computer hold one: still, prograde, retrograde, radial out and in, normal and
   antinormal, each with a plain word under its sign (Still, Ahead, Back, Up, Down, Left, Right). Under 60 m, or falling too fast to stop in time, the computer flies it again; Y, X or a trip hands it back too. **To another world** the autopilot climbs, tips over into an orbit, waits for the side away from its goal, burns there, is braked into an orbit at the goal, goes round a little and lands; a world too small to go round it leaves and meets straight.
   Take the stick or press Y on the way up or in orbit and the goal stays marked: the strip counts down to the burn, a ring in the sky says "Burn here", and the crossing begins once your own way leads there. The goal catches the ship and you have it back in orbit. It costs no more than the autopilot; a burn elsewhere only makes your orbit wider. `/stage burn` begins 30 s before that burn by hand, `/stage auto` the same with the autopilot (both need the full-size world: at `planet=768` there is no orbit to wait in). Check: `cargo test -p server the_autopilot_goes a_pilot_flies_to_luna a_trip`.
@@ -718,8 +718,8 @@ Moved out of CLAUDE.md (principle 15) so a feature's keys do not touch the file 
   stands how long it takes or what is missing; a click on one gives its card with `Fly here`, and the ship flies there and lands by itself (Luna 5 minutes, Venus 15,
   Mars 20). It says how many canisters to take along for the way back. `Call it off` on the same world gives you the helm back, `Fly here` on the world you are over lands it. A click on the ground there picks a landing spot, on this world or another: zoom in, click, `Land here`, which says first how long it takes or what is missing; it comes
   down on the nearest even ground, shown green (home, waypoints and other ships have `Land here` on their cards too). The strip at the top
-  says what the ship is doing, the time left and the fuel, and warns when something is wrong. (1 to 9 pick a world without the screen, Terra first.) Luna wants a `luna probe` landed there first, for its map (not in creative, nor by hand). Get up over the air and the ship waits, engines off (match speed on: it holds its place); outside, within 150 m, you float along with it: the walk keys, jump and the down key move you round it and back in. It lands by itself when it comes down to the air, when it falls so fast that braking cannot wait, or a minute after everybody has gone more than 1 km away (in an orbit that stays, not while somebody who left the server was aboard); who still floats beside it is taken in first. The place button on the cockpit gets you up, and between two
-  worlds the crouch key too: walk about in flight, open the chests and use the workbench aboard, and see at the top how long yet. With nobody at the helm
+  says what the ship is doing, the time left and the fuel, and warns when something is wrong. (1 to 9 pick a world without the screen, Terra first.) Luna wants a `luna probe` landed there first, for its map (not in creative, nor by hand). Get up over the air and the ship waits, engines off (match speed on: it holds its place); outside, within 150 m, you float along with it: the walk keys, jump and the down key move you round it and back in. It lands by itself when it comes down to the air, when it falls so fast that braking cannot wait, or a minute after everybody has gone more than 1 km away (in an orbit that stays, not while somebody who left the server was aboard); who still floats beside it is taken in first. The crouch key (Shift) gets you up from the cockpit, between two
+  worlds too: walk about in flight, open the chests and use the workbench aboard, and see at the top how long yet. With nobody at the helm
   it lands itself under 1,500 m. F5 shows the whole ship. Landed, it is blocks again. In creative: `/structure ship`, five blocks
   ahead of you, filled when you sit down. Off-screen: `acts="1:say:/playmode creative,2:say:/structure ship"`. Check: `cargo test -p server tests::ships`,
   `cargo test -p engine ship::`.
@@ -764,7 +764,7 @@ Moved out of CLAUDE.md (principle 15) so a feature's keys do not touch the file 
   Check: `cargo test -p server tests::voyage`, `cargo test -p engine voyage::`.
 - Airships (ADR 0612, hold G on the airship wheel for its Ponder page): build a bag of `balloon cloth` (8 plant fibre make 24; red, black, green and orange with berries, charcoal, a copper
   nugget or clay), any shape, a round one too (cloth holds to cloth corner to corner), closed at the top and sides and open below. Join a deck to it with a `balloon burner` under the opening and an `airship wheel`. Put wood,
-  charcoal or coal in the burner and use the wheel: jump climbs, the down key sinks and lands, let go and it hangs in the wind. The strip on top says how hot the bag is and how long the fuel
+  charcoal or coal in the burner and use the wheel: jump climbs, sprint (Ctrl) sinks and lands, crouch (Shift) gets you up, let go and it hangs in the wind. The strip on top says how hot the bag is and how long the fuel
   lasts; the wheel says what is wrong when it cannot fly, and how much more bag it needs. Use the place button on the burner in flight with fuel in hand to feed it.
   `airship propeller`s looking the way the wheel looks, with an `airship engine` (coal) or an electric motor and batteries: forward and back push it, left and right turn it. A
   `hydrogen valve` with a hydrogen tank floats it for no fuel; any fire aboard then sets it alight. To try it: `/start airship`. Breaking the wheel lets the bag's hydrogen go. Numbers in `data/airships.toml`.

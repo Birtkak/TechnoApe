@@ -1212,6 +1212,7 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, mut window: O
         ground_label: ((usize::MAX, 0, 0, 0), None, Instant::now()),
         spectator: false,
         seat: None,
+        got_up: None,
         seat_told: None,
         store_aboard: None,
         voyage: None,
