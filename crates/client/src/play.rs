@@ -4564,6 +4564,7 @@ impl App {
             self.gesture_draw(&mut paint);
         }
         self.minimap_draw(&mut paint, p.fwd);
+        self.clock_draw(&mut paint);
         if self.menu == Some(Menu::Globe) {
             self.menu_boxes = self.globe_draw(&mut paint, lw, lh, p.fwd, season);
         } else if self.menu == Some(Menu::Inventory) {
