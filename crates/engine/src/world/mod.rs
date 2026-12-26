@@ -1153,6 +1153,8 @@ pub struct World {
     pub told_gauge: Option<(Block, crate::cooling::Gauge)>,
     /// Why it stands still and the item that is about (`ToClient::Needs`); forgotten with it.
     pub told_needs: Option<(Block, crate::factory::Why, u16)>,
+    /// What the chest looked at holds, as the server told it.
+    pub told_inside: Option<(Block, crate::stores::Inside)>,
     /// The shafts' parts that turn, and how fast (`shaft::level`), the same on the server and its clients.
     pub turning: FxMap<Block, u8>,
     /// What lies on the conveyors: the server's, and a client's copy of what is near it.

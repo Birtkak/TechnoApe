@@ -261,6 +261,7 @@ impl Server {
                 told_cable: None,
                 told_gauge: None,
                 told_needs: None,
+                told_inside: None,
                 shown: Default::default(),
                 screen: None,
                 factory: None,

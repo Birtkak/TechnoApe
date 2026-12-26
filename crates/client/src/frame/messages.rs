@@ -782,6 +782,13 @@ impl App {
                         self.world.told_needs = why.map(|(w, item)| (at, w, item));
                     }
                 }
+                Recv::Msg(ToClient::Inside { at, inside }) => {
+                    if self.sensed.cable == Some(at) {
+                        self.world.told_inside = Some((at, inside));
+                        // (on the panel at once)
+                        self.sensed.at = None;
+                    }
+                }
                 Recv::Msg(ToClient::Notice(n)) => self.notice(n),
                 Recv::Msg(ToClient::Chat(text)) => {
                     for line in text.lines() {

@@ -1139,7 +1139,7 @@ impl Server {
         if at == c.look && c.look_span.is_none() || at.is_some_and(|b| !engine::edit::Shape::one(b).fits(&self.world)) {
             return;
         }
-        (c.look, c.look_span, c.told_cable, c.told_gauge, c.told_needs) = (at, None, None, None, None);
+        (c.look, c.look_span, c.told_cable, c.told_gauge, c.told_needs, c.told_inside) = (at, None, None, None, None, None);
         self.tell_cable(i);
     }
 
@@ -1154,7 +1154,7 @@ impl Server {
             return;
         }
         let c = &mut self.clients[i];
-        (c.look, c.look_span, c.told_cable, c.told_gauge, c.told_needs) = (Some(a), Some((a, b)), None, None, None);
+        (c.look, c.look_span, c.told_cable, c.told_gauge, c.told_needs, c.told_inside) = (Some(a), Some((a, b)), None, None, None, None);
         self.tell_cable(i);
     }
 
@@ -1213,6 +1213,16 @@ impl Server {
         }
         if self.world.block_centre(at).distance(self.clients[i].phys.pos) > REACH {
             return;
+        }
+        // (a chest: what is in it)
+        let m = self.world.block(at);
+        if engine::stores::is_chest(m) {
+            let inside = engine::stores::Inside::of(m, self.chests.get(&key(at)).map_or(&[], |s| s));
+            let c = &mut self.clients[i];
+            if c.told_inside.as_ref() != Some(&inside) {
+                c.told_inside = Some(inside.clone());
+                c.link.send(ToClient::Inside { at, inside });
+            }
         }
         // (a machine's own reading, [draft]: `cooling`)
         if let Some(g) = self.gauge(at) {

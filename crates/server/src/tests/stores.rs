@@ -168,3 +168,39 @@ fn a_recipes_parts_come_out_of_the_chests() {
     assert_eq!(ask(&mut s).unwrap().0, "Your pack is full");
     assert_eq!((left(&s, 2), left(&s, 5)), (6, 4), "nothing moved");
 }
+
+/// Looking at a chest tells its player what is in it, at once and again as it changes; not from far off, and nobody else.
+#[test]
+fn a_chest_looked_at_says_what_it_holds() {
+    let (mut s, links) = server_with(2);
+    let (pole, _) = on_land(&s);
+    for l in &links {
+        l.send(ToServer::Move { pos: pole.to_array(), fwd: [1.0, 0.0, 0.0], pitch: 0.0 });
+    }
+    s.tick();
+    let feet = s.world.block_at(s.clients[0].phys.pos);
+    let at = Block { pos: feet.pos + glam::IVec3::new(2, 0, 1), ..feet };
+    let far = Block { pos: feet.pos + glam::IVec3::new(40, 0, 6), ..feet };
+    let flint = ITEMS.named("flint").unwrap();
+    for b in [at, far] {
+        s.world.set_block(b, BLOCKS.id("chest"));
+    }
+    let told = |l: &engine::net::Link<ToServer, ToClient>| drain(l).into_iter().filter_map(|m| if let ToClient::Inside { at, inside } = m { Some((at, inside.words())) } else { None }).collect::<Vec<_>>();
+    links.iter().for_each(|l| _ = told(l));
+    links[0].send(ToServer::Look(Some(at)));
+    s.tick();
+    assert_eq!(told(&links[0]), [(at, "Empty".to_string())], "a chest nobody put anything in");
+    let mut slots = vec![None; items::CHEST_SLOTS];
+    slots[3] = Some(Stack::new(flint, 7));
+    s.chests.insert(key(at), slots);
+    (0..TICK_HZ as u32 + 1).for_each(|_| s.tick());
+    let news = told(&links[0]);
+    assert_eq!(news.len(), 1, "{news:?}");
+    assert!(news[0].1.starts_with("7 flint, "));
+    (0..TICK_HZ as u32 + 1).for_each(|_| s.tick());
+    assert!(told(&links[0]).is_empty(), "told again only as it changes");
+    links[0].send(ToServer::Look(Some(far)));
+    (0..TICK_HZ as u32 + 1).for_each(|_| s.tick());
+    assert!(told(&links[0]).is_empty(), "too far");
+    assert!(told(&links[1]).is_empty(), "the other looked at nothing");
+}
