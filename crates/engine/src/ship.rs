@@ -184,19 +184,24 @@ pub fn is_yards(m: u16) -> bool {
 /// The cells of the closed rooms the faces of the block in cell `from` of `body` open on; one with a way out of the body, or of more than
 /// `most` cells, is none. A shut door is a wall.
 pub fn cabin(body: &crate::rigid::Rigid, from: IVec3, most: usize) -> std::collections::HashSet<IVec3> {
+    closed(body.dims, |c| body.solid(c), from, most)
+}
+
+/// `cabin` of a body of `dims` cells whose walls are the cells `solid` says.
+pub fn closed(dims: IVec3, solid: impl Fn(IVec3) -> bool, from: IVec3, most: usize) -> std::collections::HashSet<IVec3> {
     let mut rooms = std::collections::HashSet::new();
     for d in crate::pipes::FACES {
         let first = from + d;
-        if body.solid(first) || rooms.contains(&first) {
+        if solid(first) || rooms.contains(&first) {
             continue;
         }
         let (mut seen, mut todo, mut shut) = (std::collections::HashSet::from([first]), vec![first], true);
         while let Some(c) = todo.pop() {
-            if c.cmplt(IVec3::ZERO).any() || c.cmpge(body.dims).any() || seen.len() > most {
+            if c.cmplt(IVec3::ZERO).any() || c.cmpge(dims).any() || seen.len() > most {
                 shut = false;
                 break;
             }
-            todo.extend(crate::pipes::FACES.map(|d| c + d).into_iter().filter(|n| !body.solid(*n) && seen.insert(*n)));
+            todo.extend(crate::pipes::FACES.map(|d| c + d).into_iter().filter(|n| !solid(*n) && seen.insert(*n)));
         }
         if shut {
             rooms.extend(seen);
@@ -356,6 +361,8 @@ pub struct Trip {
 #[serde(deny_unknown_fields)]
 pub struct Far {
     pub minutes: std::collections::BTreeMap<String, f64>,
+    /// The least blocks a ship is made of to set out there.
+    pub blocks: usize,
     pub item: String,
     pub kg: f64,
     pub leaves: String,
@@ -806,6 +813,8 @@ pub struct Way {
     /// Its `Goal`'s code.
     pub to: u16,
     pub can: Can,
+    /// Whether the trip leaves the ship propellant to come back on; true where there is no trip, or nothing to come back from.
+    pub back: bool,
     /// The minutes there, or why not, in a word or two; and what else matters, a few words, often none.
     pub short: String,
     pub say: String,

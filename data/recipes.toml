@@ -1200,6 +1200,17 @@ heat = 100
 seconds = 20
 energy = 3.005e8
 
+# A full bucket, a cubic metre of water, boiled over and caught clean in a tank, by any fire: ice may lie an hour's walk off (the developer,
+# 2026-12-25). shortcut: the heat is not booked, as for the portable boiler's.
+[[melt]]
+name = "water from a bucket"
+in = ["water bucket", 1]
+leaves = "bucket"
+with = ["empty tank", 1]
+out = ["water tank", 1]
+heat = 100
+seconds = 20
+
 # Water split (2 H2O -> 2 H2 + O2): the water's tank comes out holding the hydrogen, the empty one the oxygen. 100.8 kg
 # of hydrogen at 52.5 kWh/kg (IEA): 1.905e10 J, 24 MJ a kg of oxygen (the least, its Gibbs energy, 1.19e10 J).
 [[melt]]
@@ -2703,7 +2714,7 @@ in = ["alumina", 8]
 with = [["coke", 8], ["cryolite", 1]]
 out = ["aluminium ingot", 32]
 heat = 960
-seconds = 240
+seconds = 120
 machine = "aluminium smelter"
 energy = 1.6e9
 
@@ -3458,7 +3469,7 @@ machine = "fusion reactor"
 
 # The heart of a ship's fusion engine ([draft]): the reactor's casings and magnets with an open end. Built in the rocket works, as the
 # chemical engine's core is. Its magnets are Mercury's: a rare earth one goes soft in that heat, samarium-cobalt does not. A whole engine is
-# some five times the work of the first ones (the developer, 2026-12-24): what every world's factory makes comes together in it.
+# over twice the work of the first ones (the developer, 2026-12-25; five times before): what every world's factory makes comes together in it.
 [[melt]]
 name = "build fusion drive core"
 in = ["fusion casing", 64]
@@ -4307,8 +4318,8 @@ machine = "rocket works"
 
 [[melt]]
 name = "build fusion engine core"
-in = ["fusion drive core", 8]
-with = [["magnetic nozzle", 2], ["plasma injector", 16]]
+in = ["fusion drive core", 4]
+with = [["magnetic nozzle", 1], ["plasma injector", 8]]
 out = ["fusion engine core", 1]
 heat = 1
 seconds = 120
