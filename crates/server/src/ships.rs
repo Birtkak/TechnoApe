@@ -373,12 +373,14 @@ fn breathes(body: &Rigid, cells: &HashSet<IVec3>, p: DVec3) -> bool {
 pub(super) const SIDES: [IVec3; 6] = [IVec3::X, IVec3::Y, IVec3::Z, IVec3::NEG_X, IVec3::NEG_Y, IVec3::NEG_Z];
 
 /// How long a ship of the blocks `cells` crosses from body `a` to `b`, s: its slowest engine's. `huge`: it is too big to land
-/// (`Craft::orbit`). None: one of them does not reach it, or it is too small to set out there (`too_small`).
+/// (`Craft::orbit`). None: one of them does not reach it, or it is too small to set out there (`too_small`): what is asked where a goal is picked.
 pub(super) fn trip(world: &World, cells: &[u16], a: usize, b: usize, huge: bool) -> Option<f64> {
+    if too_small(world, cells, a, b).is_some() { None } else { crossing(world, cells, a, b, huge) }
+}
+
+/// `trip` of a ship on its way, whatever its size is by now: one that was let go there and lost blocks since goes on.
+pub(super) fn crossing(world: &World, cells: &[u16], a: usize, b: usize, huge: bool) -> Option<f64> {
     let name = |i: usize| world.rows[i].name.as_str();
-    if too_small(world, cells, a, b).is_some() {
-        return None;
-    }
     let kinds: std::collections::BTreeSet<&str> = cells.iter().filter_map(|m| SHIPS.of(*m)).filter(|p| p.thrust > 0.0).map(|p| p.engine.as_str()).collect();
     kinds.into_iter().map(|e| ship::crossing(e, name(a), name(b), name(0), huge)).try_fold(0.0f64, |m, t| Some(m.max(t?)))
 }
@@ -1289,7 +1291,7 @@ impl Server {
         let kind = kind_of(&b.cells);
         let here = self.world.near(p);
         let far = if here == over { Some(0.0) } else { trip(&self.world, &b.cells, here, over, s.craft.orbit) };
-        let Some(far) = far else { return Err(Not::new("Too far", "Needs better engines.")) };
+        let Some(far) = far else { return Err(self.no_way(s, b, here, over)) };
         if let Some(not) = self.far_lacks(s, kind, here, over).filter(|_| !creative) {
             return Err(not);
         }
@@ -1310,6 +1312,16 @@ impl Server {
         };
         let time = far + ship::hop(kind) + 25.0;
         Ok(Plan { to: Some(ship::STATION), landing: false, short: minutes(time), say: tanks })
+    }
+
+    /// Why ship `s`, `b` its body, has no `trip` from body `here` to `t`: for a far planet its size, then its blocks; else its engines.
+    fn no_way(&self, s: &Ship, b: &Rigid, here: usize, t: usize) -> Not {
+        let far = ship::far(kind_of(&b.cells), &self.world.rows[here].name, &self.world.rows[t].name).is_some();
+        match too_small(&self.world, &b.cells, here, t) {
+            _ if far && !s.craft.orbit => Not::new("Too far", "Only a huge ship gets there."),
+            Some((least, has)) => Not::new("Too small", format!("Takes {least} blocks, this ship has {has}.")),
+            None => Not::new("Too far", "Needs better engines."),
+        }
     }
 
     /// How ship `s`, `b` its body, flies to body `t`, as far as its propellant, or the station's, takes it there; or why it cannot.
@@ -1334,15 +1346,7 @@ impl Server {
         }
         // (the way down from the station is its hop; anywhere lower it just lands)
         let time = if t == here { Some(ship::hop(kind) - if docked { 35.0 } else { 0.0 }) } else { trip(&self.world, &b.cells, here, t, s.craft.orbit).map(|s| s + if dir.is_some() { ship::hop(kind) } else { 0.0 }) };
-        // (what it lacks to set out for a far planet: size, blocks, then what it burns on the way; else it is its engines)
-        let Some(time) = time else {
-            let far = ship::far(kind, &self.world.rows[here].name, &self.world.rows[t].name).is_some();
-            return Err(match too_small(&self.world, &b.cells, here, t) {
-                _ if far && !s.craft.orbit => Not::new("Too far", "Only a huge ship gets there."),
-                Some((least, has)) => Not::new("Too small", format!("Takes {least} blocks, this ship has {has}.")),
-                None => Not::new("Too far", "Needs better engines."),
-            });
-        };
+        let Some(time) = time else { return Err(self.no_way(s, b, here, t)) };
         if let Some(not) = self.far_lacks(s, kind, here, t).filter(|_| !creative) {
             return Err(not);
         }
@@ -2382,7 +2386,7 @@ impl Server {
                 (s.to, s.auto) = (None, None);
                 return 0.0;
             }
-            let trip = trip(world, &body.cells, near, t, s.craft.orbit).unwrap_or(600.0);
+            let trip = crossing(world, &body.cells, near, t, s.craft.orbit).unwrap_or(600.0);
             by_itself = Some(self.legs(s, body, (near, t), (ground, a.rho), trip));
             if s.cross.is_some() {
                 self.leaves_far(s, far(t));
@@ -2391,7 +2395,7 @@ impl Server {
         }
         // by hand to another world: off once its own way leads there; from one too small to go round its computer takes it from where crossings begin
         if let Some(t) = s.mark.filter(|_| !caught) {
-            let way = trip(world, &body.cells, near, t as usize, s.craft.orbit).unwrap_or(600.0);
+            let way = crossing(world, &body.cells, near, t as usize, s.craft.orbit).unwrap_or(600.0);
             let f = far(t as usize);
             if engine::transfer::rounds(world, near) {
                 // (the same: without it the ship only goes round wider)
@@ -2439,7 +2443,7 @@ impl Server {
                 self.used_up(&made);
             }
             let world = &self.world;
-            s.cross = Some(Crossing { from: near as u16, to: t, off, gone: 0.0, all: if t as usize == near { ship::hop(kind_of(&body.cells)) } else { trip(world, &body.cells, near, t as usize, s.craft.orbit).unwrap_or(600.0) } });
+            s.cross = Some(Crossing { from: near as u16, to: t, off, gone: 0.0, all: if t as usize == near { ship::hop(kind_of(&body.cells)) } else { crossing(world, &body.cells, near, t as usize, s.craft.orbit).unwrap_or(600.0) } });
             // (from a world too small to go round: straight up, and caught where it goes to)
             s.ends = (t as usize != near).then(|| self.arrival(s, near, t as usize, world.time + s.cross.map_or(0.0, |c| c.all))).filter(|e| e.came != DVec3::ZERO);
             s.auto = None;

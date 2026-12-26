@@ -2192,7 +2192,7 @@ name = "fusion engine core"
 mass = 1000
 stack = 1
 look = "iron"
-tip = ["Eight fusion drive cores with nozzles and injectors", "gold: The next engine after kerosene: made in the rocket works"]
+tip = ["Four fusion drive cores with a nozzle and injectors", "gold: The next engine after kerosene: made in the rocket works"]
 
 [[item]]
 name = "radiator panel"

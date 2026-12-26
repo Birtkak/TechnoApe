@@ -1316,6 +1316,8 @@ fn it_takes_a_ship_of_some_size_to_reach_jupiter() {
     let name = |n: &str| s.world.rows.iter().position(|r| r.name == n).unwrap();
     let (cells, mars) = (s.world.rigid.get(s.ships[0].body).unwrap().cells.clone(), name("Mars"));
     let way = |a: usize, b: usize| crate::ships::trip(&s.world, &cells, a, b, true).is_some();
+    let on = |t: usize| crate::ships::crossing(&s.world, &cells, 0, t, true);
+    assert!(on(moon).unwrap() > on(mars).unwrap(), "one that lost blocks on its way out goes on, in the time it takes");
     assert!(!way(0, moon) && way(moon, 0) && way(moon, name("Io")) && way(0, mars), "home from there it goes");
     // plates on its side make it one
     let id = s.ships[0].body;
