@@ -214,8 +214,8 @@ impl Bind {
                     "Semicolon" => ";".into(),
                     "Quote" => "'".into(),
                     "Backquote" => "`".into(),
-                    "Comma" => ",".into(),
-                    "Period" => ".".into(),
+                    "Comma" => "Comma".into(),
+                    "Period" => "Full stop".into(),
                     "Slash" => "/".into(),
                     "NumpadAdd" => "Num +".into(),
                     "NumpadSubtract" => "Num -".into(),
@@ -679,7 +679,7 @@ impl Settings {
         let q = query.trim().to_lowercase();
         let hit = |a: Act| {
             let words = ACTS[a as usize].label.to_lowercase();
-            q.is_empty() || words.split(|c: char| !c.is_alphanumeric()).any(|w| w.starts_with(&q)) || self.binds[a as usize].iter().flatten().any(|b| b.label().to_lowercase() == q)
+            q.is_empty() || words.split(|c: char| !c.is_alphanumeric()).any(|w| w.starts_with(&q)) || self.binds[a as usize].iter().flatten().any(|b| b.label().to_lowercase() == q || matches!((q.as_str(), b), (",", Bind::Key(KeyCode::Comma)) | (".", Bind::Key(KeyCode::Period))))
         };
         let mut rows = vec![Row::Search];
         for (name, acts) in KEY_GROUPS {
@@ -891,6 +891,8 @@ mod tests {
         assert_eq!((named(KeyCode::ShiftLeft), named(KeyCode::ControlLeft), named(KeyCode::ArrowUp)), ("Shift".into(), "Ctrl".into(), "Up arrow".into()));
         assert_eq!((named(KeyCode::KeyM), named(KeyCode::Digit2), named(KeyCode::Space)), ("M".into(), "2".into(), "Space".into()));
         assert_eq!((named(KeyCode::Semicolon), named(KeyCode::Numpad4), named(KeyCode::NumpadAdd)), (";".into(), "Num 4".into(), "Num +".into()));
+        assert_eq!((named(KeyCode::Comma), named(KeyCode::Period)), ("Comma".into(), "Full stop".into()));
+        assert!(Settings::default().key_rows(",").contains(&Row::Key(Act::WarpDown)) && Settings::default().key_rows("full stop").contains(&Row::Key(Act::WarpUp)));
         let mut all: Vec<String> = CODES.iter().map(|c| named(c.0)).collect();
         assert!(all.iter().all(|n| !["Left", "Right", "Quote", "Slash", "Numpad"].iter().any(|w| n.len() > w.len() && n.contains(w) && !n.contains(' '))), "{all:?}");
         all.sort();

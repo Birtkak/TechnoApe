@@ -1686,7 +1686,7 @@ impl App {
             // F7: the 3D gas overlay (ADR 0337)
             "gas" => {
                 (self.gas_view, self.gas_dirty) = (!self.gas_view, true);
-                self.note(if self.gas_view { "gas overlay on: oxygen green, CO2 dark red, nitrogen light red, argon purple, steam blue, smoke brown, vacuum grey".into() } else { "gas overlay off".into() });
+                self.note(if self.gas_view { "gas overlay on: oxygen green, CO2 dark red, nitrogen light red, argon purple, steam blue, smoke brown, vacuum grey".into() } else { "gas overlay off".into() })
             }
             // mirror building: through the aimed block, then between it and the next, then off
             "mirror" if self.menu.is_none() && !self.texting() && !self.hands_away() => {
@@ -1808,7 +1808,13 @@ impl App {
             "screenshot" => self.photo_grab = true,
             "photo" => self.photo_start(),
             // first person, from behind, from the front (ADR 0208)
-            "f5" => self.person = (self.person + 1) % 3,
+            // (a spectator and a player drone see with their own eyes only: ADR 0208)
+            "f5" if self.spectator || self.avatar.is_some() => {}
+            "f5" => {
+                self.person = (self.person + 1) % 3;
+                let (name, next) = [("Your own eyes", ""), ("Seen from behind", "{person}: seen from the front"), ("Seen from the front", "{person}: back to your own eyes")][self.person as usize];
+                self.notice(engine::notice::Notice::new(engine::notice::Tone::Info, "view", name, crate::guide::keyed(next, &self.settings)));
+            }
             // . and , step the time warp ten times up or down (the server's /timewarp answers)
             "warp+" | "warp-" => self.link.send(ToServer::Chat(format!("/timewarp {}", if a == "warp+" { "up" } else { "down" }))),
             "f9" if !self.texting() => {
@@ -2221,7 +2227,12 @@ impl App {
             return self.note("Telescope down".into());
         }
         if !self.spectator && !(self.creative && self.flying) {
-            return self.note("The telescope is a dev tool: a spectator's, or creative's while flying".into());
+            let (title, how) = match (self.telescope_in_hand(), self.creative) {
+                (true, _) => ("A telescope in hand", "Hold {place}: look through it"),
+                (_, true) => ("Fly first", "This looks far while you fly"),
+                _ => ("No telescope in hand", "Make one at a workbench. In hand, hold {place}"),
+            };
+            return self.notice(engine::notice::Notice::new(engine::notice::Tone::Care, "telescope", title, crate::guide::keyed(how, &self.settings)));
         }
         let Some((pos, fwd)) = self.sensed.eye else { return };
         let w = &self.world;
@@ -3978,7 +3989,8 @@ impl App {
             let under = self.seeking().filter(|_| !self.looking && self.scope.is_none()).is_some_and(|(_, set)| sought(lw, set).2 - 8.0 < hud::chat_right());
             let lift = if under { lift.max(hud::chat_over(SOUGHT_UP + 8.0)) } else { lift };
             let lift = self.ball_lift(lw).map_or(lift, |l| lift.max(l));
-            (self.chat_rows, self.chat_scroll) = hud::chat(&mut paint, &lines, self.typing.as_deref(), self.typing.as_deref().filter(|_| self.bug.is_none()).map(|t| self.field.marks(t, caret)), at, &hints, self.pick, self.chat_scroll, (lift, self.liftoff.foot.get()));
+            let foot = self.liftoff.foot.get().max(self.modes_draw(&mut paint));
+            (self.chat_rows, self.chat_scroll) = hud::chat(&mut paint, &lines, self.typing.as_deref(), self.typing.as_deref().filter(|_| self.bug.is_none()).map(|t| self.field.marks(t, caret)), at, &hints, self.pick, self.chat_scroll, (lift, foot));
         }
         // a vote, for a minute or till answered (bugs/2026-11-30_20-11-03)
         if self.vote.as_ref().is_some_and(|v| v.1.elapsed().as_secs() >= 60) {
@@ -4221,7 +4233,7 @@ impl App {
         }
         if let Some(s) = self.scope.filter(|_| !title) {
             let live = if s.reach / s.zoom <= SCOPE_LIVE { ", live" } else { "" };
-            let s = format!("Telescope {:.0}x, {:.0} m off{live}", s.zoom, s.reach / s.zoom);
+            let s = crate::guide::keyed(&format!("{{telescope}}: put it down   Telescope {:.0}x, {:.0} m off{live}", s.zoom, s.reach / s.zoom), &self.settings);
             paint.text_px(lw / 2.0 + 268.0 - s.len() as f32 * hud::ADV * hud::SMALL, lh - 126.0, &s, [1.0, 1.0, 1.0, 0.9], hud::SMALL);
         }
         if self.flying && self.drone.is_none() && self.avatar.is_none() && !title {
