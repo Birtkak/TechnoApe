@@ -154,6 +154,13 @@ Besides digging, placing, striking and eating, each a recording of its own:
 - `wrench.turn`: a copper wrench on a pipe. `drop.toss`: a thing dropped or thrown out of the
   inventory, by the one who does it.
 
+## Ships, rovers and bursts
+
+Recordings since 2026-12-26: a ship's engines (`ship.engine`, a jet brought low), their catching fire (`ship.ignite`), coming in
+through air (`ship.entry`), a wreck (`ship.crash`), a balloon's burner (`airship.burner`), the rover (`rover.drive`, `rover.knock`), the
+grapple, a mass driver's shot, a burst boiler and a hull under pressure (`hull.groan`). The blows (`BLASTS` in
+`tools/machine-sounds.py`) are bent a little, as a blow too loud for the ear is.
+
 ## Animals
 
 Every voiced animal is a recording (its row in `data/sounds.toml`, three or four calls, all of a row equally loud). Where no

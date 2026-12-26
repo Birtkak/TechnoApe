@@ -151,6 +151,14 @@ VOICES = {
     'pipe.hiss': (6, lambda v: v.bed('hiss-1', 0.12, 0.1, 0.6, 1.3, low=1200, high=8000).hits(['hiss-3', 'hiss-1'], 1.0, [0.8, 4.1], (0.8, 1.0), low=250, high=6000), 0.06),
     # sparks off a coil: short snaps, some in a run, over a thin hum
     'coil.zap': (5, lambda v: v.hits(['electric-1'], 1.0, [0.2, 0.42, 1.5, 2.3, 2.45, 2.62, 3.9, 4.5], (0.9, 1.5), low=250, high=8000, long=0.16).bed('electric-1', 0.07, 0.1, 2.9, 0.7, low=90, high=1500), 0.06),
+    # a rocket's fire: a jet's roar brought low, its rush, and the tearing over it
+    'ship.engine': (6, lambda v: v.bed('airplane-2', 1.0, 1, 11, 0.7, low=30).bed('airplane-1', 0.8, 1, 11, 1.3, low=350).bed('thrusterFire_002', 0.6, 0.2, 4.6, 0.7, low=60, high=5000).bed('airplane-2', 0.45, 1, 11, 2.0, low=800, high=6000), 0.36),
+    # air torn apart by a ship that comes in: deeper than its engines, and it flutters
+    'ship.entry': (7, lambda v: v.bed('airplane-1', 1.0, 1, 11, 0.5, low=30, beat=(46, 0.35)).bed('airplane-2', 0.9, 1, 11, 0.9, low=200, high=2500, beat=(17, 0.4)).bed('airplane-1', 0.6, 1, 11, 1.6, low=600, high=4500), 0.36),
+    # a gas flame as tall as an ape
+    'airship.burner': (5, lambda v: v.bed('thrusterFire_002', 0.7, 0.2, 4.6, 1.2, low=130, high=4000).bed('airplane-2', 0.9, 1, 11, 2.0, low=200).bed('airplane-1', 0.45, 1, 11, 2.0, low=900, high=6000).bed('campfire-1', 0.3, 1, 13, 1.3, low=250, high=5000)),
+    # electric motors' whine, and tyres on grit
+    'rover.drive': (4, lambda v: v.bed('generator-2', 0.7, 1, 12, 1.4, low=120, high=3000).bed('engineCircular_000', 0.4, 0.2, 4.5, 0.6, high=1500).bed('airplane-1', 0.7, 1, 11, 1.6, low=250, high=2500, beat=(9, 0.3))),
 }
 
 
@@ -167,7 +175,26 @@ TAKES = {
     'wrench.turn': [[('wrench-2', f, 0.38, 0.85, 1.0, 0.0, 200, 8000), ('impactMetal_light_002', 0.0, 0.25, 0.9, 0.3, 0.02, 200, 6000)] for f in (0.0, 0.42, 0.98)],
     # a thing let go of: a sleeve and a little air
     'drop.toss': [[(c, 0.0, 0.32, p, 1.0, 0.0, 90, 4000)] for c, p in (('cloth1', 1.3), ('cloth3', 1.2), ('cloth1', 1.5))],
+    # a thump, then fire that swells
+    'ship.ignite': [[('lowFrequency_explosion_000', 0.05, 1.9, 0.7, 1.0, 0.0, 25, 2000), ('whoosh-3', f, 0.8, p, 0.6, 0.1, 60, 4000), ('thunder-1', 0.45, 2.6, 0.8, 0.7, 0.15, 30, 3000)] for f, p in ((0.0, 0.42), (1.2, 0.38))],
+    # the blow, then plates that tear and settle
+    'ship.crash': [[(c, 0.0, 1.5, p, 1.0, 0.0, 30, 6000), ('ground_slam-2', 0.0, 0.4, 0.45, 0.8, 0.0, 30, 4000), ('explosionCrunch_002', 0.0, 1.2, p, 0.6, 0.06, 40, 4000), ('tire_skid-1', 0.0, 0.6, 0.3, 0.3, 0.3, 120, 3000), (g, f, 1.2, 0.5, 0.35, 0.7, 80, 3000)]
+                   for c, p, g, f in (('car_crash-1', 0.6, 'gate-2', 0.0), ('car_crash-2', 0.55, 'gate-2', 1.0), ('car_crash-1', 0.5, 'gate-3', 0.4))],
+    # a drum of iron splits, and all its steam is out at once
+    'boiler.burst': [[('explosionCrunch_002', 0.0, 1.2, p, 1.0, 0.0, 40, 5000), ('lowFrequency_explosion_000', 0.05, 1.8, 0.9, 0.9, 0.0, 30, 2000), (h, 0.0, 0.85, 0.4, 0.45, 0.05, 300, 6000), (c, 0.45, 1.0, 0.7, 0.5, 0.5, 150, 5000)]
+                     for p, h, c in ((0.8, 'hiss-1', 'car_crash-1'), (0.7, 'hiss-2', 'car_crash-2'))],
+    # a load shot off along a rail: a blow and the air closing behind it
+    'driver.shot': [[('lowFrequency_explosion_001', 0.05, 0.9, p, 1.0, 0.0, 30, 2000), ('ground_slam-2', 0.0, 0.4, 0.6, 0.7, 0.0, 60, 4000), ('whoosh-1', 0.0, 1.2, p, 0.25, 0.04, 200, 4000)] for p in (0.85, 0.75)],
+    'rover.knock': [[(g, 0.0, 0.4, 0.85, 1.0, 0.0, 50, 4500), (i, 0.0, 0.4, 0.9, 0.5, 0.01, 60, 3500)] for g, i in (('ground_slam-1', 'impactPlate_heavy_000'), ('ground_slam-3', 'impactPlate_heavy_002'), ('ground_slam-4', 'impactPlate_heavy_000'))],
+    # a puff of steam, the line whips out, the hook bites
+    'grapple': [[('hiss-3', 0.0, 0.4, p, 0.6, 0.0, 150, 6000), ('whip-1', 0.0, 0.5, p, 1.0, 0.01, 100, 6000), (m, 0.0, 0.25, 0.8, 0.5, 0.2, 200, 7000)] for p, m in ((0.8, 'impactMetal_light_000'), (0.9, 'impactMetal_light_002'), (0.72, 'impactMetal_light_003'))],
+    # a hull that gives a little: hinges and gates, ten times as slow
+    'hull.groan': [[(c, f, n, p, 1.0, 0.0, 45, 1200), ('gate-2', g, 0.6, 0.2, 0.5, 0.1, 60, 900)] for c, f, n, p, g in (
+        ('creak2', 0.02, 0.2, 0.09, 0.0), ('gate-3', 0.1, 0.7, 0.2, 0.3), ('creak1', 0.12, 0.14, 0.06, 0.1), ('gate-3', 1.6, 0.8, 0.25, 0.0), ('creak2', 0.52, 0.2, 0.08, 0.35), ('gate-3', 0.9, 0.6, 0.17, 0.2))],
 }
+
+# blows so loud that they bend
+BLASTS = {'ship.ignite', 'ship.crash', 'boiler.burst', 'driver.shot'}
 
 # the animals' calls, takes too, all of a row equally loud; one that has no recording of its own is a near relation, higher or lower
 CALLS = {
@@ -235,6 +262,8 @@ def main():
         if len(sys.argv) > 3 and name not in sys.argv[3:]:
             continue
         made = [take(src, pieces) for pieces in takes]
+        if name in BLASTS:
+            made = [np.tanh(2.5 * x) * 0.9 for x in made]
         if name in CALLS:
             level = min(map(loudest, made))
             made = [x * level / loudest(x) for x in made]
