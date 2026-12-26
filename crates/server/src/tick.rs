@@ -1530,6 +1530,7 @@ impl Server {
         let (mut t_rad, mut t_march, mut t_felt_of) = (0f32, 0f32, 0f32);
         // (the reactors at work, [draft]: a fire that needs no air)
         let reactors: Vec<Block> = self.furnaces.iter().filter(|(k, f)| f.burning() && engine::recipes::RECIPES.furnace(self.world.block(unkey(**k))).is_some_and(|d| !d.breathes(&engine::recipes::RECIPES))).map(|(k, _)| unkey(*k)).collect();
+        self.share_pages();
         for (i, c) in self.clients.iter_mut().enumerate() {
             // radiation (`radiation`): the shares through the blocks over the eye and through the body's air and field
             // once a second, the players spread over it; the rate every tick (a storm bites at once)
@@ -1653,12 +1654,14 @@ impl Server {
                     for s in c.slots.iter().flatten() {
                         engine::journal::JOURNAL.had(&mut c.journal, s.item);
                     }
+                    engine::journal::share(&mut self.pages, &c.journal);
                 }
             }
             // and one that sends an ape somewhere, once it is there (once a second)
             if self.tick.is_multiple_of(TICK_HZ as u64) && !c.creative && !c.spectator && c.avatar.is_none() && c.vitals.dead.is_none() {
                 if let Some(p) = engine::journal::places(&self.world, c.phys.pos) {
                     engine::journal::JOURNAL.been(&mut c.journal, p);
+                    engine::journal::share(&mut self.pages, &c.journal);
                 }
             }
             if self.weather.is_some() && self.tick.is_multiple_of(engine::net::AIR_EVERY) {
@@ -1708,9 +1711,9 @@ impl Server {
             }
             // Journal done entries (ADR 0405) once it has its name: all first, then each as done, even none, so a
             // save's ticks read apart from news ([draft] age-over pop-up); then nothing done, nothing sent.
-            if !c.player.name.is_empty() && (c.told.is_none() || c.told.as_ref() != Some(&c.journal)) {
-                let was = c.told.replace(c.journal.clone());
-                let changed = engine::journal::JOURNAL.entries.iter().zip(&c.journal).enumerate().filter(|(k, (_, s))| was.as_ref().map_or(**s != engine::journal::State::Unknown, |w| w[*k] != **s));
+            if !c.player.name.is_empty() && (c.told.is_none() || c.told.as_ref() != Some(&self.pages)) {
+                let was = c.told.replace(self.pages.clone());
+                let changed = engine::journal::JOURNAL.entries.iter().zip(&self.pages).enumerate().filter(|(k, (_, s))| was.as_ref().map_or(**s != engine::journal::State::Unknown, |w| w[*k] != **s));
                 let changed: Vec<_> = changed.map(|(_, (e, s))| (e.name.clone(), *s)).collect();
                 if !changed.is_empty() || was.is_none() {
                     c.link.send(ToClient::Journal(changed));

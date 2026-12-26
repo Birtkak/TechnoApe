@@ -586,7 +586,8 @@ fn an_ape_is_told_an_entry_done_once_it_holds_its_thing() {
     friend.send(ToServer::Chat("/give clay 1".into()));
     wait(&mut s, 0.2);
     assert_eq!(told(l), ["clay"]);
-    assert!(s.clients[1].slots.iter().flatten().next().is_some() && told(friend).is_empty(), "a builder's slots tick nothing");
+    assert!(s.clients[1].slots.iter().flatten().next().is_some() && s.clients[1].journal == JOURNAL.fresh(), "a builder's slots tick nothing");
+    assert_eq!(told(friend), ["clay"], "what one did is done for all");
     wait(&mut s, 0.2);
     assert!(told(l).is_empty(), "told once");
     let mut sv = saved(&s.clients[0]);
@@ -601,6 +602,46 @@ fn an_ape_is_told_an_entry_done_once_it_holds_its_thing() {
     let k = JOURNAL.index("flint").unwrap();
     assert_eq!(s.hash(), { s.clients[0].journal[k] = Known; s.hash() }, "the journal is not in the state hash");
     assert_eq!(crate::state::hashed(&sv), crate::state::hashed(&save::Saved { journal: Vec::new(), ..sv.clone() }), "nor an absent ape's");
+}
+
+/// What one of the friends has done is done for all: for who is in the game, who joins later and who comes back, with who did it away or not, after a
+/// restart too, and it opens the upgrades; the save keeps each one's own.
+#[test]
+fn friends_share_the_journal() {
+    use engine::boosts::{Kind, BOOSTS};
+    use engine::journal::{State::Known, JOURNAL};
+    let (mut s, links) = server_with(3);
+    let told = |l: &Link<ToServer, ToClient>| -> Vec<String> { journals(&drain(l)).concat().into_iter().map(|(n, _)| n).collect() };
+    let step = &BOOSTS[Kind::Hands as usize].steps[0];
+    let page = &JOURNAL.entries[step.after].name;
+    for (l, n) in links.iter().zip(["ann", "bob"]) {
+        l.send(ToServer::hello(n.into()));
+    }
+    s.tick();
+    links.iter().for_each(|l| drop(drain(l)));
+    s.clients[0].journal[step.after] = Known;
+    wait(&mut s, 0.2);
+    assert_eq!((told(&links[0]), told(&links[1])), (vec![page.clone()], vec![page.clone()]));
+    // it opens the upgrade for bob, who pays for his own
+    for &(item, n) in &step.cost {
+        assert_eq!(items::give(&mut s.clients[1].slots, Stack::new(item, n)), 0);
+    }
+    links[1].send(ToServer::Boost(Kind::Hands, 0));
+    s.tick();
+    assert_eq!((s.clients[0].own().has(Kind::Hands), s.clients[1].own().has(Kind::Hands)), (0, 1));
+    // ann away, cat new; then after a restart
+    drop(links.into_iter().take(2).collect::<Vec<_>>());
+    wait(&mut s, 0.2);
+    let save = Save::from_bytes(&s.snapshot().to_bytes()).unwrap();
+    let own = |n: &str| save.players.iter().find(|p| p.name == n).unwrap().journal.iter().any(|j| j.0 == *page);
+    assert!(own("ann") && !own("bob"), "each one's own is kept");
+    let (tx, rx) = channel();
+    let mut s = Server::from_save(save, rx);
+    let (cat, sv) = local();
+    tx.send(sv).unwrap();
+    cat.send(ToServer::hello("cat".into()));
+    s.tick();
+    assert!(told(&cat).contains(page), "who joins later");
 }
 
 /// An entry that sends an ape somewhere ([draft]) is done once it is there: above the air, then on Luna's ground; not at home,
@@ -628,7 +669,7 @@ fn an_ape_is_told_a_landing_done_once_it_is_there() {
     }
     wait(&mut s, 1.1);
     assert_eq!(told(&links[0]), ["luna-landing", "falling-rocks"]);
-    assert!(told(&links[1]).is_empty(), "a builder's flight ticks nothing");
+    assert!(s.clients[1].journal == engine::journal::JOURNAL.fresh(), "a builder's flight ticks nothing");
 }
 
 /// Lane C: matter is kept. What the items weigh with what fires, wear, knapping and eating took from them
