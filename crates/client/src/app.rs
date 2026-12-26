@@ -454,6 +454,8 @@ pub(crate) struct App {
     pub(crate) flash: [(Instant, u8); 2],
     /// The clock when food was last eaten (bugs/2026-11-29_08-19-37).
     pub(crate) ate_at: f64,
+    /// The clock when food was last eaten from the pack (`App::meal`).
+    pub(crate) meal_at: f64,
     /// The crumbs of the food at the mouth, how many bites have shed them, and the slot it came from (`crumbs`).
     pub(crate) bitten: Option<(&'static str, u8, usize)>,
     pub(crate) dead: Option<String>,

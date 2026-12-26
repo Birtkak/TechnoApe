@@ -56,6 +56,7 @@ mod inventory;
 /// The game's font as cells, for the Studio's interface (its `font.rs`).
 pub use hud::font_cells;
 mod maker;
+mod meals;
 mod menu;
 mod minimap;
 mod modes;
@@ -1424,6 +1425,7 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, mut window: O
         core: ((engine::vitals::CORE * 10.0) as i16, None),
         rad: (0.0, 0.0, None, Instant::now()),
         ate_at: f64::NEG_INFINITY,
+        meal_at: f64::NEG_INFINITY,
         bitten: None,
         dead: None,
         water: water::WaterMesh::default(),

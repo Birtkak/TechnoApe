@@ -293,6 +293,7 @@ acts! {
     PasteSets "paste_settings" "Paste them (hold: sweep)" k(KeyCode::KeyO), "setput" "setput-";
     Drop "drop" "Drop one (Sprint: the stack)" k(KeyCode::KeyQ), "drop" "";
     Offhand "offhand" "Swap hand and offhand" k(KeyCode::KeyF), "offhand" "";
+    Meal "eat" "Eat from your pack" k(KeyCode::KeyE), "meal" "";
     HotbarRow "hotbar_row" "Next hotbar row (Shift back)" k(KeyCode::KeyU), "row" "";
     Chat "chat" "Chat" k(KeyCode::KeyT), "t" "";
     Command "command" "Command" k(KeyCode::Slash), "/" "";
@@ -339,8 +340,8 @@ acts! {
 fn apart(a: Act, o: Act) -> bool {
     let screen = |a: Act| matches!(a, Act::Recipes | Act::Uses | Act::Favourite | Act::Pin | Act::Find | Act::Sort | Act::Lock);
     let both = |a: Act| matches!(a, Act::Inventory | Act::Guide);
-    // Q drops on the ground and rolls only out in free flight, where nothing is dropped (`play::drops`)
-    let roll_or_drop = |a: Act, o: Act| matches!((a, o), (Act::Drop, Act::RollLeft) | (Act::RollLeft, Act::Drop));
+    // Q drops and E eats on the ground, and they roll only out in free flight, where neither is done (`play::drops`, `App::meal`)
+    let roll_or_drop = |a: Act, o: Act| matches!((a, o), (Act::Drop, Act::RollLeft) | (Act::RollLeft, Act::Drop) | (Act::Meal, Act::RollRight) | (Act::RollRight, Act::Meal));
     roll_or_drop(a, o) || screen(a) != screen(o) && !both(a) && !both(o)
 }
 
@@ -366,7 +367,7 @@ pub enum Row {
 /// The keys page's groups, in order (bugs/2026-11-11_13-13-42); every action is in one.
 const KEY_GROUPS: &[(&str, &[Act])] = &[
     ("Moving", &[Act::Forward, Act::Back, Act::Left, Act::Right, Act::Jump, Act::Sprint, Act::AutoRun, Act::Down, Act::RollLeft, Act::RollRight, Act::Match, Act::Manual, Act::Emotes]),
-    ("Hands and tools", &[Act::Dig, Act::Place, Act::Hammer, Act::Shape, Act::Mirror, Act::Prints, Act::Inventory, Act::Pick, Act::CopySets, Act::PasteSets, Act::Drop, Act::Offhand, Act::HotbarRow]),
+    ("Hands and tools", &[Act::Dig, Act::Place, Act::Hammer, Act::Shape, Act::Mirror, Act::Prints, Act::Inventory, Act::Pick, Act::CopySets, Act::PasteSets, Act::Drop, Act::Offhand, Act::Meal, Act::HotbarRow]),
     ("Hotbar", &[Act::Slot1, Act::Slot2, Act::Slot3, Act::Slot4, Act::Slot5, Act::Slot6, Act::Slot7, Act::Slot8, Act::Slot9]),
     ("Looking and finding", &[Act::Zoom, Act::Ping, Act::Marks, Act::Map, Act::Factory, Act::Journal, Act::Guide, Act::Overlay, Act::Overlays, Act::Person, Act::Shot, Act::Photo]),
     ("Recipes (in the inventory)", &[Act::Recipes, Act::Uses, Act::Favourite, Act::Pin, Act::Find, Act::Sort, Act::Lock]),

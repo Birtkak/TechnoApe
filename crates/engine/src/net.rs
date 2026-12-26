@@ -129,6 +129,8 @@ pub enum ToServer {
     Choose { at: Block, cast: Option<String> },
     /// Eat food in hand (ADR 0210): alive, survival, a `feeds` item, not full. Answered by `Vitals`, `Inventory`.
     Eat,
+    /// Eat from the pack, whatever is in hand: the stack `items::meal` picks. Else as `Eat`.
+    Meal,
     /// Dig on animal `id` (ADR 0211): alive, in `herds::HIT_REACH`, one per `herds::HIT_WAIT_S`. Fist 1, a tool 2 + 2 a
     /// grade (flint 4), wears a use. Killed: its row's `meat` raw.
     Hit(u32),

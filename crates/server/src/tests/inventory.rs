@@ -676,6 +676,22 @@ fn melting_casting_crafting_and_eating_keep_the_matter() {
     s.tick();
     assert!(s.matter_out.get("eaten").is_some_and(|x| *x > 0.0), "{:?}", s.matter_out);
     kept(&s, m, "eaten");
+    // from the pack, with something else in hand (`ToServer::Meal`); full, nothing goes
+    l.send(ToServer::Chat("/give berries 2".into()));
+    s.tick();
+    let (m, held) = (s.matter(), s.clients[0].slots.iter().position(|t| t.is_some_and(|t| t.item == id("berries"))).unwrap());
+    let other = (0..items::APE_SLOTS).find(|k| *k != hand && *k != held && s.clients[0].slots[*k].is_none()).unwrap();
+    s.clients[0].slots.swap(held, other);
+    let berries = |s: &Server| s.clients[0].slots.iter().flatten().filter(|t| t.item == id("berries")).map(|t| t.n).sum::<u16>();
+    s.clients[0].vitals.hunger = 1.0;
+    l.send(ToServer::Meal);
+    s.tick();
+    assert!(berries(&s) == 1 && s.clients[0].vitals.hunger > 1.5, "{} left, hunger {}", berries(&s), s.clients[0].vitals.hunger);
+    kept(&s, m, "eaten from the pack");
+    s.clients[0].vitals.hunger = vitals::MAX as f64;
+    l.send(ToServer::Meal);
+    s.tick();
+    assert_eq!(berries(&s), 1, "full");
     assert!(s.item_ledger().is_empty(), "{:?}", s.item_ledger());
 }
 
