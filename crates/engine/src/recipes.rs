@@ -265,7 +265,8 @@ impl Stands {
                 let (level, _) = w.bodies[b.body as usize].lakes.filter(|l| l.1 == kind)?;
                 let cell = |d: glam::IVec3| crate::world::Block { pos: b.pos + d, ..b };
                 let wet = |d: glam::IVec3| ((b.pos.z + d.z) as f64) < level && w.fluid_at(w.block_centre(cell(d))) == Some(kind);
-                let open = |d: glam::IVec3| !crate::blocks::BLOCKS.solid(w.block(cell(d)));
+                // (over a cube face's edge the cell as that face names it, where what was dug or built is kept)
+                let open = |d: glam::IVec3| !crate::blocks::BLOCKS.solid(w.block(w.block_at(w.block_centre(cell(d)))));
                 let below = |d: &glam::IVec3| (0..=HOSE).map(|k| *d - glam::IVec3::Z * k).take_while(|d| open(*d)).any(wet);
                 (crate::pipes::FACES.iter().any(|d| wet(*d)) || crate::pipes::FACES.iter().filter(|d| d.z == 0).any(below)).then_some(1.0)
             }
