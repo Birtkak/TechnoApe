@@ -564,8 +564,10 @@ pub enum ToClient {
     Ping { id: u32, name: String, at: Block },
     /// The player called `by` shares a waypoint ([draft]): it is this player's own from now on.
     Shared { by: String, spot: Spot },
-    /// The player called `by` gives this player a blueprint or a book of them ([draft]), to keep. Last variant.
+    /// The player called `by` gives this player a blueprint or a book of them ([draft]), to keep.
     SharedPlan { by: String, item: crate::blueprint::Item },
+    /// The rare find that lies somewhere ([draft], `finds`), or none any more; to everyone as that changes and every ten seconds. Last variant.
+    Find(Option<crate::finds::Told>),
 }
 
 impl ToClient {
@@ -882,6 +884,7 @@ pub fn fits(world: &crate::world::World, m: &ToClient) -> bool {
         ToClient::Ping { at, .. } => ok(at),
         ToClient::Shared { spot, .. } => spot.fits(world),
         ToClient::SharedPlan { item, .. } => item.may_pass().is_ok(),
+        ToClient::Find(f) => f.is_none_or(|f| ok(&f.at)),
         ToClient::Aways(v) => v.iter().all(|a| ok(&a.pad) && a.from.as_ref().is_none_or(ok) && a.fits()),
         ToClient::Launches(o) => o.fits(world.bodies.len()) && o.gantries.iter().flat_map(|g| std::iter::once(&g.at).chain(&g.pad)).chain(o.pads.iter().map(|p| &p.at)).chain(o.flights.iter().map(|f| &f.from)).all(ok),
         ToClient::Site(t) => match t {
@@ -1160,6 +1163,9 @@ pub const HELP: &[&str] = &[
     "                       at rest, a build stays a body",
     "  /fall                the clock to a second before the next",
     "                       meteorite that falls by itself",
+    "  /find [meteorite     a rare find near you now, marked",
+    "    hollow vein]       on the map",
+    "  /find go             beside it; again: into it",
     "  /shiphit             a meteoroid at the ship you fly in,",
     "                       told ahead as any is",
     "  /shipfault [coolant  something broken aboard it, for you",

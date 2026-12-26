@@ -853,14 +853,16 @@ impl Server {
         });
         for (hit, prev, m, foreseen) in struck {
             // (somebody landed or built where a shower's comes down while it flew: it goes by)
-            if self.spared(foreseen.map_or(hit, |f| f.0)) {
+            let aimed = foreseen.map_or(hit, |f| f.0);
+            if self.spared(aimed) || self.find_spared(aimed) {
                 continue;
             }
             self.meteor_contact(hit, prev, m, foreseen, None, &mut changed);
             // a fall that came by itself: told to who saw it, where (`tell_fall`)
             let at = foreseen.map_or(hit, |f| f.0);
             // (a shower's was told as it came)
-            if at.body == 0 && self.quiet_at(at) {
+            // (a find has its own card)
+            if at.body == 0 && self.quiet_at(at) && !self.is_find(at) {
                 self.tell_fall(at, m.p - m.v * engine::meteorites::STREAK_S);
             }
         }
@@ -874,6 +876,7 @@ impl Server {
         self.run_melts();
         self.run_vents();
         self.run_floods(&mut changed);
+        self.run_finds(&mut changed);
         self.thin_crust(&mut changed);
         self.pour_scars();
         lap.mark("b_pour");

@@ -34,7 +34,7 @@ hidden = [
 [tabs]
 tools = ["battery pack", "bucket", "water bucket", "steel bucket", "telescope", "star telescope", "grapple gun", "minecart", "ore cart", "rover", "boat", "diving craft", "titanium diving craft", "nacre diving craft", "dev laser", "dev heat gun", "drone arm"]
 nature = ["fire"]
-ores = ["meteoric iron", "taenite"]
+ores = ["meteoric iron", "taenite", "star iron"]
 rocks = [
     "stone", "dolomite", "gypsum", "scoria", "breccia", "peridotite", "ringwoodite", "bridgmanite",
     "iron-stained rock", "copper-stained rock", "quartz-veined rock", "greisen", "bleached rock",
@@ -1212,6 +1212,31 @@ stack = 1
 look = "iron"
 tool = "pick"
 head = "steel"
+leaves = "stick"
+
+# Star iron ([draft], data/finds.toml): what a fresh meteorite holds, worked cold. Steel's grade; between steel and the drills.
+[[material]]
+name = "star iron"
+speed = 11.0
+grade = 3
+uses = 2400
+
+[[item]]
+name = "star iron pick"
+tip = ["Mines a third faster than steel and lasts longer", "Its iron fell from the sky"]
+stack = 1
+look = "star iron"
+tool = "pick"
+head = "star iron"
+leaves = "stick"
+
+[[item]]
+name = "star iron axe"
+tip = ["Chops a third faster than steel and lasts longer", "Its iron fell from the sky"]
+stack = 1
+look = "star iron"
+tool = "axe"
+head = "star iron"
 leaves = "stick"
 
 [[item]]
