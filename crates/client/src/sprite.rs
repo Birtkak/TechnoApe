@@ -1,7 +1,7 @@
 //! A voxel model as a small flat picture (ADR 0113): what the inventory draws an item, and the ape, with. Made
 //! once per model off the frame thread (models.rs), drawn as rects (`hud::Paint`).
 use engine::models::{Model, Painting};
-use glam::{Mat3, Vec3};
+use glam::{Mat3, Mat4, Vec3};
 
 /// An `n` x `n` picture as runs of one colour along its rows: (x, y, length, rgba).
 #[derive(Clone, Debug, PartialEq)]
@@ -43,11 +43,24 @@ impl Sprite {
 /// `n` x `n` pixels: per pixel the nearest face's colour, shaded by which way it looks. `paint` is its painting
 /// (`data/models/<name>.png`) for its painted boxes. None when it has nothing to see.
 pub fn sprite(m: &Model, paint: Option<&Painting>, n: u16, yaw: f32, pitch: f32) -> Option<Sprite> {
-    // Every visible face in the model's metres: corner, two edges, a colour (None: the painting's texels over `rect`).
-    type Face = (Vec3, Vec3, Vec3, Option<[u8; 3]>, [u32; 4], bool);
-    let wet = |part: usize| m.parts[part].name == "water";
-    let pose = m.pose(None, 0.0);
+    shot(&[Posed { m, paint, pose: m.pose(None, 0.0) }], n, yaw, pitch, 1.0)
+}
+
+/// A model of a picture of several: its painting and where its parts are.
+pub struct Posed<'a> {
+    pub m: &'a Model,
+    pub paint: Option<&'a Painting>,
+    pub pose: Vec<Mat4>,
+}
+
+/// `sprite` of several models together: the first fills `fill` of the picture and stands in its middle, whatever the others reach.
+pub fn shot(all: &[Posed], n: u16, yaw: f32, pitch: f32, fill: f32) -> Option<Sprite> {
+    // Every visible face in the model's metres: corner, two edges, a colour (or the painting, its texels over `rect`).
+    type Face<'a> = (Vec3, Vec3, Vec3, Result<[u8; 3], &'a Painting>, [u32; 4], bool);
     let mut faces: Vec<Face> = Vec::new();
+    let mut first = 0;
+    for (k, Posed { m, paint, pose }) in all.iter().enumerate() {
+    let wet = |part: usize| m.parts[part].name == "water";
     for (i, p) in m.parts.iter().enumerate() {
         let s = p.size.map(|v| v as i32);
         let get = |q: [i32; 3]| if (0..3).all(|a| (0..s[a]).contains(&q[a])) { p.cells[(q[0] + s[0] * (q[2] + s[2] * q[1])) as usize] } else { 0 };
@@ -68,7 +81,7 @@ pub fn sprite(m: &Model, paint: Option<&Painting>, n: u16, yaw: f32, pitch: f32)
                     o[a] += (sgn > 0) as i32 as f32;
                     let (eu, ev) = (Vec3::AXES[(a + 1) % 3], Vec3::AXES[(a + 2) % 3]);
                     let t = pose[i];
-                    faces.push((t.transform_point3(o), t.transform_vector3(eu), t.transform_vector3(ev), Some(m.rgb[c as usize - 1]), [0; 4], wet(i)));
+                    faces.push((t.transform_point3(o), t.transform_vector3(eu), t.transform_vector3(ev), Ok(m.rgb[c as usize - 1]), [0; 4], wet(i)));
                 }
             }
         }
@@ -78,20 +91,24 @@ pub fn sprite(m: &Model, paint: Option<&Painting>, n: u16, yaw: f32, pitch: f32)
         for f in m.box_faces() {
             let (t, rect) = (pose[f.part], f.rect);
             if rect[0] + rect[2] <= pt.w && rect[1] + rect[3] <= pt.h {
-                faces.push((t.transform_point3(f.o), t.transform_vector3(f.eu), t.transform_vector3(f.ev), None, rect, wet(f.part)));
+                faces.push((t.transform_point3(f.o), t.transform_vector3(f.eu), t.transform_vector3(f.ev), Err(*pt), rect, wet(f.part)));
             }
         }
     }
+    if k == 0 {
+        first = faces.len();
+    }
+    }
     // the view: turned by yaw about up, then tipped towards the eye by pitch; x right, y up, z towards the eye
     let view = Mat3::from_rotation_x(pitch.to_radians()) * Mat3::from_rotation_y(-yaw.to_radians());
-    if faces.is_empty() {
+    if first == 0 {
         return None;
     }
-    let corners = faces.iter().flat_map(|f| [f.0, f.0 + f.1, f.0 + f.2, f.0 + f.1 + f.2]).map(|p| view * p);
+    let corners = faces[..first].iter().flat_map(|f| [f.0, f.0 + f.1, f.0 + f.2, f.0 + f.1 + f.2]).map(|p| view * p);
     let (lo, hi) = corners.fold((Vec3::splat(f32::MAX), Vec3::splat(f32::MIN)), |(lo, hi), p| (lo.min(p), hi.max(p)));
     // fitted with a pixel's margin, centred
     let nf = n as f32;
-    let k = (nf - 2.0) / (hi.x - lo.x).max(hi.y - lo.y).max(1e-6);
+    let k = (nf * fill - 2.0) / (hi.x - lo.x).max(hi.y - lo.y).max(1e-6);
     let mid = (lo + hi) * 0.5;
     let to_px = |p: Vec3| (nf / 2.0 + (p.x - mid.x) * k, nf / 2.0 - (p.y - mid.y) * k, p.z);
     let mut depth = vec![f32::MIN; n as usize * n as usize];
@@ -109,9 +126,8 @@ pub fn sprite(m: &Model, paint: Option<&Painting>, n: u16, yaw: f32, pitch: f32)
             for i in 0..su {
                 let (u, v) = ((i as f32 + 0.5) / su as f32, (j as f32 + 0.5) / sv as f32);
                 let rgb = match colour {
-                    Some(c) => c,
-                    None => {
-                        let pt = paint.unwrap();
+                    Ok(c) => c,
+                    Err(pt) => {
                         let (tx, ty) = (rect[0] + (u * rect[2] as f32) as u32, rect[1] + (v * rect[3] as f32) as u32);
                         let t = pt.px[(ty.min(pt.h - 1) * pt.w + tx.min(pt.w - 1)) as usize];
                         if t[3] == 0 {

@@ -224,6 +224,10 @@ const SEP: f32 = 20.0;
 /// Survival's column of the ape: its picture's inset.
 // (the worn slots in a column each side of the ape, four high: ADR 0479)
 const APE_W: f32 = 2.0 * (SIZE + GAP) + 100.0;
+/// How much wider it is where the screen has the room.
+const APE_MORE: f32 = 50.0;
+/// The figure's picture on a side, its arms and what it holds clear of the slots.
+const APE_PX: f32 = 200.0;
 const APE_H: f32 = 4.0 * (SIZE + GAP) - GAP;
 /// The hints' text size, and each screen's (short enough to fit its window).
 const HINT_PX: f32 = hud::SMALL;
@@ -672,11 +676,16 @@ pub(crate) fn layout(lw: f32, lh: f32, screen: Screen, (grid, scroll): (&[u16], 
     let n_rows = open.saturating_sub(items::ROWS_AT).div_ceil(COLS) as f32;
     let rows_h = if n_rows == 0.0 { 0.0 } else { HEAD + n_rows * step - GAP + 20.0 };
     // the content's width and height under the title row (the hint's line under that)
-    let (iw, ih) = match screen {
+    let (mut iw, ih) = match screen {
         Screen::Creative => (APE_W + SEP + SIDE_W + SIDE_GAP + wide + 14.0, GRID_ROWS as f32 * step - GAP + 40.0 + rows_h + SIZE),
         Screen::Inventory => (APE_W + SEP + wide + SEP + CRAFT2_W, pack_h),
         _ => (wide, INSET_PAD + th + INSET_PAD + OWN_GAP + rows_h + HEAD + SIZE),
     };
+    // the ape's inset takes what the narrowest item list leaves
+    let ape_w = APE_W + (lw - iw - 2.0 * PAD - 16.0 - dock_w(4) - fav_w(1)).clamp(0.0, APE_MORE);
+    if matches!(screen, Screen::Creative | Screen::Inventory) {
+        iw += ape_w - APE_W;
+    }
     // (room for the mouse's outline only: its hints show over it on hover)
     let (pw, ph) = (iw + 2.0 * PAD, TITLE_H + ih + 18.0 + 20.0 + 10.0);
     // Item list width and height its parts need: as many items a row as asked, as many as fit beside the window, at
@@ -711,10 +720,10 @@ pub(crate) fn layout(lw: f32, lh: f32, screen: Screen, (grid, scroll): (&[u16], 
             // the ape over its clothes, the Pack slot and the offhand in a column at the left, as the inventory's
             // (the developer, 2026-12-09: down the grid's side they were not seen; bugs/2026-11-26_14-45-38,
             // bugs/2026-12-08_21-01-40 and ADR 0321 put them in creative)
-            l.ape = [x0, ct + HEAD, APE_W, APE_H];
+            l.ape = [x0, ct + HEAD, ape_w, APE_H];
             // the categories: a row each down the grid's left (the developer, 2026-12-09: bare icons over the grid
             // were "not the best")
-            let sx = x0 + APE_W + SEP;
+            let sx = x0 + ape_w + SEP;
             l.tabs = (0..TABS.len()).map(|k| [sx, ct + k as f32 * SIDE_STEP, SIDE_W, SIDE_ROW]).collect();
             // (the grid and its scrollbar)
             let mx = sx + SIDE_W + SIDE_GAP;
@@ -730,8 +739,8 @@ pub(crate) fn layout(lw: f32, lh: f32, screen: Screen, (grid, scroll): (&[u16], 
             (hx, hot_y) = (mx, pack_y + rows_h);
         }
         Screen::Inventory => {
-            l.ape = [x0, ct + HEAD, APE_W, APE_H];
-            let mx = x0 + APE_W + SEP;
+            l.ape = [x0, ct + HEAD, ape_w, APE_H];
+            let mx = x0 + ape_w + SEP;
             l.rows = [mx, ct + HEAD, wide, most * step - GAP];
             (hx, hot_y) = (mx, l.rows[1] + l.rows[3] + 20.0 + HEAD);
             // the pile over the 2 x 2
@@ -763,7 +772,7 @@ pub(crate) fn layout(lw: f32, lh: f32, screen: Screen, (grid, scroll): (&[u16], 
         // (in creative level with the hotbar but in the ape's column: left of it are the categories)
         let ox = if screen == Screen::Creative { x0 } else { hx - SEP - SIZE };
         l.spots.push((Holder::Ape, items::OFFHAND as u16, [ox, hot_y, SIZE, SIZE]));
-        let right = x0 + APE_W - SIZE;
+        let right = x0 + l.ape[2] - SIZE;
         for k in 0..items::WEAR.len() {
             let (x, row) = if k < 4 { (x0, k) } else { (right, [1, 2, 0, 3][k - 4]) };
             l.spots.push((Holder::Ape, items::wear_slot(k) as u16, [x, l.ape[1] + row as f32 * step, SIZE, SIZE]));
@@ -3523,7 +3532,7 @@ impl App {
             }
         } else if l.ape[2] > 0.0 {
             // the ape and its clothes, in the inventory and creative
-            self.ape_draw(p, l, season);
+            self.ape_draw(p, l);
             // the heading over the clothes and the armour round it; under it, what they keep off (and in the inventory health and hunger),
             // right of the offhand in creative
             let a = l.ape;
@@ -4568,8 +4577,8 @@ impl App {
         let a = l.ape;
         p.rect(a[0], a[1], a[2], a[3], [0.0, 0.01, 0.03, 0.55], 0);
         edge(p, a, [1.0, 1.0, 1.0, 0.1]);
-        let size = a[2] - 24.0;
-        let (x, y) = (a[0] + 12.0, a[1] + (a[3] - size) / 2.0);
+        let size = (a[2] - 24.0).min(a[3]);
+        let (x, y) = (a[0] + (a[2] - size) / 2.0, a[1] + (a[3] - size) / 2.0);
         match (self.models.picture(engine::avatar::MODEL, 1), ITEMS.named(engine::avatar::PAD)) {
             (Some(fig), _) => fig.draw(&mut |x, y, w, h, c| p.rect(x, y, w, h, c, 0), x, y, size),
             (None, Some(i)) => self.look_of(p, Stack::new(i, 1), x, y, size, season),
@@ -4577,9 +4586,8 @@ impl App {
         }
     }
 
-    /// Survival's ape on its dark inset (ADR 0113): its picture standing and facing out, a worn pack's colour
-    /// standing out behind its shoulders, the item in hand at its right hand.
-    fn ape_draw(&self, p: &mut hud::Paint, l: &Layout, season: (f64, f64)) {
+    /// Survival's ape on its dark inset (ADR 0113): standing and facing out, with what it holds and its pack as the world shows them.
+    fn ape_draw(&self, p: &mut hud::Paint, l: &Layout) {
         let a = l.ape;
         p.rect(a[0], a[1], a[2], a[3], [0.0, 0.01, 0.03, 0.55], 0);
         edge(p, a, [1.0, 1.0, 1.0, 0.1]);
@@ -4588,23 +4596,21 @@ impl App {
         for (w, al) in [(110.0, 0.18), (80.0, 0.22), (52.0, 0.28)] {
             p.rect(cx - w / 2.0, floor - 3.0, w, 6.0, [0.0, 0.0, 0.0, al], 0);
         }
-        let Some(fig) = self.models.picture(&self.models.look, 1).or_else(|| self.models.picture(crate::models::FIGURE, 1)) else { return };
-        let size = crate::models::FIGURE_PX as f32;
-        let (x, y) = (cx - size / 2.0, floor - size + 4.0);
-        // the pack is a block of its look's colour behind the shoulders, placed by the ape's proportions; its straps are the look's own
-        let pack = self.inv.get(items::WORN).copied().flatten().and_then(|s| Some((BLOCKS.get(ITEMS.look(s.item))?, ITEMS.get(s.item)?.pack))).filter(|p| p.1 > 0);
-        let pack = pack.map(|(d, n)| (crate::gpu::shown(d, season).0, n as f32 / COLS as f32));
-        if let Some((c, rows)) = pack {
-            // the pack behind it, larger the more rows it opens, standing out over and beside the shoulders
-            // wider than the shoulders (the body is half the picture wide) and over them, so it shows from the front
-            let (pw, top) = (size * (0.6 + 0.04 * rows), y + size * (0.25 - 0.02 * rows));
-            p.rect(cx - pw / 2.0, top, pw, size * 0.34, [c[0] * 0.75, c[1] * 0.75, c[2] * 0.75, 1.0], 0);
-            p.rect(cx - pw / 2.0, top, pw, 4.0, [c[0], c[1], c[2], 1.0], 0);
-        }
-        fig.draw(&mut |x, y, w, h, c| p.rect(x, y, w, h, c, 0), x, y, size);
-        if let Some(s) = self.inv.get(self.slot).copied().flatten() {
-            self.icon(p, Stack { n: 1, ..s }, x + size * 0.12, y + size * 0.55, 34.0, season, false);
-        }
+        let name = |k: usize| self.inv.get(k).copied().flatten().map(crate::models::stack_name);
+        let (hand, off) = (name(self.slot), name(items::OFFHAND));
+        let pack = crate::models::pack_seen(items::seen_worn(&self.inv));
+        let Some(fig) = self.models.portrait(&self.models.look, [hand.as_deref(), off.as_deref()], pack.as_deref()) else { return };
+        // (smaller where the inset is narrow)
+        let px = APE_PX * (a[2] / (APE_W + APE_MORE)).min(1.0);
+        let (x, y) = (cx - px / 2.0, floor + 4.0 - px * (1.0 + crate::models::PORTRAIT_FILL) / 2.0);
+        // (a long thing ends at the slots)
+        let (lo, hi) = (a[0] + SIZE, a[0] + a[2] - SIZE);
+        fig.draw(&mut |x, y, w, h, c| {
+            let (l, r) = (x.max(lo), (x + w).min(hi));
+            if r > l {
+                p.rect(l, y, r - l, h, c, 0);
+            }
+        }, x, y, px);
     }
 
     /// A stack's look in a square of `size` at (x, y): its model's picture when it has one by its name (ADR

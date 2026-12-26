@@ -155,8 +155,8 @@ impl App {
         // painting's cube, built for this frame's hand alone (models.rs `want_held`)
         let hand_block = hand.as_ref().and_then(|s| s.as_deref()).filter(|n| crate::models::block_in_hand(n));
         let off_block = off_name.as_deref().filter(|n| crate::models::block_in_hand(n));
-        // (and in the hands of the players' figures near: this one's own from outside, and the others')
-        let own = self.third().then(|| self.inv.get(self.slot).copied().flatten().map(|s| crate::models::stack_name(s).into_owned())).flatten();
+        // (and in the hands of the players' figures near: this one's own from outside and in the inventory, and the others')
+        let own = (self.third() || self.menu == Some(Menu::Inventory)).then(|| self.inv.get(self.slot).copied().flatten().map(|s| crate::models::stack_name(s).into_owned())).flatten();
         let others = self.globe.others.iter().filter(|o| self.run == "play" && o.id != self.globe.id);
         let theirs = crate::models::blocks_in_hands(others.map(|o| (DVec3::from_array(o.pos).distance(p.pos), [o.hand, o.off])));
         self.models.want_held(hand_block.into_iter().chain(off_block).chain(own.as_deref().filter(|n| crate::models::block_in_hand(n))).chain(theirs.iter().map(String::as_str)));

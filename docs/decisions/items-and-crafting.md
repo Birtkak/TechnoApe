@@ -183,8 +183,8 @@ Client only (`crates/client`); behaviour and wire unchanged.
 - `icon` uses: the model of the item's name, else the block's `model`, else the cube (`hud::cube`). A cutout block
   (leaves, shrub, reed) is its cube with the painting's empty texels left open, as in the world (`sprite::flat` is
   gone) [0113, amended 0114]. The cyan corner mark is left only on items drawn as a cube.
-- A worn pack on the ape: a block of the pack's look colour behind and over the shoulders, wider the more rows it
-  opens; its two straps are the dressed look's own (2026-12-23). The item in hand is drawn at its right hand.
+- The ape stands as others see it: its dressed look, the pack on its back and what it holds in its fists, one picture made by a
+  worker (`Models::portrait`, 2026-12-26).
 - Tooltip: the name and a dim second line (a tool's "34 of 40 uses", a pack's "worn: opens 27 slots", a stack's "12 of
   64", creative's "stacks to 64"); it stands right of its slot (else left), its middle at the slot's, inside the panel
   [0113, amended 0114].

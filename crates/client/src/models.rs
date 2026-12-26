@@ -64,7 +64,7 @@ pub struct Loaded {
     pub pictures: [Option<crate::sprite::Sprite>; 2],
     /// Its quads at rest, made the first time a guide's diorama draws it (`guide::model_quads`).
     pub rest: std::sync::OnceLock<Vec<(Vec3, Vec3, Vec3, Vec3, [u8; 3], u16)>>,
-    /// A player's look's painting, kept to dress it (`dress`, ADR 0300); none for every other model.
+    /// A player's look's painting, kept to dress it (`dress`, ADR 0300), and those with no file of their own (a dressed look, a held block or piece); none for every other model.
     pub paint: Option<std::sync::Arc<engine::models::Painting>>,
     /// The connected looks: for each of `quads`, the side (a bit of `LINKS`) that must be joined for it to be drawn, or
     /// with `OPEN` must not be (`shows`), or several sides at once (`WHEN`); 0 always drawn (a missing entry too).
@@ -307,6 +307,11 @@ fn put(block: bool, [a, b]: [Vec3; 2]) -> Vec3 {
 const BLOCK_HOLD: (f64, f64) = (0.55, 0.42);
 
 impl Loaded {
+    /// A copy without what only the graphics card needs.
+    fn unquad(&self) -> Loaded {
+        Loaded { name: self.name.clone(), model: self.model.clone(), life: Life::default(), quads: Vec::new(), scale: self.scale, boxes: Vec::new(), bounds: self.bounds, pictures: [None, None], rest: Default::default(), paint: self.paint.clone(), links: Vec::new(), far: Default::default(), perch: self.perch }
+    }
+
     /// How it lies in a pile (ADR 0114): its scale (the item's size, a model of painted boxes at its real size
     /// unless its file says, a tool `TOOL_LYING` times), its turn (an item standing taller than it is wide laid
     /// down on its face, +z up; a bucket stands) and its bounds so turned.
@@ -684,6 +689,7 @@ pub fn dress(base: &Loaded, wear: [u16; 5]) -> Option<Loaded> {
     let mut l = Loaded::new(name, model, base.life.clone(), Some(&painting));
     l.scale = base.scale;
     l.pictures = pictures(&l, Some(&painting));
+    l.paint = Some(std::sync::Arc::new(painting));
     Some(l)
 }
 
@@ -1659,7 +1665,9 @@ pub fn held_cube(name: &str, top: &engine::textures::Pixels, side: &engine::text
         rgb: Vec::new(),
         up: vec![None],
     };
-    Loaded::new(format!("{HELD}{name}"), model, Life::default(), Some(&paint))
+    let mut l = Loaded::new(format!("{HELD}{name}"), model, Life::default(), Some(&paint));
+    l.paint = Some(std::sync::Arc::new(paint));
+    l
 }
 
 /// A BlockCutter's piece as it lies (ADR 0420), named `held:cut:<id>`: a box per `Cuts::boxes`, a small cube a model
@@ -1705,6 +1713,7 @@ pub fn cut_model(id: u16, c: &engine::cut::Cut, pics: impl FnOnce(&Loaded, &Pain
     // its slot's picture (bugs/2026-12-09_19-17-13: a piece in a slot was the plain grey cube, not its shape), made
     // once a piece (`Models::cut_pics`): an id names one piece for the world's life
     l.pictures = pics(&l, &paint);
+    l.paint = Some(std::sync::Arc::new(paint));
     Some(l)
 }
 
@@ -2282,15 +2291,6 @@ fn elbow(s: Vec3, to: Vec3, [a, b]: [f32; 2], pole: Vec3) -> Vec3 {
     s + d * along + (pole - d * pole.dot(d)).normalize_or(Vec3::NEG_Z) * (a * a - along * along).max(0.0).sqrt()
 }
 
-/// A figure that sits, and what its arm does (`Pose`), over the pose it has: each part of it eased.
-fn posed(m: &Model, poses: &mut [Mat4], a: &Act) {
-    use engine::net::gesture::{EAT, POINT, WAVE};
-    let Pose { arm, arm_k, sits, sit_k, t } = a.pose;
-    let smooth = |k: f32| k * k * (3.0 - 2.0 * k);
-    let part = |n: &str| m.parts.iter().position(|p| p.name == n);
-    let pivot = |i: usize| Vec3::from(m.parts[i].pivot);
-    let voxel = engine::models::VOXEL;
-    let put = |i: usize, at: Vec3, q: glam::Quat| Mat4::from_scale_rotation_translation(Vec3::splat(voxel), q, at) * Mat4::from_translation(-pivot(i));
 /// Where an eating hand's end is from the mouth, m: under and before it, for the food stands over the fist; and the way its elbow points.
 const BITE: Vec3 = Vec3::new(0.0, -0.24, 0.08);
 const EAT_ELBOW: Vec3 = Vec3::new(-0.7, -0.6, 0.0);
@@ -2303,6 +2303,15 @@ fn mouth(m: &Model, i: usize) -> Vec3 {
     Vec3::new(x, y, front / BOX_PX)
 }
 
+/// A figure that sits, and what its arm does (`Pose`), over the pose it has: each part of it eased.
+fn posed(m: &Model, poses: &mut [Mat4], a: &Act) {
+    use engine::net::gesture::{EAT, POINT, WAVE};
+    let Pose { arm, arm_k, sits, sit_k, t } = a.pose;
+    let smooth = |k: f32| k * k * (3.0 - 2.0 * k);
+    let part = |n: &str| m.parts.iter().position(|p| p.name == n);
+    let pivot = |i: usize| Vec3::from(m.parts[i].pivot);
+    let voxel = engine::models::VOXEL;
+    let put = |i: usize, at: Vec3, q: glam::Quat| Mat4::from_scale_rotation_translation(Vec3::splat(voxel), q, at) * Mat4::from_translation(-pivot(i));
     let limbs = |arm: &str, fore: &str| Some((part(arm)?, part(fore)?));
     // (an arm's two lengths, shoulder to elbow and elbow to the end of the hand)
     let lengths = |i: usize, j: usize| {
@@ -2571,6 +2580,8 @@ pub struct Models {
     dress_tx: std::sync::mpsc::Sender<(u64, Loaded)>,
     dress_rx: Receiver<(u64, Loaded)>,
     dressing: std::collections::HashSet<String>,
+    /// The inventory's figure as last drawn (`Models::portrait`), and of what.
+    portrait: std::cell::RefCell<Portrait>,
     used: usize,
     /// data/hand.toml's watcher (ADR 0172): it puts the file in force itself; kept so it runs on.
     _hand: Receiver<()>,
@@ -2747,6 +2758,7 @@ impl Models {
             dress_tx,
             dress_rx,
             dressing: Default::default(),
+            portrait: Default::default(),
             used: 0,
             _hand: hand,
             creature: spawned,
@@ -3007,6 +3019,31 @@ impl Models {
     /// A model's picture by its name: 0 a slot's, 1 the ape's large one (ADR 0113).
     pub fn picture(&self, name: &str, k: usize) -> Option<&crate::sprite::Sprite> {
         drawn(&self.list, name).and_then(|m| self.list[m].0.pictures[k].as_ref())
+    }
+
+    /// The figure of look `name` with these things in its right and left hand and this pack on its back (`portrait`): made by a
+    /// worker once it is asked for, the last one made meanwhile.
+    pub fn portrait(&self, name: &str, hold: [Option<&str>; 2], pack: Option<&str>) -> Option<std::rc::Rc<crate::sprite::Sprite>> {
+        let l = &self.list[drawn(&self.list, name).or_else(|| drawn(&self.list, FIGURE))?].0;
+        let of = |n: Option<&str>| n.and_then(|n| drawn(&self.list, n).or_else(|| drawn(&self.list, &format!("{HELD}{n}")))).map(|m| &self.list[m].0);
+        let all = [Some(l), of(hold[0]), of(hold[1]), of(pack)];
+        let key: PortraitOf = (self.gen, all.map(|l| l.map(|l| l.name.clone())));
+        let mut p = self.portrait.borrow_mut();
+        if p.asked.as_ref() != Some(&key) {
+            p.asked = Some(key.clone());
+            let ([own, right, left, pack], tx) = (all.map(|l| l.map(Loaded::unquad)), p.made.0.clone());
+            std::thread::spawn(move || {
+                let [own, right, left, pack] = [own, right, left, pack].map(|l| l.map(painted));
+                let made = own.and_then(|l| portrait(&l, [right.as_ref(), left.as_ref()], pack.as_ref()));
+                let _ = tx.send((key, made));
+            });
+        }
+        while let Ok((key, made)) = p.made.1.try_recv() {
+            if p.asked.as_ref() == Some(&key) {
+                p.shown = made.map(std::rc::Rc::new);
+            }
+        }
+        p.shown.clone()
     }
 
     /// A model's bounds at rest in its cell's metres, lowest and highest corner, by name (the box a torch's or shaft's
@@ -4164,15 +4201,72 @@ fn picture_view(l: &Loaded) -> (f32, f32) {
     }
 }
 
-/// Its pictures, made off the frame thread: a slot's (`picture_view`), and for the `FIGURE` the inventory's large
-/// one, nearly level; both from its painting when it has painted boxes.
-fn pictures(l: &Loaded, paint: Option<&engine::models::Painting>) -> [Option<crate::sprite::Sprite>; 2] {
-    let (yaw, pitch) = picture_view(l);
-    // shortcut: only a link part's painted boxes are cleared, not its voxels; clear those too when a link part has any
+/// `l`'s model with no fire in it and nothing of what joins it to a neighbour.
+fn unlit(l: &Loaded) -> Model {
     let mut bare = l.model.clone();
     for i in (0..bare.parts.len()).filter(|&i| l.model.parts[i].name == FIRE || !shows(link_of(&l.model, i), alone(&l.name))) {
         bare.parts[i].boxes.clear();
     }
+    bare
+}
+
+/// What `Models::portrait` shows: the models' generation, and the figure, what it holds in its right and left hand and its pack.
+type PortraitOf = (u64, [Option<String>; 4]);
+
+/// The inventory's figure: what was last asked for, the last one made, and the way back from the workers.
+struct Portrait {
+    asked: Option<PortraitOf>,
+    shown: Option<std::rc::Rc<crate::sprite::Sprite>>,
+    #[allow(clippy::type_complexity)]
+    made: (std::sync::mpsc::Sender<(PortraitOf, Option<crate::sprite::Sprite>)>, std::sync::mpsc::Receiver<(PortraitOf, Option<crate::sprite::Sprite>)>),
+}
+
+impl Default for Portrait {
+    fn default() -> Portrait {
+        Portrait { asked: None, shown: None, made: std::sync::mpsc::channel() }
+    }
+}
+
+/// `l` with its painting read again from its file, where it is not kept.
+fn painted(mut l: Loaded) -> Loaded {
+    if l.paint.is_none() {
+        let png = std::fs::read(format!("data/models/{}.png", l.name)).ok();
+        let pal = std::fs::read_to_string("data/palette.toml").ok().and_then(|t| engine::palette::Palette::parse(&t).ok());
+        l.paint = pal.and_then(|p| painting_of(&l.model, png, &p).ok()).flatten().map(std::sync::Arc::new);
+    }
+    l
+}
+
+/// How much of `portrait`'s picture the figure fills: the rest is room for what it holds.
+pub const PORTRAIT_FILL: f32 = 0.8;
+
+/// Figure `l` standing with `hold` in its right and its left hand and `pack` on its back, as it is seen in the world.
+fn portrait(l: &Loaded, hold: [Option<&Loaded>; 2], pack: Option<&Loaded>) -> Option<crate::sprite::Sprite> {
+    let mut pose = l.model.pose(None, 0.0);
+    tweak(&l.model, &mut pose, &Act { hold: hold.map(|h| h.is_some()), ..Act::default() });
+    let [lo, hi] = l.bounds;
+    let whole = Mat4::from_scale(Vec3::splat(engine::phys::HEIGHT as f32 / (hi.y - lo.y).max(1e-3)));
+    let mut more: Vec<(Model, &Loaded, Mat4)> = Vec::new();
+    for (side, (it, part)) in hold.into_iter().zip([hand_part(&l.model), left_hand_part(&l.model)]).enumerate() {
+        if let (Some(it), Some(part)) = (it, part) {
+            more.push((unlit(it), it, fist(&l.model, &pose, whole, part) * in_fist(it, side, 0.0)));
+        }
+    }
+    if let Some((it, (part, at))) = pack.zip(back_of(&l.model)) {
+        let back = whole * pose[part];
+        more.push((unlit(it), it, back * pack_on(it, at, 1.0 / back.x_axis.truncate().length().max(1e-6))));
+    }
+    let own = crate::sprite::Posed { m: &l.model, paint: l.paint.as_deref(), pose: pose.iter().map(|p| whole * *p).collect() };
+    let rest = more.iter().map(|(m, l, x)| crate::sprite::Posed { m, paint: l.paint.as_deref(), pose: m.pose(None, 0.0).iter().map(|p| *x * *p).collect() });
+    crate::sprite::shot(&std::iter::once(own).chain(rest).collect::<Vec<_>>(), FIGURE_PX, 22.0, 8.0, PORTRAIT_FILL)
+}
+
+/// Its pictures, made off the frame thread: a slot's (`picture_view`), and for the `FIGURE` the inventory's large
+/// one, nearly level; both from its painting when it has painted boxes.
+fn pictures(l: &Loaded, paint: Option<&engine::models::Painting>) -> [Option<crate::sprite::Sprite>; 2] {
+    let (yaw, pitch) = picture_view(l);
+    // shortcut (`unlit`): only a link part's painted boxes are cleared, not its voxels; clear those too when a link part has any
+    let bare = unlit(l);
     // (the player drone's as its slot's: seen from over it)
     let figure = match l.name.as_str() {
         n if n == FIGURE || n.starts_with(crate::looks::LOOKS) => crate::sprite::sprite(&bare, paint, FIGURE_PX, 22.0, 8.0),
@@ -6570,6 +6664,31 @@ want {want:?}");
         assert!((p[fore] * rest[fore].inverse()).abs_diff_eq(p[arm] * rest[arm].inverse(), 1e-4), "the forearm with the arm");
     }
 
+    /// The inventory's figure shows a dressed look, what is in its fist (a tool, a block's cube) and the pack on its back, the figure as
+    /// large whatever it holds.
+    #[test]
+    fn the_portrait_shows_the_dressed_figure_and_what_it_carries() {
+        let bare = shipped("ape chimp brown");
+        let chest = engine::items::ITEMS.named("leather chestpiece").unwrap();
+        let worn = dress(&bare, [0, chest, 0, 0, 0]).unwrap();
+        let mut tool = shipped("hide");
+        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data");
+        let pal = engine::palette::Palette::parse(include_str!("../../../data/palette.toml")).unwrap();
+        tool.paint = painting_of(&tool.model, std::fs::read(dir.join("models/hide.png")).ok(), &pal).unwrap().map(std::sync::Arc::new);
+        let cube = held_cube("stone", &[[120u8, 110, 100, 255]; 256], &[[90u8, 80, 70, 255]; 256]);
+        let area = |s: &crate::sprite::Sprite| s.runs.iter().map(|r| r.2 as u32).sum::<u32>();
+        let tall = |s: &crate::sprite::Sprite| s.runs.iter().map(|r| r.1).max().unwrap();
+        for l in [&bare, &worn] {
+            let l = l.unquad();
+            let alone = portrait(&l, [None, None], None).unwrap();
+            for it in [&tool, &cube] {
+                let holds = portrait(&l, [Some(&it.unquad()), None], None).unwrap();
+                assert!(area(&holds) > area(&alone) + 50, "{} with {}: {} to {}", l.name, it.name, area(&holds), area(&alone));
+                assert_eq!(tall(&holds), tall(&alone), "it stands where it stood");
+            }
+        }
+    }
+
     /// Every kind of ape waves over its shoulder, points where it looks and sits down on the ground with its feet on it, eased from how
     /// it stands; the arm that carries something stays as it is.
     #[test]
@@ -6602,6 +6721,11 @@ want {want:?}");
             let way = (end(&point, "fore_r") - pivot(&point, "arm_r")).normalize();
             let want = Vec3::new(-0.6f32.sin() * 0.5f32.cos(), 0.5f32.sin(), 0.6f32.cos() * 0.5f32.cos());
             assert!(way.dot(want) > 0.99, "{look}: points {way}, looks {want}");
+            // eating, food in hand: the hand at the mouth
+            let head = part(HEAD);
+            let eats = at(Act { pose: arm(EAT, 1.0), hold: [true, false], ..Act::default() });
+            let far = end(&eats, "fore_r").distance(eats[head].transform_point3(mouth(&l.model, head)));
+            assert!(far < 0.35, "{look}: the hand {far} m from the mouth");
             let sat = |sits, sit_k| at(Act { pose: Pose { sits: Some(sits), sit_k, ..Pose::default() }, ..Act::default() });
             let (ground, chair) = (sat(Sits::Ground, 1.0), sat(Sits::Chair, 1.0));
             let (hip, floor) = (pivot(&rest, "leg_l").y, end(&rest, "shin_l").y);
@@ -6721,11 +6845,6 @@ mod figure_tests {
         }
         b
     }
-            // eating, food in hand: the hand at the mouth
-            let head = part(HEAD);
-            let eats = at(Act { pose: arm(EAT, 1.0), hold: [true, false], ..Act::default() });
-            let far = end(&eats, "fore_r").distance(eats[head].transform_point3(mouth(&l.model, head)));
-            assert!(far < 0.35, "{look}: the hand {far} m from the mouth");
 
     const LOOKS: [&str; 5] = [FIGURE, "ape chimp brown", "ape gorilla black", "ape orangutan ginger", "ape mandrill blue"];
 
