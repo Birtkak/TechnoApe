@@ -737,3 +737,4 @@ States: `in force`; `amended by NNNN` (the topic document states the current for
 | 0727 | The Factory view puts first what holds other machines up, and says how many wait on it | [player-and-feel.md](player-and-feel.md) - What to mend first stands on top | in force |
 | 0728 | The craft's picture on the ground is its own blocks and models, cut open, its parts framed and named; airships have it too | [bodies-and-orbits.md](bodies-and-orbits.md) - The craft's picture is its own blocks, cut open | in force |
 | 0729 | Rare finds: a fresh meteorite, a crystal hollow or a rich vein near a player now and then, marked for 25 minutes | [player-and-feel.md](player-and-feel.md) - Rare finds: something worth a walk, for a while | in force |
+| [draft] | From `world::CLAY_BEDS` on clay lies under the sand and soil of every bed | [rock-minerals-and-ore.md](rock-minerals-and-ore.md) - Clay lies under the sand of every bed | in force |

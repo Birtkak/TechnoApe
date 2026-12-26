@@ -1187,7 +1187,8 @@ impl Body {
     /// The bed under standing or running water (ADR 0086), top and band, where the column's top lies under the water;
     /// None on dry ground. Steep ground is bare rock; a river lays gravel where it runs fast, sand where gentle, clay
     /// where slow or deep; a lake sand in its shallows, clay in the middle; the sea sand on the beach and shelf, mud
-    /// further out; a warm reef keeps coral; a pond's thin edge and a small stream lie on dirt.
+    /// further out; a warm reef keeps coral; a pond's thin edge and a small stream lie on dirt. From `CLAY_BEDS` on clay
+    /// lies under the sand and the dirt.
     #[allow(clippy::too_many_arguments)]
     fn bed(&self, b: &Baked, face: usize, i: f64, j: f64, d: DVec3, h: f64, biome: u8, ground: [u16; 3]) -> Option<[u16; 2]> {
         let [sand, clay, mud, gravel, dirt] = *BED;
@@ -1230,7 +1231,8 @@ impl Body {
         } else {
             clay
         };
-        Some([bed; 2])
+        // (what water lays down is finest at the bottom: clay for the first crucible under any sand or soil)
+        Some([bed, if self.gen >= CLAY_BEDS && (bed == sand || bed == dirt) { clay } else { bed }])
     }
     /// The plant at candidate spot (cx, cy) of a face (one each `SPACING` x `SPACING` columns), if one grows
     /// there: on a baked planet, over the sea, its foot inside the face (its crown may reach over the seam, ADR 0100).
