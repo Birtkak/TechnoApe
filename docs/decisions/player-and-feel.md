@@ -858,7 +858,7 @@ only out of them, no depth of snow and no voltage of a pole line; a steel boiler
 - Not done: a tick by looking (`look:` in `known_by`; no row has one), a notice or sound when an entry is done,
   rewards.
 
-### Friends share the journal [draft, 2026-12-26]
+### Friends share the journal (ADR 0745, 2026-12-26)
 - Claude's pick (the coordinator's go-ahead), not judged by the developer yet; amends 0405.
 - What one of a world's players has done is ticked for all of them, here, away or new: the next goal follows the base, not
   who held the item. It opens the small upgrades for everybody too; an upgrade is still paid for and owned by each.
