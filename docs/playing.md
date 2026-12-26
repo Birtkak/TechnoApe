@@ -505,7 +505,7 @@ Moved out of CLAUDE.md (principle 15) so a feature's keys do not touch the file 
   column a `pressure gauge`; 7 steel plates and a pipe a `pressure tank`. `basket` (7 plant fibre), `hide pack` (a basket in 7 leather), `frame pack`
   (a hide pack, 6 sticks, 2 leather). Steel tools as iron's.
 - Copper armour (ADR 0402): `copper helmet`, `copper chestplate`, `copper leggings`, `copper boots`, each the leather piece and copper plates at a
-  workbench, worn in the armour's four slots down the ape's right, over the clothes (ADR 0481; the inventory's headings and readings are outlines, its click hints show while the pointer is on the mouse outline at its foot). The set takes a third off bites and falling rock. Iron's and steel's (ADR 0480): `iron helmet`,
+  workbench, worn in the armour's four slots down the ape's right, over the clothes (ADR 0481; the inventory's headings and readings are outlines, its click hints and the keys for an item show while the pointer is on the mouse outline at its foot). The set takes a third off bites and falling rock. Iron's and steel's (ADR 0480): `iron helmet`,
   `iron chestplate`, ... and `steel helmet`, ..., the same grids in iron or steel plate; iron's set takes 45 % off, steel's 55 %, as little warmth. Wolves hunt at night in the colder lands:
   stay within 8 m of a burning campfire or furnace (a torch is too small), or behind a wall, or sprint.
 - Steam on your back (ADR 0402): the `steam tank` (a pressure tank, 4 leather, a gauge, a pipe) and the `steam jetpack` (a steam tank, another
