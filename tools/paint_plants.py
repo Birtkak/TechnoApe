@@ -464,6 +464,22 @@ def pine(k, foot, size):
         k.card(s, (16, foot + 9, 16), (0, a, 0))
 
 
+# (the round fruit and the berries one carries are carved by tools/item-models.py)
+ITEMS = {
+    "pineapple": ("a pineapple", 0.6, lambda k: pine(k, 0, 1)),
+}
+GROUND = {
+    "raspberry bush": ("a bush hung with raspberries", None, berry_bush(GREEN, RASP, 32, 28, 1.5)),
+    "blueberry bush": ("a low bush of blueberries", None, berry_bush(DEEP, BLUE, 30, 17, 1.2)),
+    "cranberry bush": ("a creeping mat with red berries", None, berry_bush(ramp("#56702f"), CRAN, 28, 9, 1.2)),
+    "strawberry plant": ("three-fold leaves over strawberries", None, strawberry_plant),
+    "prickly pear cactus": ("green paddles with red fruit", None, prickly_pear_cactus),
+    "pineapple plant": ("a pineapple in its rosette", None, pineapple_plant),
+}
+
+
+# --- fruit trees ------------------------------------------------------------------------------------------------------
+
 def tinted(im, colour):
     """A painting in another colour, its light and dark kept."""
     h, l0, s = colorsys.rgb_to_hls(*(int(colour[i:i + 2], 16) / 255 for i in (1, 3, 5)))
