@@ -21,8 +21,17 @@ const HAS: usize = items::CHEST_SLOTS;
 pub(super) struct Signals {
     /// What stands still because an open switch is linked to it.
     pub held: HashSet<PileKey>,
+    /// What stands still because a dust storm jams it (`jammed_now`).
+    jammed: HashSet<PileKey>,
     /// What the switches on a launch gantry count, by the gantry: one that counts nothing leaves its rockets alone.
     cargo: HashMap<PileKey, Vec<Signal>>,
+}
+
+impl Signals {
+    /// All that stands still, by a switch or by dust.
+    fn still(&self) -> HashSet<PileKey> {
+        self.held.union(&self.jammed).copied().collect()
+    }
 }
 
 /// What a switch hangs on.
@@ -48,9 +57,28 @@ pub(super) fn back_step(m: u16) -> glam::IVec3 {
 }
 
 impl Server {
-    /// Whether a signal tells the machine, belt, funnel or gantry at `k` to stand still.
+    /// Whether a signal tells the machine, belt, funnel or gantry at `k` to stand still, or a dust storm jams it.
     pub(super) fn told_to_wait(&self, k: PileKey) -> bool {
-        !self.signals.held.is_empty() && self.signals.held.contains(&k)
+        !self.signals.held.is_empty() && self.signals.held.contains(&k) || self.jammed(k)
+    }
+
+    /// Whether a dust storm jams the machine at `k`.
+    pub(super) fn jammed(&self, k: PileKey) -> bool {
+        !self.signals.jammed.is_empty() && self.signals.jammed.contains(&k)
+    }
+
+    /// The machines a dust storm jams now (`duststorm::jammed`), on each world loaded: looked over once a second while one blows.
+    fn jammed_now(&self) -> HashSet<PileKey> {
+        let blows = |b: usize| self.world.loaded(b) && engine::duststorm::jams(&self.world, b, self.world.time);
+        let mut out = HashSet::new();
+        for b in (0..self.world.bodies.len()).filter(|&b| blows(b)) {
+            let (lo, hi) = ((b as u16, 0, i32::MIN, i32::MIN, i32::MIN), (b as u16, u8::MAX, i32::MAX, i32::MAX, i32::MAX));
+            // (cables, by the thousand, are told by their row)
+            let wired = self.elec.machines.range(lo..=hi).filter(|m| matches!(MACHINES.of(*m.1).map(|r| r.kind), Some(Kind::Use { .. }))).map(|m| *m.0);
+            let all = wired.chain(self.shafts.cells().filter(|k| k.0 == b as u16));
+            out.extend(all.filter(|k| engine::duststorm::jammed(&self.world, unkey(*k), self.world.block(unkey(*k)))));
+        }
+        out
     }
 
     /// The cell a link goes to for the block at `b`: a multiblock's heart, a run of elevators' foot.
@@ -114,11 +142,15 @@ impl Server {
 
     /// Once a second each automatic switch opens or closes by what it hangs on: an edit; and what the open ones hold is gathered anew.
     pub(super) fn auto_switches(&mut self, changed: &mut Vec<(Block, u16)>) {
-        if !self.tick.is_multiple_of(TICK_HZ as u64) || self.autos.is_empty() && self.signals.held.is_empty() && self.signals.cargo.is_empty() {
+        if !self.tick.is_multiple_of(TICK_HZ as u64) {
+            return;
+        }
+        let jammed = self.jammed_now();
+        if self.autos.is_empty() && self.signals.held.is_empty() && self.signals.cargo.is_empty() && self.signals.jammed.is_empty() && jammed.is_empty() {
             return;
         }
         let was = std::mem::take(&mut self.signals);
-        let mut now = Signals::default();
+        let mut now = Signals { jammed, ..Signals::default() };
         let (on_id, off_id) = (BLOCKS.id("automatic switch"), BLOCKS.id("automatic switch off"));
         for k in self.autos.iter().copied().collect::<Vec<_>>() {
             let b = unkey(k);
@@ -146,7 +178,8 @@ impl Server {
             }
         }
         // (a machine's look says why it stands: told as it changes)
-        let mut news: Vec<(Block, bool)> = now.held.difference(&was.held).map(|k| (unkey(*k), true)).chain(was.held.difference(&now.held).map(|k| (unkey(*k), false))).collect();
+        let (still, before) = (now.still(), was.still());
+        let mut news: Vec<(Block, bool)> = still.difference(&before).map(|k| (unkey(*k), true)).chain(before.difference(&still).map(|k| (unkey(*k), false))).collect();
         self.signals = now;
         if !news.is_empty() {
             news.sort_unstable_by_key(|n| key(n.0));
@@ -159,7 +192,7 @@ impl Server {
 
     /// What stands still by a signal now, for one who joins.
     pub(super) fn held_told(&self) -> Option<ToClient> {
-        let mut all: Vec<(Block, bool)> = self.signals.held.iter().map(|k| (unkey(*k), true)).collect();
+        let mut all: Vec<(Block, bool)> = self.signals.still().iter().map(|k| (unkey(*k), true)).collect();
         all.sort_unstable_by_key(|n| key(n.0));
         (!all.is_empty()).then_some(ToClient::Held(all))
     }

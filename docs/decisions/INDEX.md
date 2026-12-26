@@ -721,3 +721,4 @@ States: `in force`; `amended by NNNN` (the topic document states the current for
 | 0710 | Rocks between the worlds and large ring ice are solid for ships: the autopilot goes round them, by hand a hit holes the hull and never breaks the ship up | [bodies-and-orbits.md](bodies-and-orbits.md) - Rocks are solid for ships | in force |
 | 0711 | Meteorites fall on the worlds without air, and more of the ground moves | [bodies-and-orbits.md](bodies-and-orbits.md) - Meteorites fall on the worlds without air, and more of the ground moves | in force |
 | 0712 | Decoration by age | [items-and-crafting.md](items-and-crafting.md) - Decoration by age | in force |
+| draft | A dust storm jams the machines that have no roof | [bodies-and-orbits.md](bodies-and-orbits.md) - A dust storm jams the machines that have no roof | in force |

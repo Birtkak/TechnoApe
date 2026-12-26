@@ -100,6 +100,7 @@ impl Alarm {
             Why::WrongAir => "it cannot work this air".into(),
             Why::NoSun => "too little sun".into(),
             Why::Dusty => "dust spoils it".into(),
+            Why::Jammed => "a dust storm jams it: it has no roof".into(),
             Why::NoMethane => "no liquid methane by it".into(),
             Why::NoGeyser => "no geyser under it".into(),
             Why::NoVent => "no hot vent by it".into(),

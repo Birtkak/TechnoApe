@@ -1430,8 +1430,8 @@ impl Server {
                 let name = &self.world.bodies[b].name;
                 (was != now.min(2)).then(|| match now {
                     0 => Notice::new(Tone::Good, "dust", format!("{name}'s dust storm is over"), ""),
-                    1 => Notice::new(Tone::Care, "dust", "The dust storm is here", "Stay under a roof. Solar panels stand still"),
-                    s => Notice::new(Tone::Care, "dust", format!("Dust storm in {} s", s - 1), "Get under a roof"),
+                    1 => Notice::new(Tone::Care, "dust", "The dust storm is here", "Machines without a roof stand still, and so do solar panels"),
+                    s => Notice::new(Tone::Care, "dust", format!("Dust storm in {} s", s - 1), "Get under a roof. Machines need one too, or they jam"),
                 })
             })
             .collect();

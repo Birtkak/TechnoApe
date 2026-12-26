@@ -50,6 +50,8 @@ pub enum Why {
     NoAir,
     /// Dust in the air spoils more than half of what it makes (a chip fab out of its clean room).
     Dusty,
+    /// A dust storm jams it: it has no roof (`duststorm::jammed`).
+    Jammed,
 }
 
 impl Why {
@@ -66,7 +68,7 @@ impl Why {
     /// What its signal light shows for this.
     pub fn sign(self) -> Sign {
         match self {
-            Why::NoInput | Why::Full | Why::Held | Why::NoRecipe | Why::NoSun | Why::Slow | Why::Dusty => Sign::Waits,
+            Why::NoInput | Why::Full | Why::Held | Why::NoRecipe | Why::NoSun | Why::Slow | Why::Dusty | Why::Jammed => Sign::Waits,
             _ => Sign::Stuck,
         }
     }
@@ -103,6 +105,7 @@ impl Why {
             (Why::Part, i) => format!("Needs a full {}", i.unwrap_or("one")),
             (Why::NoAir, _) => "Needs air with more oxygen: nothing burns here".into(),
             (Why::Dusty, _) => "Needs clean air: seal it in a room with an air filter".into(),
+            (Why::Jammed, _) => "Jammed by the dust storm: put a roof over it".into(),
             (Why::Held, _) => "Waits: a switch tells it to stand still".into(),
         }
     }

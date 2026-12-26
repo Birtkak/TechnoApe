@@ -15,6 +15,8 @@ pub struct Row {
     pub warn_s: f64,
     pub dims: f64,
     pub clogs: f64,
+    pub jams: f64,
+    pub spares: Vec<String>,
 }
 
 #[derive(Deserialize)]
@@ -64,6 +66,9 @@ pub fn parse(text: &str) -> Result<Vec<Row>, String> {
         if [r.every_days, r.hours, r.rise_s, r.warn_s].iter().any(|x| !(x.is_finite() && *x > 0.0)) || !(0.0..1.0).contains(&r.dims) || !(r.clogs >= 1.0 && r.clogs.is_finite()) {
             return bad("times over 0, dims 0 up to 1, clogs 1 or more");
         }
+        if !(r.jams > 0.0 && r.jams <= 1.0) || r.spares.iter().any(|s| crate::items::ITEMS.named(s).is_none()) {
+            return bad("jams over 0 to 1, and spares of blocks there are");
+        }
         if r.length() + r.warn_s >= r.window() || 2.0 * r.rise_s > r.length() {
             return bad("a storm and its warning fit in its window, its rise and its fall in the storm");
         }
@@ -98,6 +103,24 @@ pub fn thick(w: &World, b: usize, t: f64) -> f64 {
     if let Storm::On { thick, .. } = at(w, b, t) { thick } else { 0.0 }
 }
 
+/// Whether the dust on body `b` jams machines under the open sky at time `t`.
+pub fn jams(w: &World, b: usize, t: f64) -> bool {
+    row(w, b).is_some_and(|r| thick(w, b, t) >= r.jams)
+}
+
+/// Whether the machine at `at`, its block `m`, stands still in dust that jams (`jams`): one that works by wire or shaft with no roof over it. Belts, funnels,
+/// chutes and gantries run on.
+pub fn jammed(w: &World, at: crate::world::Block, m: u16) -> bool {
+    let Some(r) = row(w, at.body as usize) else { return false };
+    let Some(d) = crate::blocks::BLOCKS.get(m) else { return false };
+    crate::signal::stops(m)
+        && crate::belt::runs(m).is_none()
+        && crate::belt::funnel(m).is_none()
+        && !matches!(d.name.as_str(), "launch gantry" | "chute")
+        && !r.spares.iter().any(|s| *s == crate::blocks::BLOCKS.get(d.upright()).map_or(&*d.name, |u| &*u.name))
+        && crate::fire::open_sky(w, at)
+}
+
 /// The share of the sunlight that reaches the ground of body `b` at time `t`.
 pub fn light(w: &World, b: usize, t: f64) -> f64 {
     row(w, b).map_or(1.0, |r| 1.0 - r.dims * thick(w, b, t))
@@ -111,7 +134,7 @@ mod tests {
     fn the_data_parses_and_its_ranges_hold() {
         let text = include_str!("../../../data/duststorms.toml");
         assert!(parse(text).unwrap().iter().any(|r| r.body == "Mars"));
-        for (a, b) in [("dims = 0.92", "dims = 1.5"), ("\"Mars\"", "\"Luna\""), ("every_days = 2.0", "every_days = 0.1"), ("rise_s = 60.0", "rise_s = 6000.0"), ("clogs = 3.0", "clogs = nan")] {
+        for (a, b) in [("dims = 0.92", "dims = 1.5"), ("\"Mars\"", "\"Luna\""), ("every_days = 2.0", "every_days = 0.1"), ("rise_s = 60.0", "rise_s = 6000.0"), ("clogs = 3.0", "clogs = nan"), ("jams = 0.5", "jams = 2.0"), ("\"air filter\"", "\"no such thing\"")] {
             assert!(text.contains(a) && parse(&text.replace(a, b)).is_err(), "{b}");
         }
     }

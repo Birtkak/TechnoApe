@@ -108,3 +108,40 @@ fn a_map_is_told_the_air_of_another_planet() {
         assert!(s.shown_airs.airs.is_empty());
     }
 }
+
+/// At a dust storm's height a machine under the open sky stands still, unharmed, and says why; under a roof, and what somebody breathes by, runs on; all run
+/// again when it is over.
+#[test]
+fn a_dust_storm_jams_machines_without_a_roof() {
+    use crate::factory::Does::{Waits, Works};
+    use engine::duststorm::{self, Storm};
+    let (mut s, l) = server_with(1);
+    // (the test's ground is the home's: it is called Mars)
+    s.world.rows[0].name = "Mars".into();
+    let calm = (0..).map(|k| k as f64 * 600.0).find(|&t| duststorm::at(&s.world, 0, t) == Storm::Calm && duststorm::at(&s.world, 0, t + 300.0) == Storm::Calm).unwrap();
+    let to = |s: &mut Server, t: f64| s.tick0 = ((t * TICK_HZ).round() as u64).wrapping_sub(s.tick);
+    to(&mut s, calm);
+    s.tick();
+    let put = [(0, 0, 0, "electric furnace"), (1, 0, 0, "electric flywheel"), (2, 0, 0, "electric furnace"), (2, 0, 6, "steel"), (0, 1, 0, "habitat air unit")];
+    let b = machines_at(&mut s, &l[0], &put);
+    let load = |s: &mut Server| {
+        s.restore_charges(&[(b[1], 9.0e6)]);
+        for k in [0, 2] {
+            s.furnaces.entry(key(b[k])).or_default().slots[IN] = Some(Stack::new(ITEMS.named("bog iron").unwrap(), 30));
+        }
+    };
+    load(&mut s);
+    wait(&mut s, 4.0);
+    assert_eq!([0, 2].map(|k| s.does(b[k])), [Some(Works); 2]);
+    let storm = (0..).map(|k| calm + k as f64 * 60.0).find(|&t| duststorm::thick(&s.world, 0, t) == 1.0).unwrap();
+    to(&mut s, storm);
+    load(&mut s);
+    wait(&mut s, 3.0);
+    assert_eq!([0, 2].map(|k| s.does(b[k])), [Some(Waits(engine::factory::Why::Jammed, 0)), Some(Works)]);
+    assert!(s.elec.share(key(b[0])) == 0.0 && !s.told_to_wait(key(b[4])));
+    let over = (0..).map(|k| storm + k as f64 * 60.0).find(|&t| duststorm::at(&s.world, 0, t) == Storm::Calm).unwrap();
+    to(&mut s, over);
+    load(&mut s);
+    wait(&mut s, 4.0);
+    assert_eq!(s.does(b[0]), Some(Works), "it runs again by itself");
+}
