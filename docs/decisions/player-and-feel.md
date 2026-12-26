@@ -1693,7 +1693,7 @@ choice in the swarm round, not judged by the developer yet.
   water loop, a vacuum pump or a clean room.
 - No blueprint with a sorter can be flipped any more: a sorter gives to its left alone, so a mirrored one turned its back on its machine and fed nothing.
 
-### A plan laid out from the ore on [draft, 2026-12-26]
+### A plan laid out from the ore on (ADR 0746, 2026-12-26)
 "Lay out" gave one step, so a plan of five steps was five blueprints and four belts by hand. Claude's choice in the swarm round, not judged by the developer
 yet; it takes back "a whole chain in one go would choose the player's factory for them": it is still only ghosts, and a lower row still gives a shorter chain.
 - The lines stand one behind the other. The belt that empties one runs back to its start and is the next one's belt, so nothing crosses and nothing is
