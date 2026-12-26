@@ -41,4 +41,6 @@ pub enum Told {
     Stopped { body: u32, why: String },
     /// It has left: the line for everyone.
     Off { body: u32, line: String },
+    /// It has reached another world, to each aboard: its name, a line, and what waits outside the hatch for that player.
+    Arrived { body: u32, world: String, line: String, outside: Vec<Check> },
 }

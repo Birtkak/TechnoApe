@@ -13,7 +13,7 @@ pub const DEFAULT_PORT: u16 = 7777;
 /// told `other_version`'s reason and let go. Raise it with every change to a message's layout,
 /// or to what the ground is made of from it (a melt's stages).
 /// (High, so no player id an older server put first in its Welcome, from 1 up, reads as this one.)
-pub const PROTOCOL: u32 = 0x7A_004A;
+pub const PROTOCOL: u32 = 0x7A_004B;
 
 impl ToServer {
     /// This build's first message.
@@ -182,7 +182,7 @@ pub enum ToServer {
     Ways,
     /// The factory overview opened (ADR 0592, `factory`) on a body, or the nearest (None); closed: `open` false. Answered by `Factory` at
     /// once and once a second while open.
-    Factory { open: bool, body: Option<u16> },
+    Factory { open: bool, body: Option<u16>, item: Option<u16> },
     /// `Strike` with a prospecting tool set to one element (`ore::SOUGHT`): the answer is about that ore alone.
     Seek(Block, String),
     /// The pilot asks its computer to stop the ship beside what it looks at (ADR 0614, `ship::Beside`), or to let go of it.
@@ -1609,10 +1609,10 @@ mod tests {
         assert_eq!(c("/goto t"), (6, s(&["terra", "tethys", "titan", "titania", "triton"])));
         assert_eq!(c("hello"), (5, vec![]));
         // a block's name is one word for this, spaces and all
-        let (at, v) = c("/give blue l");
+        let (at, v) = c("/give blue la");
         assert_eq!((at, v), (6, vec!["blue lamp".to_string()]));
         assert_eq!(c("/give stone 5").1, Vec::<String>::new());
-        assert_eq!(c("/place blue l"), (7, vec!["blue lamp".to_string()]));
+        assert_eq!(c("/place blue la"), (7, vec!["blue lamp".to_string()]));
         assert_eq!(c("/p"), (1, vec!["playmode".to_string(), "place".to_string(), "players".to_string()]));
         // the completion put in place completes nothing more
         let (at, v) = c("/time set no");

@@ -347,6 +347,8 @@ pub(crate) fn gb_alpha(body: u16) -> f32 {
 }
 /// The full moon's light, a quarter of the sun's direct light and bluish: night stays readable (ADR 0022).
 pub(crate) const MOON_LIGHT: Vec3 = Vec3::new(0.12, 0.14, 0.18);
+/// A molten moon's own light, all of it magma: about three times the sunlight a full one sends back, orange. [draft]
+pub(crate) const MOLTEN_LIGHT: Vec3 = Vec3::new(0.42, 0.16, 0.04);
 /// The lamps the GPU holds: the nearest to the camera within LAMP_REACH metres (ADR 0022; 1024 since ADR 0025, H).
 pub(crate) const MAX_LAMPS: usize = 1024;
 /// The light texels' table (shader.wgsl `tl_request`, ADR 0433): its hash slots (a power of two) and the texels it
@@ -2034,7 +2036,7 @@ fn looks_in(reg: &engine::blocks::Registry, painted: &[((u16, usize), engine::te
                         // a cutout block's fluff (ADR 0090, `Fluff::packed`), the same in every season
                         // and the share of the sun a face of it lets through to a shadow ray
                         let (fluff, through) = d.fluff.map_or((0, 0.0), |f| (f.packed(), f.light));
-                        [r, g, b, info, r2, g2, b2, size, r3, g3, b3, f(tone.amount), f(tone.contrast), tex as u32, mean, (tex >> 32) as u32, fluff, f(through), d.side as u32, 0]
+                        [r, g, b, info, r2, g2, b2, size, r3, g3, b3, f(tone.amount), f(tone.contrast), tex as u32, mean, (tex >> 32) as u32, fluff, f(through), d.side as u32 | (d.cools.is_some() as u32) << 16, 0]
                     }
                     None => {
                         let h = f(0.5);
@@ -3119,6 +3121,7 @@ colour = [0.5, 0.5, 0.5]
                 }
             }
         }
+        assert_eq!(["magma", "stone"].map(|n| t[BLOCKS.id(n) as usize][18] >> 16), [1, 0], "hot ground is marked over its side's id");
         let leaves = BLOCKS.get(BLOCKS.id("broadleaf leaves")).unwrap();
         assert_eq!(t[leaves.id as usize][7] >> 16, engine::sky::stagger_units(3.0, engine::sky::YEAR), "3 days of 13.5 a season");
         assert_ne!(t[2 * IDS + leaves.id as usize][..3], t[leaves.id as usize][..3], "autumn is not summer");

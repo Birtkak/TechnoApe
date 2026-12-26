@@ -243,7 +243,7 @@ of `data/bodies.toml`; worlds made before load without her, unchanged. No save o
   model of its own. `Server.airs` holds one `Weather` for each body with live air besides the home; it runs only while her ground
   is loaded. Shortcut: it is not saved, she starts from her baked climate.
 - **She kills:** air over 45 C scalds by its heat flux, dense air far harder (`vitals::scald`, `Harm::Scald`). A suit states what
-  pressure it `holds` and its `cooler` in W/K: the space suit (20 bar, no cooler) gives way in seconds, the hard suit (120 bar) lasts
+  pressure it `holds` and its `cooler` in W/K: the space suit (20 bar, a small cooler) gives way in seconds, the hard suit (120 bar) lasts
   its battery, about 20 minutes. Claude's choice, the developer may change it.
 - **Her sky** (`murk.wgsl`, `frame.rs` `murky`, `murk_colour`; amended 2026-12-23): the developer, on the first picture: "shouldn't
   it be super foggy". The haze took 450 m to a third where the horizon is 115 m off, so it was not seen. Now, under an air over
@@ -1120,6 +1120,20 @@ For the map's landing spots. `Server::bound_at`: a body and a direction from its
 - Such a hop is paid for as a throw to that place (`ship::throw`), twice where no air brakes it; for a trip to another world half way round is reckoned, since where it arrives is not known
   before. Over the place by 100 m or less it only lands. The place is forgotten on landing, by a hand on the stick, and by another trip.
 
+### A ship nobody gave a place finds one itself (ADR 0708, 2026-12-26)
+
+The developer: "do some more testing that each planet is visitable". Measured on three new worlds, 400 places a body (`cargo run --example stocks`): a small ship that
+came straight down stood level on 48 % of Callisto, 37 % of Rhea, 33 % of Phoebe and 1 % of Hyperion; 1 % of Io was lava and 2 % of Titan methane, where it
+sank to the bed. Even ground lay within 48 m of nearly every one of those places (Hyperion 90 %).
+
+- A way down without a place picked takes the one under it as its `aim`, so `sites` moves it to the nearest even ground, as a picked one. It goes over to it on its way down (6 m/s at most), with no hop of its own. Its pilot sees the place on the map.
+- Naming a world alone (`Fly here`) means the place its pilot last set off from there, told as "Lands where you left from."; the first time on a body with a probe, 24 m beside the
+  probe, where the supply pods come down (`Server::known_place`). Before, a trip home ended anywhere on Terra. Only while the trip can also be paid for as if that place had been picked;
+  else, and on bodies with neither, where the way in ends. A place picked on the map counts over it. Saved by name (`left`), no format change.
+- `landing::Top` knows every liquid: lava is never even ground, a sea of methane is a sea; a ship floats on whatever liquid it comes down on.
+- The first probe looks for a place with the most kinds of the body's ores within 600 m of it among 256 dry and level ones (4 m) on the side facing its planet, then for the levellest,
+  and tells of the nearest body of each ore before a second of any. On Luna it was the levellest place alone, with whatever lay there.
+
 ### Engines count where they stand, mildly, and the pilot sees it on the pad (ADR 0614, 2026-12-23)
 The developer's call (2026-12-23), of the proposals for flight: the ship check, match speed, the landing view, and engines that push the way they point, in the mild form.
 - `engine::trim`: the middle of a ship's weight against the middle of its engines' push. Up to 0.15 of its half width off costs nothing (the ready-made ships all do); farther off it handles slower, down to
@@ -1231,6 +1245,23 @@ Rejected: only real sizes (flashes, seen in the numbers); rocks that travel alon
 Open: a ship that keeps pace with a belt far from any world may see its rocks smear a little while the picture is built up over frames; they cast no
 shadow; the drone and the telescope see them as the eye does.
 
+### Rocks are solid for ships (ADR 0710, 2026-12-26)
+The developer, 2026-12-25: "all these astroids are fake", and of the two ways offered to make them real the first: hitting one damages the ship, and the autopilot
+steers around them. Not landing on them, nor mining. Ends "scenery: nothing meets them" of 0675 and 0676. The rest are taste defaults.
+- **What is met is what is drawn** (`engine::rocks`): at the place, the size and the turn it shows at the ship's speed, made of the same 44 cubes a side. So the
+  larger rocks that stand in for the small ones at a crossing's speed are as solid as the real ones.
+- **The autopilot goes round them** (`rocks::round`): on a crossing the ship swings out and keeps three radii off each. That offset is worked out from its
+  place alone, so nothing is saved or sent, and it lies on top of the way `transfer` has.
+  It comes on over a trip's first 12 seconds and goes over its last, so a ship that sets out right among rocks may pass through one then.
+- **By hand** a ship strikes them: it bounces off, and by how fast it closed the hull gets holes, one from 6 m/s and one more each 20, the engines leak coolant
+  from 25, those aboard are hurt as by a fall. A meteor shield where it strikes takes it. The pilot is told up to 8 s ahead.
+- It never breaks a ship up or kills anyone, unlike a crash on a world: out there no one could gather the pieces or walk home. Nothing is damaged while someone aboard is
+  logged off, as with the other dangers of space (0610).
+- **A ring's ice** under 2.4 m in radius stays something a ship goes through: it is too thick to steer in.
+- The large real rocks turn slower than before (by their class), or their skin would go by at a crash's speed.
+- Rejected: only the real sizes solid (what one sees on a trip would stay fake); balls for shapes (a ship would stop hundreds of metres off a large one).
+- Open: a player outside a ship floats through them (their place would have to be foretold on the client); match speed does not hold a ship beside one.
+
 ### Rings are ice and dust, down to the single rock (ADR 0676, 2026-12-24)
 The developer: "make rings and dust rings look better". Looks alone, in every world that has the planet: nothing is saved, sent or met.
 - **From afar** (`ring_at`, `gi_rings` in the sky's shader): ringlets in ringlets, each size left out before it is finer than a pixel, so none springs up; the
@@ -1248,6 +1279,20 @@ The developer: "make rings and dust rings look better". Looks alone, in every wo
   and the air is left out there (`GiantSeen::before`, post.wgsl).
 - Rejected: a picture painted once and laid over them (it blurs from near); rocks out to where the sheet ends (hundreds of thousands).
 - Open: a moon behind the rings is drawn over them, for they are part of the sky; how strong the spokes and the glow of the dust are is a taste call.
+
+### Meteorites fall on the worlds without air, and more of the ground moves (ADR 0711, 2026-12-26)
+The developer asked whether the alien worlds are harsh enough. By numbers (`harsh_tests::how_harsh_is_each_world`) cold, heat, pressure and radiation were,
+but on nineteen worlds nothing ever happened. The rest is Claude's pick, every number a taste default:
+- `data/strikes.toml`: a shower of 1 to 5 meteorites, once in 10 to 25 minutes for each walker out under the open sky on a world without air (not Io,
+  Europa, Enceladus or Triton). Told 25 s ahead, a red ring on the ground round what each harms. In the crater nobody lives; past its rim up to 14 of 20
+  health, less farther off and through armour, none at three radii. None within 50 m of anything built, dug, parked or dropped, asked
+  again as it strikes; nothing is thrown. Told to all within 160 m of the walker, and nobody it was not told to is hurt. Never for who is
+  away, aboard, under a roof or in creative (`/fall` asks for one).
+- From generation `world::HARSH` (43): Venus up to 30 eruptions and 18 coronae (9 and 6 before), and more slips or cracks on Luna, Mars, Mercury, Ganymede,
+  Miranda, Enceladus, Dione, Ariel, Triton and Pluto (`more` in `data/quakes.toml`). Marked from the start, as before; older worlds keep theirs.
+- A solar storm's dose on the open ground grows by the square of the nearness to the sun, at most four times (Mercury); never less than at home's distance.
+Rejected: strikes on bases (a player away or asleep would lose work), and blast ejecta (it flies far without air and would come down on somebody's base).
+Open: how often and how hard, once played.
 
 ## No longer holds
 

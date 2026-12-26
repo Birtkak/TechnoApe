@@ -137,13 +137,13 @@ impl Server {
         }
     }
 
-    /// Whether a craft may melt `b`: the shell's own ice, not one somebody set, nor the wall of a room.
+    /// Whether a craft may melt `b`: ice where the shell's own was (or the lid that froze over its shaft), not one set elsewhere, nor the wall of a room.
     fn thaws(&self, b: Block) -> bool {
         let m = self.world.block(b);
-        is_shell(m) && self.world.edit(b).is_none_or(|e| e == self.world.generated_block(b)) && !engine::pipes::FACES.iter().any(|d| self.world.rooms.contains(&Block { pos: b.pos + *d, ..b }))
+        is_shell(m) && self.world.edit(b).is_none_or(|_| is_shell(self.world.generated_block(b))) && !engine::pipes::FACES.iter().any(|d| self.world.rooms.contains(&Block { pos: b.pos + *d, ..b }))
     }
 
-    /// A diving craft steered up against the ice over it melts its way up, three by three, a block at a time; as far as the sea goes.
+    /// A diving craft steered up against the ice over it melts its way up, three by three and no narrower than it is, a block at a time; as far as the sea goes.
     pub(super) fn melt_up(&mut self, changed: &mut Vec<(Block, u16)>) {
         if !self.tick.is_multiple_of(TICK_HZ as u64) {
             return;
@@ -155,8 +155,10 @@ impl Server {
             let over = self.world.block_at(r.at.pos + up * (rover::KINDS[r.kind as usize].hull[1] + 0.35));
             let level = self.world.bodies[over.body as usize].sea_under();
             let under = level.is_some_and(|l| self.world.bodies[over.body as usize].layer_r(over.pos.z as f64) < l);
+            // (as wide as it is: near a cube's corner a column is some 0.65 m across)
+            let side = ((depths::WIDE + 0.15) / self.world.bodies[over.body as usize].col_m(over.face as usize, over.pos.x as f64, over.pos.y as f64) - 0.5).ceil() as i32;
             let ice: Vec<Block> = if dives && under && depths::at(&self.world, r.at.pos + up).is_some() {
-                (0..9).map(|n| Block { pos: over.pos + glam::IVec3::new(n % 3 - 1, n / 3 - 1, 0), ..over }).filter(|b| self.exists(*b) && self.thaws(*b)).collect()
+                (-side..=side).flat_map(|x| (-side..=side).map(move |y| Block { pos: over.pos + glam::IVec3::new(x, y, 0), ..over })).filter(|b| self.exists(*b) && self.thaws(*b)).collect()
             } else {
                 Vec::new()
             };

@@ -167,7 +167,7 @@ Claude's, measured, and not yet judged by ear.
   first layer comes on (client `deep::depths`).
 - shortcut: the duck looks at a voice every 480 frames, so it closes a hundredth of a second late.
 
-### A machine is heard for what it does, and from where it stands [draft, 2026-12-26]
+### A machine is heard for what it does, and from where it stands (ADR 0704, 2026-12-26)
 Twenty-nine kinds of machine worked in silence, reactors, turbines and the quarry among them, and some forty more shared one
 hum in the middle of the head. Now each kind of work has its own voice (`docs/design/sound.md`, Machines): 17 rows, loops
 laid from CC0 recordings by `tools/machine-sounds.py`; code-made ones stand in where a file is missing.

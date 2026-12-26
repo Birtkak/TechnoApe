@@ -21,6 +21,9 @@ const CARRIED_M: f32 = 0.35;
 /// How much larger a robot flies than its item lies (the developer, 2026-12-23: "a bit bigger and blockier"): a cube of about 0.75 m, 1.2 m over its rotors.
 const FLOWN: f32 = 1.8;
 const MARK_M: f32 = 0.2;
+/// The sound of one in the air, and how far it is heard, m (its row's `reach`).
+pub(crate) const FLY: &str = "robot.fly";
+pub(crate) const HEARD_M: f32 = 26.0;
 
 /// What the server told of the robots.
 #[derive(Default)]
@@ -79,6 +82,16 @@ impl Robots {
     }
     pub(crate) fn none_laid(&self) -> bool {
         self.plans.0.is_empty()
+    }
+
+    /// The rotors of the robots near the ear, for `Hall`: a swarm is one sound from where most of it is.
+    pub(crate) fn heard(&self, w: &World, ear: DVec3, hall: &mut crate::models::Hall) {
+        for (s, told, flight) in self.air.values() {
+            let to = ear - w.bodies[s.from.body as usize].centre;
+            if flight.off(to) <= HEARD_M as f64 {
+                hall.add(FLY, flight.at(told.elapsed().as_secs_f64()) - to, HEARD_M);
+            }
+        }
     }
 
     /// The robots near `me`, and what they carry.
@@ -189,6 +202,35 @@ impl App {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A robot in the air is heard from its side, a swarm louder than one, one far off not at all; and the ranges are the rows' own.
+    #[test]
+    fn robots_in_the_air_are_heard_from_where_they_are() {
+        let w = World::new(768, 256, 1);
+        // (a body whose centre is not the world's: a flight is told from its body's)
+        let home = w.air_over_ground(1, w.bodies[1].spawn);
+        let ear = w.block_centre(home);
+        let (mut all, off) = (Robots::default(), |x: i32| Block { pos: home.pos + glam::IVec3::X * x, ..home });
+        let hear = |r: &Robots| {
+            let mut h = crate::models::Hall::default();
+            r.heard(&w, ear, &mut h);
+            h.heard(&[]).pop()
+        };
+        let one = |id: u32, a: i32, b: i32| Seen { id, kind: robots::Kind::Cargo, from: off(a), to: off(b), secs: 1000.0, went: 0.0, holds: 0 };
+        all.told(&w, vec![one(1, 60, 90)], vec![], vec![]);
+        assert!(hear(&all).is_none(), "60 m off");
+        all.told(&w, vec![one(2, 6, 40)], vec![], vec![]);
+        let (row, near, way) = hear(&all).unwrap();
+        let there = (w.block_centre(off(6)) - ear).normalize();
+        assert!(row == FLY && near > 0.3 && way.dot(there) > 0.9, "{near} {way}");
+        all.told(&w, (3..40).map(|k| one(k, 7, 40)).collect(), vec![], vec![]);
+        let swarm = hear(&all).unwrap().1;
+        assert!(swarm > near * 1.5 && swarm <= near * 2.01, "{swarm} against {near}");
+        let rows = crate::audio::parse(crate::audio::ROWS_TOML).unwrap();
+        for (name, far) in [(FLY, HEARD_M), (crate::drone::FLY, crate::drone::HEARD_M)] {
+            assert_eq!(rows.iter().find(|r| r.name == name).unwrap().reach, far, "{name}");
+        }
+    }
 
     /// The cells laid out near are those every cell looked at would give, also as some are built; and what the biggest plan costs a frame.
     #[test]

@@ -78,6 +78,8 @@ const SETTLE_DH: i64 = U / 32;
 /// under this (3 cm) leaves through the edge.
 const SEA_DH: i64 = U / 32;
 const SETTLE_MAX: usize = 200_000;
+/// How much of a block the sea under a shell of ice runs into the water beside it in a step (`hold_shell`): 7.5 m/s up a shaft.
+const SHELL_RISE: i64 = U / 8;
 /// Columns of water laid at the sea's level looked at each step to be forgotten (`Liquids::matched`), or 1 in 128 waiting.
 /// All in the step it was laid, a sea of 32,000 columns took 240 ms of one tick.
 const FORGET_STEP: usize = 256;
@@ -284,6 +286,15 @@ pub trait Ground {
     /// of the gaps generation leaves, and every one's head is its body's level, so untouched it lies still.
     fn generated_other(&self, _c: Col) -> Vec<(i64, i64, i64, u8)> {
         Vec::new()
+    }
+    /// The level the one sea under a moon's shell of ice (`world::shell_sea`) would stand at in a shaft at column c, units: None without such a sea.
+    /// Too large to run dry: stored water beside it is held at that level (`hold_shell`).
+    fn shell_level(&self, _c: Col) -> Option<i64> {
+        None
+    }
+    /// Whether that sea as generated in column c meets the gap [lo, hi) units.
+    fn shell_meets(&self, _c: Col, _lo: i64, _hi: i64) -> bool {
+        false
     }
     /// The four neighbouring columns as [-i, +i, -j, +j] in this column's frame: slot `k ^ 1` is straight on from `k`.
     fn neighbours(&self, c: Col) -> [Option<Col>; 4];
@@ -4260,6 +4271,7 @@ impl Liquids {
         for c in cols {
             let e = self.edge(g, c);
             let own = e.own;
+            let shell = if e.n > 0 { g.shell_level(c).map_or([false; 4], |level| self.hold_shell(g, c, &e, level, start)) } else { [false; 4] };
             let ids = &self.cols[&c];
             let open = ids.iter().copied().find(|&a| self.nodes[a as usize].ceil == OPEN);
             let mut sea = None;
@@ -4272,7 +4284,10 @@ impl Liquids {
             let mut grow: Vec<Col> = Vec::new();
             let mut feed: Vec<(i64, u32)> = Vec::new();
             let mut rainfed: Vec<(i64, u32)> = Vec::new();
-            for &(d, (lo, hi)) in &e.nb[..e.n as usize] {
+            for (k, &(d, (lo, hi))) in e.nb[..e.n as usize].iter().enumerate() {
+                if shell[k] {
+                    continue;
+                }
                 // (that water beside the gap itself, not over a higher bed with rock between)
                 if !start && lo < hi && hi == own.1 && under.is_some_and(|a| lo < self.nodes[a as usize].ceil as i64 * U) {
                     roofed = Some(acct_at(&mut self.river_at, &mut self.coarse_at, &mut self.gen_at, g, d));
@@ -4373,6 +4388,39 @@ impl Liquids {
                 }
             }
         }
+    }
+
+    /// Column c's stored water beside unstored columns of the one sea under a shell of ice: the sea runs in (or takes the water) by `SHELL_RISE` a step
+    /// at most until it stands at the sea's level, `poured` keeping the count. Which of the neighbours in `e` need not be stored for it: those where all
+    /// that is wet here is water held so. (Oil in the sea, or anything spilled over the ice, stores them and runs on.)
+    fn hold_shell(&mut self, g: &impl Ground, c: Col, e: &Edge, level: i64, start: bool) -> [bool; 4] {
+        let mut out = [false; 4];
+        for (k, &(d, _)) in e.nb[..e.n as usize].iter().enumerate() {
+            out[k] = true;
+            for a in self.cols[&c].clone() {
+                let n = &self.nodes[a as usize];
+                let (floor, ceil) = (n.floor as i64 * U, if n.ceil == OPEN { i64::MAX } else { n.ceil as i64 * U });
+                // (only where the two hollows meet)
+                if n.stack != 1 || n.kind != crate::fluids::WATER && n.water > 0 || !g.shell_meets(d, floor, ceil) {
+                    out[k] &= n.water == 0;
+                    continue;
+                }
+                if start {
+                    continue;
+                }
+                let want = if ceil >= level { level - floor } else { ceil - floor + (level - ceil) / K };
+                let by = (want - n.water).clamp(-SHELL_RISE, SHELL_RISE);
+                if by == 0 {
+                    continue;
+                }
+                let n = &mut self.nodes[a as usize];
+                (n.kind, n.water) = (crate::fluids::WATER, n.water + by);
+                self.poured += by;
+                self.dirty.insert(c, ());
+                self.wake(a);
+            }
+        }
+        out
     }
 
     /// A body whose every column is within the dead band of generation is forgotten, moving or not. The difference goes

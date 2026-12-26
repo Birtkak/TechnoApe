@@ -123,6 +123,10 @@ VOICES = {
     'fusion.hum': (6, lambda v: v.bed('spaceEngineLow_001', 1.0, 0.2, 4.6, 0.75, low=35).bed('forceField_000', 0.35, 0.05, 0.85, 0.5, low=150, high=3000, beat=(2, 0.7)).bed('generator-2', 0.25, 1, 12, 3.0, low=1200, beat=(3, 0.5))),
     # arms that reach, set down and ratchet
     'robot.work': (6, lambda v: v.bed('generator-2', 0.45, 1, 12, 1.5, low=200, high=3000).hits(['drill-2'], 2.4, [0.5, 1.9, 3.4, 4.7], (1.5, 2.0), low=500, high=6000, long=0.7).hits(LEVERS, 4.0, [1.05, 1.2, 2.5, 3.95, 5.3, 5.45], (0.7, 0.9)).hits(LIGHT, 3.5, [1.1, 4.0], (0.8, 1.0)).hits(['wrench-1'], 2.0, [2.6], (1.2, 1.2), long=1.1)),
+    # four small rotors: the blades' buzz, the wash under them, the motors' note over it, never quite in step
+    'robot.fly': (6, lambda v: v.bed('helicopter-2', 1.0, 0.2, 2.0, 3.4, low=130, high=3500).bed('helicopter-3', 0.5, 1, 12, 3.0, low=130, high=3000, beat=(4, 0.5)).bed('airplane-2', 0.35, 1, 11, 1.6, low=500, high=5000).bed('generator-2', 0.35, 1, 12, 2.2, low=350, high=5000, beat=(3, 0.4))),
+    # jets of cold gas that hold a drone up: a steady breath, a valve and a puff now here, now there
+    'drone.fly': (6, lambda v: v.bed('airplane-2', 0.8, 1, 11, 1.5, low=350, high=5000, beat=(7, 0.35)).bed('fridge-3', 0.35, 1, 12, 2.0, low=100).hits(['hiss-1', 'hiss-3'], 1.6, [0.3, 1.1, 1.6, 2.9, 3.5, 4.6, 5.4], (0.9, 1.3), low=400, high=7000, long=0.35).hits(LEVERS, 0.9, [0.27, 1.57, 2.87, 4.57], (1.6, 2.0), low=900)),
 }
 
 
