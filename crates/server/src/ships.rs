@@ -50,6 +50,9 @@ const ENOUGH: f64 = 1.1;
 const FAR_UP: f64 = ship::CLEAR + 1000.0;
 /// A ship this near over the place it picked is over it, m.
 const BESIDE: f64 = 100.0;
+/// From how high up a ship that lands is given a place, m, and how fast it goes over to it, m/s.
+const GIVEN: f64 = 150.0;
+const SLIDE: f64 = 6.0;
 /// What a trip is reckoned to burn over what it should.
 const SPARE: f64 = 1.3;
 /// Air this dense at the ground brakes a ship that comes down from the station, kg/m3 (Mars's 0.02 does not).
@@ -2256,9 +2259,7 @@ impl Server {
         // (or picked to land elsewhere on it)
         let aside = s.aim.is_some_and(|a| a.0 as usize == near && high > ship::CLEAR * 0.7 && self.aside(near, p, a.1) > BESIDE);
         let caught = s.auto.is_some_and(|a| matches!(a.leg, Leg::Catch | Leg::Down));
-        // (nor given any place yet, as after a trip to a world by its name alone, which ends right over wherever it came in)
-        let nowhere = s.aim.is_none_or(|a| a.0 as usize != near) && high > ship::CLEAR * 0.7;
-        if !caught && (up_there.is_some() || s.landing && !floats && !s.craft.orbit && !world.bodies[near].gas && (high > FAR_UP || aside || nowhere)) {
+        if !caught && (up_there.is_some() || s.landing && !floats && !s.craft.orbit && !world.bodies[near].gas && (high > FAR_UP || aside)) {
             let off = world.to_inertial(p) - world.pose(near, world.time).centre;
             s.spot = up_there.is_none().then(|| {
                 let from_it = self.berth(s, body).is_some_and(|b| b.at.distance(p) < 2000.0);
@@ -2270,6 +2271,15 @@ impl Server {
             s.cross = Some(Crossing { from: near as u16, to: near as u16, off, gone: 0.0, all: ship::hop(kind_of(&body.cells)) });
             (s.auto, s.ends) = (None, None);
             return 0.0;
+        }
+        // coming down with no place given it, as after a trip to a world by its name alone: the one under it, which `sites` moves to the nearest even ground
+        // (once it has shed the way it came in with; flown on by its pilot instead, it has none any more)
+        let own = world.frame_at(p) == near;
+        let level = (s.flight.v - up * s.flight.v.dot(up)).length();
+        if !s.landing && s.to.is_none() && !caught {
+            s.aim = None;
+        } else if s.landing && own && !caught && !floats && !s.craft.orbit && !world.bodies[near].gas && high > GIVEN && level < SLIDE && s.aim.is_none_or(|a| a.0 as usize != near) {
+            s.aim = Some((near as u16, self.from_middle(near, p).normalize_or(up)));
         }
         // standing, with nothing asked of it, it stays down
         let rest = s.still > 0.0 && s.to.is_none() && stick.is_none_or(|k| k.rise <= 0.0);
@@ -2503,6 +2513,14 @@ impl Server {
         } else {
             // (in a giant's air its computer flies it against the air that carries it, not against the stars)
             let drift = world.deep_at(p).filter(|_| !s.craft.orbit).map_or(DVec3::ZERO, |h| h.vel * h.share);
+            // (landing it goes over sideways to its place, slower the nearer, and straight down the last of the way)
+            let place = s.aim.filter(|a| own && s.landing && flown.is_none() && !floats && a.0 as usize == near && ground > r);
+            let drift = drift + place.map_or(DVec3::ZERO, |(_, d)| {
+                let from = self.from_middle(near, p);
+                let to = d * from.length() - from;
+                let to = to - up * to.dot(up);
+                if to.length() < BESIDE { (to * 0.25).clamp_length_max(SLIDE) } else { DVec3::ZERO }
+            });
             s.flight.v -= drift;
             s.flight.step(&s.craft, &Around { wind: a.wind - drift, ..a }, flown.map(|k| Stick { hold: k.hold.map(|v| v - drift), ..k }), dt);
             s.flight.v += drift;

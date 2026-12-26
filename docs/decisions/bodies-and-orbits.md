@@ -1124,7 +1124,7 @@ The developer: "do some more testing that each planet is visitable". Measured on
 came straight down stood level on 48 % of Callisto, 37 % of Rhea, 33 % of Phoebe and 1 % of Hyperion; 1 % of Io was lava and 2 % of Titan methane, where it
 sank to the bed. Even ground lay within 48 m of nearly every one of those places (Hyperion 90 %).
 
-- A way down without a place picked takes the one under it as its `aim`, so `sites` moves it to the nearest even ground, as a picked one. Its pilot sees the place on the map.
+- A way down without a place picked takes the one under it as its `aim`, so `sites` moves it to the nearest even ground, as a picked one. It goes over to it on its way down (6 m/s at most), with no hop of its own. Its pilot sees the place on the map.
 - Naming a world alone (`Fly here`) means the place its pilot last set off from there, told as "Lands where you left from."; the first time on a body with a probe, 24 m beside the
   probe, where the supply pods come down (`Server::known_place`). Before, a trip home ended anywhere on Terra. Only while the trip can also be paid for as if that place had been picked;
   else, and on bodies with neither, where the way in ends. A place picked on the map counts over it. Saved by name (`left`), no format change.

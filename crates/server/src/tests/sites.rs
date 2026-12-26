@@ -99,7 +99,9 @@ fn a_ship_lands_on_even_ground_of_another_world() {
     s.tick();
     assert_eq!(s.ships[0].to, Some(luna as u16), "{:?}", drain(&l).last());
     down(&mut s);
-    let at = Search::new(luna, pick, engine::site::reach(glam::IVec3::splat(5))).step(&s.world, usize::MAX).unwrap().0;
+    // (the place it was told last; looked for now, the ship itself stands in the way)
+    let at = told(&l).0.into_iter().flatten().last().expect("a place").1;
+    assert!(at.distance(pick) * s.world.bodies[luna].radius < engine::site::ROUND as f64 * 1.5);
     let here = s.clients[0].phys.pos - s.world.bodies[luna].centre;
     assert_eq!(s.world.nearest(s.clients[0].phys.pos), luna);
     let off = here.normalize().distance(at) * s.world.bodies[luna].radius;
@@ -122,7 +124,7 @@ fn a_ship_nobody_gave_a_place_lands_on_even_ground() {
     let at = b.centre + steep * (b.radius + high);
     let by = at - std::mem::replace(&mut s.world.rigid.get_mut(ship).unwrap().pos, at);
     s.clients[0].phys.pos += by;
-    (s.ships[0].landing, s.ships[0].flight.v, s.ships[0].launch, s.ships[0].flew) = (true, DVec3::ZERO, Default::default(), true);
+    (s.ships[0].landing, s.ships[0].flight.v, s.ships[0].launch, s.ships[0].flew, s.ships[0].still) = (true, DVec3::ZERO, Default::default(), true, 0.0);
     run(&mut s, 1.0);
     let (from, even) = { let (h, d) = s.ships[0].aim.expect("a place to land on"); (h, d) };
     assert_eq!(from as usize, luna);
