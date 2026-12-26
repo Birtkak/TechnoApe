@@ -311,6 +311,11 @@ impl Work {
         std::iter::once(self.input).chain(self.with).chain(self.more.iter().copied())
     }
 
+    /// How often a machine of speed `speed` (`FurnaceDef::speed`) does it in a minute, with all it needs.
+    pub fn a_minute(&self, speed: f32) -> f32 {
+        60.0 * speed / self.secs.max(1e-3)
+    }
+
     /// Whether it takes any heat: a hammer's or a mixer's rows are written at 1 or 20 C, which is no temperature to reach.
     pub fn heats(&self) -> bool {
         self.heat > 20.0

@@ -1068,6 +1068,13 @@ fn the_screens_put_every_slot_apart_and_inside_the_panel() {
     }
 }
 
+/// What one machine of speed `speed` makes of `w` in a minute, and of what: how many of them a line needs is then a sum, no trial.
+fn each_minute(w: &engine::recipes::Work, speed: f32) -> String {
+    let n = w.a_minute(speed);
+    let list = |v: &mut dyn Iterator<Item = (u16, u16)>| v.map(|(i, k)| format!("{} {}", crate::factory::count(n * k as f32), ITEMS.name(i))).collect::<Vec<_>>().join(", ");
+    format!("One machine makes, each minute: {}\nfrom {}", list(&mut w.outputs()), list(&mut w.inputs()))
+}
+
 /// `s` in lines of at most `cols` characters, broken between words (a word longer than a line cut).
 fn wrap(s: &str, cols: usize) -> Vec<String> {
     let mut lines: Vec<String> = Vec::new();
@@ -3437,6 +3444,29 @@ impl App {
                     if w.mould.is_some() {
                         lines.push(("the mould kept".into(), faint));
                     }
+                    // (last: where the lines before it take the room, the pointer over them still tells it; a boiler makes steam, not empty buckets)
+                    let of = if let Cat::Machine(k) = cat { Some(&RECIPES.furnaces[k]) } else { None };
+                    if !of.is_some_and(|d| engine::shaft::SHAFTS.of(d.block).is_some_and(|p| matches!(p.kind, engine::shaft::Kind::Engine { .. }))) {
+                        let speed = of.map_or(1.0, |d| d.speed);
+                        lines.push((format!("{} a minute", crate::factory::count(w.a_minute(speed) * w.out.1 as f32)), faint));
+                        if inside(r.text, pointer) {
+                            tip_of = Some((each_minute(w, speed), r.text));
+                        }
+                    }
+                }
+            }
+            // (what an assembler makes, at the speed of the one that is open)
+            if let Card::Craft(i) = card {
+                let open = self.furnace.as_ref().and_then(|f| RECIPES.furnace(self.world.block(f.0))).filter(|d| d.assembles);
+                let speed = open.map(|d| d.speed).or(RECIPES.rows[i].assembler.then_some(1.0));
+                if let Some((w, speed)) = RECIPES.assembly.get(&RECIPES.rows[i].name).and_then(|w| w.first()).zip(speed) {
+                    if open.is_some() {
+                        lines.clear();
+                    }
+                    lines.push((format!("{} a minute", crate::factory::count(w.a_minute(speed) * w.out.1 as f32)), faint));
+                    if inside(r.text, pointer) {
+                        tip_of = Some((each_minute(w, speed), r.text));
+                    }
                 }
             }
             let cols = (r.text[2] / (hud::ADV * small)) as usize;
@@ -3497,13 +3527,17 @@ impl App {
             let at = (v.row as f32 / rows.len() as f32).min(1.0 - part);
             p.rect(t[0], t[1] + t[3] * at, t[2], (t[3] * part).max(10.0), [CYAN[0], CYAN[1], CYAN[2], 0.8], 0);
         }
-        // a tab's or the "+"'s name beside it
+        // a tab's or the "+"'s name beside it, or what a recipe makes in a minute
         if let Some((s, b)) = tip_of {
-            let tw = s.chars().count() as f32 * hud::ADV * small + 20.0;
-            let (x, y) = tip_place(b, tw, 26.0, [0.0, 0.0, p.w, p.h]);
-            hud::glass(p, x, y, tw, 26.0);
-            p.rect(x, y, 2.0, 26.0, CYAN, 0);
-            p.text_px(x + 10.0, y + 5.0, &s, [0.97, 0.97, 0.97, 1.0], small);
+            let lines: Vec<String> = s.split('\n').flat_map(|s| wrap(s, 60)).collect();
+            let tw = lines.iter().map(|s| s.chars().count()).max().unwrap_or(0) as f32 * hud::ADV * small + 20.0;
+            let th = 8.0 + TEXT_LH * lines.len() as f32;
+            let (x, y) = tip_place(b, tw, th, [0.0, 0.0, p.w, p.h]);
+            hud::glass(p, x, y, tw, th);
+            p.rect(x, y, 2.0, th, CYAN, 0);
+            for (k, s) in lines.iter().enumerate() {
+                p.text_px(x + 10.0, y + 5.0 + TEXT_LH * k as f32, s, [0.97, 0.97, 0.97, 1.0], small);
+            }
         }
     }
 
@@ -3731,7 +3765,9 @@ impl App {
                 (Some(w), false) if sun => (format!("{:.0} °C, needs {:.0} °C", f.heat, w.heat), [1.0, 0.7, 0.35, 1.0]),
                 // (heated by wire: its heat first)
                 (Some(w), true) if def.powered && f.heat < w.heat => (format!("Heating to {:.0} °C", w.heat), [1.0, 0.7, 0.35, 1.0]),
-                (Some(_), true) => (format!("Working {:.0} %", done * 100.0), [0.55, 0.9, 0.5, 1.0]),
+                // (at its full power: how much of it a machine gets is not told to a window; one that waits on a geyser or a vent says no number)
+                (Some(_), true) if place.is_some() => (format!("Working {:.0} %", done * 100.0), [0.55, 0.9, 0.5, 1.0]),
+                (Some(w), true) => (format!("Working {:.0} %, up to {} a minute", done * 100.0, crate::factory::count(w.a_minute(def.speed) * w.out.1 as f32)), [0.55, 0.9, 0.5, 1.0]),
                 (Some(_), false) => (match (by_wire(def), engine::shaft::SHAFTS.of(def.block).is_some()) {
                     (true, true) => "Needs a shaft or wired power",
                     (true, false) => "Needs power by wire",
@@ -3796,7 +3832,7 @@ impl App {
             Some(w) if boiler && f.heat >= w.heat => format!("Steam up, water for {:.0} s", water * w.secs),
             None if boiler && f.slots[engine::furnace::OUT].is_some() => "Take the empty bucket out".into(),
             None if boiler => "Put in a water bucket".into(),
-            Some(w) if f.heat >= w.heat => format!("Working {:.0} %", done * 100.0),
+            Some(w) if f.heat >= w.heat => format!("Working {:.0} %, {} a minute", done * 100.0, crate::factory::count(w.a_minute(def.speed) * w.out.1 as f32)),
             Some(w) if flame.is_some_and(|h| w.heat > h + def.blast.map_or(0.0, |b| b.1)) => hotter_fuel(def, w.heat),
             // hotter than its fuel burns by itself: a blast furnace with no bellows turning beside it (ADR 0399)
             Some(w) if flame.is_some_and(|h| w.heat > h) && !blown => "Needs turning bellows".into(),
@@ -4314,6 +4350,20 @@ pub(crate) fn glow_colour(c: f32) -> [f32; 4] {
         [0, 1, 2].map(|i| ca[i] + (cb[i] - ca[i]) * (c - a) / (b - a))
     };
     [rgb[0], rgb[1], rgb[2], 1.0]
+}
+
+/// What a machine makes in a minute, from what, at its speed; the longest of them fits a small screen.
+#[test]
+fn a_recipe_says_what_a_minute_makes() {
+    let w = &RECIPES.assembly["conveyor"][0];
+    let n = |k: u16, speed: f32| crate::factory::count(k as f32 * 60.0 * speed / w.secs);
+    let said = each_minute(w, 4.0);
+    assert!(said.starts_with(&format!("One machine makes, each minute: {} conveyor\nfrom {} ", n(w.out.1, 4.0), n(w.input.1, 4.0))), "{said}");
+    assert_ne!(said, each_minute(w, 1.0));
+    for w in RECIPES.works.iter().chain(RECIPES.assembly.values().flatten()) {
+        let lines: Vec<String> = each_minute(w, 1.0).split('\n').flat_map(|s| wrap(s, 60)).collect();
+        assert!(lines.len() <= 7, "{lines:?}");
+    }
 }
 
 /// ADR 0114 second round: a tooltip of `w` x `h` beside slot `b`, never over it nor over a heading (which stand

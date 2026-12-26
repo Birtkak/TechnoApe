@@ -579,6 +579,8 @@ Moved out of CLAUDE.md (principle 15) so a feature's keys do not touch the file 
   4 metres a second and 32 items a second at full power, 30 W by wire. It is laid, turned and fed as the conveyor is and joins with it; the slower of two in a row sets the
   pace. A sorter it feeds keeps up with it; funnels do too. Ctrl+U over an old line swaps its belts for it and leaves what lies on them. `/give fast conveyor 64`.
   Check: `cargo test -p engine a_fast_belt`, `cargo test -p server an_old_line_becomes_a_fast_one`.
+- How much one machine makes ([draft]): a recipe of a machine says it a minute under its time, and the pointer over that text lists all it gives and takes; with an
+  assembler open its recipes say it too. The window of a machine at work says it beside how far it is, at full power. `acts="4:inventory,7:view:solder,8:point:600:200"`.
 - The `belt tunnel` ([draft]; `["C C", "PPP"]`: 2 conveyors and 3 iron plates make 2) takes a line under whatever is in its way: set one down at the end of a belt, then a second
   further on in the same line, with up to 7 blocks between them. The first is the way in, the second becomes the way out by itself. Items keep their order and pace, and the
   power goes through too (10 W an end). It takes from behind only. `/give belt tunnel 8`. Check: `cargo test -p engine a_tunnel`, `cargo test -p server a_belt_tunnel`.
