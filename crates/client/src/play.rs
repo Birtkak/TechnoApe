@@ -4301,8 +4301,8 @@ impl App {
                 .collect();
             let colour = |p: &nav::Waypoint| nav::colour(p.colour);
             if let Some(line) = nav::space_line(wd, eye) {
-                // (between two worlds the way says where one is)
-                if !self.crosses() {
+                // (between two worlds the way says where one is, and the pilot's strip does)
+                if !self.crosses() && self.helm.is_none() {
                     label_y = hud::place_tag(&mut paint, &line) + 10.0;
                 }
             } else if on != engine::world::INERTIAL {
