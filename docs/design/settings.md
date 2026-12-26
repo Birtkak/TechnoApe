@@ -104,6 +104,7 @@ One row per action, grouped as the play line in CLAUDE.md groups them: moving, d
   Chat, time and testing) as a table: the action, its first key, its second. A search row on top keeps
   the actions with a word starting with what is typed, or a key of that name: type a key to see every
   action on it. A key two actions share is red on both rows, with "(also ...)".
+- The search stands on top of every settings page since 2026-12-26 and finds settings and keys on all of them.
 - A clash is shown on both rows and allowed only between groups that are never live together (a menu key
   and a movement key).
 - "Back to defaults" per group and for all. The bindings are in `settings.txt` as `key.<action>=<name>`,

@@ -2101,6 +2101,11 @@ impl App {
             "cancel" if self.menu == Some(Menu::Console) && self.typing.is_some() => self.toggle_console(),
             // (and in a sign's line the sign, as it was)
             "cancel" if self.menu == Some(Menu::Sign) && self.bug.is_none() && self.typing.is_none() => self.set_menu(None),
+            // (Esc in the settings' search empties it: the page's own rows are back)
+            "cancel" if self.edit.as_ref().is_some_and(|e| e.0 == 0) && self.page_row(0) == Some(Row::Search) && self.bug.is_none() && self.typing.is_none() => {
+                self.edit = None;
+                self.key_query.clear();
+            }
             "cancel" => (self.typing, self.bug, self.bug_shot, self.edit) = (None, None, None, None),
             // lclick: a left click at the pointer in the menu, let go at once (a slider jumps there); as the mouse's
             // own, only where the menu takes one
@@ -2160,8 +2165,9 @@ impl App {
     /// report form, then chat line, a menu's field, the recipe list's search).
     fn field_act(&mut self, a: &str) {
         use crate::textedit::Key;
-        // a slider's number takes digits and a point only; the keys' search and a waypoint's name take words
-        let words = matches!(self.menu, Some(Menu::Waypoint(_) | Menu::NewWorld)) || self.page_row(0) == Some(Row::Search);
+        // a slider's number takes digits and a point only; the settings' search and a waypoint's name take words
+        let search = self.page_row(0) == Some(Row::Search) && self.edit.as_ref().is_some_and(|e| e.0 == 0);
+        let words = matches!(self.menu, Some(Menu::Waypoint(_) | Menu::NewWorld)) || search;
         let sign = self.menu == Some(Menu::Sign);
         let any: fn(char) -> bool = |_| true;
         let number: fn(char) -> bool = |c| c.is_ascii_digit() || c == '.';
@@ -2207,10 +2213,11 @@ impl App {
         self.follow_search();
     }
 
-    /// While the keys' search is typed into, the rows under it follow each key.
+    /// While the settings' search is typed into, the rows under it follow each key.
     fn follow_search(&mut self) {
-        if let (Some((_, t)), Some(Row::Search)) = (&self.edit, self.page_row(0)) {
+        if let (Some((0, t)), Some(Row::Search)) = (&self.edit, self.page_row(0)) {
             self.key_query = t.clone();
+            self.found_rows = self.settings.rows(if let Some(Menu::Page(p)) = self.menu { p } else { 0 }, t);
             (self.sel, self.scroll) = (None, 0);
         }
     }

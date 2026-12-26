@@ -349,7 +349,7 @@ impl App {
                             hud::field_marks(p, f[0] + 10.0, ty, hud::PX, &(0..value.chars().count()).collect::<Vec<_>>(), 0, usize::MAX, m);
                         }
                     }
-                    let (words, c) = if value.is_empty() && !typing { ("Search: click, then type an action or a key".to_string(), DIM) } else { (value.clone(), WHITE) };
+                    let (words, c) = if value.is_empty() && !typing { ("Search all settings and keys".to_string(), DIM) } else { (value.clone(), WHITE) };
                     p.text(f[0] + 10.0, ty, &clip(&words, cols(f[2] - 20.0)), c);
                 }
                 Row::KeyDefaults | Row::AutoPreset => {
@@ -406,7 +406,8 @@ impl App {
         }
         // the foot: how to change a value (what the page is for stands beside the rows)
         let fx = x + PAD;
-        let how = if page == 3 { "Left click: first key  Right click: second  Wheel: scroll  Q/E: page  Esc: back" } else { "Click: next  Right click: previous  Wheel: scroll  Q/E: page  Esc: back" };
+        let key = hover.map_or(page == 3, |v| matches!(rows[self.scroll + v], Row::Key(_)));
+        let how = if key { "Left click: first key  Right click: second  Wheel: scroll  Q/E: page  Esc: back" } else { "Click: next  Right click: previous  Wheel: scroll  Q/E: page  Esc: back" };
         let fc = cols(w - 2.0 * PAD);
         p.text(fx, l.foot + hud::LINE / 2.0, &clip(how, fc), [hud::CYAN[0], hud::CYAN[1], hud::CYAN[2], 0.85]);
         (boxes, hover)
@@ -422,6 +423,9 @@ impl App {
         }
         if let Some(t) = l.tab_at(self.pointer) {
             self.set_menu(Some(Menu::Page(t)));
+            // (the open page's own tab ends a search)
+            self.key_query.clear();
+            self.scroll = 0;
             return true;
         }
         if inside(l.done, self.pointer) {
@@ -464,7 +468,7 @@ fn button(p: &mut Paint, b: [f32; 4], words: &str, lit: bool, on: bool) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::settings::{page_rows, ALL_S};
+    use crate::settings::ALL_S;
 
     /// Every setting's help, with its options and default, fits the help pane of a 1280 x 720 window, and the
     /// screen's boxes are inside the window at every size.
@@ -524,7 +528,7 @@ mod tests {
         assert!(backward(Row::Key(settings::Act::Jump), b, v[0] + v[2] - 4.0) && !backward(Row::Key(settings::Act::Jump), b, v[0] + 4.0));
         // every page's rows have a name, and the longest labels fit beside the value column at 720p
         for p in 0..PAGES.len() {
-            for r in if p == 3 { Settings::default().key_rows("") } else { page_rows(p) } {
+            for r in Settings::default().rows(p, "") {
                 assert!(!row_label(r).is_empty(), "{r:?}");
                 if !matches!(r, Row::Group(_) | Row::Search) {
                     assert!(hud::text_width(row_label(r)) + 24.0 <= value_left(r, b) - b[0], "{r:?}: its label runs into its value");
