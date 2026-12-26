@@ -1,5 +1,5 @@
 # steel ingot (a draft of Claude's, listed in data/drafts.txt; drawn by tools/item-models.py), painted boxes at 32 px a metre:
-# a square sharp billet of blue steel, its ends sawn
+# a cast blue grey bar, a slanting shine on it
 colours = []
 item = 0.24
 
@@ -9,6 +9,11 @@ box = [1, 1, 1]
 voxels = "."
 
 [[part.boxes]]
-at = [4.0, 0.0, 12.0]
-size = [24, 7, 8]
+at = [4.0, 0.0, 10.0]
+size = [24, 8, 12]
 uv = [0, 0]
+
+[[part.boxes]]
+at = [6.0, 8.0, 12.0]
+size = [20, 2, 8]
+uv = [72, 0]
