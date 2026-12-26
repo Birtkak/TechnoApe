@@ -1,0 +1,14 @@
+# Methane hurricanes (crates/engine/src/hurricane.rs, crates/server/src/hurricane.rs): one by each pole, where the seas lie, on a schedule of the seed and the
+# world's clock alone, as the dust storms'. Every number is a taste default.
+# `body`: the row of data/bodies.toml it is on. One by each pole in each window of `every_days` of the home's days; `hours` game hours long, `rise_s` seconds of
+# them it takes to come and to go; told `warn_s` seconds ahead to who is in its way. `reach_m`: how far from its eye it blows; `moves`: how fast the eye goes
+# round the pole, m/s. `wind`: its hardest, m/s, a quarter of the way out. It breaks nothing and moves nobody who stands still, crouches or has a roof.
+[[hurricane]]
+body = "Titan"
+every_days = 2.0
+hours = 4.0
+rise_s = 40.0
+warn_s = 120.0
+reach_m = 1400.0
+moves = 2.0
+wind = 14.0
