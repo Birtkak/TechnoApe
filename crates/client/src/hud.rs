@@ -874,8 +874,8 @@ fn note_colour(part: &str) -> [f32; 4] {
         "Needs" | "Waits" | "Blocked" | "Bursts" | "Smoking" | "Limit" | "Intake" => [1.0, 0.62, 0.32, 1.0],
         "Shaft" => [0.95, 0.78, 0.45, 1.0],
         "Wire" | "Cable" | "Flow" | "Loss" | "Warm" => [1.0, 0.92, 0.4, 1.0],
-        "Steam" | "Pressure" | "Holds" => [0.78, 0.64, 1.0, 1.0],
-        "Grows" | "Best" => [0.6, 0.85, 0.75, 1.0],
+        "Steam" | "Pressure" => [0.78, 0.64, 1.0, 1.0],
+        "Best" => [0.6, 0.85, 0.75, 1.0],
         "Water" | "Depth" => [0.42, 0.82, 1.0, 1.0],
         "Heat" => [1.0, 0.55, 0.35, 1.0],
         _ => [0.72, 0.9, 0.67, 1.0],
@@ -2547,11 +2547,15 @@ pub fn steam(p: &mut Paint, left: f32, over: bool) {
     brackets(p, [x - 3.0, y0 - 3.0, pw + 6.0, VITALS_H + 6.0], 7.0, left < 0.2, if left < 0.2 { WARN } else { CYAN });
 }
 /// Core body temperature sign (ADR 0296; developer 2026-11-29, "like Tough As Nails"): 16 px picture at 2 px a pixel,
-/// centred over the vitals, one of five by `core_level`: snowflake (hypothermia), pale blue orb (cold), grey (neutral),
+/// centred over the vitals, one of five by `core_level`: snowflake (hypothermia), pale blue orb (cold), grey (neutral: only as it turns so),
 /// amber (warm), flame (heat stroke). `since`: time since the level changed; flashes white for FLASH_S. Icy or hot, it
 /// shakes.
 pub fn core(p: &mut Paint, tenths: i16, since: f32, t: f32) {
     let level = core_level(tenths as f32 / 10.0);
+    // (well again: the grey sign flashes and is gone)
+    if level == 2 && since >= FLASH_S {
+        return;
+    }
     let px = 2.0;
     let size = 16.0 * px;
     let shake = if level == 0 || level == 4 { (t * 40.0).sin().signum() * px * 0.5 } else { 0.0 };
@@ -3069,7 +3073,9 @@ pub(crate) mod tests {
             assert!(icons[k + 1..].iter().all(|b| b != a), "level {k} is its own");
         }
         // centred, above the vitals' second row (breath's)
-        let q = draw(370, 10.0);
+        // (nothing while one is well, but for the flash as one gets so)
+        assert!(draw(370, 10.0).is_empty() && !draw(370, 0.1).is_empty());
+        let q = draw(355, 10.0);
         let (l, r) = q.iter().fold((f32::MAX, f32::MIN), |(l, r), q| (l.min(q.xy[0]), r.max(q.xy[2])));
         assert!(((l + r) / 2.0).abs() < 0.01, "{l} {r}");
         let mut v = Paint::new(1920.0, 1080.0);

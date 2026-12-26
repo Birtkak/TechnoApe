@@ -219,13 +219,8 @@ pub(crate) fn looked(w: &World, look: edit::Look, live: Option<f64>) -> Looked {
             // (a pipe: how full of water it is and its pressure over the air's, ADR 0418)
             let water = if engine::pipes::is_cell(m) {
                 let (fill, bar, steam, temp, _, kind) = w.told_pipes.get(&b).copied().unwrap_or_default();
-                // (and its steam, ADR 0425: its heat from its pressure; and what it holds before it bursts, ADR 0427)
-                let holds = engine::pipes::burst(m) / 100;
-                let steam = if steam > 0 { format!("Steam {:.2} bar, Holds {holds} bar, ", steam as f32 / 100.0) } else { String::new() };
-                // (and its water's temperature, ADR 0445)
-                let warm = if fill > 0 { format!("Heat {temp} °C, ") } else { String::new() };
-                // (and the liquid its line holds, [draft]: water, oil, ...)
-                format!("{} {fill}%, Pressure {:.2} bar, {warm}{steam}", liquid_name(kind), bar as f32 / 100.0)
+                // (its liquid by name, [draft]; its steam, ADR 0425, its burst, ADR 0427, and its water's temperature, ADR 0445)
+                pipe_note(&liquid_name(kind), fill as u32, bar as f32 / 100.0, temp as f64, steam as f32 / 100.0, engine::pipes::burst(m) as f32 / 100.0)
             } else if engine::boiler::formed(m) {
                 // (a steel boiler: its water, and what holds it back, ADR 0430)
                 format!("{}, {}, ", boiler_water(w, b).map_or("Intake none".to_string(), |n| format!("Water {n}%")), boiler_holds(w, b, true))
@@ -243,7 +238,8 @@ pub(crate) fn looked(w: &World, look: edit::Look, live: Option<f64>) -> Looked {
             // (a machine's reading, [draft]: its casing's heat and how it slows it, its vacuum, a chip fab's air)
             let gauge = w.told_gauge.filter(|g| g.0 == look_cell(look)).map(|g| g.1);
             let heat = gauge.map_or_else(|| w.block_temp(b, live), |g| g.heat as f64);
-            if heat >= HOT_TO_TOUCH || heat <= FREEZING {
+            // (a pipe has told its water's: this is the air's round it)
+            if !engine::pipes::is_cell(m) && (heat >= HOT_TO_TOUCH || heat <= FREEZING) {
                 note += &format!("Heat {heat:.0} °C, ");
             }
             if let Some(g) = gauge {
@@ -260,14 +256,13 @@ pub(crate) fn looked(w: &World, look: edit::Look, live: Option<f64>) -> Looked {
                     note += &format!(", {}", r.words(k));
                 }
             }
-            // a crop (ADR 0285): how far it has grown, the air it grows in and its best seasons
+            // a crop (ADR 0285): how far it has grown, what air it waits for and its best seasons
             if let Some((_, stage, c)) = engine::farm::crop_of(m) {
                 let ripe = stage + 1 == c.stages.len();
                 let air = w.block_temp(b, live) as f32;
                 note += if ripe { "" } else if air < c.air[0] { "Needs warmer weather to grow, " } else if air > c.air[1] { "Needs cooler weather to grow, " } else { "" };
                 note += &if ripe { "Ripe, ".to_string() } else { format!("Stage {}/{}, ", stage + 1, c.stages.len()) };
                 let seasons: Vec<&str> = engine::sky::SEASONS.iter().enumerate().filter(|(k, _)| c.seasons >> k & 1 == 1).map(|(_, s)| *s).collect();
-                note += &format!("Grows {}..{} °C, ", c.air[0], c.air[1]);
                 // (near the equator it has no seasons, so no best ones)
                 let up = w.bodies[b.body as usize].dir(b.face as usize, b.pos.x as f64 + 0.5, b.pos.y as f64 + 0.5);
                 if engine::farm::season(up, w.time, w.sky.year).is_some() {
@@ -293,6 +288,26 @@ fn look_cell(look: edit::Look) -> Block {
     match look {
         edit::Look::Block(b) | edit::Look::Fluid(b, _) => b,
     }
+}
+
+/// A pipe's reading, one word a value: what it holds; the rest only while it says something: its pressure over the air's, its heat when it is
+/// hot to the touch or freezes, its steam, and what it stands (bar) once it is close to
+/// bursting (`overlay::TIGHT`, over what a safety valve lets by).
+fn pipe_note(liquid: &str, fill: u32, bar: f32, temp: f64, steam: f32, burst: f32) -> String {
+    let mut s = if fill > 0 { format!("{liquid} {fill}%, ") } else if steam >= 0.05 { String::new() } else { "Empty, ".into() };
+    if bar >= 0.05 {
+        s += &format!("Pressure {bar:.1} bar, ");
+    }
+    if fill > 0 && (temp >= HOT_TO_TOUCH || temp <= FREEZING) {
+        s += &format!("Heat {temp:.0} °C, ");
+    }
+    if steam >= 0.05 {
+        s += &format!("Steam {steam:.1} bar, ");
+    }
+    if steam.max(bar) >= burst * engine::overlay::TIGHT as f32 {
+        s += &format!("Bursts {burst:.0} bar, ");
+    }
+    s
 }
 
 /// A machine's reading past its heat ([draft]), one word a value: its speed while its heat slows it, its vacuum, a chip fab's air and its good
@@ -5240,24 +5255,38 @@ mod looked_tests {
         assert_eq!((s.count, s.wear.is_none()), (Some(37), true));
     }
 
-    /// A crop (ADR 0285) tells how far it has grown, the air it grows in and its best seasons.
+    /// A pipe says what it holds, and the rest only while it matters.
     #[test]
-    fn the_panel_tells_a_crops_stage_seasons_and_air() {
+    fn a_pipe_says_only_what_matters_now() {
+        let say = |fill, bar, temp, steam| pipe_note("Water", fill, bar, temp, steam, 8.0);
+        assert_eq!(say(0, 0.0, 20.0, 0.0), "Empty, ");
+        assert_eq!(say(60, 0.0, 20.0, 0.0), "Water 60%, ");
+        assert_eq!(say(60, 1.2, 80.0, 0.0), "Water 60%, Pressure 1.2 bar, Heat 80 °C, ");
+        assert_eq!(say(0, 0.0, 20.0, 2.0), "Steam 2.0 bar, ");
+        assert_eq!(say(0, 0.0, 20.0, 4.5), "Steam 4.5 bar, ");
+        assert_eq!(say(0, 0.0, 20.0, 7.5), "Steam 7.5 bar, Bursts 8 bar, ");
+        assert_eq!(say(100, 7.5, 20.0, 0.0), "Water 100%, Pressure 7.5 bar, Bursts 8 bar, ", "water bursts it too");
+        assert_eq!(say(0, 0.0, 20.0, 0.02), "Empty, ");
+    }
+
+    /// A crop (ADR 0285) tells how far it has grown and its best seasons; its air only when that holds it back.
+    #[test]
+    fn the_panel_tells_a_crops_stage_and_seasons() {
         let mut w = World::new(256, 32, 1);
         let b = w.bodies[0].clone();
         let top = w.block_at(b.centre + DVec3::Z * (b.height(DVec3::Z) - 0.5));
         let at = Block { pos: top.pos + IVec3::Z * 3, ..top };
         w.set_block(at, BLOCKS.id("young potato"));
         let l = looked(&w, edit::Look::Block(at), Some(21.5));
-        assert_eq!(l.note, "Stage 2/4, Grows 0..32 °C, Best spring/autumn");
+        assert_eq!(l.note, "Stage 2/4, Best spring/autumn");
         w.set_block(at, BLOCKS.id("ripe carrot"));
         let l = looked(&w, edit::Look::Block(at), Some(21.5));
-        assert_eq!(l.note, "Ripe, Grows -4..28 °C, Best spring/summer");
+        assert_eq!(l.note, "Ripe, Best spring/summer");
         // near the equator, where the compass says "no seasons", none is named
         let top = w.block_at(b.centre + DVec3::X * (b.height(DVec3::X) - 0.5));
         let at = Block { pos: top.pos + IVec3::Z * 3, ..top };
         w.set_block(at, BLOCKS.id("young potato"));
-        assert_eq!(looked(&w, edit::Look::Block(at), Some(21.5)).note, "Stage 2/4, Grows 0..32 °C");
+        assert_eq!(looked(&w, edit::Look::Block(at), Some(21.5)).note, "Stage 2/4");
     }
 
     /// Snow in eighths (ADR 0189) on the block aimed at is named first, with its depth and what it lies on.
