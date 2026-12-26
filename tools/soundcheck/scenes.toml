@@ -578,6 +578,20 @@ hold = [
 play = [{ row = "cart.clack", t = 1, every = 0.4, n = 15, at = [0, -1, 0] }]
 
 [[scene]]
+name = "cargo"
+say = "By a space elevator: a climber goes off up the tower; from 9 s cargo pods come down on a pad ten metres off; from 15 s packs in a cargo catcher; last a lift, to compare"
+seconds = 28
+hold = [
+  { row = "climber.run", at = [[0, 0.95], [1, 0.8], [2, 0.36], [3, 0.05], [3.4, 0]] },
+  { row = "lift.run", at = [[22, 0], [22.1, 0.95], [27, 0.95], [27.2, 0]] },
+  { row = "breeze", at = [[0, 0.2]] },
+]
+play = [
+  { row = "pod.land", t = 9, every = 2.5, n = 2, at = [2, 0, 10] },
+  { row = "pack.catch", t = 15, every = 2, n = 3, at = [-2, 0, 5] },
+]
+
+[[scene]]
 name = "hunt"
 say = "A hunt: a shirt, plates and a suit put on; a boar, a wolf, a goat, a tortoise and a robin struck; a gazelle, a tortoise and a crab by themselves; wings beating"
 seconds = 31
