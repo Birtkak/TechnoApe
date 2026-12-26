@@ -172,6 +172,7 @@ impl Server {
             factory: Default::default(),
             alarms: Default::default(),
             lights: Default::default(),
+            belt_heads: Default::default(),
             matter_out: BTreeMap::new(),
             taken: BTreeMap::new(),
             taken_changed: Vec::new(),

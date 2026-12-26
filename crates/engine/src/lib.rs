@@ -93,6 +93,7 @@ pub mod models;
 pub mod multiblocks;
 pub mod net;
 pub mod notice;
+pub mod overlay;
 pub mod palette;
 pub mod people;
 pub mod phys;

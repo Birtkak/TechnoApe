@@ -20,7 +20,7 @@ const TODO_ROWS: usize = 4;
 const GAP: f32 = 6.0;
 const LEFT: f32 = 12.0;
 /// The lowest card ends this far over the screen's foot, clear of the hotbar (as the chat does).
-const FOOT: f32 = 128.0;
+pub(crate) const FOOT: f32 = 128.0;
 /// How long a card takes to come and to go, s.
 const FADE_S: f32 = 0.4;
 

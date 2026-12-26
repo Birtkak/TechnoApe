@@ -1669,11 +1669,15 @@ impl App {
             "factory" => self.toggle_factory(),
             a if a.starts_with("alarm:") => self.alarm_shown(&a[6..]),
             a if a.starts_with("factory:") => self.factory_row(a[8..].parse().unwrap_or(0)),
-            // F7: the 3D gas overlay (ADR 0337)
-            "gas" => {
-                (self.gas_view, self.gas_dirty) = (!self.gas_view, true);
-                self.note(if self.gas_view { "gas overlay on: oxygen green, CO2 dark red, nitrogen light red, argon purple, steam blue, smoke brown, vacuum grey".into() } else { "gas overlay off".into() });
+            // F7: the overlays' page ([draft], `overlays`), and the overlays themselves by name (acts=)
+            "overlays" => {
+                let shut = self.menu == Some(Menu::Overlays);
+                if shut || self.menu.is_none() {
+                    self.set_menu((!shut).then_some(Menu::Overlays));
+                }
             }
+            "gas" => self.overlay_act("gases"),
+            a if a.starts_with("overlay:") => self.overlay_act(&a[8..]),
             // mirror building: through the aimed block, then between it and the next, then off
             "mirror" if self.menu.is_none() && !self.texting() && self.helm.is_none() => {
                 let say = match (self.mirror, self.aim) {
@@ -1886,7 +1890,7 @@ impl App {
             }
             "esc" => self.set_menu(match self.menu {
                 None => Some(Menu::Pause),
-                Some(Menu::Inventory) | Some(Menu::Book) | Some(Menu::Prints) | Some(Menu::Guide) | Some(Menu::Sleep) | Some(Menu::Drill) | Some(Menu::Signal) | Some(Menu::Screen) => None,
+                Some(Menu::Inventory) | Some(Menu::Book) | Some(Menu::Prints) | Some(Menu::Guide) | Some(Menu::Sleep) | Some(Menu::Drill) | Some(Menu::Signal) | Some(Menu::Overlays) | Some(Menu::Screen) => None,
                 Some(Menu::Console) => (self.home() == Menu::Title).then_some(Menu::Title),
                 Some(Menu::Pause) | Some(Menu::Confirm) => None,
                 Some(Menu::Page(_) | Menu::Credits) => Some(self.home()),
@@ -3816,16 +3820,22 @@ impl App {
             (self.ghost_n, self.ghost_of, self.ghost_thing, self.ghost_body, self.ghost_plan) = (verts.len() as u32, ghost, thing, body.is_some() || line.is_some(), plan);
         }
         // the open cells for the air's dots again when the player is in another cell
-        let here = self.gas_view.then(|| self.world.block_at(self.me.pos));
+        let (gases, heat) = (self.overlays.shows(engine::overlay::Layer::Gases), self.overlays.shows(engine::overlay::Layer::Heat));
+        let here = (gases || heat).then(|| self.world.block_at(self.me.pos));
         if here != self.gas_open.0 {
-            self.gas_open = (here, here.map(|b| hud::open_near(&self.world, b)).unwrap_or_default());
+            self.gas_open = (here, here.filter(|_| gases).map(|b| hud::open_near(&self.world, b)).unwrap_or_default());
             self.gas_dirty = true;
         }
         if self.gas_dirty {
-            let verts = if self.gas_view { hud::gas(&self.world, &self.gas_cells, &self.gas_open.1, self.args.get("gas_alpha", hud::AIR_ALPHA), self.gas_open.0.unwrap_or(self.world.block_at(self.me.pos))) } else { Vec::new() };
+            let at = here.unwrap_or(self.world.block_at(self.me.pos));
+            let mut verts = if heat { crate::overlays::heat_clouds(&self.world, at) } else { Vec::new() };
+            if gases {
+                verts.extend(hud::gas(&self.world, &self.gas_cells, &self.gas_open.1, self.args.get("gas_alpha", hud::AIR_ALPHA), at));
+            }
             gpu.write_verts(&gpu.gas_buf, bytemuck::cast_slice(&verts));
             (self.gas_n, self.gas_dirty) = (verts.len() as u32, false);
         }
+        self.overlays.step(&self.world, self.glints.signs(), self.me.pos, gpu);
         let season = crate::gpu::season_here(&self.world, self.view_at());
         // the hotbar's nine slots as they lie (ADR 0074), each drawn as the inventory draws it (ADR 0114)
         // (and the offhand's after them, drawn apart at its left, ADR 0321)
@@ -3939,12 +3949,14 @@ impl App {
         let lines: Vec<(f32, &str)> = self.chat.iter().map(|(at, l, kept)| (if *kept { f32::INFINITY } else { at.elapsed().as_secs_f32() }, l.as_str())).collect();
         let caret = self.start.elapsed().as_millis() / 400 % 2 == 0;
         let (at, hints) = complete(self.typing.as_deref().unwrap_or(""));
+        let mut cards = 0.0;
         if !title {
             // (the opened chat has what the cards said)
             // (and all of it stands over what is told in the middle, where the screen is too narrow for both)
             let told = if self.menu.is_none() && !self.f3 { crate::signals::words(self, &mut paint).or_else(|| self.print_draw(&mut paint, season)) } else { None };
             let over = crate::notices::clear_of(told, crate::notices::card_right());
             let lift = if self.typing.is_some() { 0.0 } else { self.notices_draw(&mut paint, p.fwd, over) };
+            cards = if lift > 0.0 { crate::notices::FOOT.max(over) + lift } else { 0.0 };
             let lift = if lift > 0.0 { lift + hud::chat_over(over).max(0.0) } else { lift };
             let lift = lift.max(hud::chat_over(crate::notices::clear_of(told, hud::chat_right())));
             // (nor does it run under what the tool in hand looks for, on a narrow screen)
@@ -4148,13 +4160,8 @@ impl App {
                 }
             }
         }
-        // which colour is which gas while the gas overlay is on (ADR 0337)
-        if self.gas_view && !title {
-            // the open cell before the block aimed at; with none in reach the eye's own
-            let eye = || self.world.block_at(self.me.pos + phys::up(&self.world, self.me.pos) * self.eye_h());
-            let (title, at) = self.aim.map_or_else(|| ("here", eye()), |(_, before)| ("aimed at", before));
-            hud::gas_legend(&mut paint, lh, title, &hud::gas_here(&self.world, &self.gas_cells, at));
-        }
+        // what the overlays on show, what their colours mean and how to turn them off
+        self.overlay_pane(&mut paint, lh, cards);
         // The block in hand, large at lower right (ADR 0031): dips when it digs or places, bobs with the steps.
         if !title {
             if let (Some(d), false) = (self.slot_block(self.slot).and_then(|m| BLOCKS.get(m)), self.hammer || self.f3 || self.spectator || self.third() || lw < 1100.0) {
@@ -4259,6 +4266,7 @@ impl App {
             let whereabouts = if let Menu::Waypoint(j) = m { self.waypoint_hint(j) } else { String::new() };
             let drilled = self.drill.as_ref().map_or(String::new(), |d| d.1.clone());
             let switched = self.signals.told.as_ref().map_or(String::new(), crate::signals::hint);
+            let overlaid = self.overlay_hint();
             let screened = match self.screen.as_ref().map(|s| &s.1) {
                 Some(Err(why)) => why.clone(),
                 Some(Ok(r)) if r.own => "Read once a second.".to_string(),
@@ -4290,6 +4298,7 @@ impl App {
                 Menu::Lost => ("Connection lost", lost.as_str()),
                 Menu::Credits => ("Credits", "The wheel or the arrow keys scroll. Esc goes back."),
                 Menu::Signal => ("Automatic switch", switched.as_str()),
+                Menu::Overlays => ("Overlays", overlaid.as_str()),
                 Menu::Drill => ("Prospecting drill", drilled.as_str()),
                 Menu::Screen => (screen_title.as_str(), screened.as_str()),
                 Menu::Sleep => ("Sleep", "How long to sleep. Esc stays lying awake; a jump gets up."),

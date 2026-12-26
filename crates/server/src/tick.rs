@@ -261,6 +261,7 @@ impl Server {
                 told_cable: None,
                 told_gauge: None,
                 told_needs: None,
+                shown: Default::default(),
                 screen: None,
                 factory: None,
                 factory_told: 0,
@@ -682,6 +683,7 @@ impl Server {
                     Recv::Msg(ToServer::FarSky(b)) => (self.clients[i].far_sky, self.clients[i].far_told) = (b.map(usize::from).filter(|b| (1..self.world.bodies.len()).contains(b)), None),
                     Recv::Msg(ToServer::Cut { shape }) => self.cut(i, shape),
                     Recv::Msg(ToServer::Design { name, shape }) => self.design(i, name, shape),
+                    Recv::Msg(ToServer::Overlays(bits)) => self.choose_overlays(i, bits),
                     Recv::Msg(ToServer::Look(at)) => self.look_at_cable(i, at),
                     Recv::Msg(ToServer::LookSpan(a, b)) => self.look_at_span(i, a, b),
                     Recv::Msg(ToServer::UseSpan(a, b)) => self.use_span(i, a, b),
@@ -995,6 +997,7 @@ impl Server {
         self.note_robots(&changed);
         self.avatars();
         self.note_elevators(&changed);
+        self.overlays();
         lap.mark("note_machines");
         // the animals (ADR 0083): woken by the players on Terra, stepped as far as the players were
         let players = self.herd_players();

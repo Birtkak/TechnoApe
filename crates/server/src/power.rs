@@ -1000,6 +1000,57 @@ impl Server {
         Some((self.elec.metered.get(&key(b)).copied().unwrap_or(0.0), rated))
     }
 
+    /// What the power overlay shows ([draft], `engine::overlay`) of every cell `far` says is near: a cable by its load, a machine by the share it
+    /// gets, a source by what it gives, a store by its charge.
+    pub(super) fn power_marks(&self, far: &dyn Fn(Block) -> Option<f64>, put: &mut dyn FnMut(f64, Block, engine::overlay::Mark)) {
+        use engine::overlay::{self, Mark, Tone};
+        for net in self.elec.nets.iter().flatten() {
+            let g = &net.graph;
+            // each node's cable is as loaded as the worst run that ends in it
+            let load: Vec<f64> = g.edges.iter().zip(&net.flow).map(|(e, f)| if e.carries > 0.0 { f.abs() / e.carries } else { 0.0 }).collect();
+            let mut node = vec![0.0f64; g.nodes];
+            for (e, l) in g.edges.iter().zip(&load) {
+                node[e.a] = node[e.a].max(*l);
+                node[e.b] = node[e.b].max(*l);
+            }
+            // (a cable with nothing on it to give power is dead)
+            let live = net.solved && (net.reading.made > 0.0 || net.reading.stored > 0.0);
+            for (&b, at) in net.cells.iter().zip(&g.at) {
+                let Some(d) = far(b) else { continue };
+                let k = key(b);
+                let Some(row) = MACHINES.of(self.world.block(b)) else { continue };
+                // (what it drew or gave of its rating; none: it wanted none)
+                let of = |rated: f64| self.elec.metered.get(&k).map(|w| if rated > 0.0 { w / rated } else { 1.0 });
+                let mark = match row.kind {
+                    Kind::Wire { .. } if !live => Mark::new(Tone::Idle, 0.0),
+                    Kind::Wire { .. } => overlay::wire(match *at {
+                        At::Node(n) => node[n],
+                        At::Run(e) => load[e],
+                        At::Idle => 0.0,
+                    }),
+                    Kind::Use { watts, .. } => self.elec.shares_at(k).map(f64::from).or_else(|| of(watts)).map_or(Mark::new(Tone::Idle, 0.0), overlay::user),
+                    Kind::Store { capacity, .. } => Mark::new(Tone::Stores, self.elec.stored.get(&k).copied().unwrap_or(0.0) / capacity),
+                    Kind::Dynamo { .. } | Kind::Panel { .. } => match self.machine_flow(b) {
+                        Some((w, rated)) if w > 0.0 => Mark::new(Tone::Gives, w / rated),
+                        _ => Mark::new(Tone::Idle, 0.0),
+                    },
+                };
+                put(d, b, mark);
+            }
+        }
+    }
+
+    /// The network the cable or machine at `at` is on, as the power overlay's words give it; None where there is none.
+    pub(super) fn power_line(&self, at: Block) -> Option<engine::overlay::Line> {
+        let b = engine::multiblocks::of(&self.world, at).unwrap_or(at);
+        let net = self.elec.nets.as_ref()?.iter().find(|n| n.solved && n.cells.contains(&b))?;
+        let r = &net.reading;
+        let short = net.cells.iter().any(|c| self.elec.shares_at(key(*c)).is_some_and(|s| s < engine::factory::SLOW));
+        // (two figures: the words change when the power does, not with every flicker)
+        let round = |w: f32| if w > 0.0 { let p = 10f32.powi(w.log10().floor() as i32 - 1); (w / p).round() * p } else { 0.0 };
+        Some(engine::overlay::Line { made: round(r.made), used: round(r.drawn), stored: (r.capacity > 0.0).then(|| (r.stored / r.capacity * 100.0).round() / 100.0), short })
+    }
+
     /// Client i looks at cable cell `at`, or at none (`ToServer::Look`, ADR 0443): kept from any distance, one of a cell the
     /// world lacks or the one already kept ignored; its reading sent at once if there is one (`tell_cable` checks the range).
     pub(super) fn look_at_cable(&mut self, i: usize, at: Option<Block>) {

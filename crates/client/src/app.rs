@@ -444,8 +444,9 @@ pub(crate) struct App {
     pub(crate) ghost_plan: Vec<(Block, u16, engine::multiblocks::Holds)>,
     pub(crate) ghost_site: Option<Block>,
     pub(crate) ghost_n: u32,
-    /// 3D gas overlay (F7, ADR 0337): on/off, cells last sent, whether its buffer needs rewriting, vertex count.
-    pub(crate) gas_view: bool,
+    /// What the player chose to see over the world (F7, `overlays`).
+    pub(crate) overlays: crate::overlays::Overlays,
+    /// The clouds of the gas and heat overlays (ADR 0337): the cells last sent, whether their buffer needs rewriting, its vertices.
     pub(crate) gas_cells: Vec<engine::gas::Sent>,
     /// The open cells near the player (the overlay's air dots) and the player's cell they are for.
     pub(crate) gas_open: (Option<Block>, Vec<Block>),

@@ -21,6 +21,7 @@ mod devtools;
 mod factory;
 mod alarms;
 mod lights;
+mod overlay;
 mod power;
 mod lightning;
 mod dangers;

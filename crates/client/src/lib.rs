@@ -9,6 +9,7 @@ mod avatar;
 pub mod audio;
 mod bench;
 mod alarms;
+mod overlays;
 mod ambience;
 mod flame;
 mod glints;
@@ -1367,7 +1368,7 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, mut window: O
         ghost_plan: Vec::new(),
         ghost_site: None,
         ghost_n: 0,
-        gas_view: false,
+        overlays: Default::default(),
         gas_cells: Vec::new(),
         gas_open: (None, Vec::new()),
         gas_dirty: false,

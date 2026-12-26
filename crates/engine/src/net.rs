@@ -213,8 +213,10 @@ pub enum ToServer {
     /// The dig button held at a star telescope aboard a ship in flight (its rigid body and the telescope's cell), or let go (`voyage`): what the
     /// look is on of the world ahead is searched for ores.
     Sight(Option<(u32, [i32; 3])>),
-    /// Speaks to somebody (`people`, by the `Animal::id` they are sent as): answered by a card with what they say. Last variant.
+    /// Speaks to somebody (`people`, by the `Animal::id` they are sent as): answered by a card with what they say.
     Talk(u32),
+    /// The overlays this player has on, a bit each (`overlay::Layer::bit`), answered by `ToClient::Overlay`. Last variant.
+    Overlays(u8),
 }
 
 /// What a player does with its body for the others to see (ADR 0625), a bit each. It changes nothing in the world: the player's
@@ -522,8 +524,10 @@ pub enum ToClient {
     /// The seat or bed of a ship in flight this player is in (`voyage::Berth`); none: up again.
     Berth(Option<crate::voyage::Berth>),
     /// The pods and rockets that set out for a pad, to be drawn on their way ([draft], `pods`): each once as it leaves, to everyone, and all under
-    /// way on join. Last variant.
+    /// way on join.
     Aways(Vec<crate::pods::Away>),
+    /// What the overlays this player chose show near them ([draft], `overlay`), as it changes. Last variant.
+    Overlay(crate::overlay::Told),
 }
 
 impl ToClient {
@@ -771,6 +775,7 @@ pub fn fits(world: &crate::world::World, m: &ToClient) -> bool {
         ToClient::Cable { at, flow, limit, loss, heat, leak } => ok(at) && [flow, limit, loss, leak].iter().all(|x| x.is_finite() && **x >= 0.0) && *heat <= 100,
         ToClient::Unedit(v) | ToClient::Rooms(v) => v.iter().all(ok),
         ToClient::Needs { at, .. } => ok(at),
+        ToClient::Overlay(t) => t.fits() && t.marks.iter().all(|m| ok(&m.1)),
         ToClient::Gauge { at, gauge } => ok(at) && gauge.fits(),
         ToClient::Dials { ships, walls } => ships.iter().all(|s| s.1.is_none_or(|r| r.fits())) && walls.iter().all(|(b, v)| ok(b) && v.is_none_or(|v| v.0.is_finite())),
         ToClient::Spans(v) => v.iter().all(|(a, b)| ok(a) && ok(b) && a.body == b.body),
