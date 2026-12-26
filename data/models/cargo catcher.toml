@@ -136,3 +136,7 @@ uv = [122, 69]
 at = [4.0, 1.2, -0.6]
 size = [7, 7, 1]
 uv = [130, 69]
+
+[[state]]
+name = "working"
+sound = "dynamo.hum"

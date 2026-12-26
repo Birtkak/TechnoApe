@@ -69,14 +69,17 @@ impl App {
                 pitch: self.pitch as f32,
                 fly: if self.flying { self.fly_speed as f32 } else { 0.0 },
                 // (walking, a crouch on land, ADR 0307; in the water it swims down, ADR 0118)
+                // (at a helm the crouch key gets up, `get_out`, and sprint's sinks)
                 // (`crouch=1` holds it the whole run, to film the crouch off-screen)
-                down: self.settings.held(&self.keys, Act::Down) || a.get("crouch", 0) == 1,
+                down: self.settings.sinks(&self.keys, self.helm.is_some()) || a.get("crouch", 0) == 1,
                 t: self.world.time,
                 // held; each step's prediction refuses it below the floor as the server will (ADR 0118)
                 // (a press in flight is let go, not kept for the landing)
                 sprint: crate::play::sprinting(self.settings.at(S::SprintMode) == 1, self.settings.held(&self.keys, Act::Sprint), &mut self.sprint_latch, !self.flying && (auto || k(Act::Forward) > k(Act::Back))) && !self.flying,
                 ..Default::default()
             };
+            // (nobody runs at a helm: there the key sinks the ship)
+            inp.sprint &= self.helm.is_none();
             // (a player drone hovers, at one of its two speeds)
             if self.avatar.is_some() {
                 inp.fly = if self.settings.held(&self.keys, Act::Sprint) { engine::avatar::FAST } else { engine::avatar::SPEED } as f32;

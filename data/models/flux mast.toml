@@ -427,6 +427,7 @@ event = [{ t = 0.3, effect = "sparks", point = "work 1" }, { t = 1.5, effect = "
 name = "working"
 clip = "turn"
 light = { point = "work 1", colour = "blue lamp light", strength = 0.8 }
+sound = "dynamo.hum"
 
 [[point]]
 name = "work 1"

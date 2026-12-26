@@ -302,4 +302,4 @@ at = [4.00, 3.00, -0.75]
 [[state]]
 name = "working"
 light = { point = "panel", colour = "lamp", strength = 0.3 }
-sound = "dynamo.hum"
+sound = "compute.work"

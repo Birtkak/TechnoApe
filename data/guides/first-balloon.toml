@@ -50,11 +50,11 @@ text = "Put wood, charcoal or coal in the burner and use the wheel to sit down. 
 callout = [{ at = [3, 1, 4], from = ["8 charcoal"], text = "fuel" }]
 
 [[step]]
-text = "Hold {jump} to climb and {down} to sink. Let go and it hangs there, going with the wind, which differs with the height. The map fills in below you."
+text = "Hold {jump} to climb and {sprint} to sink. Let go and it hangs there, going with the wind, which differs with the height. The map fills in below you."
 callout = [{ at = [3, 1, 6], text = "up you go" }]
 
 [[step]]
-text = "Hold {down} to land: it is blocks again. If it is too heavy it says how much more bag it needs. A hole makes it burn more; without fuel it sinks slowly."
+text = "Hold {sprint} to land: it is blocks again, and {down} gets you up. If it is too heavy it says how much more bag it needs. A hole makes it burn more; without fuel it sinks slowly."
 callout = [{ at = [3, 1, 6], text = "down again" }]
 
 [[step]]

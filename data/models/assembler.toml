@@ -436,7 +436,7 @@ event = [{ t = 0.6, effect = "weld", point = "work 1" }, { t = 1.1, effect = "we
 [[state]]
 name = "working"
 clip = "turn"
-sound = "dynamo.hum"
+sound = "robot.work"
 
 [[point]]
 name = "work 1"

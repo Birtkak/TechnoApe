@@ -1153,4 +1153,4 @@ name = "working"
 clip = "regulate"
 effects = [{ effect = "sparks", point = "top" }, { effect = "smoke", point = "smoke" }]
 light = { point = "arc", colour = "lamp", strength = 1.4 }
-sound = "furnace.burn"
+sound = "arc.crackle"

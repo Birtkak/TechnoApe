@@ -31,7 +31,13 @@ fn touch(s: &Server, l: &L, at: IVec3) {
     l.send(ToServer::Touch { id: s.ships[0].body, at: at.to_array() });
 }
 
+/// Up the way the client asks for it: from the helm by a use of the cockpit, out of a seat or pod by the key.
 fn stand_up(s: &mut Server, l: &L) {
+    let helm = s.ships[0].pilot.and_then(|p| s.clients.iter().find(|c| c.player.id == p)).is_some_and(|c| c.player.name == "ann");
+    if helm {
+        touch(s, l, s.ships[0].helm);
+        return run(s, 0.4);
+    }
     l.send(ToServer::Input(Input { down: true, ..Default::default() }));
     run(s, 0.2);
     l.send(ToServer::Input(Input::default()));

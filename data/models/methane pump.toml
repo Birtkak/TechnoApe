@@ -149,6 +149,7 @@ key = [
 name = "working"
 clip = "turn"
 effects = [{ effect = "steam wisp", point = "work 1" }]
+sound = "pump.chug"
 
 [[point]]
 name = "work 1"
