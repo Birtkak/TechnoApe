@@ -294,6 +294,7 @@ impl Server {
                 crust: None,
                 vent: None,
                 acid: (0, 0),
+                gale: 0,
                 valley: None,
                 sent_rad: None,
                 belt: 0.0,
@@ -822,6 +823,7 @@ impl Server {
         self.sky_falls();
         self.showers();
         self.acid_rain();
+        self.hurricanes();
         let dt = 1.0 / TICK_HZ;
         let mut struck = Vec::new();
         let world = &self.world;

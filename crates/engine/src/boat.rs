@@ -95,6 +95,14 @@ pub fn step(w: &World, d: &mut Drive, s: Stick, dt: f64) -> (f64, f64) {
         let by = if afloat.is_none() && v.abs() > CRAWL { 8.0 } else { by };
         v += (to - v).clamp(-by * dt, by * dt);
         side *= (-KEEL * dt).exp_same();
+        // (a hurricane takes along what floats and is not held by its brake: so never one nobody drives)
+        if afloat.is_some() && !s.brake {
+            let wind = crate::hurricane::felt(w, d.pos + up);
+            if wind != DVec3::ZERO {
+                v += (wind.dot(d.fwd) - v) * (crate::hurricane::ALONG * dt).min(1.0);
+                side += (wind.dot(right) - side) * (crate::hurricane::ACROSS * dt).min(1.0);
+            }
+        }
         if go != 0.0 {
             drove = v.abs() * dt;
         }

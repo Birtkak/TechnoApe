@@ -475,8 +475,11 @@ impl Fall {
 
     /// This frame's drops of methane on the world of lakes the eye is on, `hard` of a shower's most (`engine::methane::rain`):
     /// few, great and slow.
-    pub fn methane(&mut self, fx: &mut crate::fx::Fx, world: &engine::world::World, eye: DVec3, hard: f64, level: usize, dt: f32) {
-        let here = engine::weather::Here { temp: 1.0, rain: 6.0 * hard as f32, cover: 1.0, wind: [0.0, 0.0], fog: 0.0 };
+    pub fn methane(&mut self, fx: &mut crate::fx::Fx, world: &engine::world::World, eye: DVec3, hard: f64, wind: DVec3, level: usize, dt: f32) {
+        // (a hurricane's drops slant, not so far that they come from behind the next hill)
+        let (up, wind) = ((eye - world.bodies[world.frame_at(eye)].centre).normalize(), wind.clamp_length_max(5.0));
+        let east = DVec3::Z.cross(up).try_normalize().unwrap_or(DVec3::X);
+        let here = engine::weather::Here { temp: 1.0, rain: 6.0 * hard as f32, cover: 1.0, wind: [wind.dot(east) as f32, wind.dot(up.cross(east)) as f32], fog: 0.0 };
         self.fall_on(world.frame_at(eye), fx, world, eye, &here, level, dt);
     }
 

@@ -55,6 +55,9 @@ impl App {
         let dust = if body.is_some() { engine::duststorm::thick(&self.world, cf, self.world.time) as f32 } else { 0.0 };
         let [thin, deep] = crate::ambience::far_winds(pa, gas, left, dust);
         let cover = crate::ambience::shelter(self.audio.room.0);
+        // (a hurricane howls over the haze's hush)
+        let gale = if body.is_some() { (engine::hurricane::wind(&self.world, p.pos).length() / 14.0).min(1.0) as f32 } else { 0.0 };
+        let thin = thin.max(0.9 * gale);
         self.audio.hold("wind.thin", thin * cover);
         self.audio.hold("wind.deep", deep * cover * self.ambience.gas);
         self.audio.hold("suit.air", crate::ambience::suit(on && !self.spectator && engine::items::suit_worn(&self.inv).is_some(), air.max(deep)));
