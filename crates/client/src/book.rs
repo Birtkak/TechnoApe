@@ -1109,7 +1109,7 @@ impl App {
         p.out.append(&mut q.out);
     }
 
-    /// Goal card (ADR 0410) and the pinned recipes under it: survival only, unless off; age-over pop-up mid-screen in any mode ([draft]).
+    /// Goal card (ADR 0410) and the pinned recipes under it: survival only, unless off; under them the player's own notes; age-over pop-up mid-screen in any mode ([draft]).
     pub(crate) fn goal_draw(&self, p: &mut hud::Paint, season: (f64, f64)) {
         age_over(&self.book, p);
         let mut foot = 124.0;
@@ -1117,7 +1117,8 @@ impl App {
             let held = |i: u16| self.inv.iter().flatten().filter(|s| s.item == i).map(|s| s.n as u32).sum();
             foot = card(&self.book, p, &self.journal_key().unwrap_or_default(), &held, &mut |p, item, x, y, size| self.look_of(p, Stack::new(item, 1), x, y, size, season)).map_or(foot, |r| r[1] + r[3] + 8.0);
         }
-        self.pins_draw(p, foot, season);
+        let foot = self.pins_draw(p, foot, season);
+        self.notes_draw(p, foot);
     }
 
     /// The journal's key as its label.

@@ -310,7 +310,7 @@ pub(crate) fn remove_world(save: &str) -> std::io::Result<std::path::PathBuf> {
     // world of that name starts with none and this one keeps its own: before the save, and back again when a later one
     // cannot move, so a world is never parted
     let sides = ["herds", "regions", "survey", "space", "charts", "cuts", "atmos", "ops"].map(|x| (from.with_extension(x), to.with_extension(x)));
-    let named = ["waypoints", "seen"].map(|x| (format!("{save}.{x}").into(), format!("{}.{x}", to.display()).into()));
+    let named = ["waypoints", "seen", "notes"].map(|x| (format!("{save}.{x}").into(), format!("{}.{x}", to.display()).into()));
     let sides = sides.into_iter().chain(named);
     let mut moved: Vec<(std::path::PathBuf, std::path::PathBuf)> = Vec::new();
     for (a, b) in sides.filter(|s| s.0.exists()).chain([(from.into(), to.clone())]) {
@@ -522,6 +522,8 @@ pub(crate) enum Menu {
     Pause,
     /// All the waypoints, nearest first: make one, open one, hide or show it, go back to where the list was opened.
     Waypoints,
+    /// The player's own to-do list of this world (`notes`).
+    Notes,
     /// Waypoint k's own page: its name, colour, icon and where it shows (bugs/2026-11-11_13-15-26).
     Waypoint(usize),
     /// The choices for row `.1` (`nav::COLOUR_ROW` and the two after it) of waypoint `.0`'s page, all drawn; a click takes
@@ -673,7 +675,7 @@ pub(crate) fn menu_fit(h: f32) -> usize {
 }
 
 /// The main menu's rows.
-const PAUSE: [&str; 7] = ["Back to game", "Settings", "Waypoints", "Overlays", "Your ape", "Main menu", "Quit game"];
+const PAUSE: [&str; 8] = ["Back to game", "Settings", "Waypoints", "Overlays", "Your ape", "To-do list", "Main menu", "Quit game"];
 
 /// How many of the main menu's `n` rows show on a UI `h` pixels high: all where they stand on the screen (no hotbar shows under it), so
 /// "Quit game" needs no scrolling at 1280 x 720; else as on any page.
@@ -896,6 +898,7 @@ impl App {
                 let rows: Vec<_> = self.waypoints.iter().map(|p| (p.name.clone(), self.waypoint_far(p).map_or("?".into(), nav::far_text), self.world.bodies.get(p.body).map_or("?".into(), |b| b.name.clone()))).collect();
                 ["New waypoint here".to_string()].into_iter().chain(nav::list_rows(&rows, way_cols(self.ui_size().0))).chain(["Back".into()]).collect()
             }
+            Some(Menu::Notes) => self.notes.rows(self.edit.as_ref().map(|e| self.field.label(&e.1)), hud::menu_cols(self.ui_size().0)),
             Some(Menu::Waypoint(k)) => {
                 let Some(p) = self.waypoints.get(k) else { return vec!["Back".into()] };
                 let name = self.edit.as_ref().map_or(p.name.clone(), |e| self.field.label(&e.1));
@@ -1240,7 +1243,7 @@ impl App {
             (Some(Menu::Pause), 1) => self.set_menu(Some(Menu::Page(0))),
             (Some(Menu::Credits), k) if k == credits(crate::upscale::DLSS_BUILT).len() => self.set_menu(Some(self.home())),
             (Some(Menu::Credits), _) => {}
-            (Some(Menu::Pause), 6) => self.finish(),
+            (Some(Menu::Pause), 7) => self.finish(),
             (Some(Menu::Pause), 2) => {
                 self.waypoints_back = Menu::Pause;
                 self.set_menu(Some(Menu::Waypoints));
@@ -1381,7 +1384,9 @@ impl App {
             (Some(Menu::Pause), 3) => self.set_menu(Some(Menu::Overlays)),
             (Some(Menu::Pause), 4) => self.set_menu(Some(Menu::Ape)),
             (Some(Menu::Ape), k) => self.ape_press(k, back),
-            (Some(Menu::Pause), 5) => self.start_again(TITLE_ARGS[2..].iter().map(|s| s.to_string()).collect()),
+            (Some(Menu::Pause), 5) => self.set_menu(Some(Menu::Notes)),
+            (Some(Menu::Notes), k) => self.notes_press(k, back),
+            (Some(Menu::Pause), 6) => self.start_again(TITLE_ARGS[2..].iter().map(|s| s.to_string()).collect()),
             (Some(Menu::Confirm), 0) => {
                 self.revert = None;
                 self.save_settings();
@@ -1726,6 +1731,9 @@ impl App {
     /// Opens a menu page or closes the menu: the pointer is free while it is open.
     pub(crate) fn set_menu(&mut self, m: Option<Menu>) {
         let m = kept_page(self.dead.is_some(), self.reconnect.is_some(), m);
+        if m == Some(Menu::Notes) && m != self.menu {
+            self.notes.sort();
+        }
         if m == Some(Menu::Waypoints) && m != self.menu {
             // sorted as the page opens, not while it is open: a row does not move from under the pointer
             let far: Vec<f64> = self.waypoints.iter().map(|p| self.waypoint_far(p).unwrap_or(f64::INFINITY)).collect();

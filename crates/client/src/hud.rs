@@ -1036,11 +1036,17 @@ const NUMBER: f32 = 7.0 * ADV * MENU_PX;
 /// Slider labels take at least this many characters' room, so the tracks line up (the longest one's).
 const SLIDER_LABEL: usize = 17;
 
+/// The letters a menu row takes on a UI `w` wide.
+pub fn menu_cols(w: f32) -> usize {
+    ((w - 64.0) / (ADV * MENU_PX) - 4.0).max(8.0) as usize
+}
+
 /// Menu buttons on an `h` px screen: x, y, width, height in px; a column left; lit ones take clicks. Rows stand 96 px
 /// in (ADR 0279).
 pub fn menu_boxes(w: f32, h: f32, items: &[String], sliders: &[Slider]) -> Vec<[f32; 4]> {
     let (bh, gap, glyph) = (50.0, 10.0, ADV * MENU_PX);
-    let top = (h * 0.36).max(200.0);
+    // (more rows than fit from there start a little higher: the Esc menu's eight at 1280 x 720)
+    let top = (h * 0.36).min(h - 12.0 - items.len() as f32 * (bh + gap) + gap).max(200.0);
     let width = |k: usize, l: &String| {
         let slider = if sliders.get(k).is_some_and(|s| s.is_some()) { 24.0 + TRACK + 24.0 + NUMBER } else { 0.0 };
         let chars = if slider > 0.0 { l.chars().count().max(SLIDER_LABEL) } else { l.chars().count() };

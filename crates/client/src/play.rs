@@ -1736,6 +1736,7 @@ impl App {
                 match (self.menu, self.sel.or(under)) {
                     (Some(Menu::Worlds), Some(k)) => self.ask_remove(k),
                     (Some(Menu::Waypoints), Some(k)) if k > 0 => self.remove_waypoint(k - 1),
+                    (Some(Menu::Notes), Some(k)) if k > 0 && self.edit.is_none() => self.notes_remove(k - 1),
                     _ => {}
                 }
             }
@@ -2054,7 +2055,7 @@ impl App {
                 Some(Menu::Inventory) | Some(Menu::Book) | Some(Menu::Prints) | Some(Menu::Guide) | Some(Menu::Sleep) | Some(Menu::Drill) | Some(Menu::Signal) | Some(Menu::Overlays) | Some(Menu::Screen) | Some(Menu::Sign) => None,
                 Some(Menu::Console) => (self.home() == Menu::Title).then_some(Menu::Title),
                 Some(Menu::Pause) | Some(Menu::Confirm) => None,
-                Some(Menu::Page(_) | Menu::Credits | Menu::Ape) => Some(self.home()),
+                Some(Menu::Page(_) | Menu::Credits | Menu::Ape | Menu::Notes) => Some(self.home()),
                 Some(Menu::Title | Menu::Worlds) => Some(Menu::Title),
                 Some(Menu::Remove(..) | Menu::NewWorld) => Some(Menu::Worlds),
                 Some(Menu::Waypoints) => Some(self.waypoints_back),
@@ -2238,7 +2239,8 @@ impl App {
         use crate::textedit::Key;
         // a slider's number takes digits and a point only; the settings' search and a waypoint's name take words
         let search = self.page_row(0) == Some(Row::Search) && self.edit.as_ref().is_some_and(|e| e.0 == 0);
-        let words = matches!(self.menu, Some(Menu::Waypoint(_) | Menu::NewWorld)) || search;
+        let notes = self.menu == Some(Menu::Notes);
+        let words = matches!(self.menu, Some(Menu::Waypoint(_) | Menu::NewWorld)) || search || notes;
         let sign = self.menu == Some(Menu::Sign);
         let any: fn(char) -> bool = |_| true;
         let number: fn(char) -> bool = |c| c.is_ascii_digit() || c == '.';
@@ -2249,7 +2251,7 @@ impl App {
         } else if let Some(t) = self.typing.as_mut() {
             (2, t, 1000, any)
         } else if let Some((k, t)) = self.edit.as_mut() {
-            (4 + *k, t, if sign { engine::signs::WIDTH } else if words { 32 } else { 6 }, if sign { crate::signs::takes } else if words { any } else { number })
+            (4 + *k, t, if sign { engine::signs::WIDTH } else if notes { crate::notes::WIDTH } else if words { 32 } else { 6 }, if sign { crate::signs::takes } else if words { any } else { number })
         } else if let Some(c) = self.cutter.as_mut().filter(|c| c.naming && self.search_on && self.menu == Some(Menu::Inventory)) {
             (9, &mut c.name, engine::cut::NAME, any)
         } else if self.search_on && self.menu == Some(Menu::Inventory) {
@@ -2636,6 +2638,11 @@ impl App {
                 self.save_waypoints();
             }
             return;
+        }
+        if let (Some((_, t)), Some(Menu::Notes)) = (&self.edit, self.menu) {
+            let t = t.clone();
+            self.edit = None;
+            return self.notes_add(&t);
         }
         if let (Some((k, t)), Some((_, lines)), Some(Menu::Sign)) = (&self.edit, &mut self.signs.page, self.menu) {
             if let Some(l) = lines.get_mut(*k) {
@@ -4577,6 +4584,7 @@ impl App {
                 Menu::NewWorld => ("New universe", "The same seed and size always make the same universe. Click a row to change it."),
                 Menu::Remove(..) => ("Remove world", "It moves to saves/removed/ and can be put back by hand."),
                 Menu::Waypoints => ("Waypoints", crate::menu::WAY_HINT),
+                Menu::Notes => ("To-do list", crate::notes::HINT),
                 Menu::Waypoint(_) => ("Waypoint", whereabouts.as_str()),
                 Menu::Pick(_, row) => (["Colour", "Icon", "Shown"][row.clamp(nav::COLOUR_ROW, nav::VIEW_ROW) - 1], "Click to select. Esc or Back cancels."),
                 Menu::Globe => ("", ""),
