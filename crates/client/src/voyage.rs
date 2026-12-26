@@ -102,9 +102,25 @@ impl App {
             (_, Some(_)) => crate::ways::STRIP_Y + crate::ways::TRIP_LINE,
             _ => crate::ways::STRIP_Y,
         };
+        let y = y + if self.way_across().is_some() { crate::ways::ACROSS } else { 0.0 };
         let line = trip.and_then(|v| pods_line(v.3, v.4, self.in_pod(), &crate::guide::keyed("{down}", &self.settings)));
         let foot = y + if line.is_some() { crate::ways::TRIP_LINE } else { 0.0 };
         (line.map(|l| (l, y)), foot)
+    }
+
+    /// The way the ship this player is in is on between two worlds: their names, how much of it is behind (`ways::across`), and where the one ahead lies.
+    fn way_across(&self) -> Option<(&str, &str, f32, String)> {
+        self.voyage.filter(|v| v.2.elapsed().as_secs() < 3)?;
+        let ([from, to], gone) = self.crossed;
+        // (up to a station over the world it is at: no crossing)
+        if from == to {
+            return None;
+        }
+        let name = |b: u16| self.world.rows.get(b as usize).map(|r| r.name.as_str());
+        let up = phys::up(&self.world, self.me.pos);
+        let way = (self.world.place(to as usize, self.world.frame_at(self.me.pos)).1 - self.me.pos).normalize_or(up);
+        let look = phys::tangent(self.me.fwd, up, DVec3::X);
+        Some((name(from)?, name(to)?, gone, crate::ways::lies(name(to)?, way.dot(up), way.dot(look), way.dot(look.cross(up)))))
     }
 
     /// The dark over the world while the crew sleeps, under the HUD's words (`hud::Under`).
@@ -115,6 +131,10 @@ impl App {
     }
 
     pub(crate) fn pods_draw(&self, p: &mut hud::Paint) {
+        if let Some((from, to, gone, look)) = self.way_across() {
+            let y = if self.helm.is_some() { crate::ways::UNDER_STRIP } else { crate::ways::STRIP_Y + crate::ways::TRIP_LINE };
+            crate::ways::across(p, y, from, to, gone, &look);
+        }
         if let Some((line, y)) = self.trip_foot().0 {
             crate::ways::under(p, &line, y);
         }

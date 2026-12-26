@@ -183,6 +183,8 @@ pub(crate) struct App {
     pub(crate) repeat: Option<(bool, f64)>,
     /// The place button held with a bucket: when it scoops again (`scoop_repeat`).
     pub(crate) scoop: Option<f64>,
+    /// The bucket presses the server has not answered yet: `seq`, cell, and the sound row and pitch when it allows it.
+    pub(crate) bucket_asked: Vec<(u32, Block, (&'static str, f32))>,
     /// The server has told the slots once: a gain from then on is a pick-up's (`inventory::gained`).
     pub(crate) inv_told: bool,
     /// A move was sent from an open window since the slots last came: what they then lack was put away, not used up.
@@ -376,6 +378,8 @@ pub(crate) struct App {
     /// Where the ship this player walks about in goes, the seconds left, and when that was told (`ToClient::Voyage`).
     /// How fast the ship's time runs, and how many of those aboard lie in pods, follow it (`ToClient::Voyage`).
     pub(crate) voyage: Option<(u16, f32, Instant, f32, [u8; 2])>,
+    /// The bodies that ship crosses between, and how much of the distance was behind it then, 0 to 1.
+    pub(crate) crossed: ([u16; 2], f32),
     /// The seat or bed of a ship in flight this player is in (`ToClient::Berth`), and how dark a sleeper's view is, 0 to 1.
     pub(crate) berth: Option<engine::voyage::Berth>,
     pub(crate) dozed: f32,
@@ -552,6 +556,10 @@ pub(crate) struct App {
     pub(crate) home: Option<(usize, glam::DVec3)>,
     /// The game's own mark for this player (Death), as the server last sent it (`nav::game_marks`).
     pub(crate) marks: Vec<nav::Waypoint>,
+    /// The players' pings (pings.rs), whether the key was pressed since the last frame, and whether another's was explained.
+    pub(crate) pings: Vec<crate::pings::Ping>,
+    pub(crate) ping_due: bool,
+    pub(crate) ping_told: bool,
     /// The book's own state (book.rs): every entry, whatever the server says (draft ADR journal-open).
     pub(crate) book: crate::book::Book,
     /// The guides and the one open (ADR 0239, guide.rs).

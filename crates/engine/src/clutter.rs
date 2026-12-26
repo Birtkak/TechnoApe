@@ -256,12 +256,9 @@ fn any_season(body: &Body, seed: u64, face: u8, i: i32, j: i32, biome: u8, groun
     // a model's place rule (ADR 0097: near water, over a rock) last
     let b = crate::biomes::ROWS.biomes.get(biome as usize)?;
     let keep = |t: &Thing| wet_or_over(body, face, i, j, &CLUTTER[t.row]);
-    let t = match wild(h, i, j, &b.clutter, ground, trees) {
-        Some(t) => Some(t),
-        // (a pick-up's season is not asked there)
-        None => choose(h, &[(Kind::Pickup, 1.0)], i, j, &b.clutter, ground, 0, trees),
-    };
-    t.filter(keep)
+    // (a wild row's own place first: shells rolled away from water must not hide the flint there)
+    // (a pick-up's season is not asked in `choose`)
+    wild(h, i, j, &b.clutter, ground, trees).filter(keep).or_else(|| choose(h, &[(Kind::Pickup, 1.0)], i, j, &b.clutter, ground, 0, trees).filter(keep))
 }
 
 /// Plant `grows` (`plant`'s), as drawn and cut (ADR 0147): in fresh water (`wet`) only a wading one, and none on a
@@ -1468,6 +1465,32 @@ aim_thing(&w, &still, eye, at_it, 8.0, 0.0, 0.0, |_, _| true).map(|a| a.0), Some
             let ok = land.iter().filter(|&&(i, j)| wet_or_over(b, f, i, j, &CLUTTER[flint])).count();
             eprintln!("seed {seed}: {ok} of {} dry columns take flint", land.len());
             assert!(seed == 5 || ok * 2 < land.len(), "seed {seed}: {ok} of {} dry columns take flint", land.len());
+        }
+    }
+
+    /// Limestone seldom shows at the ground (none within 400 m of three starts, 2026-12-26), so lime for glass also lies on the
+    /// banks and beaches: shells, a handful within a short walk of every spawn, by the water and nowhere else.
+    #[test]
+    fn shells_for_glass_lie_by_the_water_near_every_spawn() {
+        use crate::world::{Block, World};
+        let shells = CLUTTER.iter().position(|r| r.name == "shells").expect("a row of shells");
+        assert!(CLUTTER[shells].wild && CLUTTER[shells].seasons == 15);
+        for seed in [5, 11, 23] {
+            let w = World::with_grid(1536, 32, seed, Some(crate::bake::shared(seed, 1536)), None, 0.0, 0);
+            let b = &w.bodies[0];
+            let (f, si, sj) = b.locate(b.spawn);
+            let (f, si, sj) = (f as u8, si as i32, sj as i32);
+            let mut found = 0;
+            for (i, j) in (-150..=150).flat_map(|a| (-150..=150).map(move |c| (si + a, sj + c))).filter(|&(i, j)| (0..b.n).contains(&i) && (0..b.n).contains(&j)) {
+                let tile = b.tile(f, 0, i.div_euclid(CS), j.div_euclid(CS));
+                let Some((z, _, _)) = ground(b, &tile, f, i, j) else { continue };
+                if pickup_at(&w, Block { body: 0, face: f, pos: IVec3::new(i, j, z) }, 0.0).is_some_and(|t| t.row == shells) {
+                    assert!(wet_or_over(b, f, i, j, &CLUTTER[shells]), "seed {seed}: shells at ({i}, {j}), away from water");
+                    found += 1;
+                }
+            }
+            eprintln!("seed {seed}: {found} shells within 150 m of the spawn");
+            assert!((8..400).contains(&found), "seed {seed}: {found} shells within 150 m of the spawn");
         }
     }
 

@@ -383,7 +383,7 @@ Moved out of CLAUDE.md (principle 15) so a feature's keys do not touch the file 
   `field=x` (the game) scales the home's magnetic field for the run (as core mining will lower it): the ring
   widens toward the equator and dims, at `field=0` there is none (held to 0..10; not a number reads as 1). The field is in F3 (World, Field) and in the
   run's JSON line (`field`).
-- Joined to a remote server (`connect=host[:7777]`, or the title's Multiplayer): when the connection is lost the screen says "Connection lost" and tries the server again five times over 30 s (5, 5.5, 6, 6.5 and 7 s apart: the server gives the name back once the old connection has been silent 5 s), each on a worker thread; once it answers, the game joins again as the same player (`name=`, the tries used carried as `rejoin=` until the server lets it in, so a port that answers and hangs up is not tried forever); "To the title" stops it. Singleplayer's own server is not tried again. Check: `cargo test -p client reconnect`.
+- Joined to a remote server (`connect=host[:7777]`, or the title's Multiplayer): when the connection is lost the screen says "Connection lost" and tries the server again five times over 30 s (5, 5.5, 6, 6.5 and 7 s apart: the server gives the name back once the old connection has been silent 5 s), each on a worker thread; once it answers, the game joins again as the same player (`name=`, the tries used carried as `rejoin=` until the server lets it in, so a port that answers and hangs up is not tried forever); "Main menu" stops it. Singleplayer's own server is not tried again. Check: `cargo test -p client reconnect`.
 - The goal's card (ADR 0410): in survival the top right corner names the journal's goal and what to get for it,
   and turns green with "DONE" when an entry is done; J opens the book on it. A page's button "TRACK ON THE HUD"
   makes that entry the goal instead; Settings, "Goal on the HUD" hides the card.
@@ -578,6 +578,9 @@ Moved out of CLAUDE.md (principle 15) so a feature's keys do not touch the file 
   4 metres a second and 32 items a second at full power, 30 W by wire. It is laid, turned and fed as the conveyor is and joins with it; the slower of two in a row sets the
   pace. A sorter it feeds keeps up with it; funnels do too. Ctrl+U over an old line swaps its belts for it and leaves what lies on them. `/give fast conveyor 64`.
   Check: `cargo test -p engine a_fast_belt`, `cargo test -p server an_old_line_becomes_a_fast_one`.
+- The `belt tunnel` ([draft]; `["C C", "PPP"]`: 2 conveyors and 3 iron plates make 2) takes a line under whatever is in its way: set one down at the end of a belt, then a second
+  further on in the same line, with up to 7 blocks between them. The first is the way in, the second becomes the way out by itself. Items keep their order and pace, and the
+  power goes through too (10 W an end). It takes from behind only. `/give belt tunnel 8`. Check: `cargo test -p engine a_tunnel`, `cargo test -p server a_belt_tunnel`.
 - The `funnel` (ADR 0613; `["PCP", " P "]`: 3 planks and a copper ingot make 2) moves things between a chest and a belt, no power of its own. Set it on the belt beside
   the chest (the chest at the belt's level or one up), or in line between the two: it finds the chest and the way by itself, out over a belt's start, in over its end.
   Its wide end takes and its narrow end gives, as the yellow arrows point; the place button on it turns the way round (with a block in hand that is placed). On a belt that
@@ -624,7 +627,7 @@ Moved out of CLAUDE.md (principle 15) so a feature's keys do not touch the file 
   fuel for steel until they turn (gone cold, over a minute, it needs the bow drill again). A trip
   hammer makes steel plates, and beats an iron plate into 8 `iron rivet`s; 4 rivets and 2 steel plates make 2 `boiler plate`, which the
   boiler casing, the steel boiler interface and the pressure tank take. Check: `cargo test -p server bellows`.
-- Glass (ADR 0399): 4 sand and 1 limestone rubble in a bloomery on charcoal give 3 glass (6 s). A solar panel takes silicon too.
+- Glass (ADR 0399): 4 sand and 1 limestone or marble rubble in a bloomery on charcoal give 3 glass (6 s), with 1 shells in its place 2. Shells lie within 2 blocks of water on most banks and beaches, and are washed up again some days after they were taken. A solar panel takes silicon too.
   Check: `cargo test -p engine glass_is`.
 - The wire drawer (ADR 0399), at a workbench (`["PIP", "CSC", "PIP"]`: 2 iron plates, 4 planks, 2 bronze cogs, a wooden shaft): on a shaft as the
   trip hammer; a copper plate in In gives 2 coils of copper wire (4 s at full rate). Three coils over a rubber make 3 copper cable (rubber: strike a knife on a rubber tree's log, R, for a latex every 2 s, the tree kept; the rubber tree grows in the rain forest; two latex in any fire's In cure to a rubber; ADR 0412), one and
@@ -722,6 +725,7 @@ Moved out of CLAUDE.md (principle 15) so a feature's keys do not touch the file 
   forward and back, A and D sideways, Q and E roll it, Space burns along the way its engines point and sprint (Ctrl) burns gently; let go it stays so. A ball at the
   bottom shows sky, ground and the directions of the flight, and 1 to 7, in the hotbar's place, have the computer hold one: still, prograde, retrograde, radial out and in, normal and
   antinormal, each with a plain word under its sign (Still, Ahead, Back, Up, Down, Left, Right). The keys that fly it stand at the left, those of the computer's way or of yours, whichever holds. Under 60 m, or falling too fast to stop in time, the computer flies it again; Y, X or a trip hands it back too. **To another world** the autopilot climbs, tips over into an orbit, waits for the side away from its goal, burns there, is braked into an orbit at the goal, goes round a little and lands; a world too small to go round it leaves and meets straight.
+  Between two worlds a line under the strip shows how far of the way is behind you and where to look for the world you fly to (over you, behind you). "Whole ship" on the checklist warns of hull, engines or legs that touch the ship but stand off the launch pad: they stay behind.
   Come down on another world and its name stands large on the screen, with whether anybody was ever there before you and what waits outside for you in what you wear: the air, the cold or heat, the pull. Everyone else hears who landed where.
   Take the stick or press Y on the way up or in orbit and the goal stays marked: the strip counts down to the burn, a ring in the sky says "Burn here", and the crossing begins once your own way leads there. The goal catches the ship and you have it back in orbit. It costs no more than the autopilot; a burn elsewhere only makes your orbit wider. `/stage burn` begins 30 s before that burn by hand, `/stage auto` the same with the autopilot (both need the full-size world: at `planet=768` there is no orbit to wait in). Check: `cargo test -p server the_autopilot_goes a_pilot_flies_to_luna a_trip`.
   A ship that strikes the ground at 15 m/s or more breaks where it is weakest, more pieces the faster, with a bang,
@@ -796,8 +800,8 @@ Moved out of CLAUDE.md (principle 15) so a feature's keys do not touch the file 
 - Rocket parts ([draft]; the whole chain and its costs are in `docs/plans/rocket-parts.md`): ten machines run by wire. The `hydraulic press`
   and `extruder` make plates, tubes and wire 8 at a time, the `ball mill` and `flotation cell` do ore in batches, the `machining centre`,
   `autoclave` and `cryocooler` make blades, composites and liquid oxygen, and the `industrial assembler` is an assembler at four times
-  the speed. Two are multiblocks: the `induction furnace interface` with 17 `bus casing` (3 x 3 x 2, batches of 32 ingots and
-  duralumin) and the `rocket works interface` with 74 `works casing` (5 x 5 x 3, engines, heat shields and landing struts). `/give hydraulic_press`,
+  the speed. Two are multiblocks: the `induction furnace interface` with 17 `bus casing` (3 x 3 x 2, batches of 32 ingots,
+  bronze, solder and duralumin) and the `rocket works interface` with 74 `works casing` (5 x 5 x 3, engines, heat shields and landing struts). `/give hydraulic_press`,
   `/give rocket_works_interface`, `/give works_casing 74`, `/give engine_core`, `/give propellant_canister 16`. The journal's Compute
   age walks through it. Check: `cargo test -p server rocket_parts`, `cargo test -p engine recipes::`.
 - Big power ([draft]; `docs/plans/electric-to-space.md`): the `diesel generator` (40 kW), the `steam plant interface` with 35 `plant casing` (4 deep, 3 wide,
@@ -1024,6 +1028,7 @@ ordinary and `play` builds have no hooks at all.
 - `dev generator` (ADR 0636; creative or `/give`, no recipe): 10 MW, always, to whatever touches it or is wired to it.
 - A chest's lid is up while you have it open. Others' chests are not seen to open yet.
 - Emotes (2026-12-23): hold V, move the mouse to Wave, Point or Sit and let go; the others near you see it. A wave lasts 3 s, pointing 6 s along your look, sitting until you walk, jump or crouch (or Sit again); you can wave or point sitting down, and working with your hands ends a wave or a point. A chair, a stool or a bench is sat on. Off-screen: `acts="1:emote:wave"` (`point`, `sit`), the wheel `emotes`, let go `emotes-`; a bot `gesture sit wave`, `gesture off`. Check: `cargo test -p server gestures`.
+- Ping (2026-12-26): look at a place within 512 m and press the key left of 1 (`` ` ``, rebindable: "Ping: show others a place"). Everyone sees your name and how far it is over that place, through what stands between, and on the compass, for 12 s; your arm points at it. One a player, the last. Off-screen `acts="1:ping"`; a bot `ping dx dy dz`. Check: `cargo test -p server a_ping`.
 - Photo mode (2026-12-23): F6. The interface is gone and the camera leaves your eyes: the walk keys, jump and crouch move it (sprint faster), the mouse turns it, Q and E tilt it, the wheel zooms 1x to 3x, F5 goes to your face, your back or your own eyes, V held gives the emotes. Left click or F2 saves the picture to `screenshots/<UTC time>.png` in the game's folder; F6 or Esc leaves. The camera stays within 6 m of your head and where your head can see it, so not behind a wall. The world runs on and you stand still: being hurt ends it. Off-screen: `acts="1:photo,3:photo:1,0.3,2.5,5:screenshot"` (metres to the right, up and ahead of you).
 - F2 saves the screen as it is, the interface with it, at any time (2026-12-23). Off-screen `screenshot`.
 - Lighting a fire (2026-12-25): the bow drill without tinder says so on a card; on a fire with no fuel it opens the window. Charcoal put under

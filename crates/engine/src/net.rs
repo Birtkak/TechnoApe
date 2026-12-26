@@ -13,7 +13,7 @@ pub const DEFAULT_PORT: u16 = 7777;
 /// told `other_version`'s reason and let go. Raise it with every change to a message's layout,
 /// or to what the ground is made of from it (a melt's stages).
 /// (High, so no player id an older server put first in its Welcome, from 1 up, reads as this one.)
-pub const PROTOCOL: u32 = 0x7A_004B;
+pub const PROTOCOL: u32 = 0x7A_004C;
 
 impl ToServer {
     /// This build's first message.
@@ -217,8 +217,10 @@ pub enum ToServer {
     Talk(u32),
     /// Asks what the chests of the world it is on hold together, or where this item lies ([draft], `stores`): answered by `ToClient::Stores`.
     Stores(Option<u16>),
-    /// Puts what the pack's rows hold away into the chests within `stores::STASH_M` that hold the same ([draft]): answered by a card. Last variant.
+    /// Puts what the pack's rows hold away into the chests within `stores::STASH_M` that hold the same ([draft]): answered by a card.
     Stash,
+    /// This player shows the others the block it looks at, `PING_M` away at most ([draft]): passed on as `ToClient::Ping`. Last variant.
+    Ping(Block),
 }
 
 /// What a player does with its body for the others to see (ADR 0625), a bit each. It changes nothing in the world: the player's
@@ -495,8 +497,9 @@ pub enum ToClient {
     /// anew only as the server puts it back.
     Rovers { seen: Vec<crate::rover::Seen>, gone: Vec<u32> },
     /// Where the ship this player is in goes (a `Goal`'s code) and the seconds left (ADR 0639), once a second; how many times faster than the
-    /// clock it goes while its crew sleeps, and of those aboard how many lie in a pod (`voyage`).
-    Voyage { to: u16, eta: f32, pace: f32, pods: [u8; 2] },
+    /// clock it goes while its crew sleeps, and of those aboard how many lie in a pod (`voyage`); the bodies this crossing is from and to (one and
+    /// the same on the way to a station over it) and how much of the distance is behind it, 0 to 1.
+    Voyage { to: u16, eta: f32, pace: f32, pods: [u8; 2], way: [u16; 2], gone: f32 },
     /// Of the landing place the pilot picked (ADR 0641, `site`): where the ship comes down, or what the way to a place asked about takes.
     Site(crate::site::Told),
     /// The launch gantries and what flies from them (`ToServer::Launches`).
@@ -528,8 +531,10 @@ pub enum ToClient {
     /// The pods and rockets that set out for a pad, to be drawn on their way ([draft], `pods`): each once as it leaves, to everyone, and all under
     /// way on join.
     Aways(Vec<crate::pods::Away>),
-    /// What the chests hold, as asked ([draft], `stores`). Last variant.
+    /// What the chests hold, as asked ([draft], `stores`).
     Stores(crate::stores::Told),
+    /// Player `id`, called `name`, shows everyone the block at `at` ([draft]), its own ping told back to it too. Last variant.
+    Ping { id: u32, name: String, at: Block },
 }
 
 impl ToClient {
@@ -650,6 +655,10 @@ pub struct Player {
     /// torch there lights the world as one in its hand does.
     pub off: u16,
 }
+
+/// How far off a player can ping a place (`ToServer::Ping`), m, and the least time between two of its pings, s.
+pub const PING_M: f64 = 512.0;
+pub const PING_S: f64 = 0.5;
 
 /// The download's stage name in `bake::Progress`.
 pub const DOWNLOAD: &str = "downloading the map";
@@ -792,7 +801,7 @@ pub fn fits(world: &crate::world::World, m: &ToClient) -> bool {
         ToClient::Opened { at, by, .. } => chest(at) && by.iter().all(|x| x.is_finite()),
         ToClient::Tide { body, steps } => (*body as usize) < world.bodies.len() && (crate::world::tide::LOWEST..=crate::world::tide::HIGHEST).contains(&(steps / crate::world::tide::STEPS_A_LAYER)),
         ToClient::Mass { body, .. } => (*body as usize) < world.bodies.len(),
-        ToClient::Voyage { eta, pace, .. } => eta.is_finite() && pace.is_finite(),
+        ToClient::Voyage { eta, pace, gone, .. } => eta.is_finite() && pace.is_finite() && (0.0..=1.0).contains(gone),
         ToClient::Signs(v) => v.iter().all(|(b, _)| ok(b)),
         ToClient::Alarms(v) => v.len() <= crate::alarms::MOST && v.iter().all(|a| a.fits() && a.body == a.at.body && (a.body as usize) < world.bodies.len() && ok(&a.at)),
         ToClient::Berth(b) => b.is_none_or(|b| b.fits()),
@@ -806,6 +815,7 @@ pub fn fits(world: &crate::world::World, m: &ToClient) -> bool {
         ToClient::Signal(t) => ok(&t.at) && t.full.is_finite() && t.set.goods.iter().map(|g| g.0).chain(t.has.iter().copied()).all(|i| crate::items::ITEMS.known(i)),
         ToClient::Held(v) => v.iter().all(|h| ok(&h.0)),
         ToClient::Stores(t) => t.fits(world.bodies.len()) && !matches!(t, crate::stores::Told::Found(f) if !f.spots.iter().all(|s| ok(&s.0))),
+        ToClient::Ping { at, .. } => ok(at),
         ToClient::Aways(v) => v.iter().all(|a| ok(&a.pad) && a.from.as_ref().is_none_or(ok) && a.fits()),
         ToClient::Launches(o) => o.fits(world.bodies.len()) && o.gantries.iter().flat_map(|g| std::iter::once(&g.at).chain(&g.pad)).chain(o.pads.iter().map(|p| &p.at)).chain(o.flights.iter().map(|f| &f.from)).all(ok),
         ToClient::Site(t) => match t {

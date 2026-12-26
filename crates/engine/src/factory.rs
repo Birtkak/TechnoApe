@@ -50,6 +50,8 @@ pub enum Why {
     NoAir,
     /// Dust in the air spoils more than half of what it makes (a chip fab out of its clean room).
     Dusty,
+    /// An end of a belt tunnel with no other end in reach.
+    NoEnd,
 }
 
 impl Why {
@@ -103,6 +105,7 @@ impl Why {
             (Why::Part, i) => format!("Needs a full {}", i.unwrap_or("one")),
             (Why::NoAir, _) => "Needs air with more oxygen: nothing burns here".into(),
             (Why::Dusty, _) => "Needs clean air: seal it in a room with an air filter".into(),
+            (Why::NoEnd, _) => "Needs its other end: set a second belt tunnel in line with up to 7 blocks between".into(),
             (Why::Held, _) => "Waits: a switch tells it to stand still".into(),
         }
     }

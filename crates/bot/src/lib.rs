@@ -68,6 +68,8 @@ pub enum Cmd {
     Report,
     /// A chat line or a '/' command (ADR 0023): the rest of the line.
     Say(String),
+    /// Shows the others the block at this offset (`ToServer::Ping`).
+    Ping(DVec3),
     /// The map shows this body (its number in `data/bodies.toml`), so its air is asked for; 0: the home, no other air.
     Map(u16),
     /// Items (ADR 0074): report slots, move within them, throw, pile at a cell, creative grid by name.
@@ -138,6 +140,7 @@ pub fn parse(line: &str) -> Result<Option<Cmd>, String> {
         "block" => Cmd::Block(v()?),
         "report" => Cmd::Report,
         "say" => Cmd::Say(w[1..].join(" ")),
+        "ping" => Cmd::Ping(v()?),
         "map" => Cmd::Map(num(1)? as u16),
         "slots" => Cmd::Slots,
         "move" => Cmd::Shift(num(1)? as u16, num(2)? as u16, num(3)? as u16),
@@ -564,6 +567,7 @@ impl Bot {
                     self.notes.push(format!("{{\"bot\":{:?},\"prospect\":[{}],\"reach\":{reach},\"way\":{way}}}", self.name, heard.join(",")));
                     self.asking = None;
                 }
+                Recv::Msg(ToClient::Ping { name, at, .. }) => self.notes.push(format!("{{\"bot\":{:?},\"ping\":{:?},\"by\":{name:?}}}", self.name, at.pos.to_array())),
                 Recv::Msg(ToClient::Notice(n)) => self.notes.push(format!("{{\"bot\":{:?},\"notice\":{:?}}}", self.name, n.line())),
                 Recv::Msg(ToClient::Chat(t)) => self.notes.push(format!("{{\"bot\":{:?},\"chat\":{t:?}}}", self.name)),
                 Recv::Msg(ToClient::Water(v)) => {
@@ -703,6 +707,7 @@ impl Bot {
                 self.hand = *k;
                 self.link.send(ToServer::Hand(*k));
             }
+            Cmd::Ping(d) => self.link.send(ToServer::Ping(w.block_at(self.feet() + *d))),
             Cmd::Strike(d) => self.link.send(ToServer::Strike(w.block_at(self.feet() + *d))),
             Cmd::Bucket(d, fill) => {
                 self.seq += 1;
