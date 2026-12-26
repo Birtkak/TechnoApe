@@ -34,6 +34,7 @@ pub mod frame;
 mod factory;
 pub mod fx;
 mod gestures;
+mod strides;
 mod friends;
 mod pings;
 mod gi;
@@ -529,7 +530,7 @@ impl ApplicationHandler for App {
                     MouseScrollDelta::PixelDelta(p) => p.y / 40.0,
                 };
                 if y != 0.0 {
-                    self.act(if y > 0.0 { "up" } else { "down" });
+                    self.act(if (y > 0.0) != self.settings.on(S::InvertWheel) { "up" } else { "down" });
                 }
             }
             _ => {}
@@ -945,8 +946,13 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, mut window: O
         Ok(s) => s,
         Err(next) => return Some((next, window)),
     };
-    // the waypoints live beside the save (shortcut: none without one, and none per remote server yet)
-    let waypoint_file = save_path.as_ref().map(|s| format!("{s}.waypoints"));
+    // the waypoints live beside the save; a remote server's world has a file of its own here (none without either)
+    let remote = args.0.get("connect").filter(|_| run == "play" && args.s("save", "") != "0").map(|a| menu::server_marks(a, &args.s("name", "player"), (seed, world.bodies[0].n, world.bodies[0].gen)));
+    if remote.is_some() {
+        // (one that cannot be made is told as the first waypoint is kept)
+        let _ = std::fs::create_dir_all("saves/servers");
+    }
+    let waypoint_file = save_path.as_ref().map(|s| format!("{s}.waypoints")).or(remote);
     // the server spawns players on the +y pole; the client starts its prediction there too
     let spawn = world.bodies[0].spawn_point();
     // run=sim stands at the spawn, among its players (sim.rs)
@@ -1382,7 +1388,6 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, mut window: O
         search_on: false,
         inv_lit: None,
         heart_from: None,
-        fetching: None,
         lack: Vec::new(),
         bucket_water: 0,
         // `wind=<m/s>`: an east wind to film by on a world with no air (flat=1); a world with air sends its own
@@ -1552,6 +1557,7 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, mut window: O
         watch_sent: None,
         dev: Default::default(),
         sprint_latch: false,
+        strides: Default::default(),
         focused: true,
         audio: audio::Audio::new(),
         walked: 0.0,

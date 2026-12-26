@@ -400,3 +400,30 @@ fn what_lies_in_a_ship_between_two_worlds_goes_along() {
     s.pick_up();
     assert!(away(&s).is_empty() && s.clients[1].slots.iter().flatten().any(|t| t.item == iron && t.n == 9));
 }
+
+/// Aboard between two worlds, where no block is, a ping is on the ship's own cell and goes along with it; none on a cell with nothing in it, on no
+/// ship there is, or on a ship far off.
+#[test]
+fn a_ping_aboard_is_on_the_ship() {
+    use engine::net::PingAt;
+    let (mut s, l, _tx) = crossing(&["ann", "bob"], 1200.0);
+    let (ship, helm) = (s.ships[0].body, s.ships[0].helm);
+    assert!(!s.exists(s.world.block_at(s.clients[1].phys.pos)), "out where no block is");
+    let ping = |s: &mut Server, at: PingAt| -> Vec<Option<PingAt>> {
+        run(s, 0.6);
+        l.iter().for_each(|l| drop(drain(l)));
+        l[1].send(ToServer::Ping(at));
+        run(s, 0.1);
+        l.iter().map(|l| drain(l).into_iter().find_map(|m| if let ToClient::Ping { at, .. } = m { Some(at) } else { None })).collect()
+    };
+    let at = PingAt::Ship(ship, helm.to_array());
+    assert_eq!(ping(&mut s, at), vec![Some(at); 2]);
+    let air = cell(&s, -1, 0, 0);
+    assert_eq!(s.world.rigid.get(ship).unwrap().cell(air), AIR);
+    assert_eq!(ping(&mut s, PingAt::Ship(ship, air.to_array())), vec![None; 2], "nothing is there");
+    assert_eq!(ping(&mut s, PingAt::Ship(ship, [i32::MAX, -1, i32::MIN])), vec![None; 2], "outside it");
+    assert_eq!(ping(&mut s, PingAt::Ship(u32::MAX, helm.to_array())), vec![None; 2], "no such ship");
+    let far = s.clients[1].phys.pos + DVec3::X * 2000.0;
+    let other = s.world.rigid.spawn(IVec3::ONE, vec![BLOCKS.id("stone")], far, glam::DQuat::IDENTITY, false);
+    assert_eq!(ping(&mut s, PingAt::Ship(other, [0; 3])), vec![None; 2], "too far to see");
+}

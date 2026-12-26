@@ -71,7 +71,8 @@ def crystals(ramp, n, longest, spread):
                 d = rnd.uniform(-0.5, 0.5)
                 tip = [neck[0] + d - 0.4 * (top[0] - foot[0]) / long, neck[1] - 0.4 * (top[1] - foot[1]) / long, neck[2] - d - 0.4 * (top[2] - foot[2]) / long]
                 shard(k, tip, tilt, way, 2 if wide > 4 else 3, 2, ramp, 5, every=lid)
-            else:
+            elif wide > 2:
+                # (none on the small ones: every still model of the game shares one table of faces, `Still`)
                 shard(k, back(0.4), tilt, way, 2, 1, ramp, 5, every=lid)
 
         turn = rnd.uniform(0, 360)
@@ -83,8 +84,8 @@ def crystals(ramp, n, longest, spread):
             r = 0 if q == 0 else rnd.uniform(2, 5)
             one((16 + r * math.sin(math.radians(way)), 0.6, 16 + r * math.cos(math.radians(way))), tilt, way, long, wide)
         # the small ones that began late
-        for q in range(4):
-            way = turn + 50 + q * 90 + rnd.uniform(-25, 25)
+        for q in range(2):
+            way = turn + 50 + q * 180 + rnd.uniform(-25, 25)
             r = rnd.uniform(3.5, 5.5)
             one((16 + r * math.sin(math.radians(way)), 0.3, 16 + r * math.cos(math.radians(way))), rnd.uniform(10, 40), way, rnd.randrange(3, 6), 2)
     return draw
