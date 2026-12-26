@@ -62,6 +62,11 @@ pub const FILTER_M3: f64 = 64.0;
 pub const SMOKE_N: f64 = 7e16;
 pub const HALF_GOOD: f64 = 1e6;
 
+/// In air of this pressure or more, Pa (Venus's 92 bar; Titan has 1.5), nothing gets away from the air's own heat: machines set down in it are built for
+/// that, and a casing's heat counts over the air's as if that were `HOME_C`.
+pub const DENSE_PA: f64 = 1.0e6;
+pub const HOME_C: f64 = 20.0;
+
 /// How fast a machine works at casing heat `t`, C: whole up to `HOT`, nothing at `CUT`.
 pub fn speed(t: f64) -> f64 {
     ((CUT - t) / (CUT - HOT)).clamp(0.0, 1.0)

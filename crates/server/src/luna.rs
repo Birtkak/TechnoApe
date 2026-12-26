@@ -230,7 +230,7 @@ impl Server {
     pub(super) fn reactor(&self, b: Block, m: u16) -> Option<f64> {
         let def = RECIPES.furnace(m).filter(|_| is_reactor(m))?;
         let fuelled = self.furnaces.get(&key(b)).is_some_and(|f| f.wants(def, &RECIPES).is_some());
-        Some(if fuelled { engine::cooling::speed(self.cool.heat.get(&key(b)).copied().unwrap_or(0.0)) } else { 0.0 })
+        Some(if fuelled { self.casing_speed(b) } else { 0.0 })
     }
 
     /// The share of its full rate the reactor at `b` burns its fuel at: what it can give at the share its network asks. None for any other.
