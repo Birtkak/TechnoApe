@@ -293,7 +293,7 @@ impl Server {
                 glow: 0.0,
                 crust: None,
                 vent: None,
-                acid: 0,
+                acid: (0, 0),
                 valley: None,
                 sent_rad: None,
                 belt: 0.0,

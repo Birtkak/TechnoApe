@@ -51,11 +51,14 @@ impl Server {
             for i in 0..self.clients.len() {
                 let c = &self.clients[i];
                 let here = self.world.frame_at(c.phys.pos) == b && self.world.bodies[b].over_top(c.phys.pos) <= FALLS;
+                // (what it was told on this world: on another, nothing yet)
+                let (on, told) = c.acid;
+                let told = if on == b { told } else { 0 };
                 let knows = if here { now } else { 0 };
-                if c.acid == knows {
+                if told == knows {
                     continue;
                 }
-                self.clients[i].acid = knows;
+                self.clients[i].acid = (b, knows);
                 if !here {
                     continue;
                 }
