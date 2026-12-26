@@ -453,15 +453,20 @@ pub fn dress(base: &Loaded, wear: [u16; 5]) -> Option<Loaded> {
     let mut add: Vec<(usize, engine::models::Bx, [u8; 3], usize)> = Vec::new();
     // (which of them are trims, not shells: their planes kept apart by a step of their own)
     let mut trimmed: Vec<std::ops::Range<usize>> = Vec::new();
-    // a suit with a drive (the lunar armour) is one piece from helmet to boots: it dresses every part no other armour covers
-    let whole = |w: &u16| engine::items::ITEMS.get(*w).is_some_and(|d| d.suit.is_some_and(|s| s.drive.is_some()));
-    let wear: [u16; 5] = std::array::from_fn(|k| if k < 4 && wear[k] == 0 && whole(&wear[1]) { wear[1] } else { wear[k] });
+    // a suit is one piece from helmet to boots: it dresses every part no other armour covers
+    let named = |w: u16| engine::items::ITEMS.get(w);
+    let whole = |w: u16| named(w).is_some_and(|d| d.suit.is_some_and(|s| s.drive.is_some()) || suit_look(&d.name).is_some());
+    // (and goes on over clothes)
+    let under = |w: u16| w == 0 || named(w).is_some_and(|d| ["fibre ", "leather "].iter().any(|s| d.name.starts_with(s)));
+    let wear: [u16; 5] = std::array::from_fn(|k| if k < 4 && whole(wear[1]) && under(wear[k]) { wear[1] } else { wear[k] });
     for (k, &item) in wear.iter().enumerate().filter(|(_, w)| **w != 0) {
         let Some(d) = engine::items::ITEMS.get(item) else { continue };
         // (copper's plates, and iron's and steel's alike in their own grey, ADR 0480; carbon composite's near black, [draft])
         let metal = ["copper ", "iron ", "steel ", "lunar ", "composite "].iter().position(|s| d.name.starts_with(s));
         let stuff = if metal.is_some() { 2 } else { usize::from(d.name.starts_with("leather")) };
-        let cloth = metal.map_or_else(|| [[196, 172, 112], [122, 80, 46]][stuff], |m| [COPPER, [124, 122, 120], STEEL, LUNAR, COMPOSITE][m]);
+        let suit = suit_look(&d.name);
+        let stuff = suit.map_or(stuff, |s| if s.plates { 2 } else { SUIT });
+        let cloth = suit.map(|s| s.cloth).unwrap_or_else(|| metal.map_or_else(|| [[196, 172, 112], [122, 80, 46]][stuff], |m| [COPPER, [124, 122, 120], STEEL, LUNAR, COMPOSITE][m]));
         // a pack is drawn as its own model (`pack_on`); the look wears its straps, each piece on what stands furthest out there
         // wings (`phys::soar`): film on ribs, spread a little either side of the back
         if k == 4 && d.wings > 0.0 {
@@ -524,7 +529,8 @@ pub fn dress(base: &Loaded, wear: [u16; 5]) -> Option<Loaded> {
             trimmed.push(from..add.len());
             continue;
         }
-        for &(name, lo, hi) in COVER[k] {
+        // (a suit's helmet goes round the whole head: `trims`)
+        for &(name, lo, hi) in COVER[k].iter().filter(|_| k != 0 || suit.is_none()) {
             let Some(pi) = model.parts.iter().position(|p| p.name == name) else { continue };
             // a cap only over the boxes that reach the head's own (its first box's) top: not the muzzle, not the ears; a
             // gorilla's crest above it as well as the head (only the crest's, it floated over it)
@@ -543,11 +549,43 @@ pub fn dress(base: &Loaded, wear: [u16; 5]) -> Option<Loaded> {
             }
         }
         let from = add.len();
-        trims(&model, k, stuff, cloth, &mut add);
+        trims(&model, k, stuff, cloth, suit, &mut add);
+        trimmed.push(from..add.len());
+    }
+    // what a suit has whatever armour is worn over its chest
+    if let Some(s) = wear[..4].iter().find_map(|w| suit_look(&named(*w)?.name)) {
+        // its sleeves go on to the wrist, and its gloves cover the hands
+        for (pi, part) in model.parts.iter().enumerate().filter(|(_, p)| p.name.starts_with("fore_")) {
+            let mid = |b: &engine::models::Bx| b.at[1] + b.size[1] as f32 / 2.0;
+            let (lo, hi) = part.boxes.iter().map(mid).fold((f32::MAX, f32::MIN), |(lo, hi), y| (lo.min(y), hi.max(y)));
+            for b in &part.boxes {
+                // (what hangs lowest is the hand)
+                let c = if mid(b) > (lo + hi) / 2.0 { (s.cloth, if s.plates { 2 } else { SUIT }) } else { (GLOVE, SUIT) };
+                // (under a forearm plate's faces, the shells' own steps outward counted in)
+                add.push((pi, engine::models::Bx { at: b.at.map(|v| v - 0.8), size: b.size.map(|v| v + 1), turn: b.turn, uv: [0, 0] }, c.0, c.1));
+            }
+        }
+        let from = add.len();
+        // the tanks it breathes from, where no pack hangs
+        if wear[4] == 0 {
+            if let Some((pi, b)) = model.parts.iter().position(|p| p.name == "body").and_then(|pi| Some((pi, model.parts[pi].boxes.first()?.clone()))) {
+                let (mid, y, z) = (b.at[0] + b.size[0] as f32 / 2.0, b.at[1], b.at[2] - 1.2);
+                for x in [mid - 3.4, mid + 3.4] {
+                    let mut put = |x: f32, y: f32, z: f32, size: [u32; 3], c: [u8; 3]| add.push((pi, engine::models::Bx { at: [x, y, z], size, turn: [0.0; 3], uv: [0, 0] }, c, TRIM));
+                    put(x - 3.0, y + 3.0, z - 5.0, [6, 12, 6], s.cloth);
+                    put(x - 2.0, y + 14.4, z - 4.0, [4, 2, 4], GLOVE);
+                    put(x - 3.4, y + 10.6, z - 5.5, [7, 2, 7], s.band);
+                }
+            }
+        }
         trimmed.push(from..add.len());
     }
     if add.is_empty() {
         return None;
+    }
+    // (in a closed helmet only the head itself is left: ears, a crest and a ruff would stand out through it)
+    if engine::items::ITEMS.get(wear[0]).is_some_and(|d| suit_look(&d.name).is_some()) {
+        model.parts.iter_mut().filter(|p| p.name == "head").for_each(|p| p.boxes.truncate(1));
     }
     // Flush pieces would share planes and flicker: each shell sits a hair further out than the last, counted over the
     // whole outfit; trims a hair the other way, counted per piece. Neither passes a sixth of a pixel (a full set and a
@@ -667,13 +705,40 @@ const LUNAR: [u8; 3] = [206, 210, 218];
 const BRASS: usize = 7;
 const TRIM: usize = 8;
 const CORD: usize = 9;
+const SUIT: usize = 10;
+
+/// A suit's gloves.
+const GLOVE: [u8; 3] = [74, 80, 88];
+
+/// How a pressure suit looks on: its cloth (or plates), the colour of its rings and bands, and its visor's.
+#[derive(Clone, Copy)]
+struct SuitLook {
+    name: &'static str,
+    cloth: [u8; 3],
+    plates: bool,
+    band: [u8; 3],
+    visor: [u8; 3],
+}
+
+/// After their items' models (data/models/<name>.toml).
+const SUITS: [SuitLook; 5] = [
+    SuitLook { name: "space suit", cloth: [214, 214, 208], plates: false, band: [176, 58, 46], visor: [214, 158, 40] },
+    SuitLook { name: "storm suit", cloth: [164, 80, 32], plates: false, band: [92, 104, 116], visor: [54, 62, 72] },
+    SuitLook { name: "hard suit", cloth: [120, 144, 148], plates: true, band: [92, 104, 112], visor: [222, 160, 52] },
+    SuitLook { name: "mirror suit", cloth: [204, 212, 218], plates: true, band: [226, 122, 24], visor: [226, 150, 40] },
+    SuitLook { name: "belt suit", cloth: [112, 122, 140], plates: false, band: [224, 188, 44], visor: [40, 44, 52] },
+];
+
+fn suit_look(name: &str) -> Option<&'static SuitLook> {
+    SUITS.iter().find(|s| s.name == name)
+}
 
 /// The parts that make a worn piece more than a skin (the developer, 2026-12-17: the painted skins "look cheap"): for wear
 /// `k` (head, chest, legs, feet) of `stuff` (0 fibre, 1 leather, 2 metal in `cloth`), boxes on the look's parts in their own
 /// frame: armour's collar, belt and buckle, breast plates and lames, shoulder and forearm plates, thigh plates and knee cops,
 /// brim, cheek and neck guards, comb and lamed toes, steel's edges in brass and its helmet plumed (2026-12-22);
 /// clothes' collars, belts, cuffs, brims, soles and laces. Sized for the ape's parts.
-fn trims(model: &engine::models::Model, k: usize, stuff: usize, cloth: [u8; 3], add: &mut Vec<(usize, engine::models::Bx, [u8; 3], usize)>) {
+fn trims(model: &engine::models::Model, k: usize, stuff: usize, cloth: [u8; 3], suit: Option<&SuitLook>, add: &mut Vec<(usize, engine::models::Bx, [u8; 3], usize)>) {
     use engine::models::Bx;
     // copper's set the lighter, iron's and steel's with more plates (the developer, 2026-12-17: both weights "look fine")
     let heavy = stuff == 2 && cloth != COPPER;
@@ -724,6 +789,79 @@ fn trims(model: &engine::models::Model, k: usize, stuff: usize, cloth: [u8; 3], 
     }
     let o = add;
     // the boxes' fronts face +z
+    if let Some(s) = suit {
+        let (band, visor) = (s.band, s.visor);
+        let shell = if s.plates { TRIM } else { SUIT };
+        match k {
+            // a helmet round the whole head, muzzle and ears too, its corners stepped in, a visor before the face on a ring at the neck
+            0 => {
+                let (Some(h), Some(all)) = (part("head", 0), part("head", 2)) else { return };
+                let (w, d) = ((all.len(0) + 2.0).round(), (all.len(2) + 2.0).round());
+                let (x, z, y, tall) = (all.mid(0) - w / 2.0, all.mid(2) - d / 2.0, all.lo[1] - 0.6, (all.len(1) + 1.6).round());
+                put(o, h, [x, y + 1.0, z], [w, tall - 2.0, d], cloth, shell);
+                put(o, h, [x + 1.0, y + tall - 1.3, z + 1.0], [w - 2.0, 2.0, d - 2.0], cloth, shell);
+                put(o, h, [x + 1.0, y - 0.4, z + 1.0], [w - 2.0, 2.0, d - 2.0], band, TRIM);
+                let (vw, vh) = ((w * 0.7).round(), (tall * 0.45).round());
+                let (vx, vy) = (all.mid(0) - vw / 2.0, y + tall * 0.36);
+                put(o, h, [vx - 1.0, vy - 1.0, z + d - 0.7], [vw + 2.0, vh + 2.0, 1.0], if s.plates { cloth } else { band }, TRIM);
+                put(o, h, [vx, vy, z + d - 0.3], [vw, vh, 1.0], visor, BRASS);
+                match s.name {
+                    // two round filters at the mouth
+                    "storm suit" => for x in [all.mid(0) - vw / 2.0 - 0.3, all.mid(0) + vw / 2.0 - 2.7] {
+                        put(o, h, [x, y + 0.7, z + d - 0.2], [3.0, 3.0, 2.0], band, TRIM);
+                    },
+                    // a sunshade, wide over the brow
+                    "mirror suit" => {
+                        put(o, h, [x - 2.0, y + tall + 0.9, z - 2.0], [w + 4.0, 1.0, d + 4.0], cloth, TRIM);
+                        put(o, h, [x - 1.0, y + tall + 0.3, z - 1.0], [w + 2.0, 1.0, d + 2.0], band, TRIM);
+                    }
+                    // bolts beside its port
+                    "hard suit" => for (x, y) in [(vx - 1.6, vy), (vx + vw + 0.6, vy), (vx - 1.6, vy + vh - 1.0), (vx + vw + 0.6, vy + vh - 1.0)] {
+                        put(o, h, [x, y, z + d + 0.1], [1.0, 1.0, 1.0], visor, BRASS);
+                    },
+                    _ => {}
+                }
+            }
+            // rings at the neck and the waist, a panel with its lamps on the chest, a band round each arm
+            1 => {
+                let (Some(b), Some(all)) = (part("body", 0), part("body", 2)) else { return };
+                let w = (b.len(0) * 0.72).round();
+                put(o, b, [b.mid(0) - w / 2.0, all.hi[1] - 0.6, b.mid(2) - (b.len(2) + 1.0) / 2.0], [w, 2.0, b.len(2) + 1.0], band, TRIM);
+                wrap(o, all, b.lo[1] + 1.2, 2.0, 1.5, band, TRIM);
+                let (pw, py, pz) = ((b.len(0) * 0.45).round(), b.lo[1] + b.len(1) * 0.5, all.hi[2] + 1.0);
+                put(o, b, [b.mid(0) - pw / 2.0, py, pz], [pw, 4.0, 1.0], [70, 78, 88], TRIM);
+                put(o, b, [b.mid(0) - pw / 2.0 + 0.7, py + 2.0, pz + 0.4], [1.0, 1.0, 1.0], visor, BRASS);
+                put(o, b, [b.mid(0) + pw / 2.0 - 1.7, py + 2.0, pz + 0.4], [1.0, 1.0, 1.0], [90, 190, 130], BRASS);
+                if s.name == "belt suit" {
+                    // the lead apron and its mantle, both edged yellow
+                    let w = b.len(0) + 3.0;
+                    put(o, b, [b.mid(0) - w / 2.0, all.hi[1] - 3.4, all.mid(2) - (all.len(2) + 5.0) / 2.0], [w, 1.0, all.len(2) + 5.0], band, TRIM);
+                    put(o, b, [b.mid(0) - w / 2.0, all.hi[1] - 2.6, all.mid(2) - (all.len(2) + 5.0) / 2.0], [w, 3.0, all.len(2) + 5.0], cloth, SUIT);
+                }
+                for arm in ["arm_l", "arm_r"] {
+                    let (Some(a), Some(top)) = (part(arm, 2), part(arm, 0)) else { continue };
+                    if s.plates {
+                        // (a ball joint)
+                        wrap(o, a, a.hi[1] - 3.0, 4.0, 1.7, cloth, TRIM);
+                    }
+                    wrap(o, top, top.lo[1] + top.len(1) * 0.45, 2.0, 1.4, band, TRIM);
+                }
+            }
+            // a ring over each knee
+            2 => for shin in ["shin_l", "shin_r"] {
+                let Some(s) = part(shin, 0) else { continue };
+                wrap(o, s, s.hi[1] - 2.4, 2.0, 1.4, band, TRIM);
+            },
+            // thick soles, a ring at the cuff
+            3 => for shin in ["shin_l", "shin_r"] {
+                let (Some(s), Some(f)) = (part(shin, 0), part(shin, 1)) else { continue };
+                wrap(o, f, f.lo[1] - 1.6, 2.0, 1.7, [70, 78, 88], TRIM);
+                wrap(o, s, s.lo[1] + (s.len(1) * 0.45).round() - 0.6, 1.0, 1.5, band, TRIM);
+            },
+            _ => {}
+        }
+        return;
+    }
     match (k, stuff) {
         (0, _) => {
             let (Some(h), Some(all)) = (part("head", 0), part("head", 2)) else { return };
@@ -1048,6 +1186,16 @@ fn worn_px(stuff: usize, base: [u8; 3], face: usize, fx: u32, fw: u32, fy: u32, 
             v -= 0.12;
         } else if side && fy == 0 {
             v += 0.08;
+        }
+    } else if stuff == SUIT {
+        // thick cloth over a bladder: smooth, tucked in every few rows, a seam down its edges
+        v += nf * 0.012;
+        if side && fh > 4 && fy % 5 == 4 {
+            v -= 0.11;
+        } else if side && fh > 4 && fy % 5 == 0 {
+            v += 0.05;
+        } else if side && edge_x {
+            v -= 0.07;
         }
     } else {
         v += if (fx + fy).is_multiple_of(2) { 0.03 } else { -0.03 };
@@ -6222,19 +6370,20 @@ want {want:?}");
         let it = |n: &str| engine::items::ITEMS.named(n).unwrap();
         // (every species, every set: the trims are sized from each look's own parts, 2026-12-17)
         let looks = ["ape chimp brown", "ape gorilla black", "ape orangutan ginger", "ape mandrill blue"];
-        let sets = ["copper", "iron", "steel", "fibre", "leather"];
+        let sets = ["copper", "iron", "steel", "fibre", "leather", "space suit", "storm suit", "hard suit", "mirror suit", "belt suit"];
         for (look, set) in looks.iter().flat_map(|l| sets.iter().map(move |s| (*l, *s))) {
             let parts = match set {
                 "fibre" => ["cap", "shirt", "pants", "boots"],
                 "leather" => ["cap", "chestpiece", "pants", "boots"],
                 _ => ["helmet", "chestplate", "leggings", "boots"],
             };
-            let wear = parts.map(|n| it(&format!("{set} {n}")));
+            let suit = suit_look(set).is_some();
+            let wear = parts.map(|n| it(&if suit { set.to_string() } else { format!("{set} {n}") }));
             let base = shipped(look);
-            for back in ["steam jetpack", "hide pack"] {
-                let l = dress(&base, [wear[0], wear[1], wear[2], wear[3], it(back)]).unwrap();
+            for back in ["steam jetpack", "hide pack", ""] {
+                let l = dress(&base, [wear[0], wear[1], wear[2], wear[3], if back.is_empty() { 0 } else { it(back) }]).unwrap();
                 let poses = l.model.pose(None, 0.0);
-                let painted = l.model.parts.iter().zip(&base.model.parts).flat_map(|(p, o)| p.boxes.iter().enumerate().map(move |(k, b)| ((p.name.clone(), k >= o.boxes.len()), b)));
+                let painted = l.model.parts.iter().zip(&base.model.parts).flat_map(|(p, o)| p.boxes.iter().enumerate().map(move |(k, b)| ((p.name.clone(), k >= if suit && p.name == "head" { 1 } else { o.boxes.len() }), b)));
                 let boxes: Vec<((String, bool), Vec3, Vec3)> = (painted.zip(&l.boxes))
                     .filter(|((_, b), _)| b.turn == [0.0; 3])
                     .map(|((name, b), (part, f))| {
@@ -6314,6 +6463,42 @@ want {want:?}");
             for at in crate::frame::nozzles(DVec3::ZERO, DVec3::Z, DVec3::Y) {
                 let off = bells.iter().map(|b| b.distance(at.as_vec3())).fold(f32::MAX, f32::min);
                 assert!(off < 0.12, "{look}: a stream from {at}, its bells at {bells:?}");
+            }
+        }
+    }
+
+    /// Every pressure suit has its own look on an ape, over all of it: a closed helmet that hides the ears, gloves, legs and boots; clothes
+    /// under it are not seen, armour over it is.
+    #[test]
+    fn a_suit_covers_its_ape_whole() {
+        let id = |n: &str| engine::items::ITEMS.named(n).unwrap();
+        let items = engine::items::ITEMS.now();
+        let suits: Vec<&str> = items.defs.iter().filter(|d| d.suit.is_some_and(|s| s.drive.is_none())).map(|d| d.name.as_str()).collect();
+        assert!(suits.len() >= 5, "{suits:?}");
+        for look in ["ape chimp brown", "ape gorilla black", "ape orangutan ginger", "ape mandrill blue"] {
+            let base = shipped(look);
+            for suit in &suits {
+                assert!(suit_look(suit).is_some(), "{suit} is worn as a straw shirt: give it a row in SUITS");
+                let on = dress(&base, [0, id(suit), 0, 0, 0]).unwrap();
+                let part = |l: &Loaded, n: &str| l.model.parts.iter().find(|p| p.name == n).unwrap().boxes.clone();
+                for n in ["body", "arm_l", "arm_r", "fore_l", "fore_r", "leg_l", "leg_r", "shin_l", "shin_r"] {
+                    assert!(part(&on, n).len() > part(&base, n).len(), "{suit} leaves {look}'s {n} bare");
+                }
+                let head = part(&on, "head");
+                let skull = &head[0];
+                // (its shell, its crown and the ring at its neck)
+                let lo = |i: usize| head[1..4].iter().map(|b| b.at[i]).fold(f32::MAX, f32::min);
+                let hi = |i: usize| head[1..4].iter().map(|b| b.at[i] + b.size[i] as f32).fold(f32::MIN, f32::max);
+                assert!((0..3).all(|i| lo(i) < skull.at[i] && hi(i) > skull.at[i] + skull.size[i] as f32), "{look} in {suit}");
+                // the tanks give way to what hangs on the back; a chestplate over it leaves the rest of the suit on
+                let packed = dress(&base, [0, id(suit), 0, 0, id("steam jetpack")]).unwrap();
+                assert!(part(&on, "body").iter().filter(|b| b.size == [6, 12, 6]).count() == 2 && !part(&packed, "body").iter().any(|b| b.size == [6, 12, 6]), "{suit}'s tanks");
+                let plated = dress(&base, [id(suit), id("steel chestplate"), id(suit), id(suit), 0]).unwrap();
+                assert_eq!(part(&plated, "head").len(), head.len(), "{suit} under a chestplate");
+                assert!(part(&plated, "fore_l").len() > part(&dress(&base, [0, id("steel chestplate"), 0, 0, 0]).unwrap(), "fore_l").len(), "{suit}'s gloves");
+                assert!(head.iter().skip(1).all(|b| b.turn == [0.0; 3]), "an ear stands out through {suit}");
+                assert_eq!(part(&dress(&base, [id("fibre cap"), id(suit), 0, 0, 0]).unwrap(), "head").len(), head.len(), "a cap under a helmet");
+                assert_ne!(part(&dress(&base, [id("steel helmet"), id(suit), 0, 0, 0]).unwrap(), "head").len(), head.len(), "a steel helmet is worn as it is");
             }
         }
     }
