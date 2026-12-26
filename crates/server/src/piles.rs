@@ -497,9 +497,7 @@ impl Server {
 
     /// Whether any player of this world, here or away, had a circuit once, by their journal.
     fn circuit_known(&self) -> bool {
-        use engine::journal::{State, JOURNAL};
-        let k = JOURNAL.index("circuit");
-        self.clients.iter().any(|c| k.is_some_and(|k| c.journal.get(k) == Some(&State::Known))) || self.absent.values().any(|p| p.journal.iter().any(|(n, s)| n == "circuit" && *s == State::Known))
+        self.page_done("circuit")
     }
 
     /// Client i takes its grid's output up to `n` times (`ToServer::Craft`, ADR 0140): alive, the cells holding recipe
@@ -818,7 +816,7 @@ impl Server {
                 c.marks.home = Some(at);
                 claimed
             } else {
-                "You cannot sleep here: put a torch beside the leaves and leave room to stand"
+                "To make this home: a torch beside it and room to stand"
             };
             c.tell(Notice::told(Tone::Info, "home", answer));
         }

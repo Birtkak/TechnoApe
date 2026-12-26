@@ -203,7 +203,8 @@ pub(crate) fn looked(w: &World, look: edit::Look, live: Option<f64>) -> Looked {
             // (with the multimeter in hand, [draft]: a machine's watts now of its rating, the server's reading)
             let told = w.told_cable.filter(|c| c.0 == b);
             let metered = told.filter(|_| w.meter);
-            let wire = match engine::power::MACHINES.of(m).map(|p| p.kind) {
+            // (a space elevator takes what its stage does, its row's watts at the last: its desk and the meter say how much)
+            let wire = match engine::power::MACHINES.of(m).map(|p| p.kind).filter(|_| metered.is_some() || !engine::tether::is_elevator(m)) {
                 Some(engine::power::Kind::Dynamo { watts }) => metered.map_or(format!("Wire +{watts:.0} W, "), |t| format!("Wire +{:.0}/{:.0} W, ", t.1, t.2)),
                 Some(engine::power::Kind::Use { watts, .. }) => metered.map_or(format!("Wire -{watts:.0} W, "), |t| format!("Wire -{:.0}/{:.0} W, ", t.1, t.2)),
                 Some(engine::power::Kind::Store { .. } | engine::power::Kind::Panel { .. }) => metered.map_or(String::new(), |t| format!("Wire {:.0}/{:.0} W, ", t.1, t.2)),
@@ -356,22 +357,35 @@ fn still_wants(w: &World, b: Block) -> String {
         }
     }
     let wrong = plan.iter().filter(|c| c.2 == Holds::Wrong).count();
+    // (an elevator's anchor holds together without them, but has no list of what it takes and no way up)
+    let anchor = engine::multiblocks::heart(w.block(b)).is_some_and(|h| h.0.name == "space elevator");
+    if let Some(k) = Some(()).filter(|_| anchor).and_then(|_| wants.iter().position(|x| x.0 == BLOCKS.id("anchor footing"))) {
+        for part in ["elevator desk", "elevator cabin"].map(|n| BLOCKS.id(n)) {
+            if wants[k].1 > 0 && !plan.iter().any(|c| w.block(c.0) == part) {
+                wants[k].1 -= 1;
+                wants.push((part, 1));
+            }
+        }
+        wants.retain(|x| x.1 > 0);
+    }
     let list = wants.iter().map(|&(m, n)| format!("{n} {}", placed_as(m))).collect::<Vec<_>>().join(" and ");
     let way = if wrong > 0 { format!("Blocked {wrong}, ") } else { String::new() };
     // (an elevator's anchor where no tether can hang: said by its interface alone, before 146 footings stand round it for nothing)
-    let anchor = engine::multiblocks::heart(w.block(b)).is_some_and(|h| h.0.name == "space elevator");
     if let Some(why) = Some(b).filter(|_| anchor && !wants.is_empty()).and_then(|b| engine::tether::stands(w, b).err()) {
         return format!("Can't stand here: {why}, ");
     }
     if wants.is_empty() { String::new() } else { format!("Needs {list}, {way}") }
 }
 
-/// The water the steel boiler at `b` holds (ADR 0430): percent of its inlets' room, as the server told their fill (`ToClient::Pipes`);
+/// The water the steel boiler at `b` holds (ADR 0430): percent of its inlets' room (another liquid counts as none), as the server told their fill (`ToClient::Pipes`);
 /// none with no intake.
 pub fn boiler_water(w: &World, b: Block) -> Option<u32> {
     let inlets = engine::boiler::inlets(w, b);
-    (!inlets.is_empty()).then(|| inlets.iter().map(|c| w.told_pipes.get(c).map_or(0, |p| p.0 as u32)).sum::<u32>() / inlets.len() as u32)
+    (!inlets.is_empty()).then(|| inlets.iter().map(|c| w.told_pipes.get(c).filter(|p| p.5 == engine::fluids::WATER).map_or(0, |p| p.0 as u32)).sum::<u32>() / inlets.len() as u32)
 }
+
+/// The fill of its inlets, percent, from which a steel boiler does not want for water: a second's boiling is 2 or 3 of it.
+const BOILER_WET: u32 = 5;
 
 /// What holds the steel boiler at `b` back (ADR 0430, `boiler::holds`): fire (out or under 100 C), water, or demand,
 /// the least of them; "At full power" when none does; `short` for the panel, which says nothing of that, nor of a fire that is out (the server tells what it needs).
@@ -384,8 +398,9 @@ pub fn boiler_holds(w: &World, b: Block, short: bool) -> String {
         (None, false) => "at full power".to_string(),
         (Some((0, _)), true) => if lit { "Heating up" } else { "" }.into(),
         (Some((0, _)), false) => (if lit { "the fire is still heating up" } else { "the fire is out" }).into(),
-        // (`water` is its share of steam left for the shaft: with its intakes full, turbines and pipes took the rest)
-        (Some((1, _)), true) => if boiler_water(w, b).is_none_or(|n| n < 50) { "Needs more water" } else { "" }.into(),
+        // (`water` is its share of steam left for the shaft: with water in its intakes, turbines and pipes took the rest)
+        (Some((1, _)), true) => if boiler_water(w, b).is_none_or(|n| n < BOILER_WET) { "Needs more water" } else { "" }.into(),
+        (Some((1, _)), false) if boiler_water(w, b).is_some_and(|n| n >= BOILER_WET) => format!("shaft gets {water} % of the steam"),
         (Some((1, _)), false) => format!("too little water: {water} % power"),
         (Some(_), true) => format!("{used}% of its power used"),
         (Some(_), false) => format!("only {used} % of its power is used"),
@@ -1780,7 +1795,7 @@ impl App {
                 let under = self.menu_boxes.iter().position(|b| x >= b[0] && x < b[0] + b[2] && y >= b[1] && y < b[1] + b[3]).map(|v| v + self.scroll);
                 match (self.menu, self.sel.or(under)) {
                     (Some(Menu::Worlds), Some(k)) => self.ask_remove(k),
-                    (Some(Menu::Waypoints), Some(k)) if k > 0 => self.remove_waypoint(k - 1),
+                    (Some(Menu::Waypoints), Some(k)) if crate::menu::way_at(k, self.waypoints.len()).is_some() => self.remove_waypoint(k - crate::menu::WAY_TOP),
                     (Some(Menu::Notes), Some(k)) if k > 0 && self.edit.is_none() => self.notes_remove(k - 1),
                     _ => {}
                 }
@@ -1888,9 +1903,8 @@ impl App {
             "match" if self.flies() && self.menu.is_none() && !self.texting() => self.link.send(ToServer::Match),
             "ping" => self.ping_due = self.menu.is_none() && !self.texting(),
             "waypoints" => {
-                let on = !self.settings.on(S::Marks);
-                self.settings.set(S::Marks, on as u8 as f64);
-                self.save_settings();
+                self.show_marks();
+                let on = self.settings.on(S::Marks);
                 self.notice(engine::notice::Notice::new(engine::notice::Tone::Info, "waypoints", if on { "Waypoints shown" } else { "Waypoints hidden" }, crate::guide::keyed(if on { "" } else { "{waypoint_overlay}: show them again" }, &self.settings)));
             }
             // F10: the playtest menu, opened or closed (bugs/2026-11-11_13-12-42)
@@ -2115,8 +2129,7 @@ impl App {
                 Some(Menu::Inventory) | Some(Menu::Book) | Some(Menu::Prints) | Some(Menu::Guide) | Some(Menu::Sleep) | Some(Menu::Drill) | Some(Menu::Signal) | Some(Menu::Overlays) | Some(Menu::Screen) | Some(Menu::Sign) => None,
                 Some(Menu::Console) => (self.home() == Menu::Title).then_some(Menu::Title),
                 Some(Menu::Pause) | Some(Menu::Confirm) => None,
-                Some(Menu::Credits) => Some(Menu::News),
-                Some(Menu::Page(_) | Menu::News | Menu::Ape | Menu::Notes | Menu::Rules) => Some(self.home()),
+                Some(Menu::Page(_) | Menu::Credits | Menu::Ape | Menu::Notes | Menu::Rules) => Some(self.home()),
                 Some(Menu::Title | Menu::Worlds) => Some(Menu::Title),
                 Some(Menu::World(_) | Menu::Remove(..) | Menu::NewWorld) => Some(Menu::Worlds),
                 Some(Menu::Waypoints) => Some(self.waypoints_back),
@@ -4341,6 +4354,7 @@ impl App {
             // the journal's goal, always in sight (ADR 0410)
             self.goal_draw(&mut paint, season);
             self.pickups_draw(&mut paint, season);
+            self.captions_draw(&mut paint);
             // each waypoint where it is now in the camera's frame (it may be on another body, or this one in
             // space), and its up there; those its view lets show from here, unless the marks are switched off
             // (the death's stays: its card and hint send the player after it)
@@ -4658,11 +4672,14 @@ impl App {
             let overlaid = self.overlay_hint();
             let screened = match self.screen.as_ref().map(|s| &s.1) {
                 Some(Err(why)) => why.clone(),
+                Some(Ok(_)) if self.screen.as_ref().and_then(|s| BLOCKS.get(self.world.block(s.0))).is_some_and(|d| d.name == "elevator control desk") => "Feed any wall, by belt or by hand.".to_string(),
                 Some(Ok(r)) if r.own => "Read once a second.".to_string(),
                 _ => "This network's power, once a second.".to_string(),
             };
             // (an instrument's own panel is named by its block, [draft])
             let screen_title = match self.screen.as_ref().and_then(|s| engine::blocks::BLOCKS.get(self.world.block(s.0))).map(|d| d.name.as_str()) {
+                // (short: its panel stands beside the title)
+                Some("elevator control desk") => "Space elevator".to_string(),
                 Some(n) if !n.starts_with("screen") => {
                     let mut c = n.chars();
                     c.next().map_or(String::new(), |f| f.to_uppercase().chain(c).collect())
@@ -4689,7 +4706,6 @@ impl App {
                 Menu::Page(_) => unreachable!(),
                 Menu::Confirm => ("Display", "Can you see this? It goes back by itself if you do nothing."),
                 Menu::Lost => ("Connection lost", lost.as_str()),
-                Menu::News => ("What's new", crate::news::HINT),
                 Menu::Credits => ("Credits", "The wheel or the arrow keys scroll. Esc goes back."),
                 Menu::Signal => ("Automatic switch", switched.as_str()),
                 Menu::Overlays => ("Overlays", overlaid.as_str()),
@@ -5292,7 +5308,13 @@ mod looked_tests {
         (w.told_pipes.insert(inlets[0], (80, 0, 0, 20, [0; 3], 0)), w.told_pipes.insert(inlets[1], (40, 0, 0, 20, [0; 3], 0)));
         assert_eq!(boiler_water(&w, b), Some(60));
         w.told_boilers.insert(b, (40, 70));
-        assert_eq!(says(&w).1, "", "water enough: a turbine takes the steam");
+        assert_eq!(says(&w), ("Shaft gets 40 % of the steam".to_string(), String::new()));
+        // (a tenth full is plenty for a second's boiling; full of oil is none)
+        (w.told_pipes.insert(inlets[0], (10, 0, 0, 20, [0; 3], 0)), w.told_pipes.insert(inlets[1], (10, 0, 0, 20, [0; 3], 0)));
+        assert_eq!(says(&w).1, "");
+        (w.told_pipes.insert(inlets[0], (80, 0, 0, 20, [0; 3], 1)), w.told_pipes.insert(inlets[1], (80, 0, 0, 20, [0; 3], 1)));
+        assert_eq!(says(&w), ("Too little water: 40 % power".to_string(), "Needs more water".to_string()));
+        (w.told_pipes.insert(inlets[0], (80, 0, 0, 20, [0; 3], 0)), w.told_pipes.insert(inlets[1], (40, 0, 0, 20, [0; 3], 0)));
         w.told_boilers.remove(&b);
         let note = looked(&w, edit::Look::Block(inlets[0]), Some(21.5)).note;
         assert!(note.ends_with("Water 60%"), "{note}");
@@ -5333,7 +5355,7 @@ mod looked_tests {
         };
         let far = says(40.0);
         assert!(far.starts_with("Can't stand here: a tether hangs over the equator: build at least ") && far.ends_with(" m further south, "), "{far}");
-        assert_eq!(says(2.0), "Needs 146 anchor footing, ");
+        assert_eq!(says(2.0), "Needs 144 anchor footing and 1 elevator desk and 1 elevator cabin, ");
     }
 
     /// A turned twin is the item it was placed from (2026-12-06): a laid log's row is "oak log side 1".

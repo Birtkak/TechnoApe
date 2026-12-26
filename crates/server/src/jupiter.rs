@@ -1,6 +1,7 @@
 //! What works by a giant's field and in its moons' ice (ADR 0648, data/power.toml): the flux mast, which makes power of the field that sweeps over it
 //! (`engine::radiation::flux`). The ice borer is a digger (`diggers`), the isotope column a machine by its recipes alone.
 use super::*;
+use engine::factory::Why;
 
 /// How long a mast's look at the sky and the giant holds, s.
 const LOOK_S: u64 = 10;
@@ -25,6 +26,15 @@ impl Server {
         self.elec.masts.insert(k, (share, self.tick + LOOK_S * TICK_HZ as u64 + spread));
         share
     }
+
+    /// Why the flux mast at `b` makes nothing, as it was last looked at (one on no network never was).
+    pub(super) fn mast_lacks(&self, b: Block) -> Option<Why> {
+        if self.elec.masts.get(&key(b)).map_or_else(|| self.mast_now(b), |m| m.0) > 0.0 {
+            return None;
+        }
+        Some(if engine::radiation::flux(&self.world, self.world.block_centre(b)) > 0.0 { Why::Roofed } else { Why::NoField })
+    }
+
     /// The share of its watts the flux mast at `b` makes: the giant's field there; none under a roof (its wire stands in the open).
     fn mast_now(&self, b: Block) -> f64 {
         let up = engine::power::up_of(&self.world, b);

@@ -13,7 +13,7 @@ pub enum Panel {
     Station(Station),
     Well(Well),
     Liquefier(Liquefier),
-    /// Mission control's ([draft], the satellites): its sheets under each other.
+    /// Mission control's ([draft], the satellites) and the space elevator's desk's: its sheets under each other.
     Space(Vec<Sheet>),
 }
 
@@ -23,7 +23,7 @@ pub struct Sheet {
     pub title: u8,
     pub rows: Vec<(String, u8)>,
 }
-pub const SHEETS: [&str; 6] = ["Launch gantry", "In orbit", "Trips", "Space weather", "What a rocket can carry", "Orbit for the next satellite"];
+pub const SHEETS: [&str; 8] = ["Launch gantry", "In orbit", "Trips", "Space weather", "What a rocket can carry", "Orbit for the next satellite", "The elevator", "For the next stage"];
 
 impl Panel {
     /// Whether a panel off the wire is one a server makes: every number finite.

@@ -229,6 +229,9 @@ impl App {
                     // (the pins count by what the server says: a stack out of a furnace is in `inv` before its answer)
                     if slots.len() == engine::items::SLOTS {
                         self.pins_told(&slots);
+                        if !creative {
+                            self.book.holds(slots.iter().flatten().map(|s| s.item));
+                        }
                     }
                     // the slots once every move sent is answered: until then the prediction stands
                     if self.items_pending.is_empty() && slots.len() == engine::items::SLOTS {
@@ -305,7 +308,7 @@ impl App {
                             self.fx.play(fx::id("sparks"), &a);
                             if v != Vec3::ZERO {
                                 self.throws.push(crate::pods::Throw::out(*at, v.as_dvec3()));
-                                self.audio.play("cable.melt", p, 1.0, 0.7, false);
+                                self.audio.play_untold("cable.melt", p, 1.0, 0.7, false);
                                 self.audio.play("driver.shot", p, 0.6, 1.8, false);
                             } else {
                                 self.throws.push(crate::pods::Throw::into(*at));
@@ -353,7 +356,7 @@ impl App {
                             // (told within ERUPT_SEEN since bugs/2026-11-29_15-27-54; heard, as an eruption, within ERUPT_HEARD)
                             if far <= engine::events::ERUPT_HEARD {
                                 self.audio.play("eruption", None, (1.6 - far / 1500.0).clamp(0.2, 1.5) as f32, 0.7, false);
-                                self.audio.play("thunder", None, (1.4 - far / 1500.0).clamp(0.2, 1.3) as f32, 0.8, false);
+                                self.audio.play_untold("thunder", None, (1.4 - far / 1500.0).clamp(0.2, 1.3) as f32, 0.8, false);
                             }
                         }
                         // a ship that struck the ground and broke (ADR 0640): its dust and splinters by its speed, its propellant's fireball by what
@@ -370,7 +373,7 @@ impl App {
                             }
                             let loud = crate::liftoff::crash_loud(*speed, far);
                             self.audio.play("ship.crash", Some(self.world.block_centre(*at)), 0.5 + 0.5 * (*speed / 60.0).min(1.0), 1.0, false);
-                            self.audio.play("thunder", None, loud, 0.6, false);
+                            self.audio.play_untold("thunder", None, loud, 0.6, false);
                             self.liftoff.crashed(loud, Instant::now());
                         }
                         if let engine::events::Event::Erupt { at } = e {
@@ -431,6 +434,7 @@ impl App {
                 Recv::Msg(ToClient::Air(h)) => self.air = h,
                 Recv::Msg(ToClient::Sky { t, all, changed }) => self.sky.take(t, all, changed),
                 Recv::Msg(ToClient::FarSky { body, t, air }) => self.far_sky.take(body, t, air),
+                Recv::Msg(ToClient::Lids(v)) => self.lids = v,
                 Recv::Msg(ToClient::QuietVents(v)) => self.world.quiet = v.into_iter().collect(),
                 // a prospecting strike's answer (ADR 0138): a card with the way there (`notices`), and the knock rings higher the nearer the nearest
                 Recv::Msg(ToClient::Prospect { ore, reach, finds }) => {

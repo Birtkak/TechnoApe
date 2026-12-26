@@ -5,7 +5,7 @@ use crate::blocks::BLOCKS;
 use crate::blueprint::{self, Blueprint, Cell, Sets, SIDE};
 use crate::cooling;
 use crate::items::ITEMS;
-use crate::megafactory::{funnels, machine, EAST, NORTH, SOUTH};
+use crate::megafactory::{funnels, machine, EAST, NORTH, SOUTH, WEST};
 use crate::needs::Need;
 use crate::power::{Kind, MACHINES};
 use crate::recipes::{FurnaceDef, Work, RECIPES};
@@ -45,13 +45,87 @@ pub fn holds(n: &Need, wants: u32) -> u32 {
     wants.min(most as u32)
 }
 
+/// Step `k` of `plan` and those before it that are missing too, the first to work first, each with its machines: what one line gives, the next takes. `missing`:
+/// how many more machines a step wants. Of two things missing the one more machines make, the first of two alike; the other is brought. What gives a second thing beside its own
+/// ends the chain: that would stop the next line's belt.
+pub fn chain(plan: &[Need], k: usize, missing: impl Fn(&Need) -> u32) -> Vec<(Need, u32)> {
+    let mut steps = Vec::new();
+    let Some(mut at) = plan.get(k).copied() else { return steps };
+    let mut n = holds(&at, missing(&at));
+    let mut deep = 0;
+    while n > 0 {
+        steps.push((at, n));
+        let Some((w, f)) = crate::needs::work(&at).filter(|w| w.0.inputs().count() <= LANES) else { break };
+        deep += depth(f);
+        // (as many as keep this line at work, not the whole plan's)
+        let before = w.inputs().filter_map(|(item, each)| {
+            let of = plan.iter().find(|r| r.item == item)?;
+            let (v, by) = crate::needs::work(of).filter(|v| v.0.inputs().count() <= LANES && v.0.also.is_empty() && v.0.leaves.is_none() && v.0.out.0 == item)?;
+            let wants = up(n as f32 * w.a_minute(f.speed) * each as f32 / (v.a_minute(by.speed) * v.out.1 as f32));
+            // (some of them stand, and what they make has no way into this line: a chest for it then)
+            let missing = missing(of);
+            let n = if of.have > 0 && missing < wants { 0 } else { holds(of, wants.min(missing)) };
+            (n > 0 && deep + depth(by) < SIDE).then_some((*of, n))
+        });
+        let Some(next) = before.min_by_key(|b| std::cmp::Reverse(b.1)) else { break };
+        (at, n) = next;
+    }
+    steps.reverse();
+    // (a line has no more machines than the one before it feeds, by one lane, nor that one more than it needs)
+    for k in 1..steps.len() {
+        let (gives, takes) = handed(&steps[k - 1].0, &steps[k].0);
+        steps[k].1 = steps[k].1.min(up((gives * steps[k - 1].1 as f32).min(LANE) / takes));
+    }
+    for k in (1..steps.len()).rev() {
+        let (gives, takes) = handed(&steps[k - 1].0, &steps[k].0);
+        steps[k - 1].1 = steps[k - 1].1.min(up(takes * steps[k].1 as f32 / gives));
+    }
+    steps
+}
+
+/// So many whole machines, at least one (a hair over a whole number is that number).
+fn up(n: f32) -> u32 {
+    ((n - 1e-3).ceil() as u32).max(1)
+}
+
+/// How much one machine of step `of` gives a minute, and how much of that one of step `to` takes.
+fn handed(of: &Need, to: &Need) -> (f32, f32) {
+    let (Some((v, by)), Some((w, f))) = (crate::needs::work(of), crate::needs::work(to)) else { return (1.0, 1.0) };
+    let each = w.inputs().find(|i| i.0 == of.item).map_or(1, |i| i.1);
+    (v.a_minute(by.speed) * v.out.1 as f32, w.a_minute(f.speed) * each as f32)
+}
+
+/// How far a line of machines `f` reaches from the one before it, cells, at most.
+fn depth(f: &FurnaceDef) -> i32 {
+    machine(placed(f)).2.y.max(2) + 4
+}
+
+/// What the chests of `steps` (`chain`) are to be filled with, from the first line on.
+pub fn brought(steps: &[(Need, u32)]) -> Vec<u16> {
+    let ins = |k: usize| crate::needs::work(&steps[k].0).into_iter().flat_map(|w| w.0.inputs()).map(|i| i.0);
+    (0..steps.len()).flat_map(|k| ins(k).filter(move |i| k == 0 || steps[k - 1].0.item != *i)).collect()
+}
+
 /// `n` machines of step `of` of a plan in a line, and all that feeds and empties them; None where it can't be (`holds`).
 pub fn lay(of: &Need, n: u32) -> Option<Blueprint> {
-    let n = holds(of, n);
-    let (w, f) = crate::needs::work(of).filter(|_| n > 0)?;
-    let ins = w.inputs().count();
-    let mut line = Line { cells: Vec::new(), machine: placed(f), make: f.assembles.then(|| named(w)).flatten() };
-    if ins > LANES { line.each(n as i32) } else { line.row(n as i32, ins) }
+    lay_all(&[(*of, holds(of, n))])
+}
+
+/// The lines of `steps` (`chain`) one behind the other, the belt that empties one feeding the next.
+pub fn lay_all(steps: &[(Need, u32)]) -> Option<Blueprint> {
+    let (of, n) = *steps.last()?;
+    let mut line = Line { cells: Vec::new(), machine: 0, make: None };
+    let mut y = 0;
+    for (k, (of, n)) in steps.iter().enumerate() {
+        let (w, f) = crate::needs::work(of).filter(|_| *n > 0)?;
+        let ins = w.inputs().count();
+        (line.machine, line.make) = (placed(f), f.assembles.then(|| named(w)).flatten());
+        if ins > LANES {
+            line.each(*n as i32);
+        } else {
+            y = line.row(*n as i32, ins, y, k > 0, k + 1 < steps.len());
+        }
+    }
     let blocks: Vec<(IVec3, u16)> = line.cells.iter().map(|c| (IVec3::from(c.at.map(|v| v as i32)), c.block)).collect();
     line.cells.extend(funnels(&blocks).into_iter().map(|(at, block)| Cell { at: at.as_i16vec3().to_array(), block, sets: None }));
     let name = ITEMS.name(of.item);
@@ -101,30 +175,40 @@ impl Line {
     }
 
     /// `n` machines along one belt, a sorter before each, and behind them a belt that takes what they make to a chest. Of two things each has a chest and
-    /// a lane of its own.
-    fn row(&mut self, n: i32, ins: usize) {
+    /// a lane of its own. From `y0` on; `fed`: the line before brings one of its things there instead of a chest; `on`: the belt behind goes back to the
+    /// start, for the next line, which begins at the `y` this gives.
+    fn row(&mut self, n: i32, ins: usize, y0: i32, fed: bool, on: bool) -> i32 {
         let (_, _, size) = machine(self.machine);
         let (step, chest) = (step(size), BLOCKS.id("chest"));
-        let y = if ins == 2 { 2 } else { 0 };
+        let y = y0 + if ins == 2 || fed { 2 } else { 0 };
         if ins == 2 {
-            for (at, belt, way) in [(0, 1, NORTH), (4, 3, SOUTH)] {
-                self.put(1, at, chest);
-                self.belt(1, belt, way);
-            }
-        } else {
-            self.put(0, y, chest);
+            self.put(1, y + 2, chest);
+            self.belt(1, y + 1, SOUTH);
+        }
+        if fed || ins == 2 {
+            self.belt(1, y - 1, NORTH);
+        }
+        if !fed {
+            self.put((ins == 2) as i32, y0, chest);
         }
         (1..3).for_each(|x| self.belt(x, y, EAST));
-        let out = y + size.y + 2;
+        // (clear of the second chest: that one would empty into the next line too)
+        let out = y + if on && ins == 2 { size.y.max(2) } else { size.y } + 2;
         for k in 0..n {
             let x = 3 + k * step;
             self.stand(x, y + 1);
             self.put(x, y, BLOCKS.id("sorter"));
             (1..step).for_each(|dx| self.belt(x + dx, y, EAST));
-            self.belt(x, out - 1, NORTH);
-            (0..step).for_each(|dx| self.belt(x + dx, out, EAST));
+            (y + size.y + 1..out).for_each(|y| self.belt(x, y, NORTH));
+            (0..step).for_each(|dx| self.belt(x + dx, out, if on { WEST } else { EAST }));
         }
-        self.put(3 + n * step, out, chest);
+        if on {
+            self.belt(2, out, WEST);
+            self.belt(1, out, NORTH);
+        } else {
+            self.put(3 + n * step, out, chest);
+        }
+        out
     }
 
     /// `n` machines side by side, each with a chest of all it takes before it and one for what it makes behind.
@@ -171,6 +255,52 @@ mod tests {
             }
         }
         assert!(can > 150, "{can} lines of {} steps", seen.len());
+    }
+
+    /// Every plan's missing steps in one: sound, one line feeding the next, ending in what was asked for; what there is already is not laid out again.
+    #[test]
+    fn a_chain_joins_the_steps_before() {
+        let mut most = 0;
+        for n in ["steel plate", "steel ingot", "copper wire", "carrier rocket", "compute box", "titanium ingot", "chip", "electric motor", "aluminium ingot", "circuit board", "duralumin billet", "boiler casing", "aluminium case", "pressure tank"] {
+            let plan = plan(n);
+            for k in 0..plan.len() {
+                for rate in [1.0, 60.0, 480.0] {
+                    let steps = chain(&plan, k, |r| r.count(rate));
+                    let Some(b) = lay_all(&steps) else { assert!(steps.is_empty()); continue };
+                    let who: Vec<_> = steps.iter().map(|s| (ITEMS.name(s.0.item), s.1)).collect();
+                    assert!(b.sound(), "{who:?}: {:?}", b.size());
+                    assert_eq!(steps.last().unwrap().0.item, plan[k].item);
+                    assert!(steps.windows(2).all(|s| crate::needs::work(&s[1].0).unwrap().0.inputs().any(|i| i.0 == s[0].0.item)), "{who:?}");
+                    let chests = b.cells.iter().filter(|c| c.block == BLOCKS.id("chest")).count();
+                    assert!(steps.len() == 1 || chests == brought(&steps).len() + 1, "{who:?}: {chests}");
+                    // (each chest at one belt: none empties into the line behind it too)
+                    if steps.len() > 1 {
+                        let f = b.cells.iter().filter(|c| BLOCKS.get(c.block).unwrap().name.starts_with("funnel")).count();
+                        assert_eq!(f, chests, "{who:?}");
+                    }
+                    for s in steps.windows(2) {
+                        let (gives, takes) = handed(&s[0].0, &s[1].0);
+                        assert!((gives * s[0].1 as f32).min(LANE) > takes * (s[1].1 - 1) as f32, "{who:?}: machines that never work");
+                    }
+                    if steps.len() > most {
+                        most = steps.len();
+                        println!("{who:?} {:?} {:?}", b.size(), brought(&steps).iter().map(|i| ITEMS.name(*i)).collect::<Vec<_>>());
+                    }
+                }
+            }
+        }
+        assert!(most >= 3, "{most}");
+        let plan = plan("steel ingot");
+        let iron = ITEMS.named("iron ingot").unwrap();
+        let there = chain(&plan, 0, |r| if r.item == iron { 0 } else { r.count(60.0) });
+        assert!(there.iter().all(|s| s.0.item != iron) && brought(&there).contains(&iron));
+        // (some of the saws stand: the planks of all come in a chest, not from the one that is missing alone)
+        let mut plan = self::plan("chest");
+        let planks = ITEMS.named("planks").unwrap();
+        let saws = plan.iter().find(|r| r.item == planks).unwrap().count(60.0);
+        plan.iter_mut().filter(|r| r.item == planks).for_each(|r| r.have = saws - 1);
+        let some = chain(&plan, 0, |r| r.count(60.0).saturating_sub(r.have));
+        assert!(saws > 1 && brought(&some) == [planks], "{saws}");
     }
 
     /// What needs more than a cable is not offered: the sun, a pump, a clean room, water to cool it, air of one kind, a hand.

@@ -3912,14 +3912,14 @@ fn a_hint_in_the_world_stands_under_the_compass_and_the_look_at_panel() {
         looking_at(&mut p, "crusher", [0.5; 3], [0.4; 3], 0, [None; 2], None, "Needs something to work on, Shaft -150 W, Wire -180 W, Hold G: help, Hold J: journal", y);
         let foot = p.out.iter().map(|r| r.xy[1].min(r.xy[3])).fold(f32::MAX, f32::min);
         let mut t = Paint::new(w, 720.0);
-        tip(&mut t, "Got flint? Break a tree for logs. 2 flint above 2 logs make a workbench.", 1.0, TipAt::World);
+        tip(&mut t, "2 flint and 2 logs make a workbench.", 1.0, TipAt::World);
         let head = t.out.iter().map(|r| r.xy[1].max(r.xy[3])).fold(f32::MIN, f32::max);
         assert!(head < foot, "{w}: the hint's top at {head} over the panel's foot at {foot}");
     }
     // nor over the goal's card and the pinned recipes, on any screen wide enough for both
     for w in [1180.0, 1280.0, 1920.0] {
         let mut t = Paint::new(w, 720.0);
-        tip(&mut t, "Got flint? Break a tree for logs. 2 flint above 2 logs make a workbench.", 1.0, TipAt::World);
+        tip(&mut t, "2 flint and 2 logs make a workbench.", 1.0, TipAt::World);
         let right = (t.out.iter().map(|r| r.xy[2]).fold(f32::MIN, f32::max) + 1.0) / 2.0 * w;
         assert!(right <= w - crate::book::CARD.0 - 12.0, "{w}: the hint ends at {right}");
     }

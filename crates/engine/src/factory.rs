@@ -75,6 +75,16 @@ pub enum Why {
     Calm,
     Windless,
     Furled,
+    /// A flux mast with no giant's field round it, and one with a roof over it.
+    NoField,
+    Roofed,
+    /// A rectenna on a world with no power satellite; one whose satellites are all below its horizon.
+    NoBeam,
+    Below,
+    /// A geothermal well: none bored under its head; one that ends in rock too cool; under a drill head, one that is hot enough for a well head.
+    NoBore,
+    CoolRock,
+    Bored,
 }
 
 impl Why {
@@ -135,6 +145,13 @@ impl Why {
             (Why::Calm, _) => "Needs more wind: set it higher and square to the wind".into(),
             (Why::Windless, _) => "Needs wind: this world has none that would turn it".into(),
             (Why::Furled, _) => "Waits: the storm is too strong for its blades".into(),
+            (Why::NoField, _) => "Needs a giant planet's field: set it on Io or Europa".into(),
+            (Why::Roofed, _) => "Needs open sky: clear what lies over it".into(),
+            (Why::NoBeam, _) => "Needs a power satellite over this world: launch one from a gantry".into(),
+            (Why::Below, _) => "Waits: the power satellite is below the horizon".into(),
+            (Why::NoBore, _) => "Needs a well under it: bore one with a drill head first".into(),
+            (Why::CoolRock, _) => "Needs hotter rock: bore deeper or near a volcano".into(),
+            (Why::Bored, _) => "Done: the rock is hot. Set a well head in its place".into(),
             (Why::Jammed, _) => "Jammed by the dust storm: put a roof over it".into(),
             (Why::Eaten, _) => "Stopped by acid: right click it with a steel plate in hand".into(),
             (Why::NoSteam, _) => "Needs steam: see what the boiler on its shaft needs".into(),
@@ -448,7 +465,7 @@ mod tests {
     #[test]
     fn what_says_why_it_stands_still_is_asked() {
         let id = |n: &str| crate::blocks::BLOCKS.id(n);
-        for m in ["water wheel", "water wheel 1", "windmill bearing", "windmill bearing 1", "pump", "electric pump", "geyser turbine", "belt tunnel", "crusher", "solar panel", "campfire"] {
+        for m in ["water wheel", "water wheel 1", "windmill bearing", "windmill bearing 1", "pump", "electric pump", "geyser turbine", "flux mast", "rectenna", "drill head", "well head", "electric lamp lit", "fridge", "lift", "belt tunnel", "crusher", "solar panel", "campfire"] {
             assert!(asks(id(m)), "{m}");
         }
         for m in ["granite", "wooden shaft", "windmill blade"] {

@@ -35,7 +35,9 @@ const KEY: f32 = 30.0;
 /// The width of a plan's key that lays a row's machines out.
 const LAY: f32 = 92.0;
 /// The keys of the graph's spans (`engine::output::SPANS`), and where each begins.
-const SPANS: [(&str, &str); 3] = [("10 min", "10 min ago"), ("1 hour", "1 hour ago"), ("10 hours", "10 hours ago")];
+const SPANS: [&str; 3] = ["10 min", "1 hour", "10 hours"];
+/// Between the graph and what stands under it.
+const UNDER: f32 = 8.0;
 const GOOD: [f32; 4] = [0.45, 0.93, 0.52, 1.0];
 const USED: [f32; 4] = [1.0, 0.72, 0.30, 1.0];
 const BAD: [f32; 4] = [1.0, 0.45, 0.38, 1.0];
@@ -181,12 +183,12 @@ pub(crate) fn layout(frame: [f32; 4], o: Option<&Overview>, page: &Page) -> Layo
         // (what was told of the item before says nothing of this one)
         let told = o.graph.as_ref().is_some_and(|g| g.item == item);
         let who = if item == POWER { 0.0 } else { TITLE + ROW * PARTS as f32 };
-        let (y, foot) = (top + 152.0, 24.0 + TITLE + who + ROW * if item == POWER { OF_POWER } else { OF_ITEM } as f32 + 6.0);
+        let (y, foot) = (top + 152.0, UNDER + TITLE + who + ROW * if item == POWER { OF_POWER } else { OF_ITEM } as f32 + 6.0);
         let each = (w - 24.0) / SPANS.len() as f32;
         let graph = [x + 12.0, y + KEY + 8.0, w - 24.0, (top + h - y - KEY - 8.0 - foot).max(60.0)];
-        let of = graph[1] + graph[3] + 24.0 + TITLE + who;
+        let of = graph[1] + graph[3] + UNDER + TITLE + who;
         let half = (w - 24.0) / 2.0;
-        let part = |used: bool, n: usize| (0..n.min(PARTS)).map(move |k| (used, k, [x + 8.0 + if used { half + 8.0 } else { 0.0 }, graph[1] + graph[3] + 24.0 + TITLE + ROW * k as f32, half, ROW - 4.0]));
+        let part = |used: bool, n: usize| (0..n.min(PARTS)).map(move |k| (used, k, [x + 8.0 + if used { half + 8.0 } else { 0.0 }, graph[1] + graph[3] + UNDER + TITLE + ROW * k as f32, half, ROW - 4.0]));
         let parts = if !told || item == POWER { Vec::new() } else { part(false, o.parts.made.len()).chain(part(true, o.parts.used.len())).collect() };
         let (about, users): (Vec<usize>, usize) = if item == POWER {
             let about: Vec<usize> = o.stuck.iter().enumerate().filter(|(_, s)| dark(s)).map(|(k, _)| k).take(DARK).collect();
@@ -226,10 +228,11 @@ fn need(n: &Need, rate: f32) -> String {
     format!("{} {}", count(n.items * rate), ITEMS.name(n.item))
 }
 
-/// What the chests of row `n`, laid out, are to be filled with: two things a chest each, more of them all in each.
-fn brought(n: &Need) -> String {
-    let ins: Vec<_> = engine::needs::work(n).map_or(Vec::new(), |w| w.0.inputs().map(|i| ITEMS.name(i.0)).collect());
+/// What the chests of `steps`, laid out, are to be filled with: two things a chest each, more of them all in each.
+fn brought(steps: &[(Need, u32)]) -> String {
+    let ins: Vec<_> = lineup::brought(steps).into_iter().map(|i| ITEMS.name(i)).collect();
     match &ins[..] {
+        _ if steps.len() > 1 && ins.len() > 1 => format!("Its chests, first line first: {}", ins.join(", ")),
         [a] => format!("Fill its chest with {a}"),
         [a, b] => format!("One chest takes {a}, the other {b}"),
         [a, b, more @ ..] => format!("Each chest takes {a}, {b} and {} more", more.len()),
@@ -258,7 +261,7 @@ pub(crate) fn why(s: &Stuck) -> String {
         (Why::Slow, _) => "slow: too little power".into(),
         (Why::NoShaft, _) => "no shaft or power".into(),
         // (only one looked at says these)
-        (Why::NoTurn | Why::NoMould | Why::More | Why::Wrong | Why::Part | Why::NoAir | Why::NoEnd | Why::NoSteam | Why::Heavy | Why::NoStream | Why::NoIntake | Why::NoCrucible | Why::Hotter | Why::Misplaced | Why::NoRotor | Why::Calm | Why::Windless | Why::Furled, _) => s.why.needs(item).to_lowercase(),
+        (Why::NoTurn | Why::NoMould | Why::More | Why::Wrong | Why::Part | Why::NoAir | Why::NoEnd | Why::NoSteam | Why::Heavy | Why::NoStream | Why::NoIntake | Why::NoCrucible | Why::Hotter | Why::Misplaced | Why::NoRotor | Why::Calm | Why::Windless | Why::Furled | Why::NoField | Why::Roofed | Why::NoBeam | Why::Below | Why::NoBore | Why::CoolRock | Why::Bored, _) => s.why.needs(item).to_lowercase(),
         (Why::NoWater, _) => "out of water".into(),
         (Why::Cold, _) => "fire too cold for it".into(),
         (Why::NoFuel, _) => "out of fuel".into(),
@@ -485,7 +488,7 @@ pub(crate) fn draw(p: &mut Paint, l: &Layout, name: &str, o: Option<&Overview>, 
         let r = o.rates.iter().find(|r| r.item == i.item).copied().unwrap_or(Rate { item: i.item, made: 0.0, used: 0.0 });
         key(p, Key::Back, i.back, "Back to all", false);
         if let Some(r) = i.plan {
-            key(p, Key::Plan, r, "Plan how many", false);
+            key(p, Key::Plan, r, "Materials", false);
         }
         p.rect(x + 12.0, y + 46.0, 40.0, 40.0, [0.0, 0.0, 0.0, 0.35], 0);
         let power = i.item == POWER;
@@ -515,16 +518,14 @@ pub(crate) fn draw(p: &mut Paint, l: &Layout, name: &str, o: Option<&Overview>, 
             p.text_px(x, y + 122.0, &s, if c == BAD { BAD } else { DIM }, px);
         }
         for (k, r) in i.spans.iter().enumerate() {
-            key(p, Key::Span(k), *r, SPANS[k].0, k == i.span);
+            key(p, Key::Span(k), *r, SPANS[k], k == i.span);
         }
         let [gx, gy, gw, gh] = i.graph;
         match g {
             Some(g) => graph(p, i.graph, g, i.span),
             None => p.rect(gx, gy, gw, gh, [0.0, 0.0, 0.0, 0.35], 0),
         }
-        p.text_px(gx, gy + gh + 4.0, SPANS[i.span].1, DIM, px);
-        right(p, gx + gw, gy + gh + 4.0, "now", DIM);
-        let y = gy + gh + 24.0;
+        let y = gy + gh + UNDER;
         if power {
             title(p, y, "TAKES THE MOST");
             if l.users.is_empty() && o.power.is_some() {
@@ -548,13 +549,12 @@ pub(crate) fn draw(p: &mut Paint, l: &Layout, name: &str, o: Option<&Overview>, 
         let half = w / 2.0;
         // (the kinds with no room among the rows)
         let list = |s: &str, more: u16| if more > 0 && g.is_some() { format!("{s} (+{more} more)") } else { s.to_string() };
-        title(p, y, &list("MADE BY", o.parts.more.0));
-        p.text_px(x + half + 4.0, y + 9.0, &list("USED BY", o.parts.more.1), hud::CYAN, px);
-        // (nothing told yet of an item just clicked: no word of nobody)
-        for (dx, none) in [(12.0, o.parts.made.is_empty()), (half + 4.0, o.parts.used.is_empty())] {
-            if none && g.is_some() {
-                p.text_px(x + dx, y + TITLE + 10.0, "No machine of late", DIM, px);
-            }
+        // (no heading over nothing: the developer, 2026-12-26, "Too much text")
+        if !i.parts.is_empty() {
+            title(p, y, &if i.parts.iter().any(|p| !p.0) { list("MADE BY", o.parts.more.0) } else { String::new() });
+        }
+        if i.parts.iter().any(|p| p.0) {
+            p.text_px(x + half + 4.0, y + 9.0, &list("USED BY", o.parts.more.1), hud::CYAN, px);
         }
         for &(used, k, r) in &i.parts {
             let Some(m) = (if used { &o.parts.used } else { &o.parts.made }).get(k) else { continue };
@@ -567,12 +567,12 @@ pub(crate) fn draw(p: &mut Paint, l: &Layout, name: &str, o: Option<&Overview>, 
             p.text_px(r[0] + 44.0, r[1] + 20.0, &fit(&format!("{} x: {} / min", m.n, count(m.rate)), r[2] - 48.0, px), if used { USED } else { GOOD }, px);
         }
         let y = y + TITLE + ROW * PARTS as f32;
-        title(p, y, "HELD UP");
-        if o.parts.short && g.is_some() {
-            right(p, x + w - 12.0, y + 9.0, FEW, USED);
+        let short = o.parts.short && g.is_some();
+        if short || !l.stuck.is_empty() {
+            title(p, y, "HELD UP");
         }
-        if l.stuck.is_empty() {
-            p.text_px(x + 12.0, y + TITLE + 10.0, "No machine is held up by it.", GOOD, px);
+        if short {
+            right(p, x + w - 12.0, y + 9.0, FEW, USED);
         }
         return stuck_rows(p, l, o, far, lit, look);
     }
@@ -717,8 +717,9 @@ impl App {
             }
             Some(Key::Span(k)) => self.factory.page.span = k,
             Some(Key::Lay(k)) => {
-                let some = self.factory_layout(lw, lh).plan.and_then(|p| p.lays.into_iter().find(|l| l.0 == k)).map_or(0, |l| l.1);
-                let laid = self.factory_told().and_then(|o| o.needs.get(k)).and_then(|n| Some((lineup::lay(n, some)?, brought(n))));
+                let wish = self.factory_layout(lw, lh).plan.map_or(0, |p| p.wish);
+                let steps = self.factory_told().map_or(Vec::new(), |o| lineup::chain(&o.needs, k, |n| n.count(WISHES[wish]).saturating_sub(n.have)));
+                let laid = lineup::lay_all(&steps).map(|b| (b, brought(&steps)));
                 if let Some((b, todo)) = laid {
                     self.set_menu(None);
                     self.notice(Notice::new(Tone::Info, "laid out", b.name.clone(), todo));
@@ -979,11 +980,34 @@ pub(crate) mod tests {
         };
         assert_eq!((short(3, 30.0), short(1, 30.0), short(0, 30.0)), (vec![], vec![(0, 2)], vec![(0, 3)]));
         assert!((20..100).contains(&short(0, 16000.0)[0].1), "{:?}", short(0, 16000.0));
-        assert_eq!(brought(&of("titanium ingot", "electrolyser")), "One chest takes empty tank, the other reduced ilmenite");
-        assert!(brought(&of("robot station", "assembler")).ends_with(" more"));
+        assert_eq!(brought(&[(of("titanium ingot", "electrolyser"), 1)]), "One chest takes empty tank, the other reduced ilmenite");
+        assert!(brought(&[(of("robot station", "assembler"), 1)]).ends_with(" more"));
         // (just clicked, nothing told of it yet)
         let other = layout(frame(1280.0, 720.0), Some(&o), &Page { item: Some(ore), ..page });
         assert!(other.plan.unwrap().rows.is_empty());
+    }
+
+    /// An item's page has nothing under its graph where no machine makes, uses or waits for it.
+    #[test]
+    fn an_items_page_has_no_empty_headings() {
+        let item = ITEMS.named("iron ingot").unwrap();
+        let mut o = full();
+        o.graph = Some(Graph { item, ever: (1, 1), spans: std::array::from_fn(|_| vec![(3, 6); POINTS]) });
+        o.stuck.clear();
+        let part = engine::factory::Part { machine: BLOCKS.id("electric furnace"), n: 2, rate: 6.0, at: full().stuck[0].at };
+        o.parts = engine::factory::Parts { made: vec![part], ..Default::default() };
+        let lowest = |o: &Overview| {
+            let l = layout(frame(1280.0, 720.0), Some(o), &Page { item: Some(item), ..Page::default() });
+            let g = l.item.as_ref().unwrap().graph;
+            let mut p = Paint::new(1280.0, 720.0);
+            draw(&mut p, &l, "Terra", Some(o), &|_| None, None, &mut |_, _, _, _, _| {});
+            // (the panel itself is the first drawn)
+            let low = p.out[1..].iter().map(|r| (1.0 - r.xy[1].min(r.xy[3])) / 2.0 * 720.0).fold(0.0, f32::max);
+            low - (g[1] + g[3])
+        };
+        assert!(lowest(&o) > 20.0, "who makes it");
+        o.parts = Default::default();
+        assert!(lowest(&o) < 4.0, "{}", lowest(&o));
     }
 
     /// The power's page, by a click on what is drawn: what takes the most, and under it what has none; words and rows in the panel.

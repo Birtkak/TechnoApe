@@ -2431,5 +2431,6 @@ data/models/cargo loader.toml
 data/models/cargo loader.png
 data/models/cargo unloader.toml
 data/models/cargo unloader.png
+data/models/banana.png
 data/models/iron nugget.toml
 data/models/iron nugget.png

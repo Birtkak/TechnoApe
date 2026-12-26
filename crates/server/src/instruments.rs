@@ -2,6 +2,7 @@
 //! bore and the geothermal well head's draw on the rock (the heat each cube of rock has lost, kept beside the save in `<save>.works`), the
 //! air liquefier's tanks filled from the body's whole air (`atmos`), and the cold liquids boiling off in buckets, by their heat leak.
 use super::*;
+use engine::factory::Why;
 use engine::instruments::{self as ins, Panel};
 use engine::liquid::U;
 use glam::IVec3;
@@ -152,6 +153,21 @@ impl Server {
         }
         let m = self.world.block(c);
         BLOCKS.get(m).is_some_and(|d| d.solid && d.hardness > 0.0) && !self.built(c) && self.world.fluid_surface(self.world.block_centre(c)).is_none()
+    }
+
+    /// What the well under the well head or the drill head at `b` lacks: its bore, its heat, its water; a drill head's, that it is done or that nothing is
+    /// left to bore. None for any other block.
+    pub(super) fn well_lacks(&self, b: Block) -> Option<Why> {
+        let head = kind(self.world.block(b)).filter(|n| ["well head", "drill head"].contains(n))?;
+        let depth = self.bore(b);
+        let rock = if depth > 0 { self.rock(b, depth).0 } else { 0.0 };
+        match () {
+            _ if head == "drill head" && self.bores_now(b) => None,
+            _ if head == "drill head" => Some(if rock > ins::BOIL_C { Why::Bored } else { Why::Done }),
+            _ if depth == 0 => Some(Why::NoBore),
+            _ if rock <= ins::BOIL_C => Some(Why::CoolRock),
+            _ => self.ins.wells.get(&key(b)).is_some_and(|w| w.1 <= 0.0).then_some(Why::NoWater),
+        }
     }
 
     /// The steam share the well head at cell k gives its shaft: the heat it drew over its full heat.

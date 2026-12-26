@@ -7,14 +7,8 @@ use engine::needs::{needs, work, Need};
 use glam::IVec3;
 use std::collections::{HashMap, HashSet};
 
-/// Of `item`'s plan where the machines `stands` are used: the row of `of` as a line of `n`, turned `turn` quarters, run for `secs`; what its chests at the end hold, and how many there should
-/// be at full work.
-fn run(item: &str, stands: &str, n: u32, secs: f32, turn: u8) -> (u32, f32) {
-    let id = ITEMS.named(item).unwrap();
-    let plan: Vec<Need> = needs(id, &HashMap::new(), &HashSet::from([BLOCKS.id(stands)]));
-    assert_eq!(BLOCKS.get(plan[0].machine).unwrap().name, stands, "{item}");
-    let (w, f) = work(&plan[0]).unwrap();
-    let (n, p) = (lineup::holds(&plan[0], n), lineup::lay(&plan[0], n).unwrap());
+/// A server with `p` set down as it is held, turned `turn` quarters, and a generator on it: where its blocks stand.
+fn stood(p: &Blueprint, turn: u8, who: &str) -> (Server, Vec<(Block, u16)>) {
     let (mut s, l) = server_with(1);
     let to = machines_at(&mut s, &l[0], &[(0, 0, 0, "stone")])[0];
     let to = Block { pos: to.pos + IVec3::Z * 3, ..to };
@@ -25,7 +19,7 @@ fn run(item: &str, stands: &str, n: u32, secs: f32, turn: u8) -> (u32, f32) {
     let lo = p.corner(to, 0);
     let all: Vec<(Block, u16)> = p.cells.iter().map(|c| (Blueprint::place(lo, c), c.block)).collect();
     for &(b, m) in &all {
-        assert_eq!(engine::robots::planned(s.world.block(b)), m, "{item}: it stands at {:?}", b.pos);
+        assert_eq!(engine::robots::planned(s.world.block(b)), m, "{who}: it stands at {:?}", b.pos);
     }
     // (on any machine or belt nothing stands on)
     let at = all.iter().map(|x| x.0).filter(|b| engine::power::MACHINES.of(s.world.block(*b)).is_some()).map(|b| Block { pos: b.pos + IVec3::Z, ..b }).find(|b| s.world.block(*b) == AIR).unwrap();
@@ -33,6 +27,18 @@ fn run(item: &str, stands: &str, n: u32, secs: f32, turn: u8) -> (u32, f32) {
     s.world.set_block(at, e[0].1);
     s.note_power(&e);
     s.clients.clear();
+    (s, all)
+}
+
+/// Of `item`'s plan where the machines `stands` are used: the row of `of` as a line of `n`, turned `turn` quarters, run for `secs`; what its chests at the end hold, and how many there should
+/// be at full work.
+fn run(item: &str, stands: &str, n: u32, secs: f32, turn: u8) -> (u32, f32) {
+    let id = ITEMS.named(item).unwrap();
+    let plan: Vec<Need> = needs(id, &HashMap::new(), &HashSet::from([BLOCKS.id(stands)]));
+    assert_eq!(BLOCKS.get(plan[0].machine).unwrap().name, stands, "{item}");
+    let (w, f) = work(&plan[0]).unwrap();
+    let (n, p) = (lineup::holds(&plan[0], n), lineup::lay(&plan[0], n).unwrap());
+    let (mut s, all) = stood(&p, turn, item);
     // each chest a belt starts at gets what its line takes: one thing each in a row of two, all of them else
     let ins: Vec<(u16, u16)> = w.inputs().collect();
     let chest = BLOCKS.id("chest");
@@ -78,4 +84,46 @@ fn a_line_laid_out_makes_what_it_says() {
         eprintln!("{item} by {machine}: {got} of {most:.0}");
     }
     assert_eq!(bad, 0, "a line makes less than half");
+}
+
+/// A plan's steps in one: only the first line's chests and those of what no line makes are filled, and the last chest holds the finished thing, and nothing
+/// else.
+#[test]
+fn a_chain_laid_out_runs_from_ore_to_the_end() {
+    for (turn, (item, rate, fewest)) in [("steel ingot", 20.0, 2), ("copper wire", 60.0, 4), ("iron plate", 60.0, 4), ("boiler casing", 10.0, 6)].into_iter().enumerate() {
+        let id = ITEMS.named(item).unwrap();
+        let plan = needs(id, &HashMap::new(), &HashSet::from(["electric furnace", "induction furnace", "hydraulic press"].map(|n| BLOCKS.id(n))));
+        let steps = lineup::chain(&plan, 0, |r| r.count(rate));
+        let who: Vec<_> = steps.iter().map(|s| (ITEMS.name(s.0.item), s.1)).collect();
+        assert!(steps.len() >= fewest, "{who:?}");
+        let (mut s, all) = stood(&lineup::lay_all(&steps).unwrap(), turn as u8 + 1, item);
+        // (each chest, in the order of the lines, gets what the player is told; the last is where it ends)
+        let chest = BLOCKS.id("chest");
+        let starts = |s: &Server, c: Block| [IVec3::X, -IVec3::X, IVec3::Y, -IVec3::Y].into_iter().any(|d| engine::belt::runs(s.world.block(Block { pos: c.pos + d, ..c })) == Some(d));
+        let (from, end): (Vec<Block>, Vec<Block>) = all.iter().filter(|x| x.1 == chest).map(|x| x.0).partition(|c| starts(&s, *c));
+        // (the first line is the farthest from the end, however it is turned)
+        let mut from = from;
+        from.sort_by_key(|c| std::cmp::Reverse((c.pos - end[0].pos).abs().max_element()));
+        let brought = lineup::brought(&steps);
+        assert_eq!((from.len(), end.len()), (brought.len(), 1), "{who:?}");
+        let fill = |s: &mut Server| {
+            for (c, i) in from.iter().zip(&brought) {
+                s.chests.insert(key(*c), vec![Some(Stack::new(*i, ITEMS.stack(*i))); items::CHEST_SLOTS]);
+            }
+        };
+        fill(&mut s);
+        let held = |s: &Server| s.chests.get(&key(end[0])).into_iter().flat_map(|c| c.iter().flatten().copied()).collect::<Vec<Stack>>();
+        let count = |v: &[Stack]| v.iter().map(|x| x.n as u32).sum::<u32>();
+        // (once every line is warm; a chest of ore is gone in some minutes)
+        for _ in 0..3 {
+            wait(&mut s, 300.0);
+            fill(&mut s);
+        }
+        let before = count(&held(&s));
+        wait(&mut s, 300.0);
+        let got = held(&s);
+        let n = (count(&got) - before) / 5;
+        eprintln!("{who:?} of {:?}: {n} a minute", brought.iter().map(|i| ITEMS.name(*i)).collect::<Vec<_>>());
+        assert!(got.iter().all(|x| x.item == id) && n as f32 >= 0.8 * rate, "{item}: {n}, {who:?}");
+    }
 }

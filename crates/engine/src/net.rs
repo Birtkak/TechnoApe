@@ -13,7 +13,7 @@ pub const DEFAULT_PORT: u16 = 7777;
 /// told `other_version`'s reason and let go. Raise it with every change to a message's layout,
 /// or to what the ground is made of from it (a melt's stages).
 /// (High, so no player id an older server put first in its Welcome, from 1 up, reads as this one.)
-pub const PROTOCOL: u32 = 0x7A_005C;
+pub const PROTOCOL: u32 = 0x7A_005D;
 
 impl ToServer {
     /// This build's first message.
@@ -577,8 +577,10 @@ pub enum ToClient {
     Shared { by: String, spot: Spot },
     /// The player called `by` gives this player a blueprint or a book of them ([draft]), to keep.
     SharedPlan { by: String, item: crate::blueprint::Item },
-    /// The rare find that lies somewhere ([draft], `finds`), or none any more; to everyone as that changes and every ten seconds. Last variant.
+    /// The rare find that lies somewhere ([draft], `finds`), or none any more; to everyone as that changes and every ten seconds.
     Find(Option<crate::finds::Told>),
+    /// The chests other players have open, all of them, as that changes ([draft]): their lids are up. Last variant.
+    Lids(Vec<Block>),
 }
 
 impl ToClient {
@@ -837,6 +839,7 @@ pub fn fits(world: &crate::world::World, m: &ToClient) -> bool {
     match m {
         ToClient::Edits(v) => v.iter().all(|(b, m)| ok(b) && crate::blocks::BLOCKS.get(*m).is_some()),
         ToClient::Taken(v) => v.iter().all(|(b, _)| ok(b)),
+        ToClient::Lids(v) => v.iter().all(ok),
         // (a craft of a kind this build has: it is a place in a table)
         ToClient::Rovers { seen, .. } => seen.iter().all(|s| (s.kind as usize) < crate::rover::KINDS.len()),
         ToClient::Piles(v) => v.iter().all(|(b, _)| ok(b)),
