@@ -761,7 +761,7 @@ impl App {
                 let s = crate::gpu::slot(bi)?;
                 let (cam, m) = cams[bi as usize];
                 let v = (m * (x - cam)).as_vec3();
-                let w = holders.iter().find(|h| h.0 == x).map_or(0.0, |h| h.1);
+                let w = self.fx.along(x).map(|(d, wide)| crate::gpu::lamp_way((m * d).as_vec3(), wide)).or(holders.iter().find(|h| h.0 == x).map(|h| h.1)).unwrap_or(0.0);
                 Some(LampGpu { pos: [v.x, v.y, v.z, s as f32], col: [l[0], l[1], l[2], w] })
             })
             .filter(|_| self.args.get("lamps", 1) != 0)

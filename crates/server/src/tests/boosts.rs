@@ -50,6 +50,7 @@ fn a_step_costs_its_things_and_is_kept_for_good() {
     assert!(make(&mut s, Kind::Hands).is_empty(), "nothing in the pack");
     ready(&mut s, Kind::Hands);
     s.clients[0].journal[step.after] = State::Unknown;
+    s.pages.clear();
     assert!(make(&mut s, Kind::Hands).is_empty(), "its page is not done");
     s.clients[0].journal[step.after] = State::Known;
     let one = make(&mut s, Kind::Hands);

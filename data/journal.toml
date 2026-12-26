@@ -1691,7 +1691,7 @@ at = [0, 0]
 age = "Terra"
 title = "Space elevator"
 question = "The biggest ships could never lift off. Where would you build them?"
-text = "Terra is small and turns fast, so a steel ribbon let down from orbit would hold its own weight. Build the anchor on the equator, and place its interface first: it says how far off you are. Round it go 146 anchor footings, 7 by 7 by 3, a desk and a cabin among them. Fed tether spools, it hangs a yard in orbit. Ride up in a suit: huge ships and stations are built there."
+text = "Terra is small and turns fast, so a steel ribbon let down from orbit would hold its own weight. Build the anchor on the equator, and place its interface first: it says how far off you are. Round it go 144 anchor footings, a desk and a cabin, 7 by 7 by 3. The desk lists what each stage takes. With the first ribbon up, wire it 200 kW and ride up in a space suit: huge ships and stations are built there."
 known_by = ["have:space elevator interface", "have:anchor footing", "have:tether spool", "have:tether deployer", "have:climber car"]
 points_at = ["pod-pads"]
 group = "space"
@@ -1704,7 +1704,7 @@ at = [1, 0]
 age = "Terra"
 title = "Pods and pads"
 question = "The yard hangs. What fills its store?"
-text = "Put one of each thing you want in the yard's store, fill the anchor's hold with them and wire it: the climbers bring them up. A drawn plan of a ship used in the yard asks for its blocks by itself, and the cranes build it. A pod pad on the ground asks the same way: look up, its pod falls out of the sky a minute later. From its second stage the elevator also slings pods to other worlds, with no fuel. A docking clamp on a huge ship's hull carries a small ship along, to fly down with."
+text = "Put one of each thing you want in the yard's store, and more of them in the anchor's hold with cargo pods, one a load: the climbers bring them up. A drawn plan of a ship used in the yard asks for its blocks by itself, and the cranes build it. A pod pad on the ground asks the same way: look up, its pod falls out of the sky a minute later. From its second stage the elevator also slings pods to other worlds, with no fuel. A docking clamp on a huge ship's hull carries a small ship along, to fly down with."
 known_by = ["have:pod pad", "have:cargo pod"]
 group = "space"
 

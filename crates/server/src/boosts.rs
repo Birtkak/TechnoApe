@@ -18,14 +18,15 @@ impl Client {
 }
 
 impl Server {
-    /// Client i makes the next step of upgrade `k` (`ToServer::Boost`): its page of the journal done and its things in the pack; in creative at once.
+    /// Client i makes the next step of upgrade `k` (`ToServer::Boost`): its page of the journal done by anybody and its things in the pack; in creative at once.
     /// `had`: the steps it had as it asked.
     pub(super) fn boost(&mut self, i: usize, k: Kind, had: u8) {
+        self.share_pages();
         let c = &mut self.clients[i];
         let Some(mut b) = c.boosts.filter(|_| !c.spectator && c.avatar.is_none() && c.vitals.dead.is_none()) else { return };
         let Some(step) = b.next(k).filter(|_| b.has(k) == had) else { return };
         if !c.creative {
-            if c.journal[step.after] != engine::journal::State::Known || !pay(&mut c.slots, &step.cost) {
+            if self.pages.get(step.after) != Some(&engine::journal::State::Known) || !pay(&mut c.slots, &step.cost) {
                 return;
             }
             for &(item, n) in &step.cost {
