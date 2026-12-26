@@ -666,6 +666,40 @@ def funnel(fills):
     return draw
 
 
+def tunnel(out):
+    """An end of a belt tunnel; its belt runs to +z: down from the front edge into the dark under a lid, or up out of it."""
+    z = lambda a, long: 32 - a - long if out else a
+
+    def rubber(f):
+        for y in range(2, f.h, 5):
+            f.rect(1, y, f.w - 2, 1, "acid rich", 3)
+
+    def plate(f):  # (flat, as the conveyor's casing beside it)
+        f.rect(0, 0, f.w, f.h, "boiler casing", 1)
+        f.frame("boiler casing", 2, 2, False)
+        f.rect(0, f.h - 3, f.w, 3, DARK, 1)
+        for x in (4, f.w - 6):
+            for y in (4, f.h - 9):
+                f.rect(x, y, 2, 2, "bronze rich", 4)
+
+    def lid(f):
+        f.rect(0, 0, f.w, f.h, DARK, 3)
+        f.frame("boiler casing", 2, 1, False)
+        mid = f.w // 2
+        for q in range(5):  # (the top's rows run from -z, and the arrow points where the belt goes)
+            f.rect(mid - 1 - q, f.h - 5 - q, 2, 2, "acid rich", 5)
+            f.rect(mid - 1 + q, f.h - 5 - q, 2, 2, "acid rich", 5)
+
+    def draw(k):
+        k.box((2.5, 0, 0.3), (27, 2, 31), IRON, 2, 0.04)
+        for x in (0, 29):
+            k.box((x, 0, z(0, 32)), (3, 32, 32), "boiler casing", 2, left=plate, right=plate)
+        k.box((3, 2, z(17, 15)), (26, 24, 15), "coal lump rich", 0)
+        k.box((2.6, 25.8, z(14, 18)), (27, 6, 18), "boiler casing", 1, top=lid, **{"back" if out else "front": lambda f: f.stripes(0, 0, f.w, f.h)})
+        k.box((3.2, 18.9, z(-3.2, 27)), (25, 3, 27), "chip rich", 1, turn=[-43.5 if out else 43.5, 0.0, 0.0], top=rubber)
+    return draw
+
+
 def track(stop):
     """A rail that runs by wire: a cart goes to +z, where the arrows point."""
     def arrow(f):
@@ -1687,7 +1721,71 @@ def flywheel(k):
         k.box((x + 0.6, 27, 3.3), (2, 2, 2), ramp, 3)
 
 
+# A windmill blade from the hub to its tip, in pixels: how far its leading edge (left) and its trailing edge lie from the pitch axis at these
+# heights, and how thick it is. A middle narrows by `engine::links::TAPER`, and the game draws the next one that much smaller.
+SHOULDER, TAPER = (-5.0, 12.0), 0.92
+WHITE = "alumina rich"
+
+
+def skin(k, y0, y1, a, b, thick):
+    """One stretch of a blade: its leading edge from a[0] to b[0], its trailing edge from a[1] to b[1]; a thick nose and spar, a thin tail."""
+    plain = lambda i: lambda f: f.rect(0, 0, f.w, f.h, WHITE, i)
+    long, least = y1 - y0, min(a[1] - a[0], b[1] - b[0])
+    tail = max(1, round(thick * 0.5))
+    for side, share, z, shade in ((0, 0.45, thick, 7), (1, 0.62, tail, 6)):
+        w = max(1, round(least * share))
+        t = math.atan2(a[side] - b[side], long)
+        # (its edge through the middle of that side, the box turned about its own middle)
+        inward = (1 if side == 0 else -1) * w / 2
+        cx, cy = (a[side] + b[side]) / 2 + inward * math.cos(t), (y0 + y1) / 2 + inward * math.sin(t)
+        h = max(1, round(long / math.cos(t) + 0.6))
+        k.box((16 + cx - w / 2, cy - h / 2, 16 - z / 2), (w, h, z), WHITE, shade, turn=(0.0, 0.0, math.degrees(t)), every=plain(shade))
+    # (where they lean apart, what lies between them: steps that end under the two)
+    if abs((b[1] - b[0]) - (a[1] - a[0])) > 2:
+        n = max(1, round(long / 3))
+        for q in range(n):
+            ends = [[a[j] + (b[j] - a[j]) * (q + e) / n for j in (0, 1)] for e in (0, 1)]
+            lo, hi = max(e[0] for e in ends) + 0.7, min(e[1] for e in ends) - 0.7
+            if hi - lo >= 1:
+                w, h = round(hi - lo), max(1, math.ceil(long / n + 0.5))
+                k.box(((lo + hi - w) / 2 + 16, y0 + long * q / n - 0.5, 16 - tail / 2 + 0.05), (w, h, tail), WHITE, 6, every=plain(6))
+
+
+def neck(k, y1, wide=8):
+    k.drum((16, 0, 16), (y1, wide), "y", WHITE, 7, 4, side=lambda f: f.rect(0, 0, f.w, f.h, WHITE, 7), top=lambda f: f.rect(0, 0, f.w, f.h, WHITE, 7), foot=lambda f: f.rect(0, 0, f.w, f.h, WHITE, 6))
+
+
+def narrower(e, by):
+    return tuple(v * by for v in e)
+
+
+def bladeroot(k):
+    neck(k, 10)
+    skin(k, 6, 20, (-3.6, 3.0), (-5.2, 12.8), 5)
+    skin(k, 19, 32, (-5.2, 13.0), SHOULDER, 4)
+
+
+def blademiddle(k):
+    skin(k, 0, 32, SHOULDER, narrower(SHOULDER, TAPER), 4)
+
+
+def bladetip(k, foot=0, s=SHOULDER):
+    skin(k, foot, 16, s, narrower(s, 0.8), 4)
+    skin(k, 15, 25, narrower(s, 0.8), (-3.0, 5.2), 4)
+    skin(k, 24, 31, (-3.0, 5.2), (-1.6, 1.0), 3)
+
+
+def bladealone(k):
+    neck(k, 5, 6)
+    skin(k, 3, 10, (-2.6, 2.0), (-4.0, 8.6), 4)
+    bladetip(k, 9, (-4.0, 9.0))
+
+
 MODELS = {
+    "windmill blade root": ("a white blade's root, round at the hub and flaring to its shoulder", bladeroot),
+    "windmill blade middle": ("a stretch of a white blade: thick nose, thin trailing edge, a little narrower at its far end", blademiddle),
+    "windmill blade tip": ("a white blade's end, drawn in to a rounded tip", bladetip),
+    "windmill blade": ("one short white blade: a round neck, a shoulder, a rounded tip", bladealone),
     "electrolyser": ("two glass baths of bubbling water between iron frames, a red and a white gas dome and a copper bar on top", electrolyser),
     "air filter": ("a white frame with a pleated filter in front (-z), a fan in its back", airfilter),
     "electric flywheel": ("a round steel drum with its bronze rotor behind glass, a copper motor on its lid", flywheel),
@@ -1762,6 +1860,8 @@ MODELS = {
     "automatic switch off": ("the same with its red lit", auto(False)),
     "funnel": ("a copper throat on plank sides, wide at the chest and narrow over the belt, yellow arrows from the chest", funnel(False)),
     "funnel in": ("the same the other way: its wide mouth to the belt, its neck in the chest", funnel(True)),
+    "belt tunnel": ("the way into a belt tunnel: iron sides, a rubber belt that goes down into the dark under a striped lid", tunnel(False)),
+    "belt tunnel out": ("the way out of a belt tunnel: the belt comes up from under its striped lid", tunnel(True)),
     "electric rail": ("steel rails on iron sleepers, three copper coils between them", track(False)),
     "station rail": ("the same with a dark plate of yellow arrows and a lamp post on each side", track(True)),
     "diesel generator": ("a yellow set on skids: an iron engine with four heads, a grille, an exhaust, a red tank", diesel),

@@ -37,6 +37,35 @@ fn leaves_cut_off_from_wood_fall() {
     assert_eq!((stand(&s, &crown), stand(&s, &branch)), (0, 0), "all fell");
 }
 
+/// In a thick forest the crowns touch: a felled tree's leaves fall there too (over 4,096 joined leaves none did), and those
+/// within the neighbours' reach stay.
+#[test]
+fn a_tree_felled_in_a_thick_forest_drops_its_leaves() {
+    let (mut s, _links) = server_with(1);
+    let (_, over) = on_land(&s);
+    let at = |x: i32, y: i32, z: i32| Block { pos: over.pos + glam::IVec3::new(x, y, z), ..over };
+    let (leaf, log) = (BLOCKS.id("oak leaves"), BLOCKS.id("oak log"));
+    // one roof of 5,043 leaves on nine trunks, 10 apart
+    let roof: Vec<Block> = (-20..=20).flat_map(|x| (-20..=20).flat_map(move |y| (30..33).map(move |z| at(x, y, z)))).collect();
+    roof.iter().for_each(|b| s.world.set_block(*b, leaf));
+    let trunks: Vec<Block> = [-10, 0, 10].iter().flat_map(|&x| [-10, 0, 10].map(|y| at(x, y, 30))).collect();
+    trunks.iter().for_each(|b| s.world.set_block(*b, log));
+    s.world.set_block(at(0, 0, 30), AIR);
+    let t = std::time::Instant::now();
+    s.note_leaves(&[(at(0, 0, 30), AIR)]);
+    eprintln!("one log felled in the thick: {:.1} ms", t.elapsed().as_secs_f64() * 1e3);
+    let fall = std::time::Instant::now();
+    wait(&mut s, crate::leaves::WAIT_S as f32 + 5.0);
+    eprintln!("and the 11 s in which they fall: {:.0} ms", fall.elapsed().as_secs_f64() * 1e3);
+    let reach = crate::leaves::REACH as i32;
+    let held = |b: &Block| trunks.iter().any(|t| *t != at(0, 0, 30) && (b.pos - t.pos).abs().max_element() <= reach);
+    // (what the felled one alone held falls; what none ever held, at the roof's rim, is no matter)
+    let its = |b: &&Block| (b.pos - at(0, 0, 30).pos).abs().max_element() <= reach && !trunks.contains(b);
+    let wrong: Vec<_> = roof.iter().filter(its).filter(|b| (s.world.block(**b) == leaf) != held(b)).map(|b| b.pos - over.pos).collect();
+    assert!(roof.iter().filter(its).any(held) && roof.iter().filter(its).any(|b| !held(b)), "some of each");
+    assert!(wrong.is_empty(), "{} of its leaves are wrong: {:?}", wrong.len(), &wrong[..wrong.len().min(5)]);
+}
+
 /// Saplings (the developer, 2026-12-09: "saplings then"): leaves that decay drop their tree's sapling now and then,
 /// and a sapling on dirt or grass grows into its tree in time; one on stone never does.
 #[test]

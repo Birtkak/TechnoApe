@@ -61,9 +61,9 @@ impl App {
         let (g, body, zero) = (&self.globe, &self.world.bodies[b], self.globe.zeros[b]);
         hud::glass(p, EDGE - 3.0, EDGE - 3.0, SIDE + 6.0, SIDE + 6.0);
         p.rect(EDGE, EDGE, SIDE, SIDE, [1.0; 4], globe::GLYPH);
-        for w in self.waypoints.iter().filter(|w| w.body == b && !w.hidden && self.settings.on(S::Marks)) {
+        for w in nav::drawn(&self.waypoints, &self.marks, self.settings.on(S::Marks)).filter(|w| w.body == b && !w.hidden) {
             if let Some((x, y)) = spot(&v, w.rel, zero, 6.0) {
-                let c = nav::COLOURS[w.colour % nav::COLOURS.len()];
+                let c = nav::colour(w.colour);
                 hud::icon(p, x + 1.0, y + 1.0, 6.0, w.icon, [0.0, 0.0, 0.0, 0.8]);
                 hud::icon(p, x, y, 6.0, w.icon, [c[0], c[1], c[2], 1.0]);
             }

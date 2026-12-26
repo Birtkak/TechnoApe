@@ -27,7 +27,7 @@ use engine::vitals::{self, Vitals};
 use glam::DVec3;
 use serde::{Deserialize, Serialize};
 use save::{Save, Saved};
-use std::collections::{BTreeMap, BTreeSet, HashMap, VecDeque};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet, VecDeque};
 use std::io::{BufWriter, Write};
 use std::path::Path;
 use std::sync::mpsc::{channel, Receiver};
@@ -54,6 +54,7 @@ mod power;
 mod shafts;
 mod signals;
 mod boilers;
+mod pings;
 mod pipes;
 mod carts;
 mod dials;
@@ -552,6 +553,8 @@ struct Client {
     last: Input,
     /// What its body does for others to see (`ToServer::Gesture`). Not saved.
     gesture: u8,
+    /// The tick of its last ping (`ping`).
+    pinged: Option<u64>,
     /// Seated on a chair (ADR 0216): its feet on the seat and where it stands up (`phys::sit`);
     /// what its client was last told. Not saved: a load stands.
     seat: Option<(DVec3, DVec3)>,
@@ -586,6 +589,8 @@ struct Client {
     site_asked: u64,
     /// The tick before which it is not heard again on what costs the server a look round (`busy`).
     busy_to: u64,
+    /// The tick before which it does not put its pack away again (`stash`): its own, or a list asked for would swallow the press.
+    stash_to: u64,
     /// A dev tool's beam while its use button is held (`ToServer::Beam`, `devtools`). Not saved.
     beam: Option<devtools::Beam>,
     /// The other players' beams it was last told (`ToClient::Beams`) and the tick it was. Not saved.

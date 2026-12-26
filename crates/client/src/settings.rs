@@ -285,6 +285,7 @@ acts! {
     Overlay "overlay" "Numbers overlay" k(KeyCode::F3), "f3" "";
     Person "person" "Third person view" k(KeyCode::F5), "f5" "";
     Emotes "emotes" "Emotes (hold)" k(KeyCode::KeyV), "emotes" "emotes-";
+    Ping "ping" "Ping: show others a place" k(KeyCode::Backquote), "ping" "";
     Shot "screenshot" "Screenshot" k(KeyCode::F2), "screenshot" "";
     Photo "photo_mode" "Photo mode" k(KeyCode::F6), "photo" "";
     Bug "bug" "Report (bug, feel, idea)" k(KeyCode::F9), "f9" "";
@@ -352,7 +353,7 @@ const KEY_GROUPS: &[(&str, &[Act])] = &[
     ("Moving", &[Act::Forward, Act::Back, Act::Left, Act::Right, Act::Jump, Act::Sprint, Act::Down, Act::RollLeft, Act::RollRight, Act::Match, Act::Manual, Act::Emotes]),
     ("Hands and tools", &[Act::Dig, Act::Place, Act::Hammer, Act::Shape, Act::Mirror, Act::Prints, Act::Inventory, Act::Pick, Act::Drop, Act::Offhand]),
     ("Hotbar", &[Act::Slot1, Act::Slot2, Act::Slot3, Act::Slot4, Act::Slot5, Act::Slot6, Act::Slot7, Act::Slot8, Act::Slot9]),
-    ("Looking and finding", &[Act::Zoom, Act::Marks, Act::Map, Act::Factory, Act::Journal, Act::Guide, Act::Overlay, Act::Overlays, Act::Person, Act::Shot, Act::Photo]),
+    ("Looking and finding", &[Act::Zoom, Act::Ping, Act::Marks, Act::Map, Act::Factory, Act::Journal, Act::Guide, Act::Overlay, Act::Overlays, Act::Person, Act::Shot, Act::Photo]),
     ("Recipes (in the inventory)", &[Act::Recipes, Act::Uses, Act::Favourite, Act::Pin, Act::Find, Act::Sort]),
     ("Chat, time and testing", &[Act::Chat, Act::Command, Act::WarpUp, Act::WarpDown, Act::Bug, Act::Clip, Act::Playtest, Act::Telescope, Act::Console]),
 ];

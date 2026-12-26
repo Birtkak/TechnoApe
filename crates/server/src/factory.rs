@@ -179,6 +179,7 @@ impl Server {
         let Some(def) = hand_fed(m) else {
             return match (MACHINES.of(m).map(|r| r.kind), engine::shaft::SHAFTS.of(m).map(|p| p.kind)) {
                 _ if RECIPES.furnace(m).is_some() => None,
+                _ if engine::belt::tunnel(m).is_some() => engine::belt::other_end(&self.world, b).is_none().then_some((Why::NoEnd, 0)),
                 // (a boiler's own generator is the boiler's to tell)
                 (Some(Kind::Dynamo { .. }), Some(engine::shaft::Kind::Load { .. })) if engine::multiblocks::of(&self.world, b).is_some() => None,
                 (_, Some(engine::shaft::Kind::Load { .. })) => (!self.shafts.led(&self.world, b)).then_some((Why::NoTurn, 0)),

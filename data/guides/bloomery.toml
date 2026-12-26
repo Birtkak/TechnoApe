@@ -25,7 +25,7 @@ text = "Add iron ore and charcoal, then light with a bow drill. Collect iron ing
 callout = [{ at = [3, 0, 2], from = ["hematite rubble", "charcoal"], to = ["iron ingot"] }]
 
 [[step]]
-text = "Smelt 4 sand + 1 limestone rubble for 3 glass."
+text = "Smelt 4 sand + 1 limestone or marble rubble for 3 glass. Shells do as well, for 2."
 callout = [{ at = [3, 0, 2], from = ["4 sand", "limestone rubble"], to = ["3 glass"] }]
 
 [[step]]

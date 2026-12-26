@@ -31,6 +31,7 @@ pub mod frame;
 mod factory;
 pub mod fx;
 mod gestures;
+mod pings;
 mod gi;
 mod ground;
 mod globe;
@@ -55,6 +56,7 @@ mod modes;
 pub mod models;
 mod photo;
 mod pins;
+mod planner;
 mod stores;
 mod piles;
 mod ragdoll;
@@ -1233,6 +1235,7 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, mut window: O
         seat_told: None,
         store_aboard: None,
         voyage: None,
+        crossed: ([0; 2], 0.0),
         berth: None,
         dozed: 0.0,
         helm: None,
@@ -1309,6 +1312,7 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, mut window: O
         dig_on: None,
         repeat: None,
         scoop: None,
+        bucket_asked: Vec::new(),
         eating: false,
         inv_told: false,
         window_moved: false,
@@ -1445,6 +1449,9 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, mut window: O
         home: waypoint_file.as_deref().and_then(|f| std::fs::read_to_string(f).ok()).and_then(|t| nav::parse_home(&t)),
         waypoints: waypoint_file.as_deref().and_then(|f| std::fs::read_to_string(f).ok()).map_or(Vec::new(), |t| nav::parse(&t)),
         marks: Vec::new(),
+        pings: Vec::new(),
+        ping_due: false,
+        ping_told: false,
         book: Default::default(),
         guide: Default::default(),
         globe,

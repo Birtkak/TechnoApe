@@ -63,6 +63,7 @@ impl App {
                 }
                 Recv::Msg(ToClient::Done { seq, ok }) => {
                     self.items_pending.retain(|s| *s != seq);
+                    self.bucket_done(seq, ok);
                     // a take refused may be tried again (ADR 0144); one taken lies there no more
                     if !ok && self.taking.is_some_and(|k| k.1 == seq) {
                         self.taking = None;
@@ -210,7 +211,7 @@ impl App {
                 Recv::Msg(ToClient::Burns(v)) => self.burns.extend(v.into_iter().map(|(id, b)| (id, b.min(8) as f32 / 8.0))),
                 Recv::Msg(ToClient::LiftOff(t)) => self.told_liftoff(t),
                 Recv::Msg(ToClient::Danger(d)) => self.endangered(d),
-                Recv::Msg(ToClient::Spectator(on)) => (self.spectator, self.flying) = (on, on || self.flying && self.creative),
+                Recv::Msg(ToClient::Spectator(on)) => (self.spectator, self.flying, self.hammer) = (on, on || self.flying && self.creative, self.hammer && !on),
                 Recv::Msg(ToClient::Inventory { creative, mut slots, water }) => {
                     (self.creative, self.bucket_water) = (creative, water);
                     self.hammer &= creative;
@@ -476,7 +477,7 @@ impl App {
                 }
                 // the ship a yard's cranes build (ADR 0626)
                 Recv::Msg(ToClient::Slipway { body, lo, dims, cells }) => self.slips.told(body, lo, dims, cells),
-                Recv::Msg(ToClient::Voyage { to, eta, pace, pods }) => self.voyage = Some((to, eta, Instant::now(), pace, pods)),
+                Recv::Msg(ToClient::Voyage { to, eta, pace, pods, way, gone }) => (self.voyage, self.crossed) = (Some((to, eta, Instant::now(), pace, pods)), (way, gone)),
                 Recv::Msg(ToClient::Berth(b)) => self.berthed(b),
                 // a yard's store (ADR 0616): its chest's window, which stands in no cell here
                 Recv::Msg(ToClient::Opened { at, by, aboard }) => {
@@ -500,6 +501,7 @@ impl App {
                     self.glints.told(v);
                 }
                 Recv::Msg(ToClient::Alarms(v)) => self.alarms.list = v,
+                Recv::Msg(ToClient::Ping { id, name, at }) => self.pinged(id, name, at),
                 Recv::Msg(ToClient::Tethers(v)) => {
                     self.world.set_frames(&v);
                     self.models.tethers.told(v, std::time::Instant::now());

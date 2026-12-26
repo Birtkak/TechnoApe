@@ -965,3 +965,14 @@ gives = ["nacre", 1]
 regrow = "year"
 on = ["hard ice", "brown ice", "serpentinite", "gabbro", "vent sulfide"]
 cave = { at = "wall", way = "patch", share = 0.15, model = "pearl shell", wet = true, under = 45.0, bodies = ["Europa"] }
+
+# Shells, for their lime (glass, data/recipes.toml): washed up on the bank or the beach, and again some days after they were taken.
+# `wild`: rolled apart, so nothing else changes its place; a flint or a tuft of grass where shells fall lies under them.
+[[clutter]]
+name = "shells"
+kind = "pickup"
+gives = ["shells", 1]
+on = ["sand", "gravel", "mud", "grass", "dirt", "meadow grass", "cold grass", "scrub grass", "tundra grass", "savanna grass", "jungle grass", "marsh grass"]
+water = 2
+regrow = "days"
+wild = true

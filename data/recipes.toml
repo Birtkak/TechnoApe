@@ -877,6 +877,25 @@ out = ["glass", 3]
 heat = 1400
 seconds = 6
 
+# The same lime from marble (limestone the heat and squeeze of a mountain belt baked) and from shells (what limestone was
+# before it was rock; Rome's glass took its lime from shelly beach sand): limestone seldom shows at the ground. A handful of shells is little lime, so
+# less of the sand melts with it.
+[[melt]]
+name = "glass with marble"
+in = ["sand", 4]
+with = ["marble rubble", 1]
+out = ["glass", 3]
+heat = 1400
+seconds = 6
+
+[[melt]]
+name = "glass with shells"
+in = ["sand", 4]
+with = ["shells", 1]
+out = ["glass", 2]
+heat = 1400
+seconds = 6
+
 # Glass with Ceres's soda in place of the limestone (ADR 0654): soda melts sand at some 1000 C (the glass before Rome's; it weathers, not followed).
 [[melt]]
 name = "glass with soda"
@@ -4279,8 +4298,17 @@ heat = 1085
 seconds = 30
 machine = "induction furnace"
 
-# Duralumin: 6 % copper (AA 2219, the alloy real propellant tanks are welded of).
+# Solder too ([draft], 2026-12-26): every circuit takes it, and a crucible by hand was all that made it.
+[[melt]]
+name = "solder by the batch"
+in = ["lead ingot", 16]
+with = ["tin ingot", 16]
+out = ["solder", 32]
+heat = 327
+seconds = 20
+machine = "induction furnace"
 
+# Duralumin: 6 % copper (AA 2219, the alloy real propellant tanks are welded of).
 [[melt]]
 name = "duralumin"
 in = ["aluminium ingot", 30]
@@ -6048,3 +6076,9 @@ name = "fast conveyor"
 grid = ["CRC", "SMS", "CRC"]
 key = { C = "conveyor", R = "rubber", S = "steel plate", M = "electric motor" }
 out = ["fast conveyor", 4]
+# The belt tunnel ([draft]): a pair, its belts and its iron sides.
+[[recipe]]
+name = "belt tunnel"
+grid = ["C C", "PPP"]
+key = { C = "conveyor", P = "iron plate" }
+out = ["belt tunnel", 2]
