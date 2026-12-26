@@ -703,9 +703,9 @@ impl App {
                 }
                 rows
             }
-            Some(Menu::Dead) => vec!["Respawn".into(), "To the title".into()],
+            Some(Menu::Dead) => vec!["Respawn".into(), "Main menu".into()],
             Some(Menu::Sleep) => vec![s.row_text(S::SleepHours), "Sleep".into(), "Back".into()],
-            Some(Menu::Lost) => vec!["To the title".into()],
+            Some(Menu::Lost) => vec!["Main menu".into()],
             Some(Menu::Drill) => self.drill_rows().into_iter().map(|r| r.0).collect(),
             Some(Menu::Signal) => self.signal_rows().into_iter().map(|r| r.0).collect(),
             Some(Menu::Screen) => vec!["Back".into()],

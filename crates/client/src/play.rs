@@ -4023,13 +4023,14 @@ impl App {
             self.goal_draw(&mut paint, season);
             // each waypoint where it is now in the camera's frame (it may be on another body, or this one in
             // space), and its up there; those its view lets show from here, unless the marks are switched off
+            // (the death's stays: its card and hint send the player after it)
             let wd = &self.world;
             let here: Vec<(&nav::Waypoint, DVec3, DVec3)> = self
                 .waypoints
                 .iter()
                 .chain(&self.marks)
                 .chain(&self.factory.mark)
-                .filter(|p| p.body < wd.bodies.len() && self.settings.on(S::Marks))
+                .filter(|p| p.body < wd.bodies.len() && nav::marked(p, self.settings.on(S::Marks)))
                 .map(|p| {
                     let (rot, off) = wd.place(p.body, on);
                     (p, rot * p.rel + off, rot * p.rel.normalize())

@@ -141,7 +141,9 @@ impl App {
                 paint.text(x + (bw - hud::text_width(&word)) / 2.0, y + 14.0, &word, [1.0, 1.0, 1.0, if lit == Some(k) { 1.0 } else { 0.8 }]);
             }
             let s = "Move the mouse, then let go";
-            paint.text_px((lw - hud::text_width(s)) / 2.0, lh / 2.0 + 88.0, s, [1.0, 1.0, 1.0, 0.8], hud::SMALL);
+            let (w, y) = (hud::text_width(s), lh / 2.0 + 88.0);
+            paint.rect((lw - w) / 2.0 - 8.0, y - 4.0, w + 16.0, hud::LINE + 2.0, [0.03, 0.06, 0.09, 0.85], 0);
+            paint.text_px((lw - w) / 2.0, y, s, [1.0, 1.0, 1.0, 0.8], hud::SMALL);
         } else if g.on != 0 && !self.third() && !self.flying {
             let s = if g.on & WAVE != 0 { "Waving" } else if g.on & POINT != 0 { "Pointing" } else { "Sitting" };
             paint.text_px(lw / 2.0 + 268.0 - hud::text_width(s), lh - 142.0, s, [1.0, 1.0, 1.0, 0.9], hud::SMALL);
