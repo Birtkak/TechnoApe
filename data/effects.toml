@@ -860,6 +860,36 @@ size = [0.03, 0.045]
 look = "square"
 colour = [0.90, 0.76, 0.54]
 
+[[effect]]
+name = "acid.rain"
+count = 1
+start = "point"
+gravity = 0.0
+ground = "die"
+life = [4.0, 4.0]
+size = [0.03, 0.04]
+look = "square"
+face = "flight"
+# (a little of its own light: against her bright sky a drop in shade is a black dash)
+colour = [0.86, 0.90, 0.30]
+glow = 0.5
+then = "acid.splash"
+
+# where a drop lands it boils off
+[[effect]]
+name = "acid.splash"
+count = 2
+start = "point"
+speed = [0.4, 0.9]
+up = 1.0
+gravity = -0.05
+ground = "die"
+life = [0.5, 0.9]
+size = [0.03, 0.06]
+look = "square"
+colour = [0.90, 0.92, 0.55]
+glow = 0.4
+
 # a snowflake (falling at gravity's pull over its drag, about 1.6 m/s): drifting down with the wind and a little noise, lying a moment where it lands
 [[effect]]
 name = "snow"

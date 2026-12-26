@@ -50,6 +50,8 @@ fn place(s: &Server, i: usize, noon: bool) -> Block {
 fn stays(s: &mut Server, c: &Link<ToServer, ToClient>, b: Block, suit: u16, secs: usize) -> (f64, Option<String>) {
     s.put(0, s.world.block_centre(b) - phys::up(&s.world, s.world.block_centre(b)) * 0.49, DVec3::X);
     s.clients[0].slots[items::WEAR_AT + 1] = Some(Stack::new(suit, 1));
+    // (by a post it put up: what is built keeps the meteorites off, who walks out has `who_walks_out_of_the_rings_lives`)
+    s.world.set_block(Block { pos: b.pos + glam::IVec3::new(3, 0, 0), ..b }, BLOCKS.id("steel"));
     s.clients[0].creative = false;
     s.clients[0].vitals = vitals::Vitals::default();
     let mut died = None;

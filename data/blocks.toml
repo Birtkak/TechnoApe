@@ -2283,6 +2283,7 @@ metal = 0.3
 [[block]]
 id = 341
 name = "solar tracker"
+model = "solar tracker"
 hardness = 1.5
 tool = "pick"
 loose = true

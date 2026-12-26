@@ -964,6 +964,15 @@ impl Server {
                 let to = match (w.get(1).copied(), w.get(2).copied()) {
                     (None | Some("query"), _) => None,
                     (Some("set"), Some(v)) if sky::season(v).is_some() => Some(sky::next_season(now, sky::season(v).unwrap(), self.world.sky.year)),
+                    // (just before the next dust storm or acid rain here is told of: to try one)
+                    (Some("set"), Some("storm")) => {
+                        use engine::{acidrain, duststorm, duststorm::Storm};
+                        let calm = |t: f64| here.is_none_or(|(b, _)| acidrain::at(&self.world, b, t) == Storm::Calm && duststorm::at(&self.world, b, t) == Storm::Calm);
+                        match (0..20_000).map(|k| now + 20.0 * k as f64).skip_while(|&t| !calm(t)).find(|&t| !calm(t)) {
+                            Some(t) => Some((t - 25.0).max(0.0)),
+                            None => return "no dust storms or acid rain here: try it on Mars or Venus".into(),
+                        }
+                    }
                     (Some("set"), Some(v)) => match (named(v), secs(v)) {
                         (Some(h), _) => Some(here.and_then(|(f, up)| self.world.next_local_hour(f, now, up, h)).unwrap_or_else(|| sky::next_hour(now, h))),
                         (None, Some(s)) if s >= 0.0 => Some(s),
@@ -973,7 +982,7 @@ impl Server {
                         Some(t) if t >= 0.0 => Some(t),
                         _ => return format!("not a number of seconds: {v}"),
                     },
-                    _ => return "usage:\n  /time\n  /time set <sunrise|day|noon|sunset|night|midnight|hh:mm|seconds>\n  /time set <spring|summer|autumn|winter>\n  /time add <seconds>".into(),
+                    _ => return "usage:\n  /time\n  /time set <sunrise|day|noon|sunset|night|midnight|hh:mm|seconds>\n  /time set <spring|summer|autumn|winter>\n  /time set storm (just before the next one, on Mars or Venus)\n  /time add <seconds>".into(),
                 };
                 let t = to.map_or(now, |t| self.set_clock(t));
                 let (day, h) = sky::clock(t);

@@ -523,10 +523,10 @@ pub(crate) enum Menu {
     Drill,
     /// An automatic switch's settings ([draft], `signals`).
     Signal,
-    /// What a sign says, line by line (`signs`).
-    Sign,
     /// What to see over the world: an overlay a row ([draft], `overlays`).
     Overlays,
+    /// What a sign says, line by line (`signs`).
+    Sign,
     /// A screen's panel ([draft]): its network's power, drawn by `hud::screen`; Back.
     Screen,
     /// A remote server's connection lost (reconnect.rs): tried again on its own; the one button goes to the title.
@@ -863,6 +863,7 @@ impl App {
                     format!("Icon: {:pic$}{}", "", nav::ICONS[p.icon % nav::ICONS.len()], pic = hud::PIC),
                     format!("Shown: {}", p.view_text()),
                     "Show from anywhere".into(),
+                    "Share with friends".into(),
                     "Delete this waypoint".into(),
                     "Done".into(),
                 ]
@@ -1245,7 +1246,8 @@ impl App {
                 p.view = nav::View::Always;
                 self.save_waypoints();
             }
-            (Some(Menu::Waypoint(j)), 5) => {
+            (Some(Menu::Waypoint(j)), 5) if j < self.waypoints.len() => self.share_waypoint(j),
+            (Some(Menu::Waypoint(j)), 6) => {
                 self.remove_waypoint(j);
                 self.set_menu(Some(self.waypoint_back()));
             }

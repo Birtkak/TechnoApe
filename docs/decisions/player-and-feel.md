@@ -288,6 +288,12 @@ pinger's name and the distance, a mark on the compass, a chime, and the pinger's
 The waypoints' switch (K) leaves pings on. Key, time and reach are Claude's picks, not judged by the developer yet.
 Open: a ping on a ship in flight stays where the ship was.
 
+### A waypoint is shared by giving a copy (ADR 0718, 2026-12-26)
+"Share with friends" on a waypoint sends it (`ToServer::Share`: name, body, place in the body's frame, colour, icon) and the server passes it to
+everyone else playing (`ToClient::Shared`), keeping nothing. It becomes each one's own, so one player's delete or rename never touches
+another's list, and there is no question to answer: a waypoint is one click to delete. Within 1.5 m of one they have no
+second is made; theirs is shown again. Who joins later does not get it. Nothing stops a changed client from filling the others' lists. Copies, not one shared list, is Claude's pick, not judged by the developer yet.
+
 ## Sprint
 
 - Hold-only key "Sprint (hold)", default Left Ctrl, Keys > Moving, rebindable, `key.sprint=` in `settings.txt` [0118].
@@ -1569,6 +1575,17 @@ the developer asked for, not judged by them yet.
 - The server keeps three rings of 60 points and two totals an item and body (`engine::output`), filled every 5 s from the minute's count, and saves
   them as the named part `output`. Its seconds are its own: setting the world's clock moves nothing. A graph is sent only of the item asked for.
 - PROTOCOL 0x7A_004A (`ToServer::Factory::item`, `Overview::graph`).
+
+### Power has its page in the Factory view (ADR 0719, 2026-12-26)
+The view said only what was drawn now. Whether a factory lives on its batteries, what eats the power and since when took a screen a network and a walk.
+Claude's choice in the same round, not judged by the developer yet.
+- The watts at the panel's top right are a key to it. It stands there once something makes, takes or stores power; a stone age base sees nothing new.
+- The page: made, used and stored now, with how long the stores last at this pace; the graph of an item's page, in watts; the five kinds of machine that
+  take the most, and under them at most two rows of machines with no power or too little, which a click shows on the map. Used turns red, with what is
+  asked under it, when it is less than is asked.
+- All networks of a body count as one. Which of them is short is what the red rows and a screen block are for.
+- Kept as the line of item 0 (`output::POWER`) in kJ, so the save's part `output` needs no change; the server adds each body's step once a second.
+- PROTOCOL 0x7A_004C (`Overview::power` and `grid`; `ToServer::Factory::item` may be 0).
 
 ### Alarms from far factories (ADR 0663, 2026-12-24)
 The developer's call, 2026-12-24: "Mars has no power" or "Luna's titanium stopped" reaches the player wherever they are, with one press to go there.

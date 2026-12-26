@@ -293,6 +293,7 @@ impl Server {
                 glow: 0.0,
                 crust: None,
                 vent: None,
+                acid: (0, 0),
                 valley: None,
                 sent_rad: None,
                 belt: 0.0,
@@ -351,6 +352,7 @@ impl Server {
                 swing: 0,
                 gesture: 0,
                 pinged: None,
+                shared: None,
                 last: Input::default(),
             });
         }
@@ -672,6 +674,7 @@ impl Server {
                     Recv::Msg(ToServer::Ways) => self.ways(i),
                     Recv::Msg(ToServer::Gesture(g)) => self.clients[i].gesture = g & engine::net::gesture::ALL,
                     Recv::Msg(ToServer::Ping(at)) => self.ping(i, at),
+                    Recv::Msg(ToServer::Share(spot)) => self.share(i, spot),
                     Recv::Msg(ToServer::Mirror(m)) => self.clients[i].mirror = m.filter(|m| self.exists(m.at)),
                     Recv::Msg(ToServer::Match) => self.match_speed(i),
                     Recv::Msg(ToServer::Steer(h)) => self.steer(i, h),
@@ -818,6 +821,7 @@ impl Server {
         // now; later ones fly off.
         self.sky_falls();
         self.showers();
+        self.acid_rain();
         let dt = 1.0 / TICK_HZ;
         let mut struck = Vec::new();
         let world = &self.world;
@@ -979,6 +983,8 @@ impl Server {
         // the machines put down, then the networks a second on: a lamp lit or put out is an edit of this tick
         self.note_power(&changed);
         self.alarms.changed(&changed);
+        self.note_acid(&changed);
+        self.note_placed();
         self.power(&mut changed);
         self.cooling();
         self.habitats();

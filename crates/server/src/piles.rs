@@ -648,6 +648,8 @@ impl Server {
         }
         // (any cell of a steel boiler opens the boiler's window)
         let at = engine::multiblocks::of(&self.world, at).unwrap_or(at);
+        // (a machine acid rain stopped, with a steel plate in hand)
+        self.mend_eaten(i, at);
         if let Some(car) = phys::lift_car(&self.world, at) {
             self.use_lift(i, car, at);
             return;
@@ -766,6 +768,7 @@ impl Server {
             c.bench = Some(at);
         } else if furnace && c.vitals.dead.is_none() {
             (c.furnace, c.sent_furnace) = (Some(at), None);
+            self.note_owner(i, at);
         } else if near && c.vitals.dead.is_none() && window == Some("cutter") {
             c.cutter = Some(at);
         } else if window == Some("drill") {

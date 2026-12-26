@@ -615,14 +615,17 @@ pub fn screen(p: &mut Paint, list: &[Section], left: f32, first: usize) -> usize
     most
 }
 
-/// W as a screen shows it: watts under 10 kW, kilowatts over.
+/// W as a screen shows it: watts under 10 kW, kilowatts over, megawatts from 10 MW.
 pub fn watts(w: f32) -> String {
-    if w.abs() >= 10_000.0 { format!("{:.1} kW", w / 1000.0) } else { format!("{:.0} W", w) }
+    if w.abs() >= 1e7 { format!("{:.1} MW", w / 1e6) } else if w.abs() >= 10_000.0 { format!("{:.1} kW", w / 1000.0) } else { format!("{:.0} W", w) }
+}
+
+pub fn joules(j: f32) -> String {
+    if j >= 1e9 { format!("{:.1} GJ", j / 1e9) } else if j >= 1e6 { format!("{:.1} MJ", j / 1e6) } else { format!("{:.0} kJ", j / 1e3) }
 }
 
 /// A network's reading as a screen's sections ([draft]): now, stored, the biggest users and sources, and its history of made and drawn.
 pub fn screen_sections(r: &engine::power::Reading) -> Vec<Section> {
-    let joules = |j: f32| if j >= 1e6 { format!("{:.1} MJ", j / 1e6) } else { format!("{:.0} kJ", j / 1e3) };
     let span = |s: f32| if s >= 3600.0 { format!("{} h {:02} min", (s / 3600.0) as u32, (s % 3600.0 / 60.0) as u32) } else { format!("{} min", (s / 60.0).ceil() as u32) };
     let balance = r.made - r.drawn;
     let till = if r.capacity <= 0.0 {
