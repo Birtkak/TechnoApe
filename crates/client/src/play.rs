@@ -1914,6 +1914,7 @@ impl App {
             "journal" => self.toggle_book(),
             // the sleep panel, as a bed's right click opens it (off-screen: its look; `/sleep` needs a bed lain on)
             "sleep" => self.set_menu(Some(Menu::Sleep)),
+            "ape" => self.set_menu(Some(Menu::Ape)),
             "console" => self.toggle_console(),
             a if a.starts_with("entry:") && self.menu == Some(Menu::Book) => {
                 if let Some(k) = engine::journal::JOURNAL.index(&a[6..]) {
@@ -1982,7 +1983,7 @@ impl App {
                 Some(Menu::Inventory) | Some(Menu::Book) | Some(Menu::Prints) | Some(Menu::Guide) | Some(Menu::Sleep) | Some(Menu::Drill) | Some(Menu::Signal) | Some(Menu::Overlays) | Some(Menu::Screen) | Some(Menu::Sign) => None,
                 Some(Menu::Console) => (self.home() == Menu::Title).then_some(Menu::Title),
                 Some(Menu::Pause) | Some(Menu::Confirm) => None,
-                Some(Menu::Page(_) | Menu::Credits) => Some(self.home()),
+                Some(Menu::Page(_) | Menu::Credits | Menu::Ape) => Some(self.home()),
                 Some(Menu::Title | Menu::Worlds) => Some(Menu::Title),
                 Some(Menu::Remove(..) | Menu::NewWorld) => Some(Menu::Worlds),
                 Some(Menu::Waypoints) => Some(self.waypoints_back),
@@ -4485,6 +4486,7 @@ impl App {
                 Menu::Screen => (screen_title.as_str(), screened.as_str()),
                 Menu::Sign => ("Sign", crate::signs::HINT),
                 Menu::Sleep => ("Sleep", rest.as_str()),
+                Menu::Ape => ("Your ape", crate::ape::HINT),
             };
             let (items, sliders, tones, pics) = (self.menu_items(), self.menu_sliders(), self.menu_tones(), self.menu_pics());
             // as many rows as fit, from `scroll` on
@@ -4546,6 +4548,9 @@ impl App {
                 if !list.is_empty() {
                     hud::screen_from(&mut paint, &list, left, top, 0);
                 }
+            }
+            if m == Menu::Ape {
+                self.ape_picture(&mut paint, lw, lh);
             }
             self.waypoint_buttons(&mut paint, &boxes, hover);
             self.menu_boxes = boxes;

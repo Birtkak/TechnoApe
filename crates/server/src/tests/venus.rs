@@ -151,6 +151,44 @@ fn a_vent_burns_its_own_area_and_no_more() {
     assert!(fallen.1 == Phase::Fallen && fallen.3 == steel && fallen.5 == 1, "{fallen:?}");
 }
 
+/// Only who is close to a vent hears that it stirs. Who walks into its ring later, told of nothing yet, hears at once to leave it: while it stirs and while it erupts.
+#[test]
+fn a_vent_warns_who_is_close_and_who_walks_in() {
+    use engine::vents::{Phase, WARN_S};
+    let (mut s, c) = on_venus(None);
+    s.clients[0].creative = true;
+    let b = engine::bodies::find("venus").unwrap();
+    let (body, vents) = (s.world.bodies[b].clone(), s.world.vents(b).to_vec());
+    let seed = body.map().unwrap().seed as u64;
+    let (k, v) = vents.iter().copied().enumerate().find(|(_, v)| v.kind == engine::vents::Kind::Lava).unwrap();
+    let side = v.dir.any_orthonormal_vector();
+    let e = v.eruption(seed, k, 3.0 * engine::vents::EVERY_S);
+    // what one `far` m from its middle is told of it in the two seconds from world time `t` (on this small Venus other vents lie about)
+    let mut run = |t: f64, far: f64| {
+        s.set_clock(t);
+        s.tick();
+        let (at, d) = (&s.world.bodies[b], (v.dir + side * (far / body.radius).tan()).normalize());
+        s.clients[0].phys.pos = at.centre + d * (at.height(d) + 40.0);
+        drain(&c);
+        (0..40).for_each(|_| s.tick());
+        (drain(&c).into_iter().filter_map(|m| m.told()).filter(|l| l.contains("vent erupts") && (l.contains("Leave its ring") || l.contains(&format!(" {far:.0} m from here")))).collect::<Vec<_>>(), s.world.vent_now(b, k).unwrap().1)
+    };
+    let stirs = e.start - WARN_S;
+    for (far, hears) in [(v.reach + 400.0, false), (v.reach + 100.0, true)] {
+        run(stirs - 10.0, far);
+        let told = run(stirs + 1.0, far);
+        assert_eq!(told.1, Phase::Stirs);
+        assert_eq!(told.0.iter().any(|l| l.contains("You are safe")), hears, "{far} m off: {told:?}");
+    }
+    run(stirs + 60.0, v.reach + 400.0);
+    let told = run(stirs + 100.0, 5.0);
+    assert!(told.0.len() == 1 && told.0[0].contains("in 4 minutes") && told.0[0].contains("Leave its ring"), "walks in as it stirs: {told:?}");
+    assert!(run(stirs + 110.0, 5.0).0.is_empty(), "once");
+    run(stirs + 120.0, v.reach + 400.0);
+    let told = run(e.start + 5.0, 5.0);
+    assert!(matches!(told.1, Phase::Erupts(_)) && told.0.len() == 1 && told.0[0].contains("now") && told.0[0].contains("Leave its ring"), "walks in as it erupts: {told:?}");
+}
+
 /// Where the crust's root peels off the ground goes down in steps, what stands there with it, then lava floods what sank; the land round
 /// its marked area stays as it was.
 #[test]
@@ -382,4 +420,75 @@ fn acid_rain_burns_and_stops_what_has_no_roof() {
     // one taken away is forgotten
     s.note_acid(&[(b[0], engine::blocks::AIR)]);
     assert!(!s.acid.own.contains_key(&key(b[0])) && !s.acid.eaten.contains(&key(b[0])));
+}
+
+/// The acid rain on Venus herself, on furnaces a survival player set down by hand, with no setup of whose they are: it stops the open one and spares the one under a
+/// roof; a plate mends the first, and with a roof over it the next rain spares it too.
+#[test]
+fn acid_rain_on_venus_stops_what_a_player_set_down_in_the_open() {
+    use engine::acidrain::{self, RAINS};
+    use engine::duststorm::Storm;
+    let (mut s, c) = on_venus(Some("hard suit"));
+    let b = engine::bodies::find("venus").unwrap();
+    let furnace = BLOCKS.id("electric furnace");
+    let steel = BLOCKS.id("steel");
+    let feet = s.world.block_at(s.clients[0].phys.pos);
+    let cell = |x: i32, y: i32, z: i32| Block { pos: feet.pos + glam::IVec3::new(x, y, z), ..feet };
+    // (level, empty ground round their feet)
+    for x in -4..=4 {
+        for y in -4..=4 {
+            s.world.set_block(cell(x, y, -1), steel);
+            (0..8).for_each(|z| s.world.set_block(cell(x, y, z), AIR));
+        }
+    }
+    s.tick();
+    let home = s.world.block_centre(cell(0, 0, 0)) - phys::up(&s.world, s.clients[0].phys.pos) * 0.5;
+    s.clients[0].slots[0] = Some(Stack::new(furnace, 2));
+    s.clients[0].slots[1] = Some(Stack::new(steel, 8));
+    s.clients[0].slots[2] = Some(Stack::new(ITEMS.named("steel plate").unwrap(), 2));
+    let mut seq = 0;
+    let mut place = |s: &mut Server, at: Block, m: u16| {
+        s.clients[0].phys.pos = home;
+        seq += 1;
+        c.send(ToServer::Edit { seq, shape: Shape::one(at), material: m, put: None });
+        (0..5).for_each(|_| s.tick());
+        assert_eq!(engine::edit::turned_of(s.world.block(at)), m, "set down");
+    };
+    let (open, under) = (cell(2, 0, 0), cell(-2, 0, 0));
+    place(&mut s, open, furnace);
+    place(&mut s, under, furnace);
+    // (a post beside it to hold the roof)
+    (0..2).for_each(|z| place(&mut s, cell(-3, 0, z), steel));
+    place(&mut s, cell(-3, 0, 2), steel);
+    place(&mut s, cell(-2, 0, 2), steel);
+    let start = s.world.time;
+    let starts: Vec<f64> = (0..40_000).map(|k| start + 60.0 + k as f64).filter(|&t| matches!(acidrain::at(&s.world, b, t), Storm::On { .. }) && !matches!(acidrain::at(&s.world, b, t - 1.0), Storm::On { .. })).take(2).collect();
+    assert_eq!(starts.len(), 2, "two rains to come");
+    let rain = |s: &mut Server, from: f64| {
+        s.set_clock(from - RAINS[0].warn_s / 2.0);
+        let mut said = Vec::new();
+        while s.world.time < from + 125.0 {
+            // (alive, and kept where they stand: what the rain does to them is another test's)
+            let p = s.world.block_centre(cell(0, 0, 0));
+            let up = phys::up(&s.world, p);
+            (s.clients[0].phys.pos, s.clients[0].phys.vel, s.clients[0].vitals.health) = (p - up * 0.5, DVec3::ZERO, vitals::MAX);
+            s.tick();
+            said.extend(drain(&c).into_iter().filter_map(|m| m.told()));
+        }
+        said
+    };
+    let said = rain(&mut s, starts[0]);
+    println!("{said:?}");
+    assert!(s.acid.eaten.contains(&key(open)) && !s.acid.eaten.contains(&key(under)), "{:?}", s.acid.eaten);
+    assert_eq!(said.iter().filter(|l| l.contains("Acid stopped a machine")).count(), 1, "{said:?}");
+    // a plate mends it, through the wire, and a roof keeps it whole
+    c.send(ToServer::Hand(2));
+    s.tick();
+    c.send(ToServer::Use(open));
+    (0..5).for_each(|_| s.tick());
+    assert!(s.acid.eaten.is_empty() && s.clients[0].slots[2].unwrap().n == 1, "mended");
+    (0..3).for_each(|z| place(&mut s, cell(3, 0, z), steel));
+    place(&mut s, cell(2, 0, 2), steel);
+    let said = rain(&mut s, starts[1]);
+    assert!(s.acid.eaten.is_empty() && !said.iter().any(|l| l.contains("Acid stopped")), "{said:?}");
 }

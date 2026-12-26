@@ -113,6 +113,15 @@ fn every_world_can_be_lived_and_worked_on() {
                 wrong(format!("five minutes at {when} in a {} leave {left:.0} of {}, {died:?}", ITEMS.name(suit_for(&name)), vitals::MAX));
             }
         }
+        // (where dust storms blow it works through one, under its roof)
+        let storm = engine::duststorm::row(&s.world, i).map(|_| {
+            let jams = |t: f64| engine::duststorm::jams(&s.world, i, t);
+            (1..).map(|k| s.world.time + k as f64 * 30.0).find(|t| jams(*t) && jams(t + 90.0)).unwrap()
+        });
+        if let Some(t) = storm {
+            s.set_clock(t);
+            s.tick();
+        }
         // (at noon Luna's and Mercury's heat stops a machine in the open: set up by night)
         let at = place(&s, i, false);
         let up = |b: Block, z: i32| Block { pos: b.pos + glam::IVec3::Z * z, ..b };

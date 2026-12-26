@@ -1,0 +1,88 @@
+# radiator (a draft of Claude's, listed in data/drafts.txt; drawn by tools/box-models.py), painted boxes at 32 px a metre:
+# upright copper fins between two water boxes, a pipe's collar on every side
+colours = []
+
+[[part]]
+name = "body"
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [3.0, 2.0, 3.0]
+size = [26, 4, 26]
+uv = [80, 150]
+
+[[part.boxes]]
+at = [3.0, 26.0, 3.0]
+size = [26, 4, 26]
+uv = [0, 193]
+
+[[part.boxes]]
+at = [7.0, 5.6, 5.0]
+size = [18, 21, 22]
+uv = [0, 150]
+
+[[part.boxes]]
+at = [2.0, 5.8, 1.4]
+size = [1, 21, 29]
+uv = [0, 0]
+
+[[part.boxes]]
+at = [5.0, 5.8, 1.4]
+size = [1, 21, 29]
+uv = [60, 0]
+
+[[part.boxes]]
+at = [8.0, 5.8, 1.4]
+size = [1, 21, 29]
+uv = [120, 0]
+
+[[part.boxes]]
+at = [11.0, 5.8, 1.4]
+size = [1, 21, 29]
+uv = [180, 0]
+
+[[part.boxes]]
+at = [14.0, 5.8, 1.4]
+size = [1, 21, 29]
+uv = [0, 50]
+
+[[part.boxes]]
+at = [17.0, 5.8, 1.4]
+size = [1, 21, 29]
+uv = [60, 50]
+
+[[part.boxes]]
+at = [20.0, 5.8, 1.4]
+size = [1, 21, 29]
+uv = [120, 50]
+
+[[part.boxes]]
+at = [23.0, 5.8, 1.4]
+size = [1, 21, 29]
+uv = [180, 50]
+
+[[part.boxes]]
+at = [26.0, 5.8, 1.4]
+size = [1, 21, 29]
+uv = [0, 100]
+
+[[part.boxes]]
+at = [29.0, 5.8, 1.4]
+size = [1, 21, 29]
+uv = [60, 100]
+
+[[part.boxes]]
+at = [10.0, 0.0, 10.0]
+size = [12, 32, 12]
+uv = [120, 100]
+
+[[part.boxes]]
+at = [10.013, 10.0, 0.0]
+size = [12, 12, 32]
+uv = [168, 100]
+
+[[part.boxes]]
+at = [0.0, 10.013, 10.013]
+size = [32, 12, 12]
+uv = [104, 193]
