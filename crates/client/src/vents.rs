@@ -108,6 +108,7 @@ impl App {
         let g = &self.globe;
         let (b, r) = (g.body, self.world.bodies[g.body].radius);
         let seed = g.maps[b].as_ref().map_or(0, |m| m.seed as u64);
+        let mut names = Vec::new();
         for (k, v) in g.vents[b].iter().enumerate().filter(|(_, v)| !self.world.vent_quiet(b, v)) {
             let Some((x, y)) = at(v.dir * r) else { continue };
             let e = v.eruption(seed, k, self.world.time);
@@ -127,8 +128,15 @@ impl App {
                 _ => resting(what, does, v.next_in(seed, k, self.world.time)),
             };
             if awake || edge > 10.0 {
-                p.text_px(x + edge.max(LEAST_PX) + 5.0, y - 6.0, &name, [RED[0], RED[1] + 0.2, RED[2] + 0.2, 0.95], hud::SMALL);
+                names.push((if awake { 0.0 } else { v.next_in(seed, k, self.world.time) }, (x + edge.max(LEAST_PX) + 5.0, y - 6.0), name));
             }
+        }
+        // (what goes first is named first)
+        names.sort_by(|a, b| a.0.total_cmp(&b.0));
+        let wants: Vec<_> = names.iter().map(|(_, at, name)| (*at, hud::text_width(name))).collect();
+        for ((_, (x, _), name), y) in names.iter().zip(apart(&wants)) {
+            let Some(y) = y else { continue };
+            p.text_px(*x, y, name, [RED[0], RED[1] + 0.2, RED[2] + 0.2, 0.95], hud::SMALL);
         }
     }
 }
@@ -146,6 +154,20 @@ fn ring(v: &Vent, radius: f64, edge: f32, at: &dyn Fn(DVec3) -> Option<(f32, f32
             at((v.dir + (s * cos + t * sin) * (v.reach / radius).tan()).normalize() * radius)
         })
         .collect()
+}
+
+/// Where names that want to stand at `(x, y)`, each so wide, go on the map so that none lies over an earlier one: there, a line under or a
+/// line over it, or nowhere.
+fn apart(wants: &[((f32, f32), f32)]) -> Vec<Option<f32>> {
+    const LINE: f32 = 20.0;
+    let mut kept: Vec<(f32, f32, f32)> = Vec::new();
+    let mut put = |&((x, y), wide): &((f32, f32), f32)| {
+        let free = |y: &f32| kept.iter().all(|k| x > k.0 + k.2 || k.0 > x + wide || (y - k.1).abs() >= LINE);
+        let y = [y, y + LINE, y - LINE].into_iter().find(free)?;
+        kept.push((x, y, wide));
+        Some(y)
+    };
+    wants.iter().map(&mut put).collect()
 }
 
 /// A vent at rest: its name, what it does and in how long (bug 2026-12-25_23-15-15: one waited at an ice volcano that
@@ -169,6 +191,18 @@ mod tests {
             assert_eq!(v.eruption(7, 3, t + n).start, t + n);
             assert!(v.eruption(7, 3, t).start <= t || v.eruption(7, 3, t).start == t + n);
         }
+    }
+
+    /// Mars has nine faults on one side of its map, their names lay over each other.
+    #[test]
+    fn names_on_the_map_lie_over_none() {
+        let at = |x, y| ((x, y), 260.0);
+        let wants = [at(746.0, 318.0), at(946.0, 300.0), at(700.0, 330.0), at(720.0, 310.0), at(100.0, 318.0)];
+        let got = apart(&wants);
+        assert_eq!((got[0], got[4]), (Some(318.0), Some(318.0)), "what comes first and what has room stay");
+        assert_eq!(got[1], Some(280.0), "a line over");
+        let put: Vec<_> = wants.iter().zip(&got).filter_map(|(w, y)| Some((w.0 .0, (*y)?))).collect();
+        assert!(put.iter().enumerate().all(|(i, a)| put[..i].iter().all(|b| (a.0 - b.0).abs() > 260.0 || (a.1 - b.1).abs() >= 20.0)), "{put:?}");
     }
 
     #[test]
