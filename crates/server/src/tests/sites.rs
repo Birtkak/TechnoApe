@@ -128,6 +128,15 @@ fn a_ship_nobody_gave_a_place_lands_on_even_ground() {
     run(&mut s, 1.0);
     let (from, even) = { let (h, d) = s.ships[0].aim.expect("a place to land on"); (h, d) };
     assert_eq!(from as usize, luna);
+    // (it falls with its engines as good as off, and nobody is shown a fire; braking they burn)
+    run(&mut s, 8.0);
+    assert!(s.ships[0].flight.burn < 0.05 && s.burns.is_empty(), "{} {:?}", s.ships[0].flight.burn, s.burns);
+    let mut lit = false;
+    while !s.ships.is_empty() && !lit {
+        s.tick();
+        lit = !s.burns.is_empty();
+    }
+    assert!(lit, "it came down without its engines");
     down(&mut s);
     let here = (s.clients[0].phys.pos - b.centre).normalize();
     println!("{:.0} m from where it came in, {:.1} m off", off(here, steep), off(here, even));
