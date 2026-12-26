@@ -799,7 +799,7 @@ pub fn looking_at(p: &mut Paint, name: &str, colour: [f32; 3], side: [f32; 3], p
         let mut dx = x + 10.0 + 34.0;
         for (j, (part, c)) in line.iter().enumerate() {
             if j > 0 {
-                p.text(dx, y + 7.0 + (1 + k) as f32 * LINE, "|", [0.42, 0.48, 0.56, 1.0]);
+                p.text(dx, y + 7.0 + (1 + k) as f32 * LINE, " | ", [0.42, 0.48, 0.56, 1.0]);
                 dx += text_width(" | ");
             }
             p.text(dx, y + 7.0 + (1 + k) as f32 * LINE, part, *c);
