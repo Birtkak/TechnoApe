@@ -5,7 +5,7 @@
 //! panel throws it. Every move is one `ToServer::Items`, predicted here with the server's rule (ADR 0074).
 use super::*;
 use engine::items::{self, Holder, Slot, Stack, CRAFT, CRAFT_AT, ITEMS, TABS};
-use engine::recipes::{fill_plan, Recipe, RECIPES};
+use engine::recipes::{fill_most, fill_plan, Recipe, RECIPES};
 
 const SIZE: f32 = 52.0;
 const GAP: f32 = 6.0;
@@ -1782,6 +1782,60 @@ fn a_rows_fill_fills_that_rows_recipe() {
     assert_eq!(RECIPES.matched(&slots, true).map(|r| r.name.as_str()), Some("copper pick"));
 }
 
+/// Shift's Fill: every cell gets as many as the slots make, whole makes only, and a tool that stays is laid once.
+#[test]
+fn shift_fills_for_as_many_as_the_slots_make() {
+    let id = |n: &str| ITEMS.named(n).unwrap();
+    let laid = |s: &mut Vec<Slot>, r: &Recipe| {
+        for (a, b, n) in fill_most(s, r, true).unwrap() {
+            assert!(items::shift(s, a, None, b, n) && items::ape_fits(s), "{a} to {b}, {n}");
+        }
+        (0..r.cells.len()).filter(|c| r.cells[*c].is_some()).map(|c| s[items::CRAFT_AT + c / r.w * 3 + c % r.w].map_or(0, |t| t.n)).collect::<Vec<_>>()
+    };
+    let bench = RECIPES.named("workbench").unwrap();
+    // seven flint and nine logs: three benches, one flint and three logs left
+    let mut s = items::ape();
+    items::give(&mut s, Stack::new(id("flint"), 7));
+    items::give(&mut s, Stack::new(id("log"), 9));
+    assert_eq!(laid(&mut s, bench), [3, 3, 3, 3]);
+    assert_eq!((items::count(&s, id("flint")), items::count(&s, id("log"))), (1, 3));
+    assert_eq!(laid(&mut s, bench), [3, 3, 3, 3], "pressed again: the same");
+    // kinds that do as well: one log and ten birch logs, or three of each, make three benches
+    for (log, birch) in [(1, 10), (3, 3)] {
+        let mut s = items::ape();
+        items::give(&mut s, Stack::new(id("flint"), 6));
+        items::give(&mut s, Stack::new(id("log"), log));
+        items::give(&mut s, Stack::new(id("birch log"), birch));
+        assert_eq!(laid(&mut s, bench), [3, 3, 3, 3], "{log} and {birch}");
+    }
+    // all of it lying in one cell of the grid each, and a stick in the way
+    let mut s = items::ape();
+    s[CRAFT_AT] = Some(Stack::new(id("flint"), 16));
+    s[CRAFT_AT + 3] = Some(Stack::new(id("log"), 20));
+    s[CRAFT_AT + 2] = Some(Stack::new(id("stick"), 3));
+    assert_eq!(laid(&mut s, bench), [8, 8, 8, 8]);
+    assert_eq!((items::count(&s, id("log")), items::count(&s, id("stick"))), (4, 3));
+    // no cell over its stack: flint goes by sixteens
+    let mut s = items::ape();
+    (0..4).for_each(|_| _ = items::give(&mut s, Stack::new(id("flint"), 16)));
+    items::give(&mut s, Stack::new(id("log"), 64));
+    assert_eq!(laid(&mut s, bench), [16, 16, 16, 16]);
+    // a flint short: nothing is laid
+    let mut s = items::ape();
+    items::give(&mut s, Stack::new(id("flint"), 1));
+    items::give(&mut s, Stack::new(id("log"), 9));
+    assert_eq!(fill_most(&s, bench, true), Some(vec![]));
+    // a recipe with a tool that stays: the tool once, the rest filled up
+    let r = RECIPES.rows.iter().find(|r| !r.assembler && r.kept.iter().filter(|k| **k).count() == 1 && r.cells.iter().flatten().count() == 2 && r.cells.iter().zip(&r.kept).any(|(c, k)| !k && c.as_ref().is_some_and(|c| ITEMS.stack(c[0]) > 4))).expect("a recipe with a tool");
+    let mut s = items::ape();
+    for (c, k) in r.cells.iter().zip(&r.kept).filter_map(|(c, k)| c.as_ref().map(|c| (c, k))) {
+        items::give(&mut s, Stack::new(c[0], if *k { 1 } else { 4 }));
+    }
+    let mut n = laid(&mut s, r);
+    n.sort();
+    assert_eq!(n, [1, 4], "{}", r.name);
+}
+
 /// Every way `item` is made: its grid recipes, then the furnace works that give it.
 pub(crate) fn recipes_of(item: u16) -> Vec<Card> {
     let crafts = RECIPES.rows.iter().enumerate().filter(|r| r.1.out.0 == item).map(|r| Card::Craft(r.0));
@@ -2426,7 +2480,7 @@ impl App {
         }
     }
 
-    /// A row's Fill ("+", JEI's): its recipe laid out in the grid from what the slots hold, one make's worth,
+    /// A row's Fill ("+", JEI's): its recipe laid out in the grid from what the slots hold, one make's worth (with Shift as many as they hold),
     /// through the ordinary moves (`fill_plan`); the cells it found nothing for are drawn red, and the window
     /// closes onto the grid, as JEI's does. Only where a crafting grid is open, a grid recipe that fits it.
     pub(crate) fn fill_card(&mut self, c: Card) {
@@ -2439,7 +2493,10 @@ impl App {
             return;
         }
         let r = &RECIPES.rows[k];
-        let Some((moves, lack)) = fill_plan(&self.inv, r, self.bench.is_some()) else { return };
+        let Some((mut moves, lack)) = fill_plan(&self.inv, r, self.bench.is_some()) else { return };
+        if self.shift {
+            moves = fill_most(&self.inv, r, self.bench.is_some()).unwrap_or(moves);
+        }
         for (a, b, n) in moves {
             self.send_items((Holder::Ape, a as u16), (Holder::Ape, b as u16), n);
         }
@@ -3707,7 +3764,7 @@ impl App {
                     tip_of = Some((match (assembler, live) {
                         (true, true) => "Make this in the assembler",
                         (true, false) => "It keeps a tool: only by hand",
-                        (false, true) => "Fill the grid from the pack",
+                        (false, true) => "Fill the grid (Shift: as many as it makes)",
                         (false, false) => "Needs a workbench",
                     }.into(), f));
                 }

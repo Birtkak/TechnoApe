@@ -1952,6 +1952,12 @@ impl App {
                 self.lack.clear();
             }
             "fill" if self.menu == Some(Menu::Inventory) => self.fill(),
+            // (as with Shift held)
+            "fillmost" if self.menu == Some(Menu::Inventory) => {
+                let was = std::mem::replace(&mut self.shift, true);
+                self.fill();
+                self.shift = was;
+            }
             "sort" if self.menu == Some(Menu::Inventory) => self.sort_key(),
             // a held press by script (2026-11-30): point_slot:k puts the pointer on the ape's slot k (a held press
             // drags over it), press presses the left button there, rpress the right, release lets go
