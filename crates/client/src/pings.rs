@@ -40,12 +40,16 @@ pub(crate) fn standing(list: &[Ping], now: Instant) -> impl Iterator<Item = &nav
 /// A cell of a body that a look meets: the body, how far, the cell and the one before it (`App::aim_bodies`).
 type Hit = (u32, f64, IVec3, IVec3);
 
-/// What a look meets by `aim`, asked from so many metres on along it: past the bed or seat the eye itself is in (`own`), as on the ground
-/// (`edit::aim`).
-fn past_bed(aim: impl Fn(f64) -> Option<Hit>, own: impl Fn(&Hit) -> bool) -> Option<Hit> {
-    let from = |k: u32| k as f64 * 0.25;
-    let hits = (0..12).map(|k| aim(from(k)).map(|h| (h.0, h.1 + from(k), h.2, h.3, h.1 <= 0.0)));
-    hits.map(|h| h.map(|(id, t, c, n, inside)| ((id, t, c, n), inside))).find(|h| !h.is_some_and(|(h, inside)| inside && own(&h))).flatten().map(|h| h.0)
+/// What a look meets by `aim`, asked from so many metres on along it: past the cell the eye itself is in where that is a bed or a `seat`, as on
+/// the ground (`edit::aim`), and no other's beside it.
+fn past_bed(aim: impl Fn(f64) -> Option<Hit>, seat: impl Fn(&Hit) -> bool) -> Option<Hit> {
+    let first = aim(0.0)?;
+    if first.1 > 0.0 || !seat(&first) {
+        return Some(first);
+    }
+    // (a cell is 1.8 m from corner to corner)
+    let on = (1..8).map(|k| k as f64 * 0.25);
+    on.map(|on| aim(on).map(|h| (h.0, h.1 + on, h.2, h.3))).find(|h| h.is_none_or(|h| (h.0, h.2) != (first.0, first.2))).flatten()
 }
 
 /// What the look from `eye` along `fwd` meets within `PING_M`: a block of the ground or something built, or the cell of a ship it meets, `ship`, if
@@ -138,16 +142,17 @@ mod tests {
         looked_at(w, eye, fwd, w.rigid.aim(eye, fwd, PING_M))
     }
 
-    /// Who lies in a pod points past it, at the first thing after; one whose eye is in no bed at what is met first, a bed too.
+    /// Who lies in a pod points past its own cell, at the first thing after, a friend's pod beside it too; one buried in the hull at that.
     #[test]
     fn a_look_from_a_bed_goes_past_it() {
-        // (cells a metre long: a pod of two at 0 and 1, a hull at 5)
-        let aim = |on: f64| (0..8).map(|k| (k as f64, k)).filter(|c| [0, 1, 5].contains(&c.1) && c.0 + 1.0 > on + 0.5).map(|c| (7, (c.0 - on - 0.5).max(0.0), IVec3::X * c.1, IVec3::ZERO)).next();
-        let hit = past_bed(aim, |h| h.2.x < 2).unwrap();
-        assert_eq!((hit.2.x, hit.1), (5, 4.5));
-        assert_eq!(past_bed(aim, |_| false).unwrap().2.x, 0, "buried in the hull it is the hull");
-        assert_eq!(past_bed(|_| Some((7, 3.0, IVec3::ZERO, IVec3::ZERO)), |_| true).unwrap().1, 3.0, "a bed across the cabin");
-        assert_eq!(past_bed(|_| None, |_| true), None);
+        // (a cell a metre: the eye in the middle of cell 0, `at` the solid ones)
+        let aim = |at: &'static [i32]| move |on: f64| at.iter().filter(|c| **c as f64 + 1.0 > on + 0.5).map(|c| (7, (*c as f64 - on - 0.5).max(0.0), IVec3::X * *c, IVec3::ZERO)).next();
+        let hit = |at: &'static [i32], seat: bool| past_bed(aim(at), |_| seat).map(|h| (h.2.x, h.1));
+        assert_eq!(hit(&[0, 5], true), Some((5, 4.5)));
+        assert_eq!(hit(&[0, 1, 5], true), Some((1, 0.5)), "a friend's pod beside");
+        assert_eq!(hit(&[0, 5], false), Some((0, 0.0)), "buried");
+        assert_eq!(hit(&[3], true), Some((3, 2.5)), "a bed across the cabin");
+        assert_eq!((hit(&[0], true), hit(&[], true)), (None, None));
     }
 
     #[test]
