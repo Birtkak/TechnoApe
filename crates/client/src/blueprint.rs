@@ -163,6 +163,8 @@ pub(crate) struct Prints {
     /// The ghost looked at, and when the next is filled while the button is held.
     aimed: Option<(Block, u16)>,
     fill: Option<f64>,
+    /// While the key that gives the copied settings is held: the machine that got them last.
+    sweep: Option<Option<Block>>,
     /// The key that did something here and is still held: its repeats do nothing else.
     key: Option<KeyCode>,
     /// What the window shows of each blueprint, worked out once (`Facts`), by where its cells lie.
@@ -224,7 +226,7 @@ impl Prints {
 
     /// The button is up, or something else has the hands.
     pub(crate) fn let_go(&mut self) {
-        self.fill = None;
+        (self.fill, self.sweep) = (None, None);
         if let Some(h) = self.hand.as_mut() {
             h.drag = None;
         }
@@ -444,8 +446,24 @@ impl App {
         if a == "r" {
             self.blue.fill = None;
         }
+        if a == "setput-" {
+            self.blue.sweep = None;
+            return true;
+        }
         if self.menu.is_some() || self.texting() {
             return false;
+        }
+        if a == "sets" && !self.hands_away() {
+            if let Some((at, _)) = self.settable_aimed() {
+                self.link.send(ToServer::Plan(Order::Sets { at, put: false }));
+                self.audio.play("ui.pick", None, 1.0, 1.0, false);
+            }
+            return true;
+        }
+        // (`print_frame` gives them, to each it is held over)
+        if a == "setput" && !self.hands_away() {
+            self.blue.sweep = Some(None);
+            return true;
         }
         if a == "pick" {
             return self.pick_ghost();
@@ -743,7 +761,7 @@ impl App {
     pub(crate) fn print_frame(&mut self, eye: DVec3, fwd: DVec3) {
         self.print_eye = (eye, fwd);
         if self.hands_away() {
-            (self.blue.hand, self.blue.select, self.blue.aimed, self.blue.fill) = (None, None, None, None);
+            (self.blue.hand, self.blue.select, self.blue.aimed, self.blue.fill, self.blue.sweep) = (None, None, None, None, None);
             return;
         }
         if self.menu != Some(Menu::Prints) {
@@ -769,7 +787,14 @@ impl App {
         }
         self.blue.aimed = if self.blue.busy() || self.menu.is_some() { None } else { self.ghost_aimed(eye, fwd) };
         if self.menu.is_some() || self.texting() {
-            self.blue.fill = None;
+            (self.blue.fill, self.blue.sweep) = (None, None);
+        }
+        if let Some(last) = self.blue.sweep {
+            if let Some((at, _)) = self.settable_aimed().filter(|(b, m)| Some(*b) != last && blueprint::settable(*m)) {
+                self.blue.sweep = Some(Some(at));
+                self.link.send(ToServer::Plan(Order::Sets { at, put: true }));
+                self.audio.play("ui.pick", None, 1.0, 0.9, false);
+            }
         }
         if self.blue.fill.is_some_and(|t| now >= t) && self.can_fill() {
             let (b, _) = self.blue.aimed.expect("one to fill");
@@ -777,6 +802,11 @@ impl App {
             self.blue.fill = Some(now + FILL_S);
             self.swung(now, engine::hand::Swing::Place);
         }
+    }
+
+    /// The machine or ghost looked at, and its block: whose settings are copied, or set.
+    fn settable_aimed(&self) -> Option<(Block, u16)> {
+        self.blue.aimed.or_else(|| self.aim.map(|(b, _)| (b, self.world.block(b))))
     }
 
     /// The first ghost along the look, nearer than what stands there; or that over the block looked at.
