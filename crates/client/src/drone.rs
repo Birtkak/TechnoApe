@@ -245,13 +245,17 @@ pub(crate) fn draw(app: &App, paint: &mut hud::Paint, lw: f32, lh: f32) {
     };
     let red = [1.0, 0.45, 0.35, 1.0];
     let left = (v.battery as f64 * d::BATTERY_S) as u32;
-    let (x, mut y) = (m + 14.0, lh - m - 86.0);
-    for (s, bad) in [
+    let says = [
         (format!("LIVE  {}  ({} of {})", v.feed.name, v.feed.nth.0, v.feed.nth.1), false),
         (format!("{:.0} m from its dock, {:.0} m over the ground", far, high.max(0.0)), signal < 0.2),
-        (format!("Battery {:.0}%, {}:{:02}", v.battery * 100.0, left / 60, left % 60), v.battery < 0.15),
+        (format!("Battery {:.0}%, {}:{:02} left", v.battery * 100.0, left / 60, left % 60), v.battery < 0.15),
         (format!("Signal {:.0}%{}", signal * 100.0, if relay { " by relay satellite" } else { "" }), signal < 0.2),
-    ] {
+    ];
+    // (on a pane: bare, it was lost over grass and snow)
+    let (x, mut y) = (m + 14.0, lh - m - 90.0);
+    let w = says.iter().map(|s| hud::text_width(&s.0)).fold(0.0, f32::max);
+    hud::glass(paint, x - 8.0, y - 6.0, w + 16.0, 20.0 * says.len() as f32 + 6.0);
+    for (s, bad) in says {
         paint.text_px(x, y, &s, if bad { red } else { ink }, hud::SMALL);
         y += 20.0;
     }

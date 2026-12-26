@@ -12,7 +12,7 @@ const EVERY: u64 = TICK_HZ as u64 / 2;
 /// The most jobs a network hands out at once, and the most laid-out cells looked at, so a big plan takes no long tick.
 const JOBS: usize = 64;
 const LOOKS: usize = 1024;
-/// The laid-out cells counted at once for what is missing (`Survey`).
+/// The laid-out cells counted at once for what is missing (`Survey`), each time work is handed out.
 const COUNTS: usize = 2048;
 /// How far apart the cells of one builder's trip lie at most, m.
 const TRIP_M: f64 = 12.0;
@@ -138,13 +138,32 @@ pub(super) struct Lack {
     pub n: u32,
 }
 
-/// The count of what the laid-out cells take, some of them at a time; what is lacking is told when all have been.
+/// The count of what the laid-out cells take: each new one as it is laid out, and all of them by turns, some at a time, as the world round them changes.
 #[derive(Default)]
 struct Survey {
-    /// The last cell counted; None: a new count begins.
+    fresh: Vec<PileKey>,
+    /// Where the turn goes on; None: at the first.
     cursor: Option<PileKey>,
-    /// By the station nearest to them and what they take (`AIR`: they are to go), the cells so far.
+    /// Each cell counted: the station nearest to it, and what it takes (`AIR`: work, and no block).
+    of: HashMap<PileKey, (PileKey, u16)>,
+    /// How many cells by those two.
     cells: BTreeMap<(PileKey, u16), u32>,
+}
+
+impl Survey {
+    /// Cell `k` counts as `to` from now on; None: not at all.
+    fn set(&mut self, k: PileKey, to: Option<(PileKey, u16)>) {
+        let was = match to {
+            Some(to) => self.of.insert(k, to),
+            None => self.of.remove(&k),
+        };
+        if let Some(to) = to {
+            *self.cells.entry(to).or_default() += 1;
+        }
+        if let Some(n) = was.and_then(|w| self.cells.get_mut(&w)) {
+            *n -= 1;
+        }
+    }
 }
 
 /// The robots the server keeps.
@@ -175,6 +194,8 @@ pub(super) struct Robots {
     flew: Vec<u32>,
     gone: Vec<u32>,
     laid: Vec<PileKey>,
+    /// What an impact took of what was put there, with what it was: its thousands of edits are told as one event, so not found among those.
+    struck: Vec<(Block, u16)>,
     /// The cells robots emptied this tick: no loss to make good.
     pub(super) took: Vec<Block>,
 }
@@ -226,6 +247,7 @@ impl Robots {
 
     pub(super) fn unplan(&mut self, k: PileKey) {
         if self.plans.remove(&k).is_some() {
+            self.survey.set(k, None);
             self.marks.freed(k);
             self.laid.push(k);
         }
@@ -240,6 +262,7 @@ impl Robots {
         self.marks.over.remove(&k);
         self.marks.sets.remove(&k);
         self.plans.insert(k, w);
+        self.survey.fresh.push(k);
         self.laid.push(k);
     }
 
@@ -336,9 +359,11 @@ impl Server {
                 if let std::collections::btree_map::Entry::Vacant(e) = r.stations.entry(k) {
                     e.insert(0.0);
                     r.nets = None;
+                    r.survey = Survey::default();
                 }
             } else if r.stations.remove(&k).is_some() {
                 r.nets = None;
+                (r.survey, r.lacks) = Default::default();
             }
             // (a kind swapped for another too)
             if if robots::chest(m).is_some() { r.chests.insert(k); true } else { r.chests.remove(&k) } {
@@ -404,6 +429,7 @@ impl Server {
     pub(super) fn robots(&mut self, changed: &mut Vec<(Block, u16)>) {
         self.bots.took.clear();
         if self.bots.stations.is_empty() && self.bots.air.is_empty() {
+            self.bots.survey.fresh.clear();
             return;
         }
         for (k, j) in self.bots.stations.iter_mut() {
@@ -916,34 +942,44 @@ impl Server {
         }
     }
 
-    /// The next `COUNTS` laid-out cells counted by what they take; after the last, what each network lacks.
+    /// The next `COUNTS` laid-out cells counted by what they take, those just laid out first; then what each network lacks as its chests and robots are now.
     fn count_laid(&mut self, nets: &[Net]) {
         use std::ops::Bound::{Excluded, Unbounded};
-        let mut s = std::mem::take(&mut self.bots.survey);
-        let from = s.cursor.map_or(Unbounded, Excluded);
-        let mut looked = 0;
-        for (&k, w) in self.bots.plans.range((from, Unbounded)).take(COUNTS) {
-            (s.cursor, looked) = (Some(k), looked + 1);
-            let b = unkey(k);
-            if !self.world.loaded(b.body as usize) {
-                continue;
-            }
-            let now = self.world.block(b);
-            // (done already, or something stands in its way: no block is what it lacks)
-            if robots::planned(now) == w.block || w.block != AIR && now != AIR && !self.bots.marks.over.contains(&k) {
-                continue;
-            }
-            let p = self.world.block_centre(b);
-            let near = nets.iter().flat_map(|n| &n.stations).filter(|s| s.0.body == b.body).map(|s| (s.1.distance(p), s.0)).filter(|s| s.0 <= REACH_M).min_by(|a, b| a.0.total_cmp(&b.0));
-            if let Some((_, st)) = near {
-                *s.cells.entry((key(st), if w.block == AIR { AIR } else { robots::made_of(w.block) })).or_default() += 1;
-            }
-        }
-        if looked == COUNTS {
-            self.bots.survey = s;
+        if self.bots.plans.is_empty() {
+            (self.bots.survey, self.bots.lacks) = Default::default();
             return;
         }
+        let mut s = std::mem::take(&mut self.bots.survey);
+        let mut ks = s.fresh.split_off(s.fresh.len().saturating_sub(COUNTS));
+        let turn = COUNTS - ks.len();
+        let from = s.cursor.map_or(Unbounded, Excluded);
+        ks.extend(self.bots.plans.range((from, Unbounded)).take(turn).map(|p| *p.0));
+        if turn > 0 {
+            s.cursor = ks.last().copied().filter(|_| ks.len() == COUNTS);
+        }
+        for k in ks {
+            s.set(k, self.takes(nets, k));
+        }
+        s.cells.retain(|_, n| *n > 0);
         self.bots.lacks = nets.iter().filter_map(|n| self.lack_of(n, &s.cells)).collect();
+        self.bots.survey = s;
+    }
+
+    /// The station nearest to laid-out cell `k` and what the cell takes; None: no station reaches it, it is done, or something stands in its way.
+    fn takes(&self, nets: &[Net], k: PileKey) -> Option<(PileKey, u16)> {
+        let (b, want) = (unkey(k), self.bots.plans.get(&k)?.block);
+        if !self.world.loaded(b.body as usize) {
+            return None;
+        }
+        let now = self.world.block(b);
+        if robots::planned(now) == want || want != AIR && now != AIR && !self.bots.marks.over.contains(&k) {
+            return None;
+        }
+        let p = self.world.block_centre(b);
+        let near = nets.iter().flat_map(|n| &n.stations).filter(|s| s.0.body == b.body).map(|s| (s.1.distance(p), s.0)).filter(|s| s.0 <= REACH_M).min_by(|a, b| a.0.total_cmp(&b.0))?;
+        // (one only turned gives back what it takes)
+        let none = want == AIR || now != AIR && robots::made_of(now) == robots::made_of(want);
+        Some((key(near.1), if none { AIR } else { robots::made_of(want) }))
     }
 
     /// What network `n` lacks for `cells` (`Survey::cells`), and the station that tells it.
@@ -972,19 +1008,31 @@ impl Server {
         Some((teller(&|i| i == item)?, Lack { item, n }))
     }
 
+    /// Cell `b` is about to be emptied by an impact: what somebody built there, on a world with a robot station, is a loss for `plan_losses`.
+    pub(super) fn struck(&mut self, b: Block) {
+        if let Some(m) = self.world.edit(b).filter(|m| *m != AIR && self.bots.stations_on(b.body).next().is_some()) {
+            self.bots.struck.push((b, m));
+        }
+    }
+
     /// What a fire, an impact or a melt took this tick from among what was built in reach of a station is laid out to be built again.
     pub(super) fn plan_losses(&mut self) {
         if self.bots.stations.is_empty() {
             return;
         }
         let mut lost = Vec::new();
-        for e in &self.events {
-            let Event::Edit { at, was, now, by: None } = e else { continue };
-            let made = |m: u16| robots::holds(m) && RECIPES.making(robots::made_of(m)).is_some();
+        let struck = std::mem::take(&mut self.bots.struck);
+        let told = self.events.iter().filter_map(|e| if let Event::Edit { at, was, now, by: None } = e { Some((at, was, now)) } else { None });
+        for (at, was, now) in told.chain(struck.iter().map(|(b, m)| (b, m, &AIR))) {
+            let made = |m: u16| robots::holds(m) && RECIPES.makes(robots::made_of(m));
             // (what hung on a wall someone took, and a lift's car on its way, are no losses)
             if made(*was) && !made(*now) && *now != *was && !BLOCKS.get(*was).is_some_and(|d| d.hangs || d.hung) && !crate::lifts::is_lift(*was) && !self.bots.took.contains(at) {
                 lost.push((*at, robots::planned(*was)));
             }
+        }
+        // (none known since a station or a chest was put there or lost: the same impact may have taken one)
+        if !lost.is_empty() {
+            self.robot_nets();
         }
         for (b, block) in lost {
             if self.bots.plans.len() < LAID && self.world.block(b) != block && !self.bots.plans.contains_key(&key(b)) && self.net_of(b).is_some() {
