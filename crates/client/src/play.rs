@@ -4631,6 +4631,7 @@ impl App {
                 paint.rect(0.0, 0.0, lw, lh, [0.22, 0.0, 0.02, 0.4], 0);
             }
             let whereabouts = if let Menu::Waypoint(j) = m { self.waypoint_hint(j) } else { String::new() };
+            let worlds = self.world_hint(m);
             let drilled = self.drill.as_ref().map_or(String::new(), |d| d.1.clone());
             let switched = self.signals.told.as_ref().map_or(String::new(), crate::signals::hint);
             let overlaid = self.overlay_hint();
@@ -4652,9 +4653,9 @@ impl App {
                 Menu::Inventory | Menu::Book | Menu::Prints | Menu::Guide | Menu::Console => unreachable!(),
                 Menu::Dead => ("You died", cause.as_str()),
                 Menu::Title => ("TechnoApe", noted.as_str()),
-                Menu::Worlds => ("Singleplayer", "A world carries on from its save. Right click one to rename, copy or remove it."),
+                Menu::Worlds => ("Singleplayer", worlds.as_str()),
                 Menu::NewWorld => ("New universe", "The same seed and size always make the same universe. Click a row to change it."),
-                Menu::World(_) => ("World", crate::worlds::HINT),
+                Menu::World(_) => ("World", worlds.as_str()),
                 Menu::Remove(..) => ("Remove world", "It moves to saves/removed/ and can be put back by hand."),
                 Menu::Waypoints => ("Waypoints", crate::menu::WAY_HINT),
                 Menu::Notes => ("To-do list", crate::notes::HINT),

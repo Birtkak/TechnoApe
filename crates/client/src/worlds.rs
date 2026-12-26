@@ -174,7 +174,7 @@ impl App {
             NAME if self.copy_waits() => {}
             NAME => self.edit = Some((NAME, crate::menu::world_name(&save).to_string())),
             COPY if !self.copy_waits() => {
-                self.note(format!("Copying {}...", crate::menu::world_name(&save)));
+                self.world_tell(format!("Copying {}...", crate::menu::world_name(&save)));
                 let from = save.clone();
                 self.copying = Some((save, std::thread::spawn(move || copy_world(&from).map(|to| (to, crate::menu::read_worlds())))));
                 self.set_menu(Some(Menu::Worlds));
@@ -186,6 +186,21 @@ impl App {
         }
     }
 
+    /// Says `line` under the title of the worlds' pages (the chat is not drawn there), until the next press.
+    pub(crate) fn world_tell(&mut self, line: String) {
+        self.world_told = line.clone();
+        self.note(line);
+    }
+
+    /// What the worlds' pages say under their title: the last told, else how the page works.
+    pub(crate) fn world_hint(&self, page: Menu) -> String {
+        match page {
+            _ if !self.world_told.is_empty() => self.world_told.clone(),
+            Menu::World(_) => HINT.into(),
+            _ => "Click a world to play it, right click to rename, copy or remove it.".into(),
+        }
+    }
+
     /// The name typed on world `w`'s page.
     pub(crate) fn world_named(&mut self, w: usize, typed: &str) {
         let Some(save) = self.worlds.get(w).cloned() else { return };
@@ -193,8 +208,11 @@ impl App {
             return;
         }
         match rename_world(&save, typed) {
-            Ok(to) => self.worlds[w] = to,
-            Err(why) => self.note(why),
+            Ok(to) => {
+                self.worlds[w] = to;
+                self.world_told.clear();
+            }
+            Err(why) => self.world_tell(why),
         }
     }
 
@@ -202,7 +220,7 @@ impl App {
     pub(crate) fn copy_waits(&mut self) -> bool {
         if let Some((save, _)) = &self.copying {
             let line = format!("Still copying {}, a moment...", crate::menu::world_name(save));
-            self.note(line);
+            self.world_tell(line);
         }
         self.copying.is_some()
     }
@@ -227,7 +245,7 @@ impl App {
             Ok(Err(e)) => format!("{} could not be copied: {e}", crate::menu::world_name(&save)),
             Err(_) => format!("{} could not be copied", crate::menu::world_name(&save)),
         };
-        self.note(line);
+        self.world_tell(line);
     }
 }
 

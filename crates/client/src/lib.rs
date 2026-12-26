@@ -1488,6 +1488,7 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, mut window: O
         cap_prev: false,
         title_note: None,
         copying: None,
+        world_told: String::new(),
         chat: Vec::new(),
         notices: Default::default(),
         typing: None,

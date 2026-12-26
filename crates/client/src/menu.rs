@@ -1235,6 +1235,7 @@ impl App {
             return;
         }
         self.audio.play("ui.click", None, 1.0, 1.0, false);
+        self.world_told.clear();
         match (self.menu, k) {
             (Some(Menu::Globe), k) => self.globe_button(k),
             (Some(Menu::Title), k) => match title_rows(&self.world_notes, self.reading.is_some()).get(k) {
@@ -1349,9 +1350,9 @@ impl App {
                         Ok(to) => {
                             self.worlds.remove(k);
                             self.world_notes.remove(k);
-                            self.note(format!("{save} moved to {}", to.display().to_string().replace('\\', "/")));
+                            self.world_tell(format!("{save} moved to {}", to.display().to_string().replace('\\', "/")));
                         }
-                        Err(e) => self.note(format!("{save} could not be removed: {e}")),
+                        Err(e) => self.world_tell(format!("{save} could not be removed: {e}")),
                     }
                 }
                 self.set_menu(Some(Menu::Worlds));
@@ -1361,7 +1362,7 @@ impl App {
                 Some(WayRow::New) => self.new_world_page(),
                 Some(WayRow::One(w)) if self.world_notes.get(w).is_some_and(|n| n.starts_with(OLD_WORLD)) => {
                     if let Err(e) = server::save::Save::read(std::path::Path::new(&self.worlds[w])) {
-                        self.note(e);
+                        self.world_tell(e);
                     }
                 }
                 Some(WayRow::One(w)) => self.start_again(vec![format!("save={}", self.worlds[w])]),

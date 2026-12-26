@@ -211,6 +211,8 @@ pub(crate) struct App {
     pub(crate) reading: Option<std::thread::JoinHandle<(Vec<String>, Vec<String>)>>,
     /// A world being copied (`worlds`).
     pub(crate) copying: Option<crate::worlds::Copying>,
+    /// What the last press on a world came to, under the pages' title.
+    pub(crate) world_told: String,
     /// The title's Multiplayer row: what the Tower last said.
     pub(crate) tower: menu::TowerProbe,
     pub(crate) new_world: menu::NewWorld,
