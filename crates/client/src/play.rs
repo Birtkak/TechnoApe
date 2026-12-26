@@ -1672,7 +1672,7 @@ impl App {
             // F7: the 3D gas overlay (ADR 0337)
             "gas" => {
                 (self.gas_view, self.gas_dirty) = (!self.gas_view, true);
-                self.note(if self.gas_view { "gas overlay on: oxygen green, CO2 dark red, nitrogen light red, argon purple, steam blue, smoke brown, vacuum grey".into() } else { "gas overlay off".into() });
+                self.note(if self.gas_view { "gas overlay on: oxygen green, CO2 dark red, nitrogen light red, argon purple, steam blue, smoke brown, vacuum grey".into() } else { "gas overlay off".into() })
             }
             // mirror building: through the aimed block, then between it and the next, then off
             "mirror" if self.menu.is_none() && !self.texting() && self.helm.is_none() => {
@@ -1791,7 +1791,11 @@ impl App {
             "screenshot" => self.photo_grab = true,
             "photo" => self.photo_start(),
             // first person, from behind, from the front (ADR 0208)
-            "f5" => self.person = (self.person + 1) % 3,
+            "f5" => {
+                self.person = (self.person + 1) % 3;
+                let (name, next) = [("Your own eyes", ""), ("Seen from behind", "{person}: seen from the front"), ("Seen from the front", "{person}: back to your own eyes")][self.person as usize];
+                self.notice(engine::notice::Notice::new(engine::notice::Tone::Info, "view", name, crate::guide::keyed(next, &self.settings)));
+            }
             // . and , step the time warp ten times up or down (the server's /timewarp answers)
             "warp+" | "warp-" => self.link.send(ToServer::Chat(format!("/timewarp {}", if a == "warp+" { "up" } else { "down" }))),
             "f9" if !self.texting() => {
@@ -2204,7 +2208,8 @@ impl App {
             return self.note("Telescope down".into());
         }
         if !self.spectator && !(self.creative && self.flying) {
-            return self.note("The telescope is a dev tool: a spectator's, or creative's while flying".into());
+            let (title, how) = if self.creative { ("Fly first", "This looks far while you fly") } else { ("No telescope in hand", "Make one at a workbench: hold right click to look") };
+            return self.notice(engine::notice::Notice::new(engine::notice::Tone::Care, "telescope", title, how));
         }
         let Some((pos, fwd)) = self.sensed.eye else { return };
         let w = &self.world;
@@ -4196,7 +4201,7 @@ impl App {
         }
         if let Some(s) = self.scope.filter(|_| !title) {
             let live = if s.reach / s.zoom <= SCOPE_LIVE { ", live" } else { "" };
-            let s = format!("Telescope {:.0}x, {:.0} m off{live}", s.zoom, s.reach / s.zoom);
+            let s = crate::guide::keyed(&format!("{{telescope}}: put it down   Telescope {:.0}x, {:.0} m off{live}", s.zoom, s.reach / s.zoom), &self.settings);
             paint.text_px(lw / 2.0 + 268.0 - s.len() as f32 * hud::ADV * hud::SMALL, lh - 126.0, &s, [1.0, 1.0, 1.0, 0.9], hud::SMALL);
         }
         if self.flying && self.drone.is_none() && self.avatar.is_none() && !title {
@@ -4209,6 +4214,9 @@ impl App {
             self.gesture_draw(&mut paint);
         }
         self.minimap_draw(&mut paint, p.fwd);
+        if !title {
+            self.modes_draw(&mut paint);
+        }
         if self.menu == Some(Menu::Globe) {
             self.menu_boxes = self.globe_draw(&mut paint, lw, lh, p.fwd, season);
         } else if self.menu == Some(Menu::Inventory) {

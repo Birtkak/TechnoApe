@@ -50,6 +50,7 @@ pub use hud::font_cells;
 mod maker;
 mod menu;
 mod minimap;
+mod modes;
 pub mod models;
 mod photo;
 mod piles;
