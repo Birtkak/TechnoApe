@@ -106,7 +106,7 @@ impl Alarm {
             Why::NoGeyser => "no geyser under it".into(),
             Why::NoVent => "no hot vent by it".into(),
             Why::Done => "nothing left to dig".into(),
-            Why::Full | Why::Held | Why::NoTurn | Why::NoMould | Why::More | Why::Wrong | Why::Part | Why::NoAir | Why::NoEnd | Why::NoSteam | Why::Heavy => return None,
+            Why::Full | Why::Held | Why::NoTurn | Why::NoMould | Why::More | Why::Wrong | Why::Part | Why::NoAir | Why::NoEnd | Why::NoSteam | Why::Heavy | Why::NoStream | Why::NoIntake => return None,
         })
     }
 }
