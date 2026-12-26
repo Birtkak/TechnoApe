@@ -1106,19 +1106,17 @@ fn a_methane_pumps_hose_goes_over_a_faces_edge() {
     let methane = engine::fluids::FLUIDS.now().kind("methane").unwrap();
     let drive = |w: &World, b: Block| engine::recipes::Stands::Methane.drive(w, b).is_some();
     let low = w.bodies[0].clone();
-    // (a column on an edge, and the next one over it, on ground over a lake)
+    // (a column on an edge, and over it one whose ground is at least two lower)
     let (b, next) = (0..low.n).flat_map(|y| (0..6u8).map(move |face| (face, y))).find_map(|(face, y)| {
         let b = w.air_over_ground(0, (w.block_centre(Block { body: 0, face, pos: glam::IVec3::new(0, y, 60) }) - low.centre).normalize());
-        let next = |z: i32| w.block_at(w.block_centre(Block { pos: b.pos + glam::IVec3::new(-1, 0, z), ..b }));
-        (next(0).face != b.face && !BLOCKS.solid(w.block(next(0)))).then(|| (b, [next(0), next(-1), next(-2)]))
-    }).unwrap();
-    // walled in but for that side, and there a shaft down to the lake's level
+        let next = [0, -1, -2].map(|z| w.block_at(w.block_centre(Block { pos: b.pos + glam::IVec3::new(-1, 0, z), ..b })));
+        next.iter().all(|c| c.face != b.face && !BLOCKS.solid(w.block(*c))).then_some((b, next))
+    }).expect("a drop over an edge");
+    drop(low);
+    // walled in but for that side, a lake up to a block under it
     for d in [glam::IVec3::X, glam::IVec3::Y, -glam::IVec3::Y] {
         w.set_block(Block { pos: b.pos + d, ..b }, BLOCKS.id("stone"));
     }
-    w.set_block(next[1], engine::blocks::AIR);
-    w.set_block(next[2], engine::blocks::AIR);
-    drop(low);
     w.body_mut(0).lakes = Some((b.pos.z as f64 - 1.0, methane));
     let wet = w.fluid_at(w.block_centre(next[2])) == Some(methane);
     assert!(wet && drive(&w, b), "wet {wet}, {b:?} over {next:?}");
