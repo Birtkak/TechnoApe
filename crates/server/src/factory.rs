@@ -64,6 +64,12 @@ pub(super) fn counted(m: u16) -> bool {
     RECIPES.furnace(m).is_some_and(|d| !d.open) || matches!(MACHINES.of(m).map(|r| r.kind), Some(Kind::Use { .. })) && engine::belt::runs(m).is_none()
 }
 
+/// Whether block `m` is a machine a dust storm can jam: one that makes things by wire or shaft, or digs. Not what serves a player or keeps them alive, nor
+/// what carries: consoles, docks, air units, pumps, rails, belts, lifts.
+pub(super) fn outdoors(m: u16) -> bool {
+    RECIPES.furnace(m).is_some_and(|d| (d.powered || d.driven) && !d.generates) || drills::mine_way(m).is_some() || diggers::is_digger(m) || luna::is_harvester(m) || oil::is_derrick(m)
+}
+
 /// The fire a hand feeds and lights that block `m` is, but a steel boiler's; None: anything else.
 fn hand_fed(m: u16) -> Option<&'static engine::recipes::FurnaceDef> {
     RECIPES.furnace(m).filter(|d| !d.driven && !d.powered && !d.generates && d.suns <= 0.0 && !luna::is_reactor(m) && !engine::boiler::formed(d.block))
@@ -235,7 +241,8 @@ impl Server {
         use Does::{Waits, Works};
         let (k, m) = (key(b), self.world.block(b));
         if self.told_to_wait(k) {
-            return Some(Waits(if self.jammed(k) { Why::Jammed } else { Why::Held }, 0));
+            // (a switch first: a roof would not start it)
+            return Some(Waits(if self.signals.held.contains(&k) { Why::Held } else { Why::Jammed }, 0));
         }
         let since = self.factory.since(self.tick, k);
         let lull = |w: Does| if since.is_some_and(|s| s <= LULL_S) { Works } else { w };

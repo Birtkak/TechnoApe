@@ -4,9 +4,9 @@
 # seed; `hours` game hours long, `rise_s` seconds of them the dust takes to come and again to settle; told `warn_s` seconds ahead.
 # `dims`: the share of the sunlight a storm at its height takes from the ground (Opportunity's panels lost 95 % in the
 # storm of 2018 that ended it). `clogs`: how many times as fast a suit's air goes for one out in it, its filters full of dust; a
-# suit `sealed` against it (data/items.toml) breathes as in the calm. `jams`: how thick the dust is, 0 to 1, from which a machine under the open sky
-# stands still (`engine::duststorm::jams`): any roof within 32 blocks over it keeps it running, and it runs on by itself once the dust thins; nothing is
-# broken. `spares`: what never jams, for somebody breathes by it.
+# suit `sealed` against it (data/items.toml) breathes as in the calm. `jams`: how thick the dust is, 0 to 1, from which a machine that makes or digs
+# stands still under the open sky (`engine::duststorm::jams`): a roof of whole blocks or glass within 32 blocks over it keeps it running, and it runs on by
+# itself once the dust thins; nothing is broken.
 
 [[storm]]
 body = "Mars"
@@ -17,4 +17,3 @@ warn_s = 90.0
 dims = 0.92
 clogs = 3.0
 jams = 0.5
-spares = ["habitat air unit", "air filter"]

@@ -109,11 +109,11 @@ fn a_map_is_told_the_air_of_another_planet() {
     }
 }
 
-/// At a dust storm's height a machine under the open sky stands still, unharmed, and says why; under a roof, and what somebody breathes by, runs on; all run
-/// again when it is over.
+/// At a dust storm's height a machine under the open sky stands still, unharmed, and says why, one of many blocks too; under a roof, of glass too, and what
+/// somebody breathes by, runs on; a cable over it is no roof; all run again when it is over, and no alarm is raised.
 #[test]
 fn a_dust_storm_jams_machines_without_a_roof() {
-    use crate::factory::Does::{Waits, Works};
+    use crate::factory::Does::Waits;
     use engine::duststorm::{self, Storm};
     let (mut s, l) = server_with(1);
     // (the test's ground is the home's: it is called Mars)
@@ -122,26 +122,43 @@ fn a_dust_storm_jams_machines_without_a_roof() {
     let to = |s: &mut Server, t: f64| s.tick0 = ((t * TICK_HZ).round() as u64).wrapping_sub(s.tick);
     to(&mut s, calm);
     s.tick();
-    let put = [(0, 0, 0, "electric furnace"), (1, 0, 0, "electric flywheel"), (2, 0, 0, "electric furnace"), (2, 0, 6, "steel"), (0, 1, 0, "habitat air unit")];
+    let put = [(0, 0, 0, "electric furnace"), (1, 0, 0, "electric flywheel"), (2, 0, 0, "electric furnace"), (2, 0, 6, "steel"), (0, 1, 0, "habitat air unit"), (1, 1, 0, "electric furnace"), (1, 1, 4, "glass"), (2, 1, 0, "electric furnace"), (2, 1, 3, "copper cable")];
+    let p = engine::multiblocks::MULTIBLOCKS.named("sabatier reactor").unwrap();
+    let mut put = put.to_vec();
+    let heart = put.len() + p.cells(0).position(|(d, _)| d == glam::IVec3::ZERO).unwrap();
+    put.extend(p.cells(0).map(|(d, _)| (d.x, d.y + 6, d.z, match d {
+        glam::IVec3::ZERO => "sabatier reactor",
+        d if d.z == 2 => "sabatier reactor roof",
+        _ => "sabatier reactor wall",
+    })));
     let b = machines_at(&mut s, &l[0], &put);
     let load = |s: &mut Server| {
         s.restore_charges(&[(b[1], 9.0e6)]);
-        for k in [0, 2] {
+        for k in [0, 2, 5, 7] {
             s.furnaces.entry(key(b[k])).or_default().slots[IN] = Some(Stack::new(ITEMS.named("bog iron").unwrap(), 30));
         }
     };
     load(&mut s);
     wait(&mut s, 4.0);
-    assert_eq!([0, 2].map(|k| s.does(b[k])), [Some(Works); 2]);
+    let jam = Some(Waits(engine::factory::Why::Jammed, 0));
+    let jammed = |s: &Server| [0, 2, 5, 7, heart].map(|k| s.does(b[k]) == jam);
+    assert_eq!(jammed(&s), [false; 5]);
     let storm = (0..).map(|k| calm + k as f64 * 60.0).find(|&t| duststorm::thick(&s.world, 0, t) == 1.0).unwrap();
     to(&mut s, storm);
     load(&mut s);
-    wait(&mut s, 3.0);
-    assert_eq!([0, 2].map(|k| s.does(b[k])), [Some(Waits(engine::factory::Why::Jammed, 0)), Some(Works)]);
+    wait(&mut s, 7.0);
+    assert_eq!(jammed(&s), [true, false, false, true, true]);
+    let iron = ITEMS.named("iron ingot").unwrap();
+    s.alarms.made(s.tick, key(b[0]), &[(iron, 500)]);
+    s.tick += 200 * TICK_HZ as u64;
+    to(&mut s, storm + 10.0);
+    drain(&l[0]);
+    wait(&mut s, 12.0);
+    assert!(!drain(&l[0]).iter().any(|m| matches!(m, ToClient::Alarms(a) if !a.is_empty())), "a storm raises no alarm");
     assert!(s.elec.share(key(b[0])) == 0.0 && !s.told_to_wait(key(b[4])));
     let over = (0..).map(|k| storm + k as f64 * 60.0).find(|&t| duststorm::at(&s.world, 0, t) == Storm::Calm).unwrap();
     to(&mut s, over);
     load(&mut s);
     wait(&mut s, 4.0);
-    assert_eq!(s.does(b[0]), Some(Works), "it runs again by itself");
+    assert!(jammed(&s) == [false; 5] && s.elec.share(key(b[0])) > 0.0, "they run again by themselves");
 }

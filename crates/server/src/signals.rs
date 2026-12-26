@@ -13,6 +13,8 @@ const LOW: f64 = 0.2;
 const HIGH: f64 = 0.9;
 /// How near a player stands to a switch to set it: as far as its links reach, for they are made at the machines.
 const SET_M: f64 = 1.8 * signal::FAR as f64;
+/// Each machine is looked at for a roof once in this many seconds of a dust storm.
+const JAM_SHARES: i32 = 5;
 /// The kinds of thing offered to pick from.
 const HAS: usize = items::CHEST_SLOTS;
 
@@ -67,16 +69,22 @@ impl Server {
         !self.signals.jammed.is_empty() && self.signals.jammed.contains(&k)
     }
 
-    /// The machines a dust storm jams now (`duststorm::jammed`), on each world loaded: looked over once a second while one blows.
+    /// The machines a dust storm jams now, on each world loaded (`factory::outdoors`, `duststorm::roofed`): one in `JAM_SHARES` of them is looked at anew each
+    /// second, so a great factory costs the tick little and stops machine by machine; the rest stay as they were.
     fn jammed_now(&self) -> HashSet<PileKey> {
         let blows = |b: usize| self.world.loaded(b) && engine::duststorm::jams(&self.world, b, self.world.time);
         let mut out = HashSet::new();
         for b in (0..self.world.bodies.len()).filter(|&b| blows(b)) {
             let (lo, hi) = ((b as u16, 0, i32::MIN, i32::MIN, i32::MIN), (b as u16, u8::MAX, i32::MAX, i32::MAX, i32::MAX));
             // (cables, by the thousand, are told by their row)
-            let wired = self.elec.machines.range(lo..=hi).filter(|m| matches!(MACHINES.of(*m.1).map(|r| r.kind), Some(Kind::Use { .. }))).map(|m| *m.0);
-            let all = wired.chain(self.shafts.cells().filter(|k| k.0 == b as u16));
-            out.extend(all.filter(|k| engine::duststorm::jammed(&self.world, unkey(*k), self.world.block(unkey(*k)))));
+            let wired = self.elec.machines.range(lo..=hi).filter(|m| super::factory::outdoors(*m.1)).map(|m| *m.0);
+            for k in wired.chain(self.shafts.cells().filter(|k| k.0 == b as u16)) {
+                let turn = (k.2 + 3 * k.3 + 7 * k.4).rem_euclid(JAM_SHARES) as u64 == self.tick / TICK_HZ as u64 % JAM_SHARES as u64;
+                let at = unkey(k);
+                if if turn { super::factory::outdoors(self.world.block(at)) && !engine::duststorm::roofed(&self.world, at) } else { self.jammed(k) } {
+                    out.insert(k);
+                }
+            }
         }
         out
     }
