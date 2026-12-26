@@ -175,6 +175,7 @@ impl World {
             told_cable: None,
             told_gauge: None,
             told_needs: None,
+            told_inside: None,
             meter: false,
             turning: Default::default(),
             belts: Default::default(),

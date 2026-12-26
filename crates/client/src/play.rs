@@ -127,7 +127,7 @@ pub(crate) struct Sensed {
     pub(crate) felt: Option<engine::world::Felt>,
     pub(crate) looked: Option<Looked>,
     /// When the value and the lines were made, and for which aimed cell and its block.
-    at: Option<(Instant, (Option<(Block, u16)>, Option<(Block, usize)>, Option<(Block, u16, u16)>))>,
+    pub(crate) at: Option<(Instant, (Option<(Block, u16)>, Option<(Block, usize)>, Option<(Block, u16, u16)>))>,
     /// The eye and where it looks, every frame of every run: the run's last line works its felt temperature and
     /// lines out from it once.
     pub(crate) eye: Option<(DVec3, DVec3)>,
@@ -248,6 +248,10 @@ pub(crate) fn looked(w: &World, look: edit::Look, live: Option<f64>) -> Looked {
             }
             if let Some(g) = gauge {
                 note += &gauge_note(&g);
+            }
+            // (a chest: what is in it)
+            if let Some((_, inside)) = w.told_inside.as_ref().filter(|n| n.0 == look_cell(look) && engine::stores::is_chest(m)) {
+                note += &inside.words();
             }
             // a dial (ADR 0614): its number in words
             if let Some((k, v)) = engine::dials::of(m).zip(w.told_dials.walls.get(&b)) {
@@ -584,7 +588,7 @@ impl App {
         self.world.meter = self.inv.get(self.slot).copied().flatten().is_some_and(|s| engine::items::ITEMS.named("multimeter") == Some(s.item));
         let meter = self.world.meter;
         // (and a machine's own reading, [draft]: its casing's heat, its vacuum, a chip fab's air; a fab's body reads as the fab)
-        let read = |m: u16| matches!(engine::power::MACHINES.of(m).map(|m| m.kind), Some(engine::power::Kind::Use { .. } | engine::power::Kind::Dynamo { .. } | engine::power::Kind::Panel { .. })) || matches!(engine::shaft::SHAFTS.of(m).map(|p| p.kind), Some(engine::shaft::Kind::Load { .. })) || BLOCKS.get(m).is_some_and(|d| d.name == "chip fab body") || engine::recipes::RECIPES.furnace(m).is_some() || engine::boiler::formed(m) || engine::multiblocks::formed(m).is_some();
+        let read = |m: u16| matches!(engine::power::MACHINES.of(m).map(|m| m.kind), Some(engine::power::Kind::Use { .. } | engine::power::Kind::Dynamo { .. } | engine::power::Kind::Panel { .. })) || matches!(engine::shaft::SHAFTS.of(m).map(|p| p.kind), Some(engine::shaft::Kind::Load { .. })) || BLOCKS.get(m).is_some_and(|d| d.name == "chip fab body") || engine::recipes::RECIPES.furnace(m).is_some() || engine::boiler::formed(m) || engine::multiblocks::formed(m).is_some() || engine::stores::is_chest(m);
         let cable = self.aim.map(|(b, _)| b).filter(|b| read(self.world.block(*b)) || engine::power::MACHINES.of(self.world.block(*b)).is_some_and(|m| meter || matches!(m.kind, engine::power::Kind::Wire { .. })));
         // (a pole line, [draft]: read as its own span, the reading told at its first pole)
         let cable = self.aim_line.map(|l| l.0).or(cable);
@@ -604,6 +608,9 @@ impl App {
             }
             if self.world.told_needs.is_some_and(|c| Some(c.0) != cable) {
                 self.world.told_needs = None;
+            }
+            if self.world.told_inside.as_ref().is_some_and(|c| Some(c.0) != cable) {
+                self.world.told_inside = None;
             }
         }
         let key = (self.aim.map(|(b, _)| (b, self.world.block(b))), self.aim_thing.map(|(b, th)| (b, th.row)), pile.map(|(b, s)| (b, s.item, s.n)));
@@ -1881,6 +1888,11 @@ impl App {
                     self.swung(self.start.elapsed().as_secs_f64(), engine::hand::Swing::Drop);
                 }
             }
+            // the pack's next row into the hotbar, with Shift the last one
+            "row" | "row-" if self.menu.is_none() && self.dead.is_none() && !self.spectator => {
+                self.link.send(ToServer::Rows { back: a == "row-" || self.shift });
+                self.audio.play("ui.tick", None, 1.0, 1.0, false);
+            }
             // F swaps the hand's stack and the offhand's (ADR 0321)
             "offhand" if self.dead.is_none() && !self.spectator => {
                 if let Some((from, to, n)) = offhand_swap(self.slot, &self.inv) {
@@ -2003,6 +2015,12 @@ impl App {
                 self.lack.clear();
             }
             "fill" if self.menu == Some(Menu::Inventory) => self.fill(),
+            // (as with Shift held)
+            "fillmost" if self.menu == Some(Menu::Inventory) => {
+                let was = std::mem::replace(&mut self.shift, true);
+                self.fill();
+                self.shift = was;
+            }
             "sort" if self.menu == Some(Menu::Inventory) => self.sort_key(),
             // a held press by script (2026-11-30): point_slot:k puts the pointer on the ape's slot k (a held press
             // drags over it), press presses the left button there, rpress the right, release lets go
@@ -3164,6 +3182,7 @@ impl App {
 
     /// One of the food in hand eaten: told to the server, the food to the mouth and a few chews (bugs/2026-11-29_08-19-37).
     fn eat_once(&mut self) {
+        self.crumbs_start();
         self.link.send(ToServer::Eat);
         self.ate_at = self.start.elapsed().as_secs_f64();
         self.audio.play("eat", None, 1.0, 1.0, false);
@@ -3961,6 +3980,7 @@ impl App {
         self.creative_repeat(self.start.elapsed().as_secs_f64());
         self.scoop_repeat(self.start.elapsed().as_secs_f64());
         self.eat_repeat(self.start.elapsed().as_secs_f64());
+        self.crumbs(p, self.start.elapsed().as_secs_f64());
         // the guide's time and the hold of its key (ADR 0239)
         self.guide_update();
         let ghost = ghost.filter(|(s, ..)| s.fits(&self.world)).map(|(s, dig, held)| {
@@ -4248,6 +4268,9 @@ impl App {
                     marks.push((deg, colour, 2));
                 }
                 let heading = nav::bearing(up, fwd);
+                // (the friends' go with the waypoints' switch)
+                let (theirs, friend) = if self.settings.on(S::Marks) { self.friends_marks(eye, up, heading) } else { Default::default() };
+                marks.extend(theirs);
                 let place = if self.creative { format!("{}  {}  {:.0} m up", b.name, nav::geo_text(nav::geo(rel, self.meridian(on))), rel.length() - b.radius) } else { b.name.clone() };
                 let mut text = vec![(place, [0.85, 0.9, 0.95])];
                 // the felt temperature at the eye beside the place, cold blue to hot red
@@ -4259,6 +4282,7 @@ impl App {
                     // (the city's sun stands where it is all year)
                     text.push(if wd.bodies[0].city.is_some() { ("Endless evening".into(), [1.0, 0.72, 0.5]) } else { nav::season_tag(up, wd.time, wd.sky.year) });
                 }
+                text.extend(friend);
                 label_y = hud::compass(&mut paint, heading, &marks, &text) + 10.0;
                 // the ground's name beside it (its biome, else its kind of ground or province), looked up only when
                 // the column under the feet changes, faded in over 0.4 s when the name does

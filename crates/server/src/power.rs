@@ -11,6 +11,9 @@ use engine::power::{self, At, Kind, Store, MACHINES};
 use engine::recipes::RECIPES;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
+/// So many ticks before a step stale networks are built again.
+const BUILDS_BEFORE: u64 = 5;
+
 /// How far from the feet a pole line is taken down by hand, m ([draft]): the client aims 8 m from an eye 1.6 m up.
 const SPAN_REACH: f64 = 10.0;
 /// A step's longest sub-step, s, and the most sub-steps a step takes (a sleep's step of about 5,760 s: 96 of 60 s).
@@ -100,7 +103,7 @@ pub(super) struct Power {
     /// Every machine, by its cell, with its row (`Machine::block`); each store's charge, J; each panel's power at its last look, W.
     pub(super) machines: BTreeMap<PileKey, u16>,
     pub(super) stored: BTreeMap<PileKey, f64>,
-    sun: HashMap<PileKey, f64>,
+    pub(super) sun: HashMap<PileKey, f64>,
     /// Each flux mast's share of its watts and the tick it is looked at again (`jupiter`).
     pub(super) masts: HashMap<PileKey, (f64, u64)>,
     /// Each panel's shade at its last look while the sun was over its horizon: whether it saw the sun (a warped step
@@ -299,7 +302,7 @@ impl Server {
     }
 
     /// The networks and their graphs, built again when an edit, a load or a body coming in made them stale: a cell
-    /// that is no machine now (built over by no edit this server saw) leaves.
+    /// that is no machine now (built over by no edit this server saw) leaves. Called twice a second (`BUILDS_BEFORE`), and by who needs them now.
     /// shortcut: every network is built again whole after any edit to a machine (docs/perf-debt.md); only the
     /// network an edit touched when that cost shows.
     fn power_nets(&mut self) {
@@ -415,18 +418,26 @@ impl Server {
             self.lifts.iter_mut().for_each(|l| l.power = 0.0);
             return;
         }
-        self.power_nets();
-        let mut nets = self.elec.nets.take().unwrap_or_default();
         let hz = TICK_HZ as u64;
-        for (n, &b) in nets.iter().flat_map(|n| &n.cells).enumerate() {
-            if n as u64 % hz == self.tick % hz && MACHINES.of(self.world.block(b)).is_some_and(|m| matches!(m.kind, Kind::Panel { .. })) {
+        let now = self.tick % hz;
+        let panel = |m: u16| MACHINES.of(m).is_some_and(|m| matches!(m.kind, Kind::Panel { .. }));
+        // (by its place, not its turn in the list: that shifts with every machine set down before it)
+        let turn = |k: &PileKey| (k.2 as i64 + 7 * k.3 as i64 + 3 * k.4 as i64).rem_euclid(hz as i64) as u64;
+        let looked: Vec<Block> = self.elec.machines.iter().filter(|m| turn(m.0) == now && panel(*m.1)).map(|m| unkey(*m.0)).collect();
+        for b in looked {
+            if self.world.loaded(b.body as usize) && panel(self.world.block(b)) {
                 self.look(b);
             }
         }
-        if !self.tick.is_multiple_of(hz) {
-            self.elec.nets = Some(nets);
+        // (only the step needs the networks. One edit's build falls some ticks before the step; edits at every tick, robots at a blueprint, make it stale
+        // again and the step builds too: twice a second at most)
+        if now == hz - BUILDS_BEFORE || now == 0 {
+            self.power_nets();
+        }
+        if now != 0 {
             return;
         }
+        let mut nets = self.elec.nets.take().unwrap_or_default();
         // (the first step after a start or a load only sets the clock: none of the time before it is credited)
         let first = self.elec.t.is_nan();
         let t0 = self.elec.t;
@@ -486,7 +497,7 @@ impl Server {
                         net.flow = vec![0.0; net.graph.edges.len()];
                         self.elec.builds += 1;
                     }
-                    // (a machine gone by no edit this server saw: all are built again next tick)
+                    // (a machine gone by no edit this server saw: all are built again before the next step)
                     None => stale = true,
                 }
             }
@@ -895,7 +906,7 @@ impl Server {
         if real > 0.9 {
             self.elec.bodies = Power::sum_up(&nets);
         }
-        // (a machine gone by no edit this server saw, a cable melted or a breaker tripped: the networks are built again next tick)
+        // (a machine gone by no edit this server saw, a cable melted or a breaker tripped: the networks are built again before the next step)
         self.elec.nets = if stale || melted || !trips.is_empty() { None } else { Some(nets) };
     }
 
@@ -1139,7 +1150,7 @@ impl Server {
         if at == c.look && c.look_span.is_none() || at.is_some_and(|b| !engine::edit::Shape::one(b).fits(&self.world)) {
             return;
         }
-        (c.look, c.look_span, c.told_cable, c.told_gauge, c.told_needs) = (at, None, None, None, None);
+        (c.look, c.look_span, c.told_cable, c.told_gauge, c.told_needs, c.told_inside) = (at, None, None, None, None, None);
         self.tell_cable(i);
     }
 
@@ -1154,7 +1165,7 @@ impl Server {
             return;
         }
         let c = &mut self.clients[i];
-        (c.look, c.look_span, c.told_cable, c.told_gauge, c.told_needs) = (Some(a), Some((a, b)), None, None, None);
+        (c.look, c.look_span, c.told_cable, c.told_gauge, c.told_needs, c.told_inside) = (Some(a), Some((a, b)), None, None, None, None);
         self.tell_cable(i);
     }
 
@@ -1213,6 +1224,16 @@ impl Server {
         }
         if self.world.block_centre(at).distance(self.clients[i].phys.pos) > REACH {
             return;
+        }
+        // (a chest: what is in it)
+        let m = self.world.block(at);
+        if engine::stores::is_chest(m) {
+            let inside = engine::stores::Inside::of(m, self.chests.get(&key(at)).map_or(&[], |s| s));
+            let c = &mut self.clients[i];
+            if c.told_inside.as_ref() != Some(&inside) {
+                c.told_inside = Some(inside.clone());
+                c.link.send(ToClient::Inside { at, inside });
+            }
         }
         // (a machine's own reading, [draft]: `cooling`)
         if let Some(g) = self.gauge(at) {

@@ -1,4 +1,4 @@
-"""Paints Terra's wild flowers, mushrooms, berries and fruit trees: the models and paintings of data/models and the leaves
+"""Paints Terra's wild flowers, berry bushes and fruit trees: the models and paintings of data/models and the leaves
 of data/textures/hd, palette colours only.
 
     python tools/paint_plants.py [name ...]      # paints them, adds them to data/drafts.txt; no name: every one ("apple leaves": a tree's)
@@ -396,7 +396,7 @@ FLOWERS = {
 }
 
 
-# --- mushrooms, berries and fruit -------------------------------------------------------------------------------------
+# --- berries and fruit -------------------------------------------------------------------------------------
 
 def skin(tones, rnd, spot=None, share=0.0):
     """A box's paint: lit from above, grained, `spot` on a share of its pixels."""
@@ -408,59 +408,7 @@ def skin(tones, rnd, spot=None, share=0.0):
     return paint
 
 
-def ball(k, x, y, z, r, tones, squash=1.0, spot=None, share=0.0, turn=None):
-    """A round thing of three boxes, its foot's middle at (x, y, z)."""
-    p, h, c = skin(tones, k.rnd, spot, share), max(2, round(2 * r * squash)), max(1, round(r * 0.5))
-    k.box((x - r, y + c / 2, z - r + c), (2 * r, max(1, h - c), 2 * r - 2 * c), p, turn)
-    # (a fifth of a pixel off each other, so that no two faces lie in one plane)
-    k.box((x - r + c, y + c / 2 + 0.2, z - r), (2 * r - 2 * c, max(1, h - c), 2 * r), p, turn)
-    k.box((x - r + c + 0.2, y, z - r + c + 0.2), (2 * r - 2 * c, h, 2 * r - 2 * c), p, turn)
-
-
-def sprig(k, x, y, z, stem="#5b4630"):
-    """A fruit's stalk and leaf."""
-    k.box((x - 0.5, y, z - 0.5), (1, 3, 1), skin(ramp(stem), k.rnd))
-    s = Sheet(5, 3)
-    s.blob(2, 1, 2.4, 1.2, GREEN, k.rnd)
-    k.card(s, (x + 2.5, y + 2, z), (0, 25, 20), flat=True)
-
-
-CREAM, BROWN = ramp("#dccfae"), ramp("#7a4f2c")
-
-
-def shroom(k, x, z, stem, cap, high, wide, thick, pale=CREAM, spot=None, share=0.0):
-    """A stem and its cap, `wide` across; the cap's underside pale."""
-    p = skin(cap, k.rnd, spot, share)
-    k.box((x - stem / 2, 0, z - stem / 2), (stem, high, stem), skin(pale, k.rnd))
-    k.box((x - wide / 2, high, z - wide / 2), (wide, thick, wide), lambda f, u, v, w, h: pale[1 + (u + v) % 2] if f == "-y" else p(f, u, v, w, h))
-    k.box((x - wide / 2 + 2, high + thick, z - wide / 2 + 2), (wide - 4, max(1, thick - 1), wide - 4), p)
-
-
-def chanterelle(k):
-    gold = ramp("#e8a02c")
-    for x, z, h, w in ((12, 14, 5, 9), (20, 18, 4, 8), (14, 21, 3, 6)):
-        k.box((x - 1.5, 0, z - 1.5), (3, h, 3), skin(gold[1:] + gold[-1:], k.rnd))
-        k.box((x - w / 2 + 1, h - 1, z - w / 2 + 1), (w - 2, 2, w - 2), skin(gold, k.rnd))
-        k.box((x - w / 2, h + 1, z - w / 2), (w, 1, w), lambda f, u, v, a, b: gold[1 if 2 < u < a - 3 and 2 < v < b - 3 else 3 + (u * v) % 2])
-
-
-def porcini(k):
-    shroom(k, 14, 15, 5, BROWN, 6, 13, 3)
-    shroom(k, 23, 21, 3, BROWN, 4, 8, 2)
-
-
-def morel(k):
-    dark, tan = ramp("#4a3420"), ramp("#a98552")
-    for x, z, h in ((13, 15, 8), (20, 19, 6)):
-        k.box((x - 1.5, 0, z - 1.5), (3, 4, 3), skin(CREAM, k.rnd))
-        comb = lambda f, u, v, a, b: dark[1] if u % 3 == 1 and v % 3 == 1 else tan[2 + (u + v) % 2]
-        k.box((x - 3, 3, z - 3), (6, h, 6), comb)
-        k.box((x - 2, 3 + h, z - 2), (4, 2, 4), comb)
-
-
-def puffball(k):
-    ball(k, 16, 0, 16, 7, ramp("#e2ddd0"), 0.85, ramp("#c5b99c")[2], 0.05)
-    ball(k, 25, 0, 22, 3, ramp("#e2ddd0"), 0.9)
+CREAM = ramp("#dccfae")
 
 
 def berries(tones, size=1):
@@ -479,19 +427,6 @@ RASP, BLUE, CRAN, STRAW = ramp("#c42a4c"), ramp("#4a5fae"), ramp("#a8182c"), ram
 
 def strawberry_plant(k):
     bush_cards(k, 26, 12, GREEN, berries(STRAW, 1.3))
-
-
-def heap(tones, r, n, spot=None, share=0.0, cap=None):
-    """A handful: n round ones in a heap."""
-    def make(k):
-        for i in range(n):
-            top = i == n - 1 and n > 2
-            t = i * math.tau / max(1, n - (n > 2))
-            x, y, z = (16, 1.5 * r, 16) if top else (16 + 1.35 * r * math.cos(t), 0, 16 + 1.35 * r * math.sin(t))
-            ball(k, x, y, z, r, tones, 1.0, spot, share, (0, 17 * i, 0))
-            if cap:
-                k.box((x - 1, y + 2 * r, z - 1), (2, 1, 2), skin(cap, k.rnd))
-    return make
 
 
 def prickly_pear_cactus(k):
@@ -529,24 +464,6 @@ def pine(k, foot, size):
         k.card(s, (16, foot + 9, 16), (0, a, 0))
 
 
-def fruit(tones, r, squash=1.0, blush=None):
-    def make(k):
-        ball(k, 16, 0, 16, r, tones, squash, blush, 0.05 if blush else 0.0)
-        sprig(k, 16, round(2 * r * squash), 16)
-    return make
-
-
-def cherries(k):
-    red = ramp("#b3162a")
-    ball(k, 12, 0, 16, 3, red)
-    ball(k, 20, 0, 17, 3, red)
-    s = Sheet(12, 8)
-    s.line(2, 7, 7, 0, GREEN[1])
-    s.line(10, 7, 7, 0, GREEN[1])
-    s.blob(9, 1, 2.5, 1.2, GREEN, k.rnd)
-    k.card(s, (16, 6, 16.5), (0, -8, 0))
-
-
 def banana(k):
     tip = ramp("#6a5426")
     for n, z in enumerate((13.5, 16, 18.5)):
@@ -557,25 +474,12 @@ def banana(k):
         k.box((6, 6, z - 1), (2, 2, 2), skin(tip, k.rnd))
 
 
+# (the round fruit and the berries one carries are carved by tools/item-models.py)
 ITEMS = {
-    "apple": ("a red apple", 0.6, fruit(ramp("#c8302a"), 6, 0.95, ramp("#dfae3c")[2])),
-    "cherries": ("two on a stalk", 0.6, cherries),
-    "orange": ("an orange", 0.6, fruit(ramp("#ec8a1e"), 6, 1.0, ramp("#ec8a1e")[1])),
-    "mango": ("a mango, red on one side", 0.6, fruit(ramp("#e8a838"), 5, 1.4, ramp("#cf4a34")[2])),
     "banana": ("three in a hand", 0.6, banana),
-    "dates": ("a handful of brown dates", 0.6, heap(ramp("#7c4322"), 3, 5)),
-    "raspberries": ("a handful of raspberries", 0.6, heap(RASP, 3, 5, RASP[4], 0.1)),
-    "blueberries": ("a handful of blueberries", 0.6, heap(BLUE, 3, 5, None, 0.0, ramp("#3a3f78"))),
-    "cranberries": ("a handful of cranberries", 0.6, heap(CRAN, 3, 5)),
-    "strawberries": ("strawberries with their green caps", 0.6, heap(STRAW, 3, 4, YELLOW[4], 0.12, GREEN)),
-    "prickly pears": ("two red fruits of a cactus", 0.6, heap(ramp("#c2305a"), 4, 2, CREAM[4], 0.07)),
     "pineapple": ("a pineapple", 0.6, lambda k: pine(k, 0, 1)),
 }
 GROUND = {
-    "chanterelle": ("golden funnels", 0.75, chanterelle),
-    "porcini": ("brown caps on fat stems", 0.75, porcini),
-    "morel": ("honeycombed caps", 0.75, morel),
-    "puffball": ("a white ball", 0.75, puffball),
     "raspberry bush": ("a bush hung with raspberries", None, berry_bush(GREEN, RASP, 32, 28, 1.5)),
     "blueberry bush": ("a low bush of blueberries", None, berry_bush(DEEP, BLUE, 30, 17, 1.2)),
     "cranberry bush": ("a creeping mat with red berries", None, berry_bush(ramp("#56702f"), CRAN, 28, 9, 1.2)),

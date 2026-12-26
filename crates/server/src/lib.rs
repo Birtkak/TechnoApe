@@ -434,6 +434,8 @@ struct Client {
     told_gauge: Option<engine::cooling::Gauge>,
     /// Why the machine it looks at stands still, as last sent (`ToClient::Needs`).
     told_needs: Option<(engine::factory::Why, u16)>,
+    /// The same of a chest: what it holds.
+    told_inside: Option<engine::stores::Inside>,
     /// The overlays it has on ([draft], `overlay`).
     shown: overlay::Shown,
     /// The screen whose panel it has open ([draft], `ToClient::Screen`).
@@ -1069,6 +1071,16 @@ impl Laps {
             };
             let p = &mut self.parts[i];
             (p.1, p.2, p.3) = (p.1 + 1, p.2 + ms as f64, p.3.max(ms));
+        }
+    }
+    /// Those of `other` too.
+    fn join(&mut self, other: &Laps) {
+        self.ticks.extend(&other.ticks);
+        for &(name, n, sum, most) in &other.parts {
+            match self.parts.iter_mut().find(|p| p.0 == name) {
+                Some(p) => (p.1, p.2, p.3) = (p.1 + n, p.2 + sum, p.3.max(most)),
+                None => self.parts.push((name, n, sum, most)),
+            }
         }
     }
     /// `{"tick_laps":{"ticks","mean_ms","p99_ms","max_ms","systems":[{"name","calls","mean_us","max_us","share"}]}}`, the

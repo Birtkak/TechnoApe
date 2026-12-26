@@ -2659,7 +2659,7 @@ stack = 1
 look = "aluminium"
 tip = ["Sails two people over seas and lakes, and needs no air", "Carries 27 stacks at its stern", "Fills its battery at a rover charger on the shore, slowly in the sun", "yellow: Look at water or methane and place it"]
 
-# Fruit from the trees and more to forage (data/clutter.toml), eaten as it is. Models: tools/paint_plants.py.
+# Fruit from the trees and more to forage (data/clutter.toml), eaten as it is. Models: tools/item-models.py; banana and pineapple tools/paint_plants.py.
 [[item]]
 name = "apple"
 tip = ["Fruit: restores 3 hunger"]

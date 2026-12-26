@@ -81,11 +81,12 @@ const DIRS: [IVec3; 6] = [IVec3::X, IVec3::NEG_X, IVec3::Y, IVec3::NEG_Y, IVec3:
 /// a second (its heave is about 13 rad/s on Terra) and iron sinks at about 2 m/s.
 const LIQUID_DRAG: f64 = 8.0;
 /// More loose stacks than this in the 3 m cube round one and it is of a crowd (`Bodies::crowd`, ADR 0474): it is poured
-/// (`Bodies::pour`), not solved. Over a death's 36, so what a player lets go tumbles as ever.
+/// (`Bodies::pour`), not solved, however little they touch each other (`PACK`).
 pub const CROWD: usize = 48;
 /// Nor does the solver take an island whose stacks touch each other at more points than this: they lie in each other
-/// (some 18 at one point do), and it is poured that step. A tick of them solved is some 50 ms in the test build.
-const PACK: usize = 1_700;
+/// (some 18 at one point do), and it is poured that step. A tick of them solved is some 9 ms in the test build: a dozen
+/// mixed stacks tumble, a full pack let go at a death is poured (at 1,700 it took the whole tick, for a second).
+const PACK: usize = 400;
 /// A poured stack rests in a third of a cell a side (about 33 cm); this many fit in one.
 const THIRD_HOLDS: u32 = 4;
 /// How far over a build's reach its heap of stacks may go, m.
@@ -2520,16 +2521,19 @@ mod tests {
         fast.spawn(d, c.clone(), c0 + DVec3::X * r0 + DVec3::X * 1.02, DQuat::IDENTITY, false);
         fast.list[4].v = fast.list[0].v;
         assert!(alike_to_the_reference(&fast, &w, 30, "all fast") > 1);
-        // a heap: twelve stacks let go at one place and a stack of three
+        // a heap: twelve stacks let go over each other (far enough apart to be solved, the reference pours none) and a stack of three
         let mut heap = Bodies::default();
         for k in 0..3 {
             heap.spawn(d, c.clone(), mid + turn * DVec3::new(2.5, 0.0, 0.0) + up * (k as f64 * 1.01 + 0.52), turn, false);
         }
         for k in 0..12 {
             let rot = turn * DQuat::from_euler(glam::EulerRot::XYZ, k as f64 * 0.7, k as f64 * 0.3, 0.0);
-            loose(&mut heap, BLOCKS.id("stone"), if k % 3 == 0 { DVec3::splat(0.2) } else { DVec3::new(0.3, 0.3, 0.06) }, 3.0, mid - turn * DVec3::X * 1.5 + up * (0.5 + k as f64 * 0.05), rot, turn * DVec3::new((k % 4) as f64 * 0.3 - 0.5, 0.0, 0.0));
+            loose(&mut heap, BLOCKS.id("stone"), if k % 3 == 0 { DVec3::splat(0.2) } else { DVec3::new(0.3, 0.3, 0.06) }, 3.0, mid - turn * DVec3::X * 1.5 + up * (0.5 + k as f64 * 0.2), rot, turn * DVec3::new((k % 4) as f64 * 0.3 - 0.5, 0.0, 0.0));
         }
         alike_to_the_reference(&heap, &w, 240, "a heap");
+        let mut met = heap.clone();
+        run(&mut met, &w, 0.5);
+        assert!(met.contacts_made > 0 && met.out.iter().all(|o| !o), "the heap is solved, not poured");
         // sleepers struck: three cubes at rest, one thrown at them
         let mut struck = Bodies::default();
         for x in [-1.0, 0.0, 1.0] {

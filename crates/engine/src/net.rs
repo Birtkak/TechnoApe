@@ -13,7 +13,7 @@ pub const DEFAULT_PORT: u16 = 7777;
 /// told `other_version`'s reason and let go. Raise it with every change to a message's layout,
 /// or to what the ground is made of from it (a melt's stages).
 /// (High, so no player id an older server put first in its Welcome, from 1 up, reads as this one.)
-pub const PROTOCOL: u32 = 0x7A_0050;
+pub const PROTOCOL: u32 = 0x7A_0052;
 
 impl ToServer {
     /// This build's first message.
@@ -227,6 +227,8 @@ pub enum ToServer {
     Stash,
     /// Brings what the pack lacks for one make of this grid recipe out of the chests within `stores::STASH_M` ([draft]): all of it or nothing.
     Fetch(String),
+    /// The pack's next row into the hotbar, the rows going round, or the one before (`back`) ([draft], `items::turn_rows`): alive, no window open.
+    Rows { back: bool },
     /// Asks what it did in this world so far ([draft], `tally`): answered by `ToClient::Tally`.
     Tally,
     /// This player shows the others the block it looks at, `PING_M` away at most ([draft]): passed on as `ToClient::Ping`.
@@ -533,6 +535,8 @@ pub enum ToClient {
     /// Why the machine this player looks at (`ToServer::Look`) stands still and the item it is about (0: none), None while it works; to
     /// that player only, as it changes.
     Needs { at: Block, why: Option<(crate::factory::Why, u16)> },
+    /// What the chest this player looks at (`ToServer::Look`) holds ([draft]), to that player only, as it changes: see `stores::Inside`.
+    Inside { at: Block, inside: crate::stores::Inside },
     /// The automatic switch whose page this player opened ([draft], `signal`), and as it changes while they are near.
     Signal(crate::signal::Told),
     /// What stands still because a switch says so, from now (true) or no longer: all on join, then as it changes.
@@ -841,6 +845,7 @@ pub fn fits(world: &crate::world::World, m: &ToClient) -> bool {
         ToClient::Cable { at, flow, limit, loss, heat, leak } => ok(at) && [flow, limit, loss, leak].iter().all(|x| x.is_finite() && **x >= 0.0) && *heat <= 100,
         ToClient::Unedit(v) | ToClient::Rooms(v) => v.iter().all(ok),
         ToClient::Needs { at, .. } => ok(at),
+        ToClient::Inside { at, inside } => ok(at) && inside.fits(),
         ToClient::Overlay(t) => t.fits() && t.marks.iter().all(|m| ok(&m.1)),
         ToClient::Gauge { at, gauge } => ok(at) && gauge.fits(),
         ToClient::Dials { ships, walls } => ships.iter().all(|s| s.1.is_none_or(|r| r.fits())) && walls.iter().all(|(b, v)| ok(b) && v.is_none_or(|v| v.0.is_finite())),
@@ -861,7 +866,7 @@ pub fn fits(world: &crate::world::World, m: &ToClient) -> bool {
         ToClient::Signs(v) => v.iter().all(|(b, _)| ok(b)),
         ToClient::Alarms(v) => v.len() <= crate::alarms::MOST && v.iter().all(|a| a.fits() && a.body == a.at.body && (a.body as usize) < world.bodies.len() && ok(&a.at)),
         ToClient::Berth(b) => b.is_none_or(|b| b.fits()),
-        ToClient::Factory(o) => o.fits() && (o.body as usize) < world.bodies.len() && o.stuck.iter().map(|s| &s.at).chain(o.spots.iter().map(|s| &s.0)).all(ok),
+        ToClient::Factory(o) => o.fits() && (o.body as usize) < world.bodies.len() && o.stuck.iter().map(|s| &s.at).chain(o.spots.iter().map(|s| &s.0)).chain(o.parts.cells()).all(ok),
         ToClient::Screen { at, reading, .. } => ok(at) && reading.as_ref().map_or_else(|why| why.len() <= 200, |r| r.fits()),
         ToClient::Alarm(p) => p.iter().all(|x| x.is_finite()),
         ToClient::QuietVents(v) => v.iter().all(|(b, q)| (*b as usize) < world.bodies.len() && q.iter().flatten().all(|x| x.is_finite())),

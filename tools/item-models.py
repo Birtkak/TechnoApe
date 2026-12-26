@@ -69,6 +69,11 @@ class Carve:
 
         return self.fill((cx - rx * reach, max(0, cy - ry * reach), cz - rz * reach), (cx + rx * reach, cy + ry * reach, cz + rz * reach), f)
 
+    def mirror(self):
+        """Front to back: what was carved facing -z faces +z, the side a tall thing's picture is taken from."""
+        self.cell = {(x, y, 31 - z): m for (x, y, z), m in self.cell.items()}
+        return self
+
     def drum(self, at, r, h, m):
         """An upright drum from the middle of its foot."""
         cx, cy, cz = at
@@ -1532,6 +1537,459 @@ def pine(k):
     c.put()
 
 
+# --- Fruit, vegetables, and the first clothes.
+
+
+def leaf(k, at, turn, m=("fern rich", 5), n=6):
+    """A pointed leaf lying flat from `at` along +z before it is turned."""
+    x, y, z = at
+    c = Carve(k)
+    for j in range(n):
+        w = 1 if j in (0, n - 1) else 3
+        c.block((x - (w - 1) / 2, y, z + j), (w, 1, 1), lambda a, b, d: (m[0], m[1] - (int(a) == x)))
+    c.put(turn, (x + 0.5, y, z))
+
+
+def round_fruit(c, at, r, paint, dimple=0.0):
+    """A round thing with a hollow where its stalk stands; `paint(x, y, z)` from its middle, each -1 to 1."""
+    (cx, cy, cz), (rx, ry) = at, r
+
+    def f(x, y, z):
+        a = math.hypot(x - cx, z - cz) / rx
+        if a < 1:
+            tall = ry * math.sqrt(1 - a * a)
+            if cy - tall < y < cy + tall - dimple * math.exp(-((a * rx / 2.4) ** 2)):
+                return paint((x - cx) / rx, (y - cy) / ry, (z - cz) / rx)
+
+    c.fill((cx - rx, max(0, cy - ry), cz - rx), (cx + rx, cy + ry, cz + rx), f)
+    c.soft = True
+    return c
+
+
+def shine(c, ramp, i, at):
+    """A bright spot where the light falls: the outermost cubes nearest to `at`."""
+    out = [p for p in c.cell if any(tuple(a + b for a, b in zip(p, s)) not in c.cell for s in SIDES.values())]
+    for p in sorted(out, key=lambda p: (sum((a + 0.5 - b) ** 2 for a, b in zip(p, at)), p))[:4]:
+        c.cell[p] = (ramp, i)
+
+
+def apple(k):
+    """A red apple, yellow round its stalk and down one side, a leaf on the stalk."""
+    c = Carve(k)
+    n = c.n
+    round_fruit(c, (16, 6.4, 16), (7.4, 6.8), lambda x, y, z: ("yellow petal rich", 4) if y > 0.62 - 0.25 * n(9 * x, 3, 9 * z) and math.hypot(x, z) < 0.5 else ("red petal rich", 5) if n(5 * x, 1.2 * y, 5 * z) > 0.42 else ("red petal rich", 3 if y > -0.5 else 2), 3)
+    shine(c, "red petal rich", 7, (11, 11, 11))
+    c.put()
+    Carve(k).block((15.5, 9, 15.5), (1, 6, 1), ("twig rich", 2)).put((0, 0, -12), (16, 9, 16))
+    leaf(k, (16, 13, 16), (-18, 55, 0))
+
+
+def orange(k):
+    """An orange: pores all over, a green star where it hung."""
+    c = round_fruit(Carve(k), (16, 7, 16), (7.4, 7.2), lambda x, y, z: ("ember rich", 4 if y > -0.45 else 3), 1.0)
+    for p in list(c.cell):
+        if (p[0] * 3 + p[1] * 5 + p[2] * 7) % 11 == 0:
+            c.cell[p] = ("ember rich", 3)
+    shine(c, "ember rich", 7, (11, 12, 11))
+    top = max(p[1] for p in c.cell)
+    c.block((15, top, 13), (1, 1, 5), ("fern rich", 3)).block((13, top, 15), (5, 1, 1), ("fern rich", 3)).block((15, top + 1, 15), (1, 1, 1), ("twig rich", 3))
+    c.put()
+
+
+def mango(k):
+    """A mango on its side, green at one end, gold, and red where the sun was."""
+    c = Carve(k)
+
+    def f(x, y):
+        v = x + 0.7 * y + 0.25 * c.n(5 * x, 4 * y, 0)
+        return ("red petal rich", 4) if v > 0.62 else ("carrot root rich", 5) if v > 0.2 else ("gold nugget rich", 5) if v > -0.62 else ("meadow green rich", 5)
+
+    c.fill((6, 0, 9), (27, 12, 23), lambda x, y, z: f((x - 16) / 9, (y - 5.6) / 5.8) if ((x - 16) / (9.4 if x < 16 else 8.6)) ** 2 + ((y - 5.6 - 0.05 * (x - 16)) / 5.8) ** 2 + ((z - 16) / (6.2 + 0.1 * (x - 16))) ** 2 < 1 else None)
+    c.soft = True
+    shine(c, "gold nugget rich", 7, (13, 11, 11))
+    c.put((0, 20, 0), (16, 0, 16))
+    Carve(k).block((23.5, 7, 15.5), (3, 1, 1), ("twig rich", 2)).put((0, 20, 20), (16, 0, 16))
+
+
+def cherries(k):
+    """Two dark cherries on long stalks that meet at a leaf."""
+    for x, z, r, lean in ((10.5, 17, 4.3, -24), (21, 15, 4.3, 24)):
+        c = round_fruit(Carve(k), (x, 4.2, z), (r, r), lambda a, y, d: ("meat rich", 2 if y > -0.5 else 1), 1.4)
+        shine(c, "meat rich", 6, (x - 3, 7, z - 3))
+        c.put()
+        Carve(k).block((x - 0.5, 7, z - 0.5), (1, 13, 1), ("fern rich", 3)).put((0, 0, lean), (x, 7, z))
+    leaf(k, (16, 18, 16), (24, 100, 0), ("fern rich", 5), 8)
+
+
+def handful(k, places, one):
+    """A small heap: `one(c, x, y, z, j)` carves each, then it is turned by its own angles."""
+    for j, (x, y, z, turn) in enumerate(places):
+        c = Carve(k)
+        one(c, x, y, z, j)
+        c.soft = True
+        c.put(turn, (x, y, z))
+
+
+HEAP = ((11, 3.5, 19, (0, 10, 0)), (20, 3.5, 20, (0, 40, 0)), (16, 3.5, 11.5, (0, 70, 0)), (24.4, 3.5, 12.6, (0, 25, 0)), (7.6, 3.5, 11.6, (0, 55, 0)), (15.6, 8.4, 16.4, (0, 30, 0)))
+
+
+def dates(k):
+    """Long brown dates, wrinkled and shining, piled up."""
+
+    def one(c, x, y, z, j):
+        c.fill((x - 7, y - 3, z - 3), (x + 7, y + 3, z + 3), lambda a, b, d: ("bakelite rich", 5 if (int(b) + int(a) // 4) % 3 == 0 and c.n(a, b, d) > 0 else 4) if (abs(a - x) / 6.4) ** 2.6 + ((b - y) / 2.9) ** 2 + ((d - z) / 2.9) ** 2 < 1 else None)
+        c.block((x + 6, y - 0.5, z - 0.5), (1, 1, 1), ("straw rich", 6))
+        shine(c, "bakelite rich", 7, (x - 2, y + 3, z - 1))
+
+    handful(k, ((15, 3, 10, (0, 12, 0)), (16, 3, 16.5, (0, -8, 0)), (17, 3, 23, (0, 16, 0)), (15.6, 7.4, 13, (0, -24, 0)), (17, 7.4, 19.4, (0, 22, 0))), one)
+
+
+def raspberries(k):
+    """Raspberries: each a cone of small beads, a green collar on top."""
+
+    def one(c, x, y, z, j):
+        def f(a, b, d):
+            t = (b - y + 4) / 8.5
+            if 0 <= t and math.hypot(a - x, d - z) < 4.2 * math.sqrt(max(0, 1 - (1 - min(1, t * 1.25)) ** 2)):
+                q = (int(a // 2) + int(b // 2) + int(d // 2)) % 2
+                return ("meat rich", (5 if q else 4) - (int(a) + int(b) + int(d)) % 2)
+
+        c.fill((x - 5, y - 4, z - 5), (x + 5, y + 4, z + 5), f)
+        c.block((x - 2.5, y + 4, z - 0.5), (5, 1, 1), ("fern rich", 5)).block((x - 0.5, y + 4, z - 2.5), (1, 1, 5), ("fern rich", 5)).block((x - 0.5, y + 5, z - 0.5), (1, 1, 1), ("fern rich", 3))
+
+    handful(k, ((10.5, 4, 19.5, (0, 10, 0)), (21.5, 4, 20, (58, 30, 0)), (16, 4, 11, (-64, 20, 0)), (15.5, 10, 17, (20, 40, 14))), one)
+
+
+def blueberries(k):
+    """Blueberries, pale with bloom, a dark crown on each."""
+
+    def one(c, x, y, z, j):
+        c.ball((x, y, z), (3.7, 3.4, 3.7), lambda a, b, d: ("mandrill blue rich", 4 + (b > y + 1.5)))
+        top = math.floor(y + 3.4) - 1
+        c.fill((x - 2, top, z - 2), (x + 2, top + 1, z + 2), lambda a, b, d: ("mandrill blue rich", 0 if abs(a - x) < 1 and abs(d - z) < 1 else 1 if abs(a - x) < 1 or abs(d - z) < 1 else 6))
+
+    handful(k, [(x, y, z, (-14 if j % 2 else 0, t[1], 10 if j % 3 else 0)) for j, (x, y, z, t) in enumerate(HEAP)], one)
+
+
+def cranberries(k):
+    """Small oval cranberries, glossy and dark, with their little stiff leaves."""
+
+    def one(c, x, y, z, j):
+        c.ball((x, y, z), (4.3, 3.2, 3.2), lambda a, b, d: ("berry rich", 1 if a > x + 3 or b < y - 1 else 2 + (c.n(a / 2.5, b / 2.5, d / 2.5) > 0.2)))
+        shine(c, "berry rich", 7, (x - 1, y + 3, z - 2))
+
+    handful(k, [(x, y - 0.3, z, t) for x, y, z, t in HEAP], one)
+    for x, z, a in ((4, 18, 210), (27, 18, 80), (20, 6, 160)):
+        leaf(k, (x, 0, z), (0, a, 0), ("shrub rich", 4), 5)
+
+
+def strawberries(k):
+    """Strawberries: pointed, yellow seeds in rows, a ragged green collar."""
+
+    def one(c, x, y, z, j):
+        def f(a, b, d):
+            t = (b - y + 5) / 10
+            r = 4.7 * min(1, (t * 1.6 + 0.12)) * (1 if t < 0.8 else 0.86)
+            if 0 <= t <= 1 and math.hypot(a - x, d - z) < r:
+                return ("yellow petal rich", 6) if (int(a) + int(d)) % 3 == 0 and int(b) % 3 == 0 and math.hypot(a - x, d - z) > r - 1.5 else ("red petal rich", 4 if t > 0.25 else 3)
+
+        c.fill((x - 5, y - 5, z - 5), (x + 5, y + 5, z + 5), f)
+        c.fill((x - 5, y + 5, z - 5), (x + 5, y + 6, z + 5), lambda a, b, d: ("fern rich", 5) if min(abs(a - x), abs(d - z)) < 1 and max(abs(a - x), abs(d - z)) < 4 else None)
+        c.block((x - 0.5, y + 6, z - 0.5), (1, 2, 1), ("fern rich", 4))
+
+    handful(k, ((10.5, 4.6, 18, (78, 24, 0)), (21.5, 4.6, 18.5, (-80, 60, 0)), (16.5, 9.6, 14.5, (64, -50, 0))), one)
+
+
+def prickly_pears(k):
+    """Two fruits of a cactus: barrels with a flat crown, tufts of spines; one cut open, bright inside with black seeds."""
+
+    def one(c, x, y, z, j):
+        def f(a, b, d):
+            t = (b - y + 7) / 14
+            r = 5 * (1 - abs(2 * t - 1.1) ** 2.4 * 0.5)
+            if math.hypot(a - x, d - z) < r:
+                return ("meat rich", 1) if t > 0.92 and math.hypot(a - x, d - z) < 2.2 else ("spinel", 3 if t > 0.3 else 2)
+
+        c.fill((x - 5, y - 7, z - 5), (x + 5, y + 7, z + 5), f)
+        for p in list(c.cell):
+            a, b, d = p[0] + 0.5 - x, p[1], p[2] + 0.5 - z
+            if math.hypot(a, d) > 3.2 and b % 4 == 1 and (math.floor(math.degrees(math.atan2(d, a)) / 30) + b // 4) % 3 == 0:
+                c.cell[p] = ("straw rich", 7)
+        if j:
+            c.fill((x - 6, y - 7, z - 6), (x + 6, y + 8, z), lambda *_: "cut")
+            for p in list(c.cell):
+                if p[2] + 0.5 < z + 1 and (e := ((p[0] + 0.5 - x) / 3.9) ** 2 + ((p[1] + 0.5 - y) / 6) ** 2) < 1:
+                    c.cell[p] = ("coal", 1) if e < 0.55 and (p[0] * 2 + p[1] * 3) % 7 == 0 else ("spinel", 4 if e < 0.55 else 5)
+
+    handful(k, ((11, 7, 18, (0, 20, 6)), (21.6, 7, 15, (28, 24, 0))), one)
+
+
+def potato(k):
+    """Two knobbly brown potatoes, their eyes in dark dimples, earth on them."""
+    for at, r, turn in (((15, 5, 17.4), (9, 5.2, 6), 18), ((22, 3.4, 9), (5, 3.6, 4), -30)):
+        c = Carve(k).ball(at, r, ("potato skin rich", 5), 0.13, 4.5)
+        c.soft = True
+        c.grain(1.3, 2.2)
+        skin = sorted(p for p in c.cell if sum(tuple(a + b for a, b in zip(p, s)) not in c.cell for s in SIDES.values()) == 1 and p[1] > 1)
+        for p in k.rnd.sample(skin, 9 if r[0] > 6 else 4):
+            for s in ((0, 0, 0), (1, 0, 0)):
+                q = tuple(a + b for a, b in zip(p, s))
+                if q in c.cell:
+                    c.cell[q] = ("potato skin rich", 1 if not any(s) else 3)
+        c.put((0, turn, 0), (at[0], 0, at[2]))
+
+
+def turnip(k):
+    """A round white root, purple over its shoulders, a thin tail, its leaves cut short."""
+    c = Carve(k)
+    n = c.n
+    round_fruit(c, (16, 9.4, 16), (7.6, 6.4), lambda x, y, z: ("amethyst", 2 + (n(6 * x, 2 * y, 6 * z) > 0.3)) if y > 0.12 + 0.22 * n(5 * x, 0, 5 * z) else ("fat rich", 7 if y > -0.6 else 5), 1.4)
+    c.fill((13, 0, 13), (19, 5, 19), lambda x, y, z: ("fat rich", 4) if math.hypot(x - 16, z - 16) < 0.5 + y * 0.5 else None)
+    c.put()
+    for a in (10, 80, 150, 225, 300):
+        tall = 7 + a % 4
+        s, t = 16 + math.sin(math.radians(a)), 16 + math.cos(math.radians(a))
+        Carve(k).block((s - 0.5, 14, t - 0.5), (1, tall, 1), ("reed spring rich", 6)).block((s - 1.5, 14 + tall - 4, t - 0.5), (3, 4, 1), ("fern rich", 5)).put((16, a, 0), (s, 14, t))
+
+
+def pumpkin(k):
+    """A squat orange pumpkin in ribs, its stalk bent."""
+
+    def f(x, y, z):
+        a, d = math.atan2(z - 16, x - 16), math.hypot(x - 16, z - 16)
+        rib = abs(math.cos(a * 4.5))
+        r = 9.6 * (0.86 + 0.14 * rib)
+        if d < r:
+            tall = 6.6 * (1 - (d / r) ** 2.6) ** 0.5
+            if 7 - tall < y < 7 + tall - 2.6 * math.exp(-((d / 3) ** 2)):
+                return ("carrot root rich", (2 if rib < 0.35 else 4 if rib < 0.85 else 5) - (y < 3))
+
+    c = Carve(k).fill((6, 0, 6), (26, 14, 26), f)
+    c.soft = True
+    c.put()
+    Carve(k).block((15, 10, 15), (2, 5, 2), ("shrub rich", 3)).block((14.5, 10, 14.5), (3, 2, 3), ("shrub rich", 4)).put((0, 20, -16), (16, 10, 16))
+
+
+def corn(k):
+    """A cob, its kernels in rows, the husk pulled back from it."""
+
+    def f(x, y, z):
+        r = 3.9 * min(1, 1.15 * math.sqrt(max(0, (27.5 - x) / 9))) if x > 18 else 3.9
+        if math.hypot(y - 4.4, z - 16) < r:
+            return ("yellow petal rich", 3 if int(x) % 2 and (int(y) + int(z)) % 2 else 5 if (int(x) // 2 + int(z)) % 4 else 6)
+
+    c = Carve(k).fill((8, 0, 12), (28, 9, 20), f)
+    c.soft = True
+    c.put()
+    Carve(k).block((3, 3, 15), (4, 3, 3), ("reed spring rich", 6)).put()
+    for y, z, tilt, a in ((1, 16, 4, 14), (4, 12, 6, 26), (4, 20, 6, -26), (8, 16, 20, 0)):
+        c = Carve(k)
+        for j, w in enumerate((3, 5, 5, 6, 6, 5, 4, 3, 1)):
+            c.block((5 + 1.5 * j, y, z - w / 2), (2, 1, w), lambda x, b, d: ("meadow green rich", 6 if int(d) % 2 else 5))
+        c.put((0, a, tilt), (5, y, z))
+
+
+def weave(x, y, z):
+    """Plaited grass: strands over and under each other."""
+    u = int(x) + int(z)
+    return ("cord rich", (6 if (u // 2 + int(y) // 2) % 2 else 5) - (int(y) % 2 == 0 and u % 2 == 0))
+
+
+def hide_of(k):
+    """Brown hide in soft patches."""
+    n = noise(k.rnd.randrange(1 << 30))
+    return lambda x, y, z: ("hide leather rich", 4 + (n(x / 3, y / 3, z / 3) > 0.25) - (n(x / 2 + 50, y / 2, z / 2) > 0.45))
+
+
+def cloth(k, stuff):
+    """What a piece is made of, its edges and its seams."""
+    return (weave, ("cord rich", 3), ("cord rich", 7)) if stuff == "fibre" else (hide_of(k), ("hide leather rich", 2), ("fat rich", 6))
+
+
+def cap(stuff):
+    """A round crown on a brim (fibre) or with flaps over the ears (leather)."""
+
+    def draw(k):
+        m, edge, seam = cloth(k, stuff)
+        c = Carve(k)
+        c.fill((8, 1, 8), (24, 11, 24), lambda x, y, z: m(x, y, z) if ((x - 16) / 7.4) ** 2 + ((z - 16) / 7.4) ** 2 + ((y - 1) / 9) ** 2 < 1 else None)
+        c.soft = True
+        if stuff == "fibre":
+            c.fill((4, 1, 4), (28, 2, 28), lambda x, y, z: (edge if math.hypot(x - 16, z - 16) > 10.4 else m(x, y, z)) if math.hypot(x - 16, z - 16) < 11.4 else None)
+            c.fill((8, 2, 8), (24, 4, 24), lambda x, y, z: ("leather rich", 4) if 6.2 < math.hypot(x - 16, z - 16) < 7.9 else None)
+        else:
+            for p in list(c.cell):
+                if p[0] in (15, 16) and p[1] > 2:
+                    c.cell[p] = seam if (p[1] + p[2]) % 3 == 0 else edge
+            c.fill((8, 1, 8), (24, 3, 24), lambda x, y, z: ("fat rich", 5 + (c.n(x, y, z) > 0)) if 6.4 < math.hypot(x - 16, z - 16) < 8.2 else None)
+        c.put(None, None, (0, 0 if stuff == "fibre" else 9, 0))
+        if stuff != "fibre":
+            for s in (-1, 1):
+                Carve(k).block((16 + s * 8.5 - 1, -4, 13), (2, 6, 6), m).block((16 + s * 8.5 - 1, -5, 14), (2, 1, 4), edge).block((16 + s * 8.5 - 0.5, -9, 15.5), (1, 4, 1), seam).put(None, None, (0, 9, 0))
+
+    return draw
+
+
+def top(stuff):
+    """A shirt with short sleeves held out and an open neck; the leather one laced in front, pads on its shoulders."""
+
+    def draw(k):
+        m, edge, seam = cloth(k, stuff)
+
+        def trunk(x, y, z):
+            half = 6 + 0.06 * abs(y - 9) + (0.7 if y < 2 else 0)
+            if (abs(x - 16) / half) ** 4 + (abs(z - 16) / 3.6) ** 2.6 < 1 and not (y > 21 and (abs(x - 16) / 3.4) ** 2 + ((z - 15) / 3) ** 2 < 1 + (y - 22) * 0.2):
+                return edge if y < 1 or (y > 20 and (abs(x - 16) / 4.4) ** 2 + ((z - 15) / 4) ** 2 < 1) else m(x, y, z)
+
+        c = Carve(k).fill((7, 0, 11), (25, 24, 21), trunk)
+        # (dark inside the neck)
+        c.fill((13, 20, 13), (19, 21, 17), lambda x, y, z: ("leather rich", 1))
+        if stuff == "fibre":
+            c.fill((8, 7, 11), (24, 9, 21), lambda x, y, z: ("leather rich", 4) if (int(x), int(y), int(z)) in c.cell else None)
+        front = {}
+        for (x, y, z) in c.cell:
+            front[x, y] = min(z, front.get((x, y), 99))
+        for (x, y), z in front.items():
+            if stuff == "leather" and x in (14, 15, 16, 17) and 3 < y < 20:
+                c.cell[x, y, z] = seam if (x - 14 == y % 4 or 17 - x == y % 4) else edge
+            elif stuff == "fibre" and x in (15, 16) and 13 < y < 20:
+                c.cell[x, y, z] = edge
+        if stuff == "fibre":
+            c.block((16, 3, 11), (1, 5, 1), ("leather rich", 5)).block((14, 4, 11), (1, 4, 1), ("leather rich", 5))
+        c.mirror().put()
+        for s in (-1, 1):
+            x = 16 + s * 7
+            c = Carve(k).fill((x - 3, 10, 12.5), (x + 3, 23, 19.5), lambda a, y, z: (edge if y < 11 else m(a, y, z)) if (abs(a - x) / 2.8) ** 2.6 + (abs(z - 16) / 3.3) ** 2.6 < 1 else None)
+            if stuff == "leather":
+                c.fill((x - 4, 20, 12), (x + 4, 24, 20), lambda a, y, z: (seam if y < 21 and int(z) % 2 else ("hide leather rich", 5)) if (abs(a - x) / 3.7) ** 2.4 + (abs(z - 16) / 4) ** 2.4 + ((y - 20) / 4) ** 2 < 1 else None)
+            c.mirror().put((0, 0, s * 9), (x, 22, 16))
+
+    return draw
+
+
+def trousers(stuff):
+    """Two legs a little apart under a belt; patches on the leather one's knees."""
+
+    def draw(k):
+        m, edge, seam = cloth(k, stuff)
+        c = Carve(k).fill((8, 13, 11), (24, 20, 21), lambda x, y, z: (("leather rich", 3) if 17 < y < 19 else m(x, y, z)) if (abs(x - 16) / 7) ** 4 + (abs(z - 16) / 3.9) ** 2.6 < 1 and not (y > 19 and (abs(x - 16) / 5.4) ** 4 + (abs(z - 16) / 2.6) ** 2.6 < 1) else None)
+        c.fill((11, 18, 13), (21, 19, 19), lambda x, y, z: ("leather rich", 1) if (abs(x - 16) / 5.4) ** 4 + (abs(z - 16) / 2.6) ** 2.6 < 1 else None)
+        c.block((14.5, 17, 11.5), (3, 2, 1), ("bronze rich", 6) if stuff == "leather" else ("cord rich", 7))
+        c.mirror().put()
+        for s in (-1, 1):
+            x = 16 + s * 3.6
+
+            def f(a, y, z):
+                if (abs(a - x) / 3.3) ** 2.6 + (abs(z - 16) / 3.6) ** 2.6 < 1:
+                    if stuff == "leather" and z < 14 and 5 < y < 10 and abs(a - x) < 2.4:
+                        return seam if y in (5.5, 9.5) and int(a) % 2 else ("hide leather rich", 6)
+                    if stuff == "leather" and s * (a - x) > 2.2 and int(z) == 15:
+                        return seam if int(y) % 2 else edge
+                    return edge if y < 1 else m(a, y, z)
+
+            Carve(k).fill((x - 4, 0, 12), (x + 4, 14, 20), f).mirror().put((0, 0, s * 5), (x, 14, 16))
+
+    return draw
+
+
+def boots(stuff):
+    """A pair: round toes to +z, a sole, cords wound up the shaft."""
+
+    def draw(k):
+        m, edge, seam = cloth(k, stuff)
+        for x, turn in ((9.6, -10), (22.4, 10)):
+            def f(a, y, z):
+                foot = (abs(a - x) / 3.7) ** 2.6 + (abs(z - 13.5) / 7.4) ** 2.8
+                shaft = (abs(a - x) / 3.4) ** 2.6 + (abs(z - 17.4) / 3.4) ** 2.6
+                if y < 1:
+                    return ("leather rich", 1) if foot < 1.12 else None
+                if y < 5 and foot + (max(0, y - 2) / 5) ** 2 * (1 if z < 13 else 0) < 1:
+                    return m(a, y, z)
+                if 4 <= y < 13 and shaft < 1:
+                    if y > 11 and (abs(a - x) / 2.1) ** 2.6 + (abs(z - 17.4) / 2.1) ** 2.6 < 1:
+                        return ("leather rich", 0) if y < 12 else None
+                    if y > 11:
+                        return ("fat rich", 5 + int(a + z) % 2) if stuff == "leather" else edge
+                    return seam if stuff == "leather" and z < 15 and (int(a) + int(y)) % 2 and abs(a - x) < 1.6 else ("leather rich", 4) if stuff == "fibre" and int(y) % 4 == 2 else m(a, y, z)
+
+            Carve(k).fill((x - 5, 0, 5), (x + 5, 14, 22), f).mirror().put((0, turn, 0), (x, 0, 16))
+
+    return draw
+
+
+# --- Mushrooms and what grows wild: drawn in number on the ground, so each is some twenty blocks and not carved a cube at a time.
+
+
+def tiers_of(k, x, z, layers, spin=0.0):
+    """Round flat pieces on one another: (height of its foot, its own height, half-width, painter from the middle)."""
+    for y, h, r, m in layers:
+        for a, b in ((2 * r, round(1.24 * r)), (round(1.24 * r), 2 * r)) if r >= 2 else ((2 * r, 2 * r),):
+            a, b = round(a), round(b)
+            # (its own middle: half a pixel off the grid when it is an odd number wide)
+            mx, mz = 16 - a // 2 + a / 2, 16 - b // 2 + b / 2
+            c = Carve(k).block((16 - a // 2, y, 16 - b // 2), (a, h, b), lambda p, q, t, m=m, mx=mx, mz=mz: m(p - mx, q, t - mz) if callable(m) else m)
+            c.soft = True
+            # (each a hair higher than the last: two tops in one plane flicker)
+            c.put((0, spin, 0), (mx, 0, mz), (x - mx, 0.017 * (len(k.boxes) % 11), z - mz))
+
+
+def toadstool(k):
+    """The red one with white warts: a ring on its stem, pale gills, a young one still a ball beside it."""
+    warts = noise(k.rnd.randrange(1 << 30))
+    red = lambda i: lambda x, y, z: ("white petal rich", 7) if warts(x / 1.1, y, z / 1.1) > 0.3 else ("mushroom cap rich", i)
+    pale = ("mushroom stem rich", 6)
+    tiers_of(k, 14, 15, ((0, 2, 2.5, ("mushroom stem rich", 5)), (2, 6, 1.5, pale), (5, 1, 3, ("mushroom stem rich", 7)), (7, 1, 5, ("mushroom stem rich", 4)), (8, 2, 6.5, red(3)), (10, 1, 5, red(4)), (11, 1, 3, red(5))), 12)
+    tiers_of(k, 23, 21, ((0, 3, 1, pale), (3, 2, 2.5, red(3)), (5, 1, 1.5, red(4))), 40)
+
+
+def chanterelle(k):
+    """Golden funnels, hollow, wavy at the rim, ribs running down the stem."""
+    gold = lambda i: lambda x, y, z: ("gold nugget rich", i - (int(math.degrees(math.atan2(z, x)) // 30) % 2))
+    for x, z, h, r, spin in ((12, 14, 3, 4.5, 10), (21, 18, 2, 4, 50), (14, 22, 1, 3, 30)):
+        tiers_of(k, x, z, ((0, h, 1, ("gold nugget rich", 3)), (h, 2, 2, gold(4)), (h + 2, 1, r - 1, gold(4)), (h + 3, 1, r, lambda a, y, b, r=r: ("ember rich", 4) if math.hypot(a, b) < r - 2 else ("gold nugget rich", 6 if math.hypot(a, b) > r - 1 else 5))), spin)
+
+
+def porcini(k):
+    """Fat pale stems under round brown caps, lighter at the rim."""
+    cap = lambda i, r: lambda x, y, z: ("bakelite rich", i + (math.hypot(x, z) > r - 1))
+    for x, z, h, r, spin in ((13.5, 15, 5, 6, 15), (23, 21, 3, 3.5, 60)):
+        w = 3 if r > 4 else 2
+        tiers_of(k, x, z, ((0, 2, w, ("fat rich", 5)), (2, h - 2, w - 0.5, ("fat rich", 6)), (h, 1, r - 1, ("straw rich", 6)), (h + 1, 2, r, cap(3, r)), (h + 3, 1, r - 1, cap(4, 99)), *(((h + 4, 1, r - 2.5, cap(5, 99)),) if r > 4 else ())), spin)
+
+
+def morel(k):
+    """Tall pointed caps pitted like a honeycomb on pale stems."""
+    comb = lambda x, y, z: ("bakelite rich", 1) if (int(y) + int(math.floor(x)) * 2 + int(math.floor(z)) * 3) % 4 == 0 else ("bakelite rich", 6 if (int(y) + int(math.floor(x + z))) % 2 else 5)
+    for x, z, h, spin in ((13, 15, 4, 20), (20.5, 19, 2, 55)):
+        tiers_of(k, x, z, ((0, 4, 1, ("fat rich", 6)), (3, 2, 2.5, comb), (5, h, 3, comb), (5 + h, 2, 2, comb), (7 + h, 2, 1, comb)), spin)
+
+
+def puffball(k):
+    """A big white ball, cracked on top, and a small one beside it."""
+    skin = noise(k.rnd.randrange(1 << 30))
+    white = lambda i: lambda x, y, z: ("deer pale rich", 4) if skin(x / 1.2, y, z / 1.2) > 0.42 else ("alumina rich", i)
+    tiers_of(k, 15, 15, ((0, 1, 4, ("deer pale rich", 4)), (1, 2, 6, white(4)), (3, 4, 7, white(5)), (7, 2, 6, white(6)), (9, 1, 4, white(7))), 20)
+    tiers_of(k, 26, 23, ((0, 1, 1.5, ("deer pale rich", 4)), (1, 3, 3, white(5)), (4, 1, 2, white(7))), 50)
+
+
+def wild_turnip(k):
+    """A turnip's purple shoulders out of the ground under a rosette of leaves."""
+    tiers_of(k, 16, 16, ((0, 1, 3, ("fat rich", 6)), (1, 1, 3.5, ("amethyst", 1)), (2, 2, 3.5, ("amethyst", 2)), (4, 1, 2.5, ("amethyst", 3))), 10)
+    for j in range(7):
+        frond(k, (16, 4.6, 16), 360 * j / 7 + k.rnd.uniform(-10, 10), 14 * k.rnd.uniform(0.85, 1.1), 62 if j % 2 else 44, 32, ("fern rich", 2 + j % 2), 5, ("fern rich", 5))
+
+
+def wild_pumpkin(k):
+    """A small ribbed pumpkin among its leaves, which stand on their own stalks."""
+    rib = lambda i: lambda x, y, z: ("carrot root rich", i - (int(math.degrees(math.atan2(z, x)) + 180) % 40 < 13))
+    tiers_of(k, 16, 16, ((0, 1, 4, rib(2)), (1, 2, 5, rib(4)), (3, 2, 5.5, rib(4)), (5, 1, 4, rib(5)), (6, 3, 1, ("shrub rich", 3))), 15)
+    for x, z, h, a in ((24.5, 13, 4, 15), (13, 7, 7, 40), (7, 18.5, 4, 70), (18.5, 25, 7, 100)):
+        Carve(k).block((x - 0.5, 0, z - 0.5), (1, h, 1), ("reed spring rich", 5)).put()
+        for w, d in ((9, 5), (5, 9)):
+            c = Carve(k).block((round(x - w / 2), h, round(z - d / 2)), (w, 1, d), lambda p, q, t, x=x, z=z: ("fern rich", 6 if abs(p - x) < 0.8 or abs(t - z) < 0.8 else 4))
+            c.put((8, a, -8), (x, h, z), (0, 0.02 * (w > 5), 0))
+
+
 # name: (what it is, how it is drawn, its width in the hand in metres; a find that lies on the ground at 32 px a metre: its cell's, as `item`)
 ORE = {
     "chalcopyrite": ([("yellow petal rich", 3), ("gold nugget rich", 5), ("yellow petal rich", 2)], ("stone", 1), ("gold nugget rich", 4), ("gold nugget rich", 7)),
@@ -1608,6 +2066,35 @@ MODELS = {
     "raw meat": ("a red cut on the bone with a rim of fat", meat(False), "0.24"),
     "cooked meat": ("a brown cut on the bone with grill marks", meat(True), "0.24"),
     "berries": ("a handful of round red berries on two leaves", berries, "0.24"),
+    "apple": ("a red apple, yellow round its stalk, a leaf on it", apple, "0.2"),
+    "orange": ("an orange with a green star where it hung", orange, "0.19"),
+    "mango": ("a mango on its side, green, gold and red", mango, "0.23"),
+    "cherries": ("two dark cherries on stalks that meet at a leaf", cherries, "0.2"),
+    "dates": ("long brown shining dates in a heap", dates, "0.22"),
+    "raspberries": ("raspberries of small beads with green collars", raspberries, "0.2"),
+    "blueberries": ("pale blue berries, a dark crown on each", blueberries, "0.22"),
+    "cranberries": ("small dark oval berries with stiff leaves", cranberries, "0.22"),
+    "strawberries": ("three pointed strawberries with yellow seeds", strawberries, "0.22"),
+    "prickly pears": ("two barrel-shaped cactus fruits, one cut open", prickly_pears, "0.22"),
+    "potato": ("two knobbly potatoes with dark eyes", potato, "0.24"),
+    "turnip": ("a round white root, purple over its shoulders", turnip, "0.2"),
+    "pumpkin": ("a squat ribbed pumpkin with a bent stalk", pumpkin, "0.3"),
+    "corn": ("a cob with its husk pulled back", corn, "0.28"),
+    "fibre cap": ("a round cap of plaited grass with a brim and a leather band", cap("fibre"), "0.34"),
+    "fibre shirt": ("a shirt of plaited grass with short sleeves and a cord round it", top("fibre"), "0.42"),
+    "fibre pants": ("trousers of plaited grass under a leather belt", trousers("fibre"), "0.3"),
+    "fibre boots": ("a pair of plaited boots wound with leather", boots("fibre"), "0.34"),
+    "leather cap": ("a leather cap with fur round it and flaps for the ears", cap("leather"), "0.3"),
+    "leather chestpiece": ("a leather jerkin laced in front, pads on its shoulders", top("leather"), "0.42"),
+    "leather pants": ("leather trousers with patched knees and a buckle", trousers("leather"), "0.3"),
+    "leather boots": ("a pair of laced leather boots with fur at the top", boots("leather"), "0.34"),
+    "mushroom": ("a red cap with white warts on a ringed stem, a young one beside it", toadstool, 0.5),
+    "chanterelle": ("three golden funnels", chanterelle, 0.75),
+    "porcini": ("two fat stems under round brown caps", porcini, 0.7),
+    "morel": ("two pointed caps pitted like honeycomb", morel, 0.75),
+    "puffball": ("a big white ball and a small one", puffball, 0.6),
+    "wild turnip": ("purple shoulders out of the ground under a rosette of leaves", wild_turnip, 1),
+    "wild pumpkin": ("a small ribbed pumpkin among leaves on stalks", wild_pumpkin, 1),
     "raw fish": ("a green-backed fish on its side", catch(False), "0.32"),
     "cooked fish": ("a fish on its side, browned, with grill marks", catch(True), "0.32"),
     "hide": ("a hide laid out, four legs and a neck, a pale stripe down its back", pelt, "0.42"),
