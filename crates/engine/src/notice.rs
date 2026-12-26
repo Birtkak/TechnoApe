@@ -8,6 +8,16 @@ use serde::{Deserialize, Serialize};
 pub const TITLE: usize = 32;
 pub const TODO: usize = 60;
 
+/// `s` seconds still to wait, in few letters: "40 s", "12 min", "3 h".
+pub fn wait(s: f64) -> String {
+    let s = s.max(1.0).ceil();
+    match s {
+        _ if s <= 90.0 => format!("{s:.0} s"),
+        _ if s <= 5400.0 => format!("{:.0} min", (s / 60.0).ceil()),
+        _ => format!("{:.0} h", (s / 3600.0).round()),
+    }
+}
+
 /// How bad it is: the card's colour, and how long it stays.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Tone {

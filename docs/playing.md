@@ -398,6 +398,8 @@ Moved out of CLAUDE.md (principle 15) so a feature's keys do not touch the file 
 - A server of another version (other blocks or items) no longer closes the game: a played `connect=` run on screen goes back to the title, which says why under its name; a failed join or world step says so there too. `note=text` starts the title with such a line (off-screen: `run=play title=1 save=0 planet=768 "note=..." capture_ms=3000 sheet=out/x.png`). Scripted and off-screen runs still stop with the reason (bugs/2026-11-30_18-48-24-crash).
 - Dying far from home ([draft], 2026-12-26): one wakes on a bed on another world only while a room, a ship or a station keeps air round it; else at the
   start, told so, and the bed stays home until its room is whole. Making a bed home where there is no air says so. Awake there, one is told to put on another suit.
+- What only rests says when it goes on ([draft], 2026-12-26): the ground's name by a geyser ("geyser, blows in 40 s") and in a flood valley, a solar panel looked at
+  by night ("Night: sun in 12 min"), and a world's card on the map for the next dust storm or acid rain.
 - What lies loose in a ship lies on its floor and goes along in flight, over a restart too, and lies there still once it has landed ([draft], 2026-12-26).
 - Oxygen on every world ([draft], 2026-12-26): every water ice but `heavy ice` melts into a `water tank` in any fire (`dusty ice`, `old dark ice` and `burnt ice` two blocks a tank; methane, nitrogen and ammonia ice are no water), and the electrolyser splits it.
   Where there is no water it takes an empty tank and 2 of Luna's or Mercury's dust at 1400 C, or 1 `sulfur frost` on Io at 900 C. Check: `cargo test -p server every_world_gives_oxygen`.

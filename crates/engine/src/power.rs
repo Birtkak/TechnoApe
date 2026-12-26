@@ -380,6 +380,30 @@ pub fn sun_at(w: &World, bi: usize, t: f64) -> (DVec3, f64) {
     (to.normalize(), flux)
 }
 
+/// What a panel at `b` that gets too little sun is waiting for: by night the sunrise, in how long.
+pub fn no_sun(w: &World, b: Block) -> String {
+    night(w, b).map_or_else(|| "Needs more sun".into(), |s| format!("Night: sun in {}", crate::notice::wait(s)))
+}
+
+/// Seconds until the sun rises over level ground at `b`; None by day, and where the next day of that world brings none.
+pub fn night(w: &World, b: Block) -> Option<f64> {
+    let (bi, up, t) = (b.body as usize, up_of(w, b), w.time);
+    let high = |s: f64| sun_at(w, bi, t + s).0.dot(up);
+    if high(0.0) > 0.0 {
+        return None;
+    }
+    // (its day by how fast its sun's hour runs now, a tumbling moon's too)
+    let rate = ((w.local_hour(bi, t + 60.0, up) - w.local_hour(bi, t, up) + 12.0).rem_euclid(24.0) - 12.0) / 60.0;
+    let step = (rate.abs() > 1e-9).then(|| 24.0 / rate.abs() / 48.0)?;
+    let k = (1..=48).find(|k| high(step * *k as f64) > 0.0)?;
+    let (mut lo, mut hi) = (step * (k - 1) as f64, step * k as f64);
+    while hi - lo > 1.0 {
+        let mid = 0.5 * (lo + hi);
+        if high(mid) > 0.0 { hi = mid } else { lo = mid }
+    }
+    Some(hi)
+}
+
 /// Block b's up, in its body's frame.
 pub fn up_of(w: &World, b: Block) -> DVec3 {
     (w.block_centre(b) - w.bodies[b.body as usize].centre).normalize()
@@ -823,6 +847,31 @@ mod tests {
         let long = Reading { users: [t.clone(), t].concat(), ..Reading::default() };
         assert!(!long.fits());
         assert!(!Reading { made: f32::NAN, ..Reading::default() }.fits());
+    }
+
+    /// A panel in the dark says when the sun is back, on every world at every hour: right to a few seconds, and nothing by day.
+    #[test]
+    fn a_night_ends_when_it_says() {
+        let mut w = World::new(256, crate::bodies::moon_columns(256), 1);
+        for t in [100.0, 5000.0, 40000.0] {
+            for bi in 0..w.bodies.len() {
+                w.time = t;
+                let mut nights = 0;
+                for d in [DVec3::X, DVec3::NEG_X, DVec3::Y, DVec3::NEG_Y, DVec3::new(1.0, 1.0, 1.0).normalize()] {
+                    let b = w.block_at(w.bodies[bi].centre + d * (w.bodies[bi].radius + 2.0));
+                    let high = |s: f64| sun_at(&w, bi, t + s).0.dot(up_of(&w, b));
+                    match night(&w, b) {
+                        None => assert!(high(0.0) > 0.0 || no_sun(&w, b) == "Needs more sun"),
+                        Some(s) => {
+                            nights += 1;
+                            assert!(high(0.0) <= 0.0 && high(s) > 0.0 && high(s - 2.0) <= 0.0, "{}: {s}", w.bodies[bi].name);
+                            assert!(no_sun(&w, b).starts_with("Night: sun in "));
+                        }
+                    }
+                }
+                assert!(nights > 0 || w.rows[bi].tilt_at(w.bodies[bi].gen) > 60.0, "{} at {t}", w.bodies[bi].name);
+            }
+        }
     }
 
     /// The tables' rows by block are what a walk over their rows finds, for every block: the machines', the shafts' and the furnaces'; and a machine's
