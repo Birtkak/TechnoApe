@@ -1310,7 +1310,7 @@ keeps all that is in it and runs again once a steel plate is used on it. Nothing
 Rejected for now: eating blocks and ships, since it is the one danger that can destroy what somebody built. Start gentle, and see how it plays.
 Save: whose the machines are and which stand stopped, a part by name (`acid`). Wire: a last row of `factory::Why`.
 
-### Hurricanes go round Titan's poles [draft, 2026-12-26]
+### Hurricanes go round Titan's poles (ADR 0721, 2026-12-26)
 The third of the three bigger dangers, picked for the developer by the coordinator, so theirs to change. About once an hour a methane hurricane goes round each
 pole, where her seas lie, for five minutes (`data/hurricanes.toml`), told two minutes ahead to who is in its way. Its wind, up to 14 m/s round a still eye, takes
 along who walks (some 1.6 m/s), who jumps or falls (3.5, less than a walk), who flies on wings (all of it) and a boat (about 2 m/s across its keel), and the sea runs at its most. It
