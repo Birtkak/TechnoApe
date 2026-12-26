@@ -1866,7 +1866,7 @@ text = "Lava plains under an orange sky, crumpled highlands and flat round volca
 known_by = ["at:Venus"]
 points_at = ["metal-frost", "acid-rain"]
 icon = "venus slab"
-bring = [["hard suit", 1]]
+bring = [["hard suit", 1], ["oxygen tank", 2]]
 group = "space"
 
 [[entry]]
@@ -1922,7 +1922,7 @@ text = "By day it is hot enough to melt lead, by night colder than any winter of
 known_by = ["at:Mercury"]
 points_at = ["solar-furnace"]
 icon = "mercury regolith"
-bring = [["mirror suit", 1], ["solar furnace", 1]]
+bring = [["mirror suit", 1], ["oxygen tank", 4], ["solar furnace", 1]]
 group = "space"
 main = true
 at = [1, 0]
@@ -2428,7 +2428,7 @@ name = "miranda-landing"
 age = "Miranda"
 title = "Land on Miranda"
 question = "A moon so small, and cliffs higher than any mountain at home. What broke it?"
-text = "Miranda circles Uranus, the planet that lies on its side: 25 minutes with a fusion engine. Three ringed fields of ridges lie among old craters, and beside one the ground drops more than 300 m. Everything falls slowly here, but not softly: a fall from the great cliff breaks nearly every bone. Bring a steam jetpack or a grapple gun."
+text = "Miranda circles Uranus, the planet that lies on its side: 25 minutes with a fusion engine. Three ringed fields of ridges lie among old craters, and beside one the ground drops more than 300 m. Everything falls slowly here, but not softly: a fall from the great cliff breaks nearly every bone. Bring a steam jetpack, or a grapple gun and a steam tank."
 known_by = ["at:Miranda"]
 icon = "grey ice"
 bring = [["space suit", 1], ["oxygen tank", 4]]
@@ -2691,6 +2691,7 @@ question = "A small dark rock hurries over the sky of Mars. What is it?"
 text = "A dark lump of rock 200 m through, all that is left of something bigger. It pulls little, so a jump takes you high. One crater is nearly half as wide as the moon itself: that hit almost broke it."
 known_by = ["at:Phobos"]
 icon = "moonlet dust"
+bring = [["space suit", 1], ["oxygen tank", 4]]
 points_at = ["wet-rock"]
 group = "space"
 
@@ -2713,6 +2714,7 @@ question = "The small moon of Mars looks smooth. Where are its craters?"
 text = "Under its own dust. Deimos pulls so little that what an impact throws up falls back slowly, all over it. Walk to the south pole: half of it is one wide hollow. From here Mars fills more of the sky than Terra does over Luna."
 known_by = ["at:Deimos"]
 icon = "moonlet dust"
+bring = [["space suit", 1], ["oxygen tank", 4]]
 group = "space"
 
 [[entry]]
@@ -2724,6 +2726,7 @@ question = "A world between Mars and Jupiter, black as coal, with a light on it.
 text = "Nobody: it is salt. Ceres is the largest of the asteroids, and a fusion ship gets there in 11 minutes, a huge ship on methane in 30. Look for the wide crater with the bright floor, and for the one mountain that stands alone."
 known_by = ["at:Ceres"]
 icon = "dark clay"
+bring = [["space suit", 1], ["oxygen tank", 4]]
 points_at = ["white-soda"]
 group = "space"
 
@@ -2746,6 +2749,7 @@ question = "Our favourite DWARF planet. It has a heart, and you can see it from 
 text = "A fusion ship takes 33 minutes to get here. The sun is only the brightest star, and it is -230 C. The heart is a sea of frozen air, and the mountains on its shore are blocks of ice as hard as rock. Charon hangs over one side and never moves."
 known_by = ["at:Pluto"]
 icon = "nitrogen ice"
+bring = [["space suit", 1], ["oxygen tank", 4]]
 points_at = ["methane-ice", "red-tholin", "charon-landing"]
 group = "space"
 
@@ -2778,6 +2782,7 @@ question = "Pluto's moon is half as wide as Pluto. Which of the two goes round t
 text = "Both do, and each always shows the other the same face. A sea under Charon's ice froze once, swelled and burst it open: walk the canyons, 100 m deep. Look for ammonia ice under their floors, and for the mountain that stands in a moat."
 known_by = ["at:Charon"]
 icon = "grey ice"
+bring = [["space suit", 1], ["oxygen tank", 4]]
 group = "space"
 
 # The rover (ADR 0627, `engine::rover`).

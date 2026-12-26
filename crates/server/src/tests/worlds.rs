@@ -26,15 +26,14 @@ fn bring(s: &mut Server, i: usize) {
     }
 }
 
-/// The suit its page in the journal asks for (`brings`), else a space suit.
+/// The suit its page in the journal says to bring; a world with no page of its own, a space suit (Amalthea, as near to Jupiter as Io, a belt suit).
 pub(super) fn suit_for(world: &str) -> u16 {
-    let own = match world {
-        "Venus" => "hard suit",
-        "Mercury" => "mirror suit",
-        "Io" | "Amalthea" => "belt suit",
-        _ => "space suit",
-    };
-    ITEMS.named(own).unwrap()
+    let page = format!("{}-landing", world.to_lowercase());
+    let told = engine::journal::JOURNAL.entries.iter().find(|e| e.name == page);
+    told.map_or_else(
+        || ITEMS.named(if world == "Amalthea" { "belt suit" } else { "space suit" }).unwrap(),
+        |e| e.bring.iter().map(|b| b.0).find(|&i| ITEMS.get(i).is_some_and(|d| d.suit.is_some())).unwrap_or_else(|| panic!("{page} lists no suit")),
+    )
 }
 
 /// The ground's lowest free cell where the sun of body `i` stands highest (`noon`) or lowest, on the levellest of some places round it.
