@@ -103,6 +103,7 @@ uv = [92, 64]
 [[state]]
 name = "working"
 light = { point = "work 1", colour = "lamp", strength = 0.8 }
+sound = "reactor.hum"
 
 [[point]]
 name = "work 1"

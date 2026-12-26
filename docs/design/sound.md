@@ -102,6 +102,37 @@ What a place sounds of by itself (`crates/client/src/ambience.rs`, played in `fr
 - **A new world gets these by what it is:** its ice by the block's name (a word `ice`), its wind by its row's
   `[body.gases]` pressure (50 Pa to 20 kPa thin, over 1 MPa deep) or by being a gas giant.
 
+## Machines (2026-12-26)
+A machine's voice is the `sound` of its model's state (`data/models/<name>.toml`), held while it works. A kind of work has a
+voice of its own, so a factory is known by ear:
+
+| What works | Row |
+|---|---|
+| diesel generator | `engine.diesel` |
+| turbines and steam plants | `turbine.spin` |
+| electric motors, charging bench, rover charger | `motor.run` |
+| lathe, milling machine, machining centre, machine works | `lathe.cut` |
+| mining drills, ice borer | `drill.bore` |
+| quarry, tunnel borer, regolith harvester | `quarry.dig` |
+| hydraulic press, extruder | `press.stamp` |
+| ball mill | `mill.tumble` |
+| reactors for liquids, flotation, washing | `vat.bubble` |
+| arc furnace, arc welder, aluminium smelter | `arc.crackle` |
+| centrifuge, isotope column | `spin.whine` |
+| fridge and all that makes cold | `cold.compressor` |
+| computers, chip fab, mission control | `compute.work` |
+| fans, air units, cooling tower | `fan.blow` |
+| uranium and thorium reactor; fusion reactor | `reactor.hum`; `fusion.hum` |
+| assemblers, robot station, rocket works | `robot.work` |
+| crusher, sawmill, trip hammer, bellows, pumps, shafts, boilers, dynamo | their own, older rows |
+
+- **They are recordings,** laid into loops by `tools/machine-sounds.py`; without the file a row is made in code.
+- **Each comes from its place** (`audio::hold_from`): left or right of the head, duller behind it. Machines of one kind share
+  one loop, heard from where most of them stand and up to twice as loud as the nearest alone (`models::Hall`), so a hall
+  sounds bigger than a workshop. At most eight kinds at once, the loudest.
+- **A new machine** takes the row of the nearest kind of work, on its model's state `working` (the one a powered block is
+  in). A test names the few that stay silent (`every_machine_at_work_is_heard`).
+
 ## Weather (2026-12-06, ADR 0380)
 - **Wind** (the held row `wind`, 24 s round, two decorrelated sides at `width = 0.85`, their gust in common so
   both ears swell together): three `air` layers at
@@ -142,8 +173,7 @@ What a place sounds of by itself (`crates/client/src/ambience.rs`, played in `fr
   longest call.
 
 ## Later, on the same system
-Cave reverb and walls (second cut); water (shore, pouring, swimming); machines' hums as loops that follow
-their state; creatures; voice chat with
+Cave reverb and walls (second cut); water (shore, pouring, swimming); creatures; voice chat with
 the dedicated server; subtitles for sounds with their direction.
 
 ## Open

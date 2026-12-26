@@ -275,7 +275,7 @@ key = [
 name = "working"
 clip = "turn"
 effects = [{ effect = "grit", point = "work 1" }]
-sound = "dynamo.hum"
+sound = "mill.tumble"
 
 [[point]]
 name = "work 1"

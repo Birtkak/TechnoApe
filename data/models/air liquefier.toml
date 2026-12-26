@@ -577,4 +577,4 @@ at = [3.50, 6.00, 1.25]
 [[state]]
 name = "working"
 light = { point = "frost", colour = "lamp", strength = 0.15 }
-sound = "dynamo.hum"
+sound = "cold.compressor"

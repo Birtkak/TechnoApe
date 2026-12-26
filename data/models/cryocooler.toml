@@ -499,4 +499,4 @@ at = [4.0, 6.4, 2.6]
 [[state]]
 name = "working"
 effects = [{ effect = "steam", point = "frost" }]
-sound = "dynamo.hum"
+sound = "cold.compressor"

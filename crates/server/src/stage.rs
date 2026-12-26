@@ -156,7 +156,7 @@ impl Server {
                 *self.item_made.entry(tank).or_default() += 1 - left as i64;
             }
             self.sit_helm(i, k);
-            return format!("on the way to {}: the down key gets you up", self.world.rows[to].name);
+            return format!("on the way to {}: the crouch key gets you up", self.world.rows[to].name);
         }
         if what == "rock" {
             let Some((_, way)) = self.before_rock(k, ROCK, speed) else { return "this world has no asteroid belt".into() };

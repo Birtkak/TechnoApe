@@ -134,7 +134,7 @@ impl App {
 
 /// The telescope's marks over the view (`vp` the camera's view-projection from the origin at `eye`): a reticle, Luna's
 /// ground under it, and each meteorite on its way boxed where it is, with where it will land from here.
-pub(crate) fn draw(app: &App, paint: &mut hud::Paint, vp: &glam::Mat4, eye: DVec3, fwd: DVec3, lw: f32, lh: f32) {
+pub(crate) fn draw(app: &App, paint: &mut hud::Paint, marks: &mut hud::Paint, vp: &glam::Mat4, eye: DVec3, fwd: DVec3, lw: f32, lh: f32) {
     if app.mount.is_none() {
         return;
     }
@@ -163,7 +163,7 @@ pub(crate) fn draw(app: &App, paint: &mut hud::Paint, vp: &glam::Mat4, eye: DVec
             let r = ((app.world.bodies[b].radius / (c - eye).length()) as f32 * lh / 2.0 / (app.fov() as f32 / 2.0).to_radians().tan() + 10.0).max(16.0);
             if (0.0..lw).contains(&sx) && (0.0..lh).contains(&sy) {
                 for (x, y, w, h) in [(sx - r, sy - r, r / 2.0, 2.0), (sx - r, sy - r, 2.0, r / 2.0), (sx + r / 2.0, sy + r, r / 2.0, 2.0), (sx + r, sy + r / 2.0, 2.0, r / 2.0)] {
-                    paint.rect(x, y, w, h, [0.45, 0.85, 1.0, 0.9], 0);
+                    marks.rect(x, y, w, h, [0.45, 0.85, 1.0, 0.9], 0);
                 }
             }
         }
@@ -189,9 +189,9 @@ pub(crate) fn draw(app: &App, paint: &mut hud::Paint, vp: &glam::Mat4, eye: DVec
                 let r = 14.0;
                 let orange = [1.0, 0.6, 0.35, 0.95];
                 for (x, y, w, h) in [(sx - r, sy - r, 2.0 * r, 2.0), (sx - r, sy + r - 2.0, 2.0 * r, 2.0), (sx - r, sy - r, 2.0, 2.0 * r), (sx + r - 2.0, sy - r, 2.0, 2.0 * r)] {
-                    paint.rect(x, y, w, h, orange, 0);
+                    marks.rect(x, y, w, h, orange, 0);
                 }
-                paint.text_px(sx + r + 6.0, sy - 6.0, "meteorite", orange, hud::SMALL);
+                marks.text_px(sx + r + 6.0, sy - 6.0, "meteorite", orange, hud::SMALL);
             }
         }
     }

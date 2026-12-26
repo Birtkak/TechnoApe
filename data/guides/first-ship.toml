@@ -57,11 +57,11 @@ place = [{ at = [1, 6, 1], to = [3, 6, 4], block = "ship hull" }]
 callout = [{ at = [3, 1, 4], from = ["92 propellant canister"], to = ["92 empty canister"] }]
 
 [[step]]
-text = "Close the hatch and sit down in the cockpit. A checklist shows what is ready: nothing may say NO GO. For Luna it wants a luna probe landed there first."
+text = "Close the hatch and sit down in the cockpit; {down} gets you up again. A checklist shows what is ready: nothing may say NO GO. For Luna it wants a luna probe landed there first."
 callout = [{ at = [2, 4, 2], text = "sit down" }]
 
 [[step]]
-text = "Press {map} and click a world, or {jump} to fly by hand. It counts from 10, the engines light at 3, and up you go. {down} stops the count."
+text = "Press {map} and click a world, or {jump} to fly by hand. It counts from 10, the engines light at 3, and up you go. {sprint} stops the count."
 callout = [{ at = [2, 1, 3], text = "lift-off" }]
 
 [[step]]

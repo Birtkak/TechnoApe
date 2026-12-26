@@ -311,4 +311,4 @@ at = [4.0, 9.6, 3.4]
 name = "working"
 effects = [{ effect = "steam", point = "valve" }]
 light = { point = "valve", colour = "lamp", strength = 0.4 }
-sound = "dynamo.hum"
+sound = "vat.bubble"
