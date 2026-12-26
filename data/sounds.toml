@@ -1792,6 +1792,194 @@ mix = -6
 from = [{ base = "base.hum" }, { base = "base.hiss", gain = 0.05 }]
 chain = [{ pitch = 12 }, { highpass = 90 }, { tremolo = 25.0, depth = 0.15 }]
 
+# The machines' own voices (2026-12-26): recordings, made into loops by tools/machine-sounds.py; made in code where one is missing.
+# a diesel engine: strokes over a low roar
+[[sound]]
+name = "engine.diesel"
+bus = "world"
+reach = 32
+gain = 0.25
+loop = 2.0
+mix = -3
+from = [{ base = "base.rumble" }, { base = "base.hum", gain = 0.5 }]
+chain = [{ lowpass = 1200 }, { tremolo = 11.0, depth = 0.6 }]
+
+# a turbine: steam or gas rushing through blades, under one high note
+[[sound]]
+name = "turbine.spin"
+bus = "world"
+reach = 28
+gain = 0.25
+loop = 2.0
+mix = -3
+from = [{ base = "base.hiss" }, { base = "base.hum", gain = 0.5 }]
+chain = [{ pitch = 19 }, { lowpass = 5000 }]
+
+# an electric motor turning
+[[sound]]
+name = "motor.run"
+bus = "world"
+reach = 14
+gain = 0.25
+loop = 2.0
+mix = -4
+from = [{ base = "base.hum" }, { base = "base.hiss", gain = 0.1 }]
+chain = [{ pitch = 14 }, { highpass = 90 }]
+
+# a tool cutting steel, four cuts a round, over its motor
+[[sound]]
+name = "lathe.cut"
+bus = "world"
+reach = 18
+gain = 0.25
+loop = 2.0
+mix = -6
+from = [{ base = "base.hum", gain = 0.5 }, { base = "base.scrape" }, { base = "base.scrape", gain = 0.8, delay = 1.0 }]
+chain = [{ bandpass = 1400, q = 0.8 }]
+
+# a big bit in rock: a slow, deep grind with stone cracking off
+[[sound]]
+name = "drill.bore"
+bus = "world"
+reach = 26
+gain = 0.25
+loop = 2.0
+mix = -5
+from = [{ base = "base.rumble" }, { base = "base.crunch", gain = 0.6 }, { base = "base.crunch", gain = 0.5, delay = 1.1 }]
+chain = [{ lowpass = 1600 }, { tremolo = 10.0, depth = 0.4 }]
+
+# a digger as big as a house: rumble, chain and tumbling stone
+[[sound]]
+name = "quarry.dig"
+bus = "world"
+reach = 44
+gain = 0.25
+loop = 2.0
+mix = 1
+from = [{ base = "digger" }, { base = "base.crunch", gain = 0.7, delay = 0.4 }, { base = "base.ring", gain = 0.2, delay = 1.2 }]
+chain = [{ lowpass = 1500 }]
+
+# a press: the ram comes down and the oil sighs out
+[[sound]]
+name = "press.stamp"
+bus = "world"
+reach = 24
+gain = 0.25
+loop = 2.0
+mix = -5
+from = [{ base = "base.hum", gain = 0.2 }, { base = "base.thud", delay = 0.3 }, { base = "base.whoosh", gain = 0.4, delay = 0.5 }]
+chain = [{ lowpass = 2600 }]
+
+# iron balls falling over in a drum
+[[sound]]
+name = "mill.tumble"
+bus = "world"
+reach = 22
+gain = 0.25
+loop = 2.0
+mix = -4
+from = [{ base = "base.rumble" }, { base = "base.ring", gain = 0.3 }, { base = "base.ring", gain = 0.25, delay = 0.6 }, { base = "base.ring", gain = 0.3, delay = 1.3 }]
+chain = [{ lowpass = 3000 }]
+
+# a stirred vat, bubbling from deep down
+[[sound]]
+name = "vat.bubble"
+bus = "world"
+reach = 16
+gain = 0.25
+loop = 2.0
+mix = -6
+from = [{ base = "base.hum", gain = 0.3 }, { base = "base.pop" }, { base = "base.pop", gain = 0.8, delay = 0.7 }, { base = "base.pop", gain = 0.9, delay = 1.3 }]
+chain = [{ pitch = -9 }, { lowpass = 1500 }]
+
+# an electric arc over molten metal
+[[sound]]
+name = "arc.crackle"
+bus = "world"
+reach = 22
+gain = 0.25
+loop = 2.0
+mix = -6
+from = [{ base = "base.hum" }, { base = "base.fire.crack" }, { base = "base.fire.crack", delay = 0.8 }, { base = "base.hiss", gain = 0.4 }]
+chain = [{ tremolo = 40.0, depth = 0.6 }]
+
+# a drum spun so fast that it sings
+[[sound]]
+name = "spin.whine"
+bus = "world"
+reach = 18
+gain = 0.25
+loop = 2.0
+mix = -6
+from = [{ base = "base.hum" }]
+chain = [{ pitch = 24 }, { tremolo = 0.5, depth = 0.2 }]
+
+# a compressor making cold
+[[sound]]
+name = "cold.compressor"
+bus = "world"
+reach = 14
+gain = 0.25
+loop = 2.0
+mix = -6
+from = [{ base = "base.hum" }, { base = "base.hiss", gain = 0.08 }]
+chain = [{ tremolo = 12.0, depth = 0.2 }]
+
+# racks of computers: small fans and ticking relays
+[[sound]]
+name = "compute.work"
+bus = "world"
+reach = 12
+gain = 0.25
+loop = 2.0
+mix = -5
+from = [{ base = "base.hiss", gain = 0.3 }, { base = "base.click", gain = 0.5, delay = 0.3 }, { base = "base.click", gain = 0.4, delay = 1.1 }, { base = "base.click", gain = 0.5, delay = 1.6 }]
+chain = [{ bandpass = 1500, q = 0.5 }]
+
+# a big fan pushing air
+[[sound]]
+name = "fan.blow"
+bus = "world"
+reach = 16
+gain = 0.25
+loop = 2.0
+mix = -3
+layer = [{ wave = "noise", freq = [420, 420], q = 0.6 }, { wave = "sine", freq = [95, 95], gain = 0.2 }]
+chain = [{ lowpass = 1200 }, { tremolo = 4.0, depth = 0.25 }]
+
+# a reactor: a deep note that goes through the floor
+[[sound]]
+name = "reactor.hum"
+bus = "world"
+reach = 36
+gain = 0.25
+loop = 2.0
+mix = -4
+from = [{ base = "base.hum" }, { base = "base.rumble", gain = 0.4 }]
+chain = [{ lowpass = 700 }]
+
+# a fusion reactor: deeper still, with a shimmer that comes and goes
+[[sound]]
+name = "fusion.hum"
+bus = "world"
+reach = 50
+gain = 0.25
+loop = 2.0
+mix = -3
+from = [{ base = "base.hum" }, { base = "base.rumble", gain = 0.5 }]
+chain = [{ pitch = -5 }, { tremolo = 0.5, depth = 0.4 }]
+
+# arms that reach, set down and ratchet
+[[sound]]
+name = "robot.work"
+bus = "world"
+reach = 18
+gain = 0.25
+loop = 2.0
+mix = -6
+from = [{ base = "base.hum", gain = 0.4 }, { base = "base.whoosh", gain = 0.5, delay = 0.2 }, { base = "base.click", delay = 0.8 }, { base = "base.click", delay = 1.0 }, { base = "base.whoosh", gain = 0.4, delay = 1.3 }]
+chain = [{ pitch = 5 }, { lowpass = 4000 }]
+
 # a water wheel: the race's rush, drops off its paddles and the axle's creak
 [[sound]]
 name = "wheel.churn"

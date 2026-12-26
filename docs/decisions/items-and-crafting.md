@@ -1219,10 +1219,10 @@ until it is wired.
 
 ### A factory on every world, brought together for fusion (ADR 0700, 2026-12-24)
 The developer's calls: factories on some of the worlds, their end products brought together on the huge ship (or a world of choice) for fusion; one fusion engine about five
-times the 840 raw things it was; the fusion power plant waits for Jupiter's moons too, Lunar Armour stays early; Venus is a shortcut nobody needs; a puzzle and a reward
+times the 840 raw things it was (over twice since 2026-12-25: the entry "A shorter way from the elevator to fusion"); the fusion power plant waits for Jupiter's moons too, Lunar Armour stays early; Venus is a shortcut nobody needs; a puzzle and a reward
 for each of the six main worlds (Terra, Luna, Mars, Mercury, Callisto, Ganymede), the rest to see; no shattered planet. What follows is Claude's, all numbers to be played.
-- **The engine core**: 8 drive cores (64 fusion casings, 64 samarium-cobalt magnets, 64 superconducting tape each), 2 nozzles and 16 injectors with iridium tips: 3,747 raw
-  things of Luna, Mercury and Callisto. The **fusion cell** is 32 helium-3 and 32 deuterium and nothing else, so nothing burns before Ganymede.
+- **The engine core**: 4 drive cores (64 fusion casings, 64 samarium-cobalt magnets, 64 superconducting tape each), a nozzle and 8 injectors with iridium tips (twice as many of
+  each until 2026-12-25): 1,911 raw things of Luna, Mercury and Callisto. The **fusion cell** is 32 helium-3 and 32 deuterium and nothing else, so nothing burns before Ganymede.
 - **Machines aboard huge ships** (`crates/server/src/works.rs`): the hull is one network; a machine goes on with the work it was last given, out of the ship's chests and into them.
   A cargo catcher aboard takes throws from the world it is over. Small ships run none.
 - **Mars, the methane rocket**: `engine::orbit::POD_METHANE`, 16 stacks against 9: with the rocket and the pod the 18 slots of a gantry and a pad, so it needs a clear pad. Its
@@ -2850,7 +2850,7 @@ The developer's call (2026-12-18): the aluminium smelter works in a bath of molt
 - **The chain** (data/recipes.toml): 3 fluorite rubble crush to 4 `crushed fluorite` (crusher, 12 s); 2 crushed fluorite, 2 sulfuric
   acid and 1 alumina give 2 `cryolite` in the chemical reactor at 250 C in 30 s (CaF2 + H2SO4 -> CaSO4 + 2 HF, then
   6 HF + Al(OH)3 + 3 NaOH -> Na3AlF6 + 6 H2O, real synthetic cryolite's route). The acid is the galena roast's (ADR 0490's chain).
-- **The bath is a charge, lost slowly:** the smelter's work takes 8 alumina, 8 coke and 1 cryolite for 32 aluminium ingots in 240 s
+- **The bath is a charge, lost slowly:** the smelter's work takes 8 alumina, 8 coke and 1 cryolite for 32 aluminium ingots in 120 s (240 until 2026-12-25)
   (1.6e9 J booked): the bath goes at an eighth of the alumina's rate, a round play amount (ADR 0490; a real pot loses some 20 kg of
   fluoride a tonne of aluminium). Without cryolite it stands warm and makes nothing. Cryolite goes in the third input slot.
 Alternatives rejected: natural cryolite as a mineral (a single deposit on Earth, worked out in 1987); a bath kept by the smelter that
@@ -3206,9 +3206,8 @@ swap). Open: belts up a slope, underground belts.
 The developer asked for a resource sink there; that sets one planet-scale build at this milestone, as 0301 left open. Which build it
 is was not theirs yet. `data/elevator.toml` holds its numbers, `engine::tether` its physics, `server::elevator` its rules.
 - **Real physics at the game's own sizes.** Terra is small and turns fast: her balance height is 30.7 km from the centre and
-  lifting a kilogram there takes 66 kJ, so cold-drawn steel at twice the needed strength holds the ribbon. The spools a stage takes come
-  from that sum for the body it stands on (8 steel ingots each; the 4 km Terra 167, 511, 678, 1356, 2711: 5,423 in all; the 8 km one
-  new worlds have 371, 1179, 1549, 3098, 6196: 12,393, some 99,000 ingots). Luna's hangs over the middle
+  lifting a kilogram there takes 66 kJ, so piano wire (2.8 GPa) at 1.72 times the needed strength holds the ribbon. The spools a stage takes come
+  from that sum for the body it stands on (8 steel ingots each; a new world's Terra takes 165, 516, 681, 1361 and 2722 by stage, an older one half of that). Luna's hangs over the middle
   of her near side, through the point between her and Terra, and takes a fifth of it or less. Bodies that hardly turn, and gas, hold none.
 - **The anchor** is a 7 x 7 x 3 multiblock within 10 degrees of the equator. Belts feed its hold through any wall; the bill of the
   next stage is built in as it arrives.
@@ -3369,3 +3368,16 @@ The developer's calls, from a list of what felt slow or double in the game ("Do 
   saves stay, so a world that holds one keeps it working; `/give balloon` still gives one.
 - The ore washer is off the main path. `alumina` is made in the chemical reactor as well (2 crushed bauxite to 3 at 160 C, 15 s); the washer's own row stays for
   worlds that leach in one. The battery's page points on to aluminium.
+
+### A shorter way from the elevator to fusion [draft, 2026-12-25]
+The developer's calls, on a list of what a played and calculated run to the fusion engine showed (`crates/engine/examples/pace.rs`):
+- **The elevator's ribbon costs the planned 43,000 steel ingots** on a new world's Terra. The sum of 0577 is of real physics, so an 8 km Terra had made it 99,000. The wire
+  is stronger now (2.8 GPa, `strength`) and `safety` is the number that sets the price; `tether::the_whole_ribbon_takes_the_steel_of_the_plan` holds it.
+- **A water bucket fills an empty tank** in any fire, as a block of ice does: the nearest ice lay 3.6 and 5.5 km off in two worlds. A full bucket is a cubic metre of water,
+  which the check of a work's mass now counts.
+- **A ship sets out for Jupiter with 500 blocks or more** (`Far::blocks` in data/ships.toml), besides being too big to land: one small engine under a hundred tanks did it.
+  Size is asked on the way out alone, so a ship that lost blocks out there comes home. The number is Claude's.
+- **Aluminium takes half the time** (120 s a batch). The ship of 500 blocks waits less for its smelter than the small one did.
+- **A fusion engine core takes half as many** drive cores, nozzles and injectors. Its last two steps take some 6 to 10 hours, not 10 to 17; the engine comes at 34 to 51 hours
+  of work without the flights, not 40 to 62.
+Kept: Luna's night of eight to nine hours. Replaces: 0700's five times the work, 0577's spool counts, 0521's 240 s.

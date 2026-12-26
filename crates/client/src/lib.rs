@@ -51,8 +51,10 @@ pub use hud::font_cells;
 mod maker;
 mod menu;
 mod minimap;
+mod modes;
 pub mod models;
 mod photo;
+mod pins;
 mod piles;
 mod ragdoll;
 mod rigid;
@@ -1025,6 +1027,16 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, mut window: O
         }
         None => (None, Default::default()),
     };
+    // the pinned recipes beside both, on the same terms
+    let pins_file = favs_file.as_ref().map(|f| std::path::Path::new(f).with_file_name("pinned.txt").to_string_lossy().into_owned());
+    let pins = match pins_file.as_ref().map(std::fs::read_to_string) {
+        Some(Ok(s)) => pins::Pins { file: pins_file, ..pins::Pins::parse(&s) },
+        Some(Err(e)) if e.kind() != std::io::ErrorKind::NotFound => {
+            eprintln!("[technoape] pinned recipes {}: {e}; not kept this session", pins_file.unwrap_or_default());
+            Default::default()
+        }
+        _ => pins::Pins { file: pins_file, ..Default::default() },
+    };
     if let Some(d) = args.0.get("sound_dir") {
         let _ = audio::DIR.set(d.into());
     }
@@ -1213,6 +1225,7 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, mut window: O
         ground_label: ((usize::MAX, 0, 0, 0), None, Instant::now()),
         spectator: false,
         seat: None,
+        got_up: None,
         seat_told: None,
         store_aboard: None,
         voyage: None,
@@ -1294,6 +1307,7 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, mut window: O
         scoop: None,
         eating: false,
         inv_told: false,
+        window_moved: false,
         digs: Vec::new(),
         fx_edits,
         pours,
@@ -1337,6 +1351,7 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, mut window: O
         favs,
         favs_unknown,
         favs_file,
+        pins,
         search_on: false,
         inv_lit: None,
         heart_from: None,

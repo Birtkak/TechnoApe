@@ -711,3 +711,5 @@ States: `in force`; `amended by NNNN` (the topic document states the current for
 | 0700 | A factory on every world, brought together for fusion | [items-and-crafting.md](items-and-crafting.md) - A factory on every world, brought together for fusion | in force |
 | 0701 | A hammer prospects, and the flint pick before there is one | [rock-minerals-and-ore.md](rock-minerals-and-ore.md) - A hammer prospects, and the flint pick before there is one | in force |
 | draft | A ping shows the others a place: a block, for 12 s, up to 512 m off (`ToServer::Ping`, `ToClient::Ping`) | [player-and-feel.md](player-and-feel.md) - A ping shows the others a place | in force |
+| [draft] | Shift gets out of every seat, the place button of none; sprint sinks a craft | [player-and-feel.md](player-and-feel.md) - Shift gets out of every seat | in force |
+| [draft, 2026-12-25] | The elevator's ribbon costs 43,000 steel again, a water bucket fills a tank, Jupiter takes a ship of 500 blocks, aluminium takes half the time and a fusion engine half the parts | [items-and-crafting.md](items-and-crafting.md) - A shorter way from the elevator to fusion | in force |

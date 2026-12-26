@@ -708,3 +708,4 @@ at = [8.00, 28.00, 15.00]
 name = "working"
 clip = "turn"
 effects = [{ effect = "tower plume", point = "plume" }, { effect = "tower plume", point = "plume left" }, { effect = "tower plume", point = "plume right" }]
+sound = "fan.blow"
