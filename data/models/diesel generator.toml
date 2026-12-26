@@ -145,6 +145,7 @@ key = [
 name = "working"
 clip = "turn"
 effects = [{ effect = "exhaust", point = "work 1" }]
+sound = "engine.diesel"
 
 [[point]]
 name = "work 1"

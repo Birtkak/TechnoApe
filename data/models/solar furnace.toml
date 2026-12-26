@@ -136,6 +136,7 @@ uv = [34, 48]
 name = "working"
 effects = [{ effect = "steam wisp", point = "work 1" }]
 light = { point = "work 2", colour = "ember glow", strength = 1.0 }
+sound = "furnace.burn"
 
 [[point]]
 name = "work 1"

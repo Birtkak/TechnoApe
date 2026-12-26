@@ -220,6 +220,7 @@ key = [
 name = "working"
 clip = "turn"
 effects = [{ effect = "steam", point = "work 1" }]
+sound = "turbine.spin"
 
 [[point]]
 name = "work 1"
