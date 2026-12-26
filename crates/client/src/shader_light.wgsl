@@ -603,15 +603,17 @@ fn lamp_light(lp: Lamp, d2: f32) -> vec3f {
 }
 
 // what of its light a lamp sends to a point (`v`: from there to the lamp): all, or of a fire outside a hull (gpu.rs `lamp_way`: the way
-// it shines, folded into a number under 0) nothing to what is behind it
+// it shines and how wide the hull is, folded into a number under 0) nothing to the hull behind it and what is in there
 fn lamp_side(lp: Lamp, v: vec3f) -> f32 {
     if (lp.col.w >= 0.0) { return 1.0; }
     let q = u32(-lp.col.w) - 1u;
-    let e = vec2f(f32(q & 4095u), f32((q >> 12u) & 4095u)) / 4095.0 * 2.0 - 1.0;
+    let e = vec2f(f32(q & 511u), f32((q >> 9u) & 511u)) / 511.0 * 2.0 - 1.0;
     let z = 1.0 - abs(e.x) - abs(e.y);
     let t = max(-z, 0.0);
     let d = normalize(vec3f(e + select(vec2f(t), vec2f(-t), e >= vec2f(0.0)), z));
-    return smoothstep(-1.5, -0.5, -dot(v, d));
+    let far = -dot(v, d);
+    let wide = f32(q >> 18u);
+    return max(smoothstep(-0.8, -0.2, far), smoothstep(wide, wide + 1.0, length(v + d * far)));
 }
 
 // the lamps' light added up, held under LAMP_TOP by a soft knee from LAMP_KNEE on its brightest channel, the colour

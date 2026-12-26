@@ -780,7 +780,7 @@ impl App {
             let air = self.world.air_share(bi, (pos - body.centre).length()) as f32;
             let com = s.body.shape.as_ref().expect("made in Seen::new").com;
             let down = rot * -DVec3::Z;
-            let (mut mid, mut n, mut near, mut kind) = (DVec3::ZERO, 0.0, f32::INFINITY, ("exhaust flame", 0.0f32));
+            let (mut mid, mut deep, mut n, mut near, mut kind) = (DVec3::ZERO, f64::MIN, 0.0, f32::INFINITY, ("exhaust flame", 0.0f32));
             for (c, m, ..) in s.shell.iter().filter(|c| !s.body.solid(c.0 - IVec3::Z)) {
                 let Some(part) = engine::ship::SHIPS.of(*m).filter(|p| p.thrust > 0.0) else { continue };
                 kind = match (part.engine.as_str(), part.thrust > 2e6) {
@@ -789,7 +789,7 @@ impl App {
                     _ => ("exhaust flame", 0.5),
                 };
                 let p = pos + rot * (c.as_dvec3() + DVec3::new(0.5, 0.5, 0.05) - com);
-                (mid, n) = (mid + p, n + 1.0);
+                (mid, deep, n) = (mid + p, deep.max((p - pos).dot(down)), n + 1.0);
                 // how far under it the ground is
                 let far = (kind.1 * LONG * burn) as f64;
                 let open = under(p, far).map_or(f32::INFINITY, |h| h as f32);
@@ -804,7 +804,11 @@ impl App {
             let (mid, r) = (mid / n, kind.1);
             if let Some(by) = Burner::of(&self.fx.set, kind.0) {
                 let c = by.colour(0.2, air).map(|x| x * LIT * r * burn * (n as f32).sqrt());
-                self.fx.lamp_along((bi as u16, mid + down * (2.0 * r).min(near - 0.5).max(0.1) as f64, c), down);
+                // (under the lowest of them, and as wide as the hull is about it)
+                let mid = mid + down * (deep - (mid - pos).dot(down));
+                let own = (rot.inverse() * (mid - pos) + com).truncate();
+                let wide = s.shell.iter().map(|c| (c.0.as_dvec3().truncate() + 0.5).distance_squared(own)).fold(0.0, f64::max).sqrt() as f32 + 1.0;
+                self.fx.lamp_along((bi as u16, mid + down * (2.0 * r).min(near - 0.5).max(0.1) as f64, c), down, wide);
             }
             self.smoking += 1;
             if !puff || !(self.smoking + turn).is_multiple_of(turns) {
