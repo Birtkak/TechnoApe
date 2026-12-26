@@ -706,8 +706,8 @@ nothing (`hrr` 0) is no flame to the rays.
 ### The look-at panel: one word a value, live readings only, coloured by kind [0501, 2026-12-18]
 The developer: the panel under the compass was cluttered (a berry bush told its drops, how it is cut and its item's tip).
 Decision: the panel shows the name and only live readings, each one word and its value (`Shaft +3000 W`, `Wire -180 W`,
-`Flow 2100/1800 W`, `Steam 12 bar`, `Water 60%`, `Heat 422 °C`, `Needs 26 boiler casing`, `Blocked 1`, `Stage 2/4`, `Grows
-0..32 °C`, `Best spring/autumn`), each kind its own colour (`hud::note_colour`). A block's heat only from 50 °C or at
+`Flow 2100/1800 W`, `Steam 12 bar`, `Water 60%`, `Heat 422 °C`, `Needs 26 boiler casing`, `Blocked 1`, `Stage 2/4`,
+`Best spring/autumn`), each kind its own colour (`hud::note_colour`). A block's heat only from 50 °C or at
 freezing; no hardness, tool, metal, light or item tip (the item's tooltip carries them); a plant or a pick-up is its name
 alone. The boiler's window keeps its long wording.
 
@@ -1137,7 +1137,10 @@ heading in degrees are gone. The line under it names the world and the season fo
 it gets to the body (`vitals::COMFORT`, less the clothes' warmth, past a suit's heater and cooler; a degree of play); with nothing to say it
 is not drawn, and what stands under it stays where it was. The ground's name goes after 6 s too; a vent's or a flood's warning stays.
 Coordinates and height in creative are a setting, "Coordinates in creative", off by default (Claude's pick: the developer had asked for them
-always, 2026-11-11). The goal card says where a thing lies in place of naming it twice ("Flint", "Find: flint").
+always, 2026-11-11). The goal card says where a thing lies or is made in place of naming it twice ("Flint", "Find: flint").
+The same day, the same words: the core's sign over the hotbar shows while one is cold or warm, and flashes grey as one is well again (Claude's
+pick; the inventory has the number). A pipe says what it holds, its pressure over the air's, and its heat, steam and burst (from `overlay::TIGHT`) only while they
+matter; a crop no longer lists the air it grows in, and says when that holds it back. A saved picture's card names the folder, not the file.
 
 ### Waypoints: choices drawn, a click away keeps the name [0458, 2026-12-12]
 

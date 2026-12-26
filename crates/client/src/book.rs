@@ -1460,9 +1460,9 @@ pub(crate) fn age_over(b: &Book, p: &mut hud::Paint) -> bool {
     true
 }
 
-/// Whether the goal card's `line` only names again what its `title` does: "Find: flint" under "Flint".
+/// Whether the goal card's `line` only names again what its `title` does: "Find: flint" under "Flint", "Make: workbench" under "Workbench".
 fn said_twice(line: &str, title: &str) -> bool {
-    line.strip_prefix("Find: ").is_some_and(|l| l.eq_ignore_ascii_case(title))
+    ["Find: ", "Make: ", "Ready: "].iter().find_map(|v| line.strip_prefix(v)).is_some_and(|l| l.eq_ignore_ascii_case(title))
 }
 
 /// Goal card (ADR 0410) on the HUD at right edge below the top rows (below fps, compass, ground name, hint, looked-at
@@ -1489,13 +1489,14 @@ pub(crate) fn card(b: &Book, p: &mut hud::Paint, key: &str, held: &dyn Fn(u16) -
     }
     let (w, tx) = (CARD.0, 14.0 + NODE + 12.0);
     let cols = ((w - 10.0 - tx) / (hud::ADV * TEXT)).floor() as usize;
-    // (what is found and named already in the title: where it lies stands in that line's place)
-    let at = match at {
-        Some(at) if said_twice(&line, &title) && at.chars().count() <= cols => {
-            line = at;
+    // (what is named already in the title: where it lies or is made stands in that line's place)
+    let there = at.as_ref().filter(|_| said_twice(&line, &title)).map(|at| if ready { format!("Ready: {}{}", at[..1].to_lowercase(), &at[1..]) } else { at.clone() });
+    let at = match there.filter(|t| t.chars().count() <= cols) {
+        Some(there) => {
+            line = there;
             None
         }
-        at => at,
+        None => at,
     };
     let h = CARD.1 + if need.is_empty() { 0.0 } else { 30.0 } + if at.is_some() { LINE_H } else { 0.0 };
     let (x, y) = (p.w - w - 12.0, 124.0);
@@ -2083,7 +2084,7 @@ mod tests {
         let mut b = Book::default();
         // (its title names it: its place stands where "Find: flint" would, on no line of its own)
         let (at, _, title, line) = b.card().unwrap();
-        assert!(at == k("flint") && said_twice(&line, &title) && !said_twice("Find: flint", "First tools") && !said_twice("Make: flint", "Flint"));
+        assert!(at == k("flint") && said_twice(&line, &title) && !said_twice("Find: flint", "First tools") && said_twice("Make: workbench", "Workbench") && !said_twice("Next: flint", "Flint"));
         assert_eq!(h(&b), CARD.1);
         b.done.insert(k("flint"));
         b.fresh = Some((k("flint"), std::time::Instant::now()));
@@ -2091,7 +2092,7 @@ mod tests {
     }
 
     /// What making a thing takes: its recipe's things with counts and held; found-only takes nothing. A made goal's
-    /// card is taller by that row, says "Make", and "Ready" once all are held.
+    /// card is taller by that row, and says "Ready" once all are held.
     #[test]
     fn the_card_says_what_the_goal_takes_and_what_is_held() {
         let bench = item("workbench");
@@ -2144,7 +2145,8 @@ mod tests {
         }
         assert_eq!(needs(item("tin ingot"), &|i| (i == item("tin pebble")) as u32), vec![(item("cassiterite rubble"), 1, 0)]);
         assert_eq!(station(item("flint"), "steam"), None);
-        assert_eq!(draw(&b, 0), (CARD.1 + 30.0 + LINE_H, none.len()), "where it is made, and a row of what it takes");
+        assert_eq!(draw(&b, 0), (CARD.1 + 30.0, none.len()), "where it is made beside the picture, and a row of what it takes");
+        assert_eq!(draw(&b, 9), (CARD.1 + 30.0, none.len()), "\"Ready: \" and where, in the same line");
         b.pin = None;
         assert_eq!(draw(&b, 0), (CARD.1, 0), "flint is found: where it lies, and no row");
     }
