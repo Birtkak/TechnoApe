@@ -86,6 +86,8 @@ struct Net {
     /// Its bare cells, by index, found once at the build; and those wet at the last step ([draft], Electric step 2): each cell's
     /// index and what it leaks to ground, W.
     bare: Vec<usize>,
+    /// Its breakers, by index, found once at the build.
+    breakers: Vec<usize>,
     taps: Vec<(usize, f64)>,
     /// Its pole line's spans ([draft], `power::spans`), by index into its cells, and their metres.
     spans: Vec<(usize, usize, f64)>,
@@ -272,6 +274,8 @@ impl Server {
                         // (another machine in its cell has neither the old one's work nor its want)
                         e.asked.remove(&k);
                         e.shares.remove(&k);
+                        // (the cooling comes half a second after the step that drew it)
+                        self.cool.drawn.remove(&k);
                     }
                     if !matches!(row.kind, Kind::Store { .. }) {
                         if let Some(j) = e.stored.remove(&k) {
@@ -340,8 +344,9 @@ impl Server {
                 let cells: Vec<Block> = n.iter().map(|&i| cells[i]).collect();
                 let kinds: Vec<Kind> = n.iter().map(|&i| kinds[i]).collect();
                 let bare: Vec<usize> = (0..cells.len()).filter(|&i| MACHINES.of(self.world.block(cells[i])).is_some_and(|r| r.bare)).collect();
+                let breakers: Vec<usize> = (0..cells.len()).filter(|&i| MACHINES.of(self.world.block(cells[i])).is_some_and(|r| r.trips.is_some())).collect();
                 let graph = power::Graph::tapped(&cells, &kinds, &self.tapped(&cells, &bare), &spans);
-                Net { flow: vec![0.0; graph.edges.len()], lost: 0.0, solved: false, cells, graph, reading: power::Reading::default(), wants: 0.0, users: BTreeMap::new(), bare, taps: Vec::new(), spans }
+                Net { flow: vec![0.0; graph.edges.len()], lost: 0.0, solved: false, cells, graph, reading: power::Reading::default(), wants: 0.0, users: BTreeMap::new(), bare, breakers, taps: Vec::new(), spans }
             })
             .collect();
         self.elec.nets = Some(nets);
@@ -593,7 +598,7 @@ impl Server {
                                 by_shaft += watts * real;
                             }
                             uses[node(i)] += watts * real;
-                            works.push(key(b));
+                            works.push((key(b), engine::belt::runs(m).is_some()));
                             users.push((row.block, watts * real));
                             meter.push((key(b), watts * real, 1));
                         }
@@ -606,7 +611,7 @@ impl Server {
                             let watts = if crate::diggers::is_digger(m) { watts * self.geared(b) as f64 } else { watts };
                             want += watts * real;
                             uses[node(i)] += watts * real;
-                            works.push(key(b));
+                            works.push((key(b), engine::belt::runs(m).is_some()));
                             users.push((row.block, watts * real));
                             meter.push((key(b), watts * real, 1));
                         }
@@ -617,7 +622,7 @@ impl Server {
                         if let Some(d) = self.elevator_draw(b) {
                             want += watts * d * real;
                             uses[node(i)] += watts * d * real;
-                            works.push(key(b));
+                            works.push((key(b), engine::belt::runs(m).is_some()));
                             users.push((row.block, watts * d * real));
                             meter.push((key(b), watts * d * real, 1));
                         }
@@ -631,7 +636,7 @@ impl Server {
                         if crate::instruments::is_station(m) || crate::space::is_control(m) || crate::cooling::is_filter(m) || crate::luna::is_habitat(m) || crate::luna::is_catcher(m) || crate::drones::draws(m) || engine::rail::wired(m) || if crate::rovers::is_charger(m) { self.charges_rover(b) } else if crate::goods::is_elevator(m) { self.elevates(b) } else if crate::oil::is_derrick(m) { self.derrick_works(b) } else { self.liquefies(b) } {
                             want += watts * real;
                             uses[node(i)] += watts * real;
-                            works.push(key(b));
+                            works.push((key(b), engine::belt::runs(m).is_some()));
                             users.push((row.block, watts * real));
                             meter.push((key(b), watts * real, 1));
                         }
@@ -642,7 +647,7 @@ impl Server {
                         if self.bots.wants_power(key(b), watts) {
                             want += watts * real;
                             uses[node(i)] += watts * real;
-                            works.push(key(b));
+                            works.push((key(b), engine::belt::runs(m).is_some()));
                             users.push((row.block, watts * real));
                             meter.push((key(b), watts * real, 1));
                         }
@@ -654,7 +659,7 @@ impl Server {
                         if row.does != Some(power::Does::Charge) || self.charging(b) {
                             want += watts * real;
                             uses[node(i)] += watts * real;
-                            works.push(key(b));
+                            works.push((key(b), engine::belt::runs(m).is_some()));
                             users.push((row.block, watts * real));
                             meter.push((key(b), watts * real, 1));
                             deeds.push((b, row.does.unwrap(), watts * real));
@@ -748,11 +753,11 @@ impl Server {
                 self.elec.metered.insert(k, w * [1.0, share, last_tf][by as usize]);
             }
             // (each machine at the share it works at: the network's, slowed by its heat, its vacuum and its air, [draft]: `cooling`)
-            let worked: Vec<(PileKey, f32)> = works.into_iter().map(|k| (k, share as f32 * self.work_share(unkey(k)) as f32)).collect();
+            let worked: Vec<(PileKey, f32, bool)> = works.into_iter().map(|(k, belt)| (k, share as f32 * if belt { 1.0 } else { self.work_share(unkey(k)) as f32 }, belt)).collect();
             // (not a belt: its 10 W warm nothing, and there are thousands)
-            let drawn: Vec<(PileKey, f64)> = worked.iter().filter(|w| engine::belt::runs(self.world.block(unkey(w.0))).is_none()).map(|&(k, _)| (k, share * self.drawn_share(unkey(k), self.world.block(unkey(k))))).collect();
+            let drawn: Vec<(PileKey, f64)> = worked.iter().filter(|w| !w.2).map(|&(k, ..)| (k, share * self.drawn_share(unkey(k), self.world.block(unkey(k))))).collect();
             self.cool.drawn.extend(drawn);
-            self.elec.shares.extend(worked);
+            self.elec.shares.extend(worked.into_iter().map(|w| (w.0, w.1)));
             // a short fizzes while current flows into it, at most `FIZZ` a network a second
             if share > 0.0 {
                 for &(i, _) in wet.iter().filter(|t| t.1 >= power::SHORT_W).take(FIZZ) {
@@ -802,7 +807,8 @@ impl Server {
             }
             // a breaker past its rating at this step trips ([draft]): in a run its edge's flow, at a node (a junction) all that
             // flows into it from its runs
-            for (i, &b) in net.cells.iter().enumerate() {
+            for &i in &net.breakers {
+                let b = net.cells[i];
                 let m = self.world.block(b);
                 if !breakers.contains(&BLOCKS.get(m).map_or(m, |d| d.upright())) {
                     continue;
