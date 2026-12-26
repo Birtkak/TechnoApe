@@ -3924,12 +3924,15 @@ impl App {
             self.landing_draw(&mut p);
             rects.extend(p.out);
         }
+        // (where the panel of what ails the ship lies: the keys of a craft keep off it)
+        let mut ails = None;
         if let Some((d, at)) = self.danger.as_ref().filter(|_| !title) {
             let mut p = hud::Paint::new(lw, lh);
             // (nobody sleeps through a meteoroid that matters, `Server::wakes`: who sleeps has nowhere to run from it)
             let mut d = d.clone();
             d.coming = d.coming.filter(|_| self.ship_pace() == 1.0);
             hud::danger(&mut p, &d, at.elapsed().as_secs_f32() * self.ship_pace(), self.start.elapsed().as_secs_f32(), self.trip_foot().1);
+            ails = crate::modes::bounds(&p);
             rects.extend(p.out);
         }
         if !title && !self.creative && !self.spectator && self.avatar.is_none() {
@@ -4005,7 +4008,7 @@ impl App {
             // (where the cards begin, or the chat with a few lines while it says something: the pilot's keys end over that)
             let says = lines.iter().any(|l| l.0 < hud::CHAT_SECS);
             let under = lh - hud::CHAT_FOOT - if says { lift + 4.0 * hud::LINE } else { cards };
-            let foot = self.liftoff.foot.get().max(self.modes_draw(&mut paint, under));
+            let foot = self.liftoff.foot.get().max(self.modes_draw(&mut paint, under, ails));
             (self.chat_rows, self.chat_scroll) = hud::chat(&mut paint, &lines, self.typing.as_deref(), self.typing.as_deref().filter(|_| self.bug.is_none()).map(|t| self.field.marks(t, caret)), at, &hints, self.pick, self.chat_scroll, (lift, foot));
         }
         // a vote, for a minute or till answered (bugs/2026-11-30_20-11-03)

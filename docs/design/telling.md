@@ -17,6 +17,8 @@ Players of a small game cannot look up a guide, so each system says itself what 
 | What a recipe the player pinned takes, and how much of it is held | The list under the goal card (survival, not at a helm) | `client::pins` |
 | The keys that fly a ship, as they are for who flies it now, its computer or the pilot's hand | The top of that list; the pilot's strip has only what matters now | `client::modes` |
 | Which chest an item lies in | Marks in the world and one card after the player asks; none found: a line at the item | `client::stores` |
+| The keys of what one is at the controls of: a ship, as its computer or the pilot's hand flies it now, a rover, a diving craft, a drone | The top of that list; the pilot's strip has only what matters now | `client::modes` |
+| What a recipe the player pinned takes, and how much of it is held | The list under the goal card (survival, not at a helm) | `client::pins` |
 | Something far away, or an overview | A view, a row or a card on the map; never a new screen | [`navigation.md`](navigation.md) |
 | How something works | A page of the journal, and a Ponder guide where it has to be built | `data/journal.toml`, [`journal.md`](journal.md) |
 | A way of building that stays on (linking, a blueprint in hand, the mirror) | Its panel in the middle for as long as it is on: what it does, and the key that ends it. No card says the same | `signals::words`, `App::print_draw` |

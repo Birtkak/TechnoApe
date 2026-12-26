@@ -139,10 +139,9 @@ fn reaches(w: f32, right: f32) -> bool {
     w / 2.0 - WIDE - 8.0 < right
 }
 
-/// Whether what ends at `right` from the left and `foot` from the top is clear of the ball on a screen of `w` x `h`.
-#[cfg(test)]
-pub(crate) fn clear(w: f32, h: f32, right: f32, foot: f32) -> bool {
-    !reaches(w, right) || foot <= h - TOP
+/// Where the ball and its words lie on a screen of `w` x `h`: left, top, right and foot.
+pub(crate) fn edges(w: f32, h: f32) -> [f32; 4] {
+    [w / 2.0 - WIDE, h - TOP, w / 2.0 + WIDE, h - FOOT]
 }
 
 impl App {

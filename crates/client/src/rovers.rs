@@ -47,9 +47,8 @@ struct Mine {
 pub(crate) struct Rovers {
     near: std::collections::BTreeMap<u32, Near>,
     mine: Option<Mine>,
-    /// Which way the one this player sits in faced last frame; since when it sits there; when it last asked out.
+    /// Which way the one this player sits in faced last frame; when it last asked out.
     way: Option<DVec3>,
-    since: Option<Instant>,
     out: Option<Instant>,
     /// In a gas planet, where the server moves it: when it was last told the keys, and the lamps as this player set them.
     told: Option<Instant>,
@@ -172,10 +171,9 @@ impl App {
     /// turned as far as the rover turned.
     pub(crate) fn rover_ride(&mut self, dt: f64) {
         let Some((id, _)) = self.rover_in() else {
-            (self.rovers.mine, self.rovers.way, self.rovers.since, self.rovers.out, self.rovers.lamp) = (None, None, None, None, None);
+            (self.rovers.mine, self.rovers.way, self.rovers.out, self.rovers.lamp) = (None, None, None, None);
             return;
         };
-        self.rovers.since.get_or_insert_with(Instant::now);
         let k = |a: Act| self.settings.held(&self.keys, a) as i32 as f64;
         let still = self.menu.is_some() || self.typing.is_some();
         let empty = self.rovers.near.get(&id).is_some_and(|n| n.seen.empty);
@@ -458,9 +456,9 @@ impl App {
     }
 }
 
-/// Its battery over the hotbar while this player sits in one, and the keys for the first seconds.
+/// Its battery over the hotbar while this player sits in one (its keys stand at the left: `modes`).
 pub(crate) fn draw(app: &App, paint: &mut hud::Paint) {
-    let Some((id, seat)) = app.rover_in() else { return };
+    let Some((id, _)) = app.rover_in() else { return };
     let Some(n) = app.rovers.near.get(&id) else { return };
     let (w, cx) = (190.0, paint.w / 2.0);
     let (x, y) = (cx - w / 2.0, paint.h - 194.0);
@@ -483,12 +481,13 @@ pub(crate) fn draw(app: &App, paint: &mut hud::Paint) {
     if let Some(hold) = row(n).hold {
         depth_gauge(app, paint, hold, n.seen.strain as f32 / 100.0);
     }
-    let age = app.rovers.since.map_or(f32::MAX, |t| t.elapsed().as_secs_f32());
-    if age < 10.0 {
-        let c = [1.0, 1.0, 1.0, 0.85 * (10.0 - age).min(1.0)];
-        let s = if seat == 0 && row(n).floats { "Walk keys swim   {jump}: up   {sprint}: down   {dig}: lamps, or take   {down}: get out" } else if seat == 0 { "Walk keys drive   {jump}: brake   {dig}: lamps   {down}: get out" } else { "{down}: get out" };
-        mid(paint, y - 40.0, &crate::guide::keyed(s, &app.settings), c);
-    }
+}
+
+/// The gauge's height and its pane on a screen of `w` x `h`: left, top, right and foot.
+const GAUGE_H: f32 = 190.0;
+pub(crate) fn gauge(w: f32, h: f32) -> [f32; 4] {
+    let (x, y) = (w / 2.0 - 268.0, h / 2.0 - GAUGE_H / 2.0 - 26.0);
+    [x, y, x + 86.0, y + GAUGE_H + 38.0]
 }
 
 /// How deep a diving craft is on a scale of what its hull holds, left of the middle: green, amber where it creaks, red and blinking past it.
@@ -496,12 +495,12 @@ fn depth_gauge(app: &App, paint: &mut hud::Paint, hold: f64, strain: f32) {
     let p = depths::press(&app.world, app.me.pos + engine::phys::up(&app.world, app.me.pos) * 0.5, hold);
     let p = p.unwrap_or(depths::Press { depth: 0.0, hold, creaks: hold * depths::CREAKS, gives: hold, gas: None });
     let (depth, hold, creaks) = (p.depth.max(0.0), p.hold, p.creaks);
-    let (x, h) = (paint.w / 2.0 - 260.0, 190.0);
-    let y = paint.h / 2.0 - h / 2.0;
+    let pane = gauge(paint.w, paint.h);
+    let (x, y, h) = (pane[0] + 8.0, pane[1] + 26.0, GAUGE_H);
     // (the strongest hulls go deeper than any place there is: their scale ends at the floor of the deepest trench, or at the planet's bed)
     let most = (hold * 1.25).min(p.gas.map_or(depths::DEEPEST, |g| g.0));
     let at = |d: f64| y + h * (d / most).clamp(0.0, 1.0) as f32;
-    hud::glass(paint, x - 8.0, y - 26.0, 86.0, h + 38.0);
+    hud::glass(paint, pane[0], pane[1], pane[2] - pane[0], pane[3] - pane[1]);
     paint.rect(x, y, 6.0, h, [0.10, 0.14, 0.19, 0.95], 0);
     paint.rect(x, y, 6.0, at(creaks) - y, [0.20, 0.52, 0.46, 0.9], 0);
     if hold < most {

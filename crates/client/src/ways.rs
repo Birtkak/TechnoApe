@@ -125,8 +125,8 @@ pub(crate) fn doing(h: &Helm, here: &str, name: impl Fn(u16) -> String) -> Strin
     }
 }
 
-/// The one thing its pilot has to know now, or nothing: `map` opens the worlds, `still` matches speed, `out` gets up, `turn` turns the
-/// ship by hand.
+/// The one thing its pilot has to know now, or nothing: `map` opens the worlds, `still` matches speed, `out` gets up, `turn` turns the ship
+/// by hand.
 fn advice(h: &Helm, [map, jump, still, out, turn]: [&str; 5]) -> (String, [f32; 4]) {
     let share = if h.tank > 0.0 { h.fuel / h.tank } else { 0.0 };
     if by_hand(h) && h.climb < -FAST && h.high < NEAR_M {
