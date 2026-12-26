@@ -696,6 +696,19 @@ impl Server {
         (c.player.pos, c.player.fwd) = (p.to_array(), c.phys.fwd.as_vec3().to_array());
     }
 
+    /// `/goto europa sea`: player i, whom `/goto` would set down at `p`, into the water under the ice there; the answer.
+    pub(super) fn goto_sea(&mut self, i: usize, b: usize, p: DVec3, look: DVec3) -> String {
+        let at = &self.world.bodies[b];
+        if !self.clients[i].creative && !self.clients[i].spectator {
+            return format!("going into the sea is creative's: /goto {} lands on its thinnest ice, dig or melt a hole there", at.name.to_lowercase());
+        }
+        let d = (p - at.centre).normalize();
+        let Some((level, floor)) = at.sea_under().zip(at.sea_floor(d)) else { return format!("no sea under this place on {}", at.name) };
+        let (down, line) = (at.centre + d * (level - (floor * 0.5).max(4.0)), format!("in the sea under {}'s ice", at.name));
+        self.put(i, down, look);
+        line
+    }
+
     /// Where /goto takes a player (ADR 0023): Terra's spawn, another body (Luna) where the sun is 45 degrees up,
     /// or a spot in space SUN_VIEW sun radii from the sun's centre with the sun on its horizon; and the way to look.
     /// A body is named by its row in `data/bodies.toml` (Terra or planet, Luna or moon).
@@ -722,6 +735,8 @@ impl Server {
                     let up: f64 = if !w.bodies[i].air && engine::power::sun_at(w, i, w.time).1 > HOT_SUN { 3f64.to_radians() } else { std::f64::consts::FRAC_PI_4 };
                     let side = if up < 0.5 { s.cross(DVec3::Z).normalize_or(s.any_orthonormal_vector()) } else { s.any_orthonormal_vector() };
                     let d = (s * up.sin() + side * up.cos()).normalize();
+                    // (over a sea under ice: the broken ground nearest to it, the thinnest ice, the way in)
+                    let d = w.bodies[i].broken_ice().iter().copied().max_by(|a, b| a.dot(d).total_cmp(&b.dot(d))).unwrap_or(d);
                     // (into a gas planet's air from over its clouds: time to look at them)
                     let over = if w.rows[i].deep.is_some() { d * OVER_CLOUDS } else { DVec3::ZERO };
                     let at = w.bodies[i].stand_point(d) + over;
@@ -1042,7 +1057,7 @@ impl Server {
                 }
                 if let Some(b) = self.world.find(&to).filter(|&b| b < self.world.bodies.len() && !self.world.loaded(b)) {
                     // its ground comes in first (step 6b, `lazy.rs`): the player goes when it is in
-                    return self.goto_later(self.clients[i].player.id, b, to);
+                    return self.goto_later(self.clients[i].player.id, b, to, w.get(2) == Some(&"sea"));
                 }
                 // (creative's: at its foot, looking up its side)
                 if to == "monolith" {
@@ -1071,6 +1086,11 @@ impl Server {
                             self.goto_off(i);
                             self.put(i, up, DVec3::Z.cross(d));
                             return format!("in the great storm of {}", self.world.bodies[b].name);
+                        }
+                        // (`/goto europa sea`: in the water under the ice there)
+                        if let Some(b) = self.world.find(&to).filter(|&b| w.get(2) == Some(&"sea") && self.world.bodies.get(b).is_some_and(|b| b.sea_under().is_some())) {
+                            self.goto_off(i);
+                            return self.goto_sea(i, b, p, look);
                         }
                         let p = match (deep, w.get(2).and_then(|h| h.parse::<f64>().ok()).filter(|h| h.abs() <= 1e6)) {
                             (Some(_), Some(_)) if !self.clients[i].creative && !self.clients[i].spectator => return "going that deep is creative's: /playmode creative first".into(),

@@ -317,7 +317,8 @@ Moved out of CLAUDE.md (principle 15) so a feature's keys do not touch the file 
   of its two ringed basins, frost at the poles; nothing grows. In worlds of generation 38 on, shocked iron (iridium) lies 8 to
   26 m under those pale floors. `run=stand body=4 at=-1,0,0
   look=jupiter` stands under the giant (`at=1,0,0` the far side); `report=1` prints a `callisto` section.
-- Europa's sea (worlds of generation 38 on; her trenches from 40): `/goto europa`, `/give diving craft` and put it in the water or down a hole of 3 by 3.
+- Europa's sea (worlds of generation 38 on, her trenches from 40; from 43 one sea under all of the ice, small halls before): `/goto europa` lands on the broken
+  ground, where the ice is thinnest, `/goto europa sea` in the water under it (creative). `/give diving craft` and put it in the water or down a hole of 3 by 3.
   Walk keys swim, jump goes up, sprint down, left click takes what you look at or else switches the lamps, crouch gets out. The steel hull holds
   40 m, titanium 80, nacre any depth. A space suit holds 25 m, a hard suit 150. A `vent turbine` within 2 blocks of a hot vent makes 300 kW; a closed room
   with a running `habitat air unit` is pumped dry. An icequake over 0.15 strong closes unlined holes near it. `acts=<s>:deep one` in a trench deeper than 34 m
@@ -328,7 +329,7 @@ Moved out of CLAUDE.md (principle 15) so a feature's keys do not touch the file 
   diamonds, on their bed with `black ice`. With no ship near you are in it at once: `/goto uranus -4900`, right click.
 - Jupiter's other great moons (ADR 0646, block ids 3600 up; worlds of generation 38 on): `/goto io`, `/goto europa`, `/goto ganymede`. Her radiation
   belts give 7,000 mSv a day in the open on Io (sick in 5 minutes, dead in 20), 1,300 on Europa, 130 on Ganymede: two metres of ice or rock, or the belt
-  suit, stop them. An ice borer on Europa's broken ground (30 kW, a chest behind it) reaches the sea some 10 m down; the shaft fills and freezes over.
+  suit, stop them. An ice borer on Europa's broken ground (30 kW, a chest behind it) reaches the sea some 10 m down; the shaft fills and freezes over in half a minute.
   A flux mast makes 60 kW on Io from Jupiter's field, a third on Europa, a tenth on Ganymede. An isotope column (40 kW) makes 8 deuterium of a heavy ice.
 - Luna's lit rims and solar power (research features 7 and 8): polar ground lit 80 % of the year or more is
   speckled regolith (the `lit rim` kind); `report=1`'s `luna.lit_rims` counts them and gives `nearest_ice_at`, a

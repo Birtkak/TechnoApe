@@ -716,3 +716,4 @@ States: `in force`; `amended by NNNN` (the topic document states the current for
 | 0704 | A machine is heard for what it does, and from where it stands | [effects-and-sound.md](effects-and-sound.md) - A machine is heard for what it does, and from where it stands | in force |
 | 0705 | Words over marks, marks over the world | [player-and-feel.md](player-and-feel.md) - Words over marks, marks over the world | in force |
 | 0706 | An item over time, behind a click in the Factory view | [player-and-feel.md](player-and-feel.md) - An item over time, behind a click in the Factory view | in force |
+| [draft] | One sea under all of Europa's ice: a hollow worked out by place, held at its level, a lid of ice after 25 s | [caves.md](caves.md) - One sea under all of Europa's ice | in force |
