@@ -1,5 +1,6 @@
 //! The factory overview (ADR 0592, the map's Factory view): what a planet's machines made and used of each item, per minute, and which of them stand still and
 //! why. The server counts as its machines work (`Count`) and looks the machines over only while someone has the overview open.
+use crate::output::{Graph, Moved, Output};
 use crate::world::Block;
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, VecDeque};
@@ -148,7 +149,7 @@ pub struct Overview {
     pub machines: u32,
     /// What the body's networks draw now, W.
     pub drawn: f32,
-    /// The most made or used first, at most `ROWS`.
+    /// The most made or used first, then what was made once and is not now, at most `ROWS`.
     pub rates: Vec<Rate>,
     /// The most machines first, at most `ROWS`.
     pub stuck: Vec<Stuck>,
@@ -156,10 +157,12 @@ pub struct Overview {
     pub spots: Vec<(Block, Why)>,
     /// The body is not loaded (nobody went there since the server started): its machines, if any, wait.
     pub asleep: bool,
+    /// The item asked for (`ToServer::Factory`), over time.
+    pub graph: Option<Graph>,
 }
 
 /// Rows of a list at most, and places.
-pub const ROWS: usize = 100;
+pub const ROWS: usize = 400;
 pub const SPOTS: usize = 300;
 
 impl Overview {
@@ -173,6 +176,7 @@ impl Overview {
             && self.stuck.len() <= ROWS
             && rate(self.drawn)
             && self.rates.iter().all(|r| crate::items::ITEMS.known(r.item) && rate(r.made) && rate(r.used))
+            && self.graph.as_ref().is_none_or(Graph::fits)
             && self.stuck.iter().all(|s| item(s.item) && (s.machine == 0 || crate::blocks::BLOCKS.get(s.machine).is_some()))
     }
 }
@@ -186,13 +190,15 @@ const MINUTE: usize = 12;
 /// ingot in two minutes reads 0.5, not 0 or 1 by turns.
 const FEW: u32 = 50;
 
-type Bucket = HashMap<(u16, u16), (u32, u32)>;
+type Bucket = HashMap<(u16, u16), Moved>;
 
-/// What the machines made and used, by body and item, in buckets of `BUCKET_S`, the newest last. Not saved: it fills again after a load.
+/// What the machines made and used, by body and item, in buckets of `BUCKET_S`, the newest last: not saved, it fills again after a load. `long`
+/// is: what they made over hours, and in all.
 #[derive(Default)]
 pub struct Count {
     now: Bucket,
     past: VecDeque<Bucket>,
+    pub long: Output,
 }
 
 impl Count {
@@ -205,10 +211,27 @@ impl Count {
 
     /// `BUCKET_S` have gone by: the next bucket.
     pub fn turn(&mut self) {
+        self.long.turn(BUCKET_S, self.now.iter().map(|(k, n)| (*k, *n)));
         self.past.push_back(std::mem::take(&mut self.now));
         if self.past.len() > BUCKETS {
             self.past.pop_front();
         }
+    }
+
+    /// `long` as it is saved: with what the bucket not yet full holds.
+    pub fn file(&self) -> Output {
+        let mut o = self.long.clone();
+        o.turn(0, self.now.iter().map(|(k, n)| (*k, *n)));
+        o.file()
+    }
+
+    /// `rates`, and after them what `body` made or used before and does not now.
+    pub fn rows(&self, body: u16) -> Vec<Rate> {
+        let mut v = self.rates(body);
+        let had: std::collections::HashSet<u16> = v.iter().map(|r| r.item).collect();
+        v.extend(self.long.items(body).into_iter().filter(|i| !had.contains(i)).map(|item| Rate { item, made: 0.0, used: 0.0 }));
+        v.truncate(ROWS);
+        v
     }
 
     /// The items of `body` per minute, the most moved first. (Whole buckets alone; before the first is full, what there is counts as one.)
@@ -273,6 +296,7 @@ mod tests {
         for _ in 0..BUCKETS {
             c.turn();
         }
+        assert_eq!(c.rows(0).iter().map(|r| (r.item, r.made + r.used)).collect::<Vec<_>>(), [(8, 0.0), (7, 0.0)], "what stopped is still listed");
         assert!(c.past.iter().all(HashMap::is_empty), "nothing is kept of what is over");
     }
 

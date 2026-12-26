@@ -1,0 +1,58 @@
+# iron window (a draft of Claude's, listed in data/drafts.txt; drawn by tools/decor-models.py), painted boxes at 32 px a metre:
+# nine panes in an iron frame, coloured glass at the edges
+colours = []
+
+[[part]]
+name = "body"
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [0.0, 0.0, 14.0]
+size = [32, 2, 4]
+uv = [108, 0]
+
+[[part.boxes]]
+at = [0.0, 30.0, 14.0]
+size = [32, 2, 4]
+uv = [180, 0]
+
+[[part.boxes]]
+at = [0.0, 2.0, 14.02]
+size = [2, 28, 4]
+uv = [0, 0]
+
+[[part.boxes]]
+at = [30.0, 2.0, 14.02]
+size = [2, 28, 4]
+uv = [12, 0]
+
+[[part.boxes]]
+at = [10.0, 2.0, 15.0]
+size = [1, 28, 2]
+uv = [24, 0]
+
+[[part.boxes]]
+at = [20.4, 2.0, 15.0]
+size = [1, 28, 2]
+uv = [30, 0]
+
+[[part.boxes]]
+at = [2.0, 11.0, 15.02]
+size = [28, 1, 2]
+uv = [0, 32]
+
+[[part.boxes]]
+at = [2.0, 21.0, 15.02]
+size = [28, 1, 2]
+uv = [60, 32]
+
+[[part.boxes]]
+at = [14.0, 14.0, 14.4]
+size = [4, 4, 3]
+uv = [94, 0]
+
+[[part.boxes]]
+at = [2.013, 2.013, 15.5]
+size = [28, 28, 1]
+uv = [36, 0]

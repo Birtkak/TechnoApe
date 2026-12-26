@@ -1,0 +1,151 @@
+# small beam engine (a draft of Claude's, listed in data/drafts.txt; drawn by tools/decor-models.py), painted boxes at 32 px a metre:
+# a red beam rocking over a bronze cylinder, a flywheel turning
+colours = []
+
+[[part]]
+name = "body"
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [2.0, 0.0, 7.0]
+size = [28, 4, 18]
+uv = [0, 0]
+
+[[part.boxes]]
+at = [4.0, 4.0, 9.0]
+size = [24, 1, 14]
+uv = [108, 0]
+
+[[part.boxes]]
+at = [4.5, 5.0, 14.5]
+size = [7, 9, 3]
+uv = [214, 0]
+
+[[part.boxes]]
+at = [4.5, 5.015, 14.5]
+size = [7, 9, 3]
+turn = [0.0, 45.0, 0.0]
+uv = [234, 0]
+
+[[part.boxes]]
+at = [4.5, 5.03, 14.5]
+size = [7, 9, 3]
+turn = [0.0, 90.0, 0.0]
+uv = [0, 22]
+
+[[part.boxes]]
+at = [4.5, 5.045, 14.5]
+size = [7, 9, 3]
+turn = [0.0, 135.0, 0.0]
+uv = [20, 22]
+
+[[part.boxes]]
+at = [14.5, 5.0, 13.0]
+size = [3, 15, 1]
+uv = [92, 0]
+
+[[part.boxes]]
+at = [14.5, 5.0, 18.0]
+size = [3, 15, 1]
+uv = [100, 0]
+
+[[part.boxes]]
+at = [22.0, 5.0, 12.0]
+size = [2, 6, 1]
+uv = [82, 22]
+
+[[part.boxes]]
+at = [22.0, 5.0, 20.0]
+size = [2, 6, 1]
+uv = [88, 22]
+
+[[part.boxes]]
+at = [26.0, 5.0, 19.0]
+size = [2, 4, 2]
+uv = [94, 22]
+
+[[part]]
+name = "beam"
+pivot = [4.0, 4.75, 4.0]
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [6.0, 18.0, 15.0]
+size = [20, 3, 2]
+uv = [102, 22]
+
+[[part.boxes]]
+at = [15.0, 18.4, 12.4]
+size = [2, 2, 7]
+uv = [64, 22]
+
+[[part]]
+name = "rod"
+pivot = [2.0, 3.5, 4.0]
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [7.5, 10.0, 15.5]
+size = [1, 10, 1]
+uv = [40, 22]
+
+[[part]]
+name = "wheel"
+pivot = [5.75, 2.625, 4.0]
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [16.0, 3.5, 14.6]
+size = [14, 14, 1]
+uv = [184, 0]
+
+[[part.boxes]]
+at = [16.013, 3.513, 15.4]
+size = [14, 14, 1]
+uv = [184, 0]
+
+[[part.boxes]]
+at = [16.0, 3.5, 16.2]
+size = [14, 14, 1]
+uv = [184, 0]
+
+[[part.boxes]]
+at = [22.5, 10.0, 11.6]
+size = [1, 1, 9]
+uv = [44, 22]
+
+[[point]]
+name = "at 0"
+part = "body"
+at = [2.0, 3.75, 4.0]
+
+[[clip]]
+name = "run"
+length = 2.0
+loop = true
+key = [
+  { part = "wheel", t = 0.000, turn = [0.0, 0.0, 0.0] },
+  { part = "wheel", t = 0.500, turn = [0.0, 0.0, 90.0] },
+  { part = "wheel", t = 1.000, turn = [0.0, 0.0, 180.0] },
+  { part = "wheel", t = 1.500, turn = [0.0, 0.0, 270.0] },
+  { part = "wheel", t = 2.000, turn = [0.0, 0.0, 360.0] },
+  { part = "beam", t = 0.000, turn = [0.0, 0.0, 0.0], ease = "smooth" },
+  { part = "rod", t = 0.000, move = [0.0, -0.0, 0.0], ease = "smooth" },
+  { part = "beam", t = 0.500, turn = [0.0, 0.0, 9.0], ease = "smooth" },
+  { part = "rod", t = 0.500, move = [0.0, -0.33, 0.0], ease = "smooth" },
+  { part = "beam", t = 1.000, turn = [0.0, 0.0, 0.0], ease = "smooth" },
+  { part = "rod", t = 1.000, move = [0.0, -0.0, 0.0], ease = "smooth" },
+  { part = "beam", t = 1.500, turn = [0.0, 0.0, -9.0], ease = "smooth" },
+  { part = "rod", t = 1.500, move = [0.0, 0.33, 0.0], ease = "smooth" },
+  { part = "beam", t = 2.000, turn = [0.0, 0.0, 0.0], ease = "smooth" },
+  { part = "rod", t = 2.000, move = [0.0, -0.0, 0.0], ease = "smooth" },
+]
+
+[[state]]
+name = "placed"
+clip = "run"
+effects = [{ effect = "steam wisp", point = "at 0" }]

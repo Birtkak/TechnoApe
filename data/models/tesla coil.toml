@@ -1,0 +1,164 @@
+# tesla coil (a draft of Claude's, listed in data/drafts.txt; drawn by tools/decor-models.py), painted boxes at 32 px a metre:
+# a copper coil under a silver ring that throws sparks
+colours = []
+
+[[part]]
+name = "body"
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [4.0, 0.0, 4.0]
+size = [24, 3, 24]
+uv = [0, 0]
+
+[[part.boxes]]
+at = [6.0, 3.0, 12.0]
+size = [20, 3, 8]
+uv = [198, 40]
+
+[[part.boxes]]
+at = [6.0, 3.015, 12.0]
+size = [20, 3, 8]
+turn = [0.0, 45.0, 0.0]
+uv = [0, 53]
+
+[[part.boxes]]
+at = [6.0, 3.03, 12.0]
+size = [20, 3, 8]
+turn = [0.0, 90.0, 0.0]
+uv = [56, 53]
+
+[[part.boxes]]
+at = [6.0, 3.045, 12.0]
+size = [20, 3, 8]
+turn = [0.0, 135.0, 0.0]
+uv = [112, 53]
+
+[[part.boxes]]
+at = [12.5, 5.4, 14.5]
+size = [7, 17, 3]
+uv = [96, 0]
+
+[[part.boxes]]
+at = [12.5, 5.415, 14.5]
+size = [7, 17, 3]
+turn = [0.0, 45.0, 0.0]
+uv = [116, 0]
+
+[[part.boxes]]
+at = [12.5, 5.43, 14.5]
+size = [7, 17, 3]
+turn = [0.0, 90.0, 0.0]
+uv = [136, 0]
+
+[[part.boxes]]
+at = [12.5, 5.445, 14.5]
+size = [7, 17, 3]
+turn = [0.0, 135.0, 0.0]
+uv = [156, 0]
+
+[[part.boxes]]
+at = [11.0, 22.0, 14.0]
+size = [10, 2, 4]
+uv = [168, 53]
+
+[[part.boxes]]
+at = [11.0, 22.015, 14.0]
+size = [10, 2, 4]
+turn = [0.0, 45.0, 0.0]
+uv = [196, 53]
+
+[[part.boxes]]
+at = [11.0, 22.03, 14.0]
+size = [10, 2, 4]
+turn = [0.0, 90.0, 0.0]
+uv = [224, 53]
+
+[[part.boxes]]
+at = [11.0, 22.045, 14.0]
+size = [10, 2, 4]
+turn = [0.0, 135.0, 0.0]
+uv = [0, 64]
+
+[[part.boxes]]
+at = [6.0, 24.0, 12.0]
+size = [20, 5, 8]
+uv = [176, 0]
+
+[[part.boxes]]
+at = [6.0, 24.015, 12.0]
+size = [20, 5, 8]
+turn = [0.0, 45.0, 0.0]
+uv = [0, 27]
+
+[[part.boxes]]
+at = [6.0, 24.03, 12.0]
+size = [20, 5, 8]
+turn = [0.0, 90.0, 0.0]
+uv = [56, 27]
+
+[[part.boxes]]
+at = [6.0, 24.045, 12.0]
+size = [20, 5, 8]
+turn = [0.0, 135.0, 0.0]
+uv = [112, 27]
+
+[[part.boxes]]
+at = [4.5, 25.0, 11.0]
+size = [23, 3, 10]
+uv = [168, 27]
+
+[[part.boxes]]
+at = [4.5, 25.015, 11.0]
+size = [23, 3, 10]
+turn = [0.0, 45.0, 0.0]
+uv = [0, 40]
+
+[[part.boxes]]
+at = [4.5, 25.03, 11.0]
+size = [23, 3, 10]
+turn = [0.0, 90.0, 0.0]
+uv = [66, 40]
+
+[[part.boxes]]
+at = [4.5, 25.045, 11.0]
+size = [23, 3, 10]
+turn = [0.0, 135.0, 0.0]
+uv = [132, 40]
+
+[[part.boxes]]
+at = [12.5, 28.8, 14.0]
+size = [7, 2, 4]
+uv = [28, 64]
+
+[[part.boxes]]
+at = [12.5, 28.815, 14.0]
+size = [7, 2, 4]
+turn = [0.0, 60.0, 0.0]
+uv = [50, 64]
+
+[[part.boxes]]
+at = [12.5, 28.83, 14.0]
+size = [7, 2, 4]
+turn = [0.0, 120.0, 0.0]
+uv = [72, 64]
+
+[[point]]
+name = "at 0"
+part = "body"
+at = [6.5, 6.75, 4.0]
+
+[[point]]
+name = "at 1"
+part = "body"
+at = [2.0, 6.75, 5.75]
+
+[[point]]
+name = "at 2"
+part = "body"
+at = [3.0, 6.75, 1.5]
+
+[[state]]
+name = "placed"
+effects = [{ effect = "coil spark", point = "at 0" }, { effect = "coil spark", point = "at 1" }, { effect = "coil spark", point = "at 2" }]

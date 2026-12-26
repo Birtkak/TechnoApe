@@ -43,7 +43,8 @@ fn says(found: Option<Spot>, known: bool) -> Line {
     match found {
         Some(Spot::Even) => line(Sign::Spot, "Even ground", GREEN),
         Some(Spot::Uneven(n)) => line(Sign::Warn, format!("Uneven by {n} m"), RED),
-        Some(Spot::Water) => line(Sign::Warn, "Water: the ship will float", AMBER),
+        Some(Spot::Water) => line(Sign::Warn, "Sea or lake: the ship floats", AMBER),
+        Some(Spot::Lava) => line(Sign::Warn, "Lava: don't land here", RED),
         None if known => line(Sign::Time, "Looking...", GREY),
         None => line(Sign::Time, "Checked on arrival", GREY),
     }
@@ -199,9 +200,9 @@ mod tests {
 
     #[test]
     fn the_ground_is_told_in_one_short_line() {
-        let all = [Some(Spot::Even), Some(Spot::Uneven(23)), Some(Spot::Water), None].map(|s| says(s, true));
-        assert_eq!(all.each_ref().map(|l| l.text.as_str()), ["Even ground", "Uneven by 23 m", "Water: the ship will float", "Looking..."]);
-        assert_eq!((all[0].ink, all[1].ink), (GREEN, RED));
+        let all = [Some(Spot::Even), Some(Spot::Uneven(23)), Some(Spot::Water), Some(Spot::Lava), None].map(|s| says(s, true));
+        assert_eq!(all.each_ref().map(|l| l.text.as_str()), ["Even ground", "Uneven by 23 m", "Sea or lake: the ship floats", "Lava: don't land here", "Looking..."]);
+        assert_eq!((all[0].ink, all[1].ink, all[3].ink), (GREEN, RED, RED));
         assert!(all.iter().all(|l| l.text.len() <= BRIEF));
         assert_eq!(says(None, false).text, "Checked on arrival");
     }

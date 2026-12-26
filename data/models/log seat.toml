@@ -1,0 +1,35 @@
+# log seat (a draft of Claude's, listed in data/drafts.txt; drawn by tools/decor-models.py), painted boxes at 32 px a metre:
+# a split log on two stones, its flat side up
+colours = []
+
+[[part]]
+name = "body"
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [5.0, 0.0, 9.0]
+size = [5, 5, 14]
+turn = [0, 8, 0]
+uv = [92, 0]
+
+[[part.boxes]]
+at = [22.0, 0.0, 9.0]
+size = [5, 5, 14]
+turn = [0, -11, 0]
+uv = [130, 0]
+
+[[part.boxes]]
+at = [1.04, 3.0, 11.0]
+size = [30, 3, 10]
+uv = [0, 20]
+
+[[part.boxes]]
+at = [1.0, 4.6, 9.0]
+size = [30, 5, 14]
+uv = [168, 0]
+
+[[part.boxes]]
+at = [1.02, 9.0, 8.0]
+size = [30, 4, 16]
+uv = [0, 0]

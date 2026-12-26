@@ -971,7 +971,9 @@ impl Meteoroid {
             back.fly(world, -dt);
             // (the cell aimed at itself is not in the way: a slow rock's first steps back are still in it)
             let cell = world.block_at(back.p);
-            let rising = back.v.dot(crate::phys::up(world, back.p)) > 0.0;
+            // (up is away from the body it is aimed at: a small moon's frame ends some km out, and out of it up is the sun's)
+            let up = world.bodies.get(aim.body as usize).map_or_else(|| crate::phys::up(world, back.p), |b| (back.p - b.centre).normalize_or_zero());
+            let rising = back.v.dot(up) > 0.0;
             if rising || world.altitude(back.p) < CLEAR_M && cell != aim && BLOCKS.solid(world.block(cell)) {
                 break;
             }

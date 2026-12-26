@@ -297,17 +297,22 @@ impl Server {
         self.chests.get(&key(on)).map_or(0.0, |s| share(s.iter().map(|s| s.map_or(0.0, |s| s.n as f64 / engine::items::ITEMS.stack(s.item).max(1) as f64)).sum(), s.len() as f64))
     }
 
+    /// The open air at `p` over a world's ground: Pa, its mix and the smoke in it, kg/m3.
+    pub(super) fn open_air(&self, p: DVec3) -> (f64, [f64; 4], f64) {
+        let at = self.world.block_at(p);
+        let (col, z) = (World::col(at), at.pos.z as f64 + 0.5);
+        let g = self.world.ground();
+        let rest = || (g.air(col, z).1, g.gases(col.body()).map_or([0.0; 4], |g| g.mix), 0.0);
+        self.gas.breath_at(col, at.pos.z).unwrap_or_else(rest)
+    }
+
     /// How fit the open air at `p` is to breathe: 1 fine, 0 deadly or none.
     fn fit_air(&self, p: DVec3) -> f32 {
         // (a gas planet's has no oxygen anywhere)
         if self.world.over_air(p) > engine::world::AIR_TOP_M || self.world.deep_at(p).is_some() {
             return 0.0;
         }
-        let at = self.world.block_at(p);
-        let (col, z) = (World::col(at), at.pos.z as f64 + 0.5);
-        let g = self.world.ground();
-        let rest = || (g.air(col, z).1, g.gases(col.body()).map_or([0.0; 4], |g| g.mix), 0.0);
-        let (pa, mix, smoke) = self.gas.breath_at(col, at.pos.z).unwrap_or_else(rest);
+        let (pa, mix, smoke) = self.open_air(p);
         match vitals::harms(pa, mix, smoke, true).iter().map(|h| h.1).max() {
             None | Some(Level::Fine) => 1.0,
             Some(Level::Hard) => dials::LOW,

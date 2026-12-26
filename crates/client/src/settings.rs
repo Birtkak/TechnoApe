@@ -304,6 +304,7 @@ acts! {
     Uses "uses" "Item's uses (inventory)" k(KeyCode::KeyU), "" "";
     Favourite "favourite" "Favourite item (inventory)" k(KeyCode::KeyA), "" "";
     Pin "pin" "Pin a recipe (inventory)" k(KeyCode::KeyP), "" "";
+    Find "find" "Find in chests (inventory)" k(KeyCode::KeyF), "" "";
     Sort "sort" "Sort the pack (inventory)" k(KeyCode::KeyS), "" "";
     Playtest "playtest" "Playtest menu" k(KeyCode::F10), "f10" "";
     Console "console" "Console (the game's output)" k(KeyCode::F1), "console" "";
@@ -321,7 +322,7 @@ acts! {
 /// The inventory's keys (recipe window's, JEI's R, U, A) work only while it's open, when world keys do nothing; sharing
 /// a key with a world action is no clash (A is Left and Favourite). The inventory's and guide's keys work there too.
 fn apart(a: Act, o: Act) -> bool {
-    let screen = |a: Act| matches!(a, Act::Recipes | Act::Uses | Act::Favourite | Act::Pin | Act::Sort);
+    let screen = |a: Act| matches!(a, Act::Recipes | Act::Uses | Act::Favourite | Act::Pin | Act::Find | Act::Sort);
     let both = |a: Act| matches!(a, Act::Inventory | Act::Guide);
     // Q drops on the ground and rolls only out in free flight, where nothing is dropped (`play::drops`)
     let roll_or_drop = |a: Act, o: Act| matches!((a, o), (Act::Drop, Act::RollLeft) | (Act::RollLeft, Act::Drop));
@@ -353,7 +354,7 @@ const KEY_GROUPS: &[(&str, &[Act])] = &[
     ("Hands and tools", &[Act::Dig, Act::Place, Act::Hammer, Act::Shape, Act::Mirror, Act::Prints, Act::Inventory, Act::Pick, Act::Drop, Act::Offhand]),
     ("Hotbar", &[Act::Slot1, Act::Slot2, Act::Slot3, Act::Slot4, Act::Slot5, Act::Slot6, Act::Slot7, Act::Slot8, Act::Slot9]),
     ("Looking and finding", &[Act::Zoom, Act::Ping, Act::Marks, Act::Map, Act::Factory, Act::Journal, Act::Guide, Act::Overlay, Act::GasView, Act::Person, Act::Shot, Act::Photo]),
-    ("Recipes (in the inventory)", &[Act::Recipes, Act::Uses, Act::Favourite, Act::Pin, Act::Sort]),
+    ("Recipes (in the inventory)", &[Act::Recipes, Act::Uses, Act::Favourite, Act::Pin, Act::Find, Act::Sort]),
     ("Chat, time and testing", &[Act::Chat, Act::Command, Act::WarpUp, Act::WarpDown, Act::Bug, Act::Clip, Act::Playtest, Act::Telescope, Act::Console]),
 ];
 

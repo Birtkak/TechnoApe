@@ -635,6 +635,7 @@ impl Server {
                     Recv::Msg(ToServer::Eat) => self.eat(i),
                     Recv::Msg(ToServer::Hit(id)) => self.hit(i, id),
                     Recv::Msg(ToServer::Talk(id)) => self.talk(i, id),
+                    Recv::Msg(ToServer::Stores(item)) => self.tell_stores(i, item),
                     Recv::Msg(ToServer::Body { seq, id, at, material }) => {
                         let ok = self.body_edit(i, id, glam::IVec3::from_array(at), material);
                         self.clients[i].done.push((seq, ok));
@@ -682,7 +683,7 @@ impl Server {
                     Recv::Msg(ToServer::Plan(o)) => self.blueprint(i, o, &mut changed),
                     Recv::Msg(ToServer::Gantry(at, set)) => self.set_gantry(i, at, set),
                     Recv::Msg(ToServer::Hush(body, item)) => self.hush(body, item),
-                    Recv::Msg(ToServer::Factory { open, body }) => self.see_factory(i, open, body),
+                    Recv::Msg(ToServer::Factory { open, body, item }) => self.see_factory(i, open, body, item),
                     Recv::Msg(ToServer::FarSky(b)) => (self.clients[i].far_sky, self.clients[i].far_told) = (b.map(usize::from).filter(|b| (1..self.world.bodies.len()).contains(b)), None),
                     Recv::Msg(ToServer::Cut { shape }) => self.cut(i, shape),
                     Recv::Msg(ToServer::Design { name, shape }) => self.design(i, name, shape),
@@ -813,6 +814,7 @@ impl Server {
         // ejecta its bodies. Within `NEAR_FORESEEN` of the foreseen cell its worker's dig is used (ADR 0338), else dug
         // now; later ones fly off.
         self.sky_falls();
+        self.showers();
         let dt = 1.0 / TICK_HZ;
         let mut struck = Vec::new();
         let world = &self.world;
@@ -826,10 +828,15 @@ impl Server {
             None => tick < *due + 60 * TICK_HZ as u64,
         });
         for (hit, prev, m, foreseen) in struck {
+            // (somebody landed or built where a shower's comes down while it flew: it goes by)
+            if self.spared(foreseen.map_or(hit, |f| f.0)) {
+                continue;
+            }
             self.meteor_contact(hit, prev, m, foreseen, None, &mut changed);
             // a fall that came by itself: told to who saw it, where (`tell_fall`)
             let at = foreseen.map_or(hit, |f| f.0);
-            if self.quiet_at(at) {
+            // (a shower's was told as it came)
+            if at.body == 0 && self.quiet_at(at) {
                 self.tell_fall(at, m.p - m.v * engine::meteorites::STREAK_S);
             }
         }
@@ -1466,7 +1473,10 @@ impl Server {
                     c.shade = radiation::shade(&self.world, eye, up);
                     c.glow = reactors.iter().map(|b| radiation::reactor(&self.world, eye, *b)).sum();
                     let was = c.sky[1] > 0.01;
-                    c.sky = radiation::sky(air, self.world.field(self.world.near(eye)));
+                    let on = self.world.near(eye);
+                    c.sky = radiation::sky(air, self.world.field(on));
+                    // (a storm bites harder on a world near the sun)
+                    c.sky[1] *= radiation::near_sun(&self.world, on);
                     c.belt = radiation::belts(&self.world, eye);
                     // (in a ship in flight what it weighs shields, and out between bodies nothing else does: `dangers`)
                     let hull = crate::dangers::aboard(&self.ships, &self.world, eye);

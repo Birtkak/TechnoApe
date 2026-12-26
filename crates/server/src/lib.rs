@@ -72,6 +72,7 @@ mod luna;
 mod elevator;
 mod balloons;
 mod dangers;
+mod rocks;
 mod ships;
 mod autopilot;
 mod sites;
@@ -109,6 +110,8 @@ mod floods;
 mod voyage;
 mod tide;
 mod weight;
+mod arrival;
+mod stores;
 mod street;
 pub use replay::*;
 
@@ -428,8 +431,8 @@ struct Client {
     told_needs: Option<(engine::factory::Why, u16)>,
     /// The screen whose panel it has open ([draft], `ToClient::Screen`).
     screen: Option<Block>,
-    /// The factory overview it has open (ADR 0592, `ToServer::Factory`): on which body, None the nearest; and the tick it was last told.
-    factory: Option<Option<u16>>,
+    /// The factory overview it has open (ADR 0592, `ToServer::Factory`): on which body, None the nearest, and the item its graph is of; and the tick it was last told.
+    factory: Option<(Option<u16>, Option<u16>)>,
     factory_told: u64,
     /// The same of the launches (`launches`), and the gantry looked at.
     launches: Option<Option<Block>>,
@@ -755,6 +758,13 @@ pub struct Server {
     /// World clock at the last tick the meteorite falls looked, [draft] (`sky_falls`): a fall whose moment lies between
     /// it and this tick's comes now. None until the first tick.
     fall_t: Option<f64>,
+    /// The world clock at the last tick the showers looked (`showers`), and the player whose `/fall` asks for one now.
+    shower_t: Option<f64>,
+    shower_asker: Option<u32>,
+    /// The showers being sent (`skyfall::Shower`).
+    showering: Vec<skyfall::Shower>,
+    /// The showers' meteorites on their way: where each strikes, the tick it is forgotten, and whom it was told to.
+    warned: Vec<(Block, u64, Vec<u32>)>,
     /// The falls on their way or forming, by the cell they were foreseen to strike, and the tick they are forgotten:
     /// their numbers are not said to everyone (`quiet_at`); who saw one is told where it fell (`tell_fall`).
     quiet: Vec<(Block, u64)>,
@@ -901,6 +911,7 @@ pub struct Server {
     ships: Vec<ships::Ship>,
     /// The looks for even ground where ships are to come down, by their bodies (`sites`).
     sites: BTreeMap<u32, sites::Site>,
+    left: sites::Left,
     tanks: BTreeMap<PileKey, f64>,
     flown: BTreeSet<PileKey>,
     /// The ships and the station as every client was last told them (`places`).
@@ -980,6 +991,8 @@ pub struct Server {
     looks_due: bool,
     /// The Indigenti's city: who talks to whom, and what the first delivery has mended (`street`).
     street: street::Street,
+    /// The worlds a ship's crew has reached, by name, and whether on its ground (`arrival`).
+    reached: BTreeSet<(String, bool)>,
 }
 
 #[cfg(test)]

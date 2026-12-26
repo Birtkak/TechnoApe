@@ -1,0 +1,83 @@
+# standing torch (a draft of Claude's, listed in data/drafts.txt; drawn by tools/decor-models.py), painted boxes at 32 px a metre:
+# a pole in a ring of stones, a basket of burning straw on top
+colours = []
+
+[[part]]
+name = "body"
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [19.5, 0.0, 14.5]
+size = [3, 4, 3]
+turn = [0, 0, 0]
+uv = [108, 0]
+
+[[part.boxes]]
+at = [12.019, 0.0, 18.841]
+size = [3, 4, 3]
+turn = [0, 40, 0]
+uv = [120, 0]
+
+[[part.boxes]]
+at = [11.962, 0.0, 10.192]
+size = [3, 4, 3]
+turn = [0, 80, 0]
+uv = [132, 0]
+
+[[part.boxes]]
+at = [14.5, 0.0, 14.5]
+size = [3, 25, 3]
+uv = [0, 0]
+
+[[part.boxes]]
+at = [15.0, 17.0, 18.0]
+size = [2, 11, 2]
+turn = [14.0, 0, -0.0]
+uv = [12, 0]
+
+[[part.boxes]]
+at = [17.598, 17.0, 13.5]
+size = [2, 11, 2]
+turn = [-7.0, 0, -12.124]
+uv = [20, 0]
+
+[[part.boxes]]
+at = [12.402, 17.0, 13.5]
+size = [2, 11, 2]
+turn = [-7.0, 0, 12.124]
+uv = [28, 0]
+
+[[part.boxes]]
+at = [13.5, 15.0, 13.5]
+size = [5, 3, 5]
+uv = [88, 0]
+
+[[part.boxes]]
+at = [12.5, 23.0, 12.5]
+size = [7, 4, 7]
+uv = [36, 0]
+
+[[part.boxes]]
+at = [13.0, 26.0, 13.0]
+size = [6, 3, 6]
+uv = [64, 0]
+
+[[part]]
+name = "glow"
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [13.6, 28.6, 13.6]
+size = [5, 2, 5]
+uv = [144, 0]
+
+[[point]]
+name = "at 0"
+part = "body"
+at = [4.0, 7.5, 4.0]
+
+[[state]]
+name = "placed"
+effects = [{ effect = "torch flame", point = "at 0" }]

@@ -156,6 +156,10 @@ impl Server {
             meteors: Vec::new(),
             shelter: None,
             fall_t: None,
+            shower_t: None,
+            shower_asker: None,
+            showering: Vec::new(),
+            warned: Vec::new(),
             quiet: Vec::new(),
             fall_asker: None,
             flying: Vec::new(),
@@ -228,6 +232,7 @@ impl Server {
             balloons: Vec::new(),
             ships: Vec::new(),
             sites: BTreeMap::new(),
+            left: BTreeMap::new(),
             bags: BTreeMap::new(),
             burns: BTreeMap::new(),
             shards: Vec::new(),
@@ -265,6 +270,7 @@ impl Server {
             worn: BTreeMap::new(),
             looks_due: false,
             street: Default::default(),
+            reached: Default::default(),
         }
     }
 
@@ -516,6 +522,7 @@ impl Server {
         s.load_rovers(&save.rovers, &save.crafts);
         s.load_carried(&save.carried);
         s.load_aims(&save.aims);
+        s.load_left(&save.left);
         s.load_ends(&save.ends);
         // ejecta flying when it was saved fly on by gravity (ADR 0350 review: the solver would let them through the
         // ground), and those the water slowed sink on (ADR 0396); a lava bomb keeps to the solver
@@ -617,10 +624,12 @@ impl Server {
         s.dev_heat = save.dev_heat.0.iter().copied().collect();
         s.dev_owed = save.dev_heat.1.iter().copied().collect();
         s.restore_alarms(&save.alarms);
+        *s.factory.output() = save.output.clone();
         // (what no body can be, in a broken file, is left out)
         let sound = |t: &TakenIn| (0.0..=vitals::MAX as f64).contains(&t.0.left) && (0.0..=60.0).contains(&t.1.c) && t.2.msv >= 0.0 && t.2.msv.is_finite();
         s.taken_in = save.taken.iter().filter(|t| sound(&t.1) && s.absent.contains_key(&t.0)).cloned().collect();
         s.street.read(save.street);
+        s.reached = save.reached.clone();
         s.loaded = Some(save);
         s.read_out();
         s
@@ -742,7 +751,9 @@ impl Server {
             aims: self.aims_file(),
             weight: self.weigh_file(),
             alarms: self.alarms_file(),
+            output: self.factory.output_file(),
             crafts: self.crafts_file(),
+            left: self.left_file(),
             ends: self.ends_file(),
             out: None,
             taken: {
@@ -752,6 +763,7 @@ impl Server {
                 t.into_iter().collect()
             },
             street: self.street.file(),
+            reached: self.reached.clone(),
             cooling: self.cooling_file(),
             pipe_kinds: self.pipes.net.cells().filter(|c| c.1 > 0).filter_map(|c| Some((c.0, self.pipes.net.kind(c.0).filter(|&k| k != engine::fluids::WATER)?))).collect(),
             belts: {
@@ -934,6 +946,9 @@ impl Server {
         let aims = self.aims_file();
         if !aims.is_empty() {
             h = fnv(h, &postcard::to_allocvec(&aims).unwrap());
+        }
+        if !self.left.is_empty() {
+            h = fnv(h, &postcard::to_allocvec(&self.left_file()).unwrap());
         }
         let ends = self.ends_file();
         if !ends.is_empty() {

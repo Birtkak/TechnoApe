@@ -1,0 +1,120 @@
+# landing light (a draft of Claude's, listed in data/drafts.txt; drawn by tools/decor-models.py), painted boxes at 32 px a metre:
+# a white post with yellow bands and a blue lamp
+colours = []
+
+[[part]]
+name = "body"
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [9.0, 0.0, 13.0]
+size = [14, 2, 6]
+uv = [128, 0]
+
+[[part.boxes]]
+at = [9.0, 0.015, 13.0]
+size = [14, 2, 6]
+turn = [0.0, 45.0, 0.0]
+uv = [168, 0]
+
+[[part.boxes]]
+at = [9.0, 0.03, 13.0]
+size = [14, 2, 6]
+turn = [0.0, 90.0, 0.0]
+uv = [208, 0]
+
+[[part.boxes]]
+at = [9.0, 0.045, 13.0]
+size = [14, 2, 6]
+turn = [0.0, 135.0, 0.0]
+uv = [0, 17]
+
+[[part.boxes]]
+at = [13.0, 2.0, 15.0]
+size = [6, 15, 2]
+uv = [0, 0]
+
+[[part.boxes]]
+at = [13.0, 2.015, 15.0]
+size = [6, 15, 2]
+turn = [0.0, 45.0, 0.0]
+uv = [16, 0]
+
+[[part.boxes]]
+at = [13.0, 2.03, 15.0]
+size = [6, 15, 2]
+turn = [0.0, 90.0, 0.0]
+uv = [32, 0]
+
+[[part.boxes]]
+at = [13.0, 2.045, 15.0]
+size = [6, 15, 2]
+turn = [0.0, 135.0, 0.0]
+uv = [48, 0]
+
+[[part.boxes]]
+at = [11.0, 24.0, 14.0]
+size = [10, 2, 4]
+uv = [52, 17]
+
+[[part.boxes]]
+at = [11.0, 24.015, 14.0]
+size = [10, 2, 4]
+turn = [0.0, 45.0, 0.0]
+uv = [80, 17]
+
+[[part.boxes]]
+at = [11.0, 24.03, 14.0]
+size = [10, 2, 4]
+turn = [0.0, 90.0, 0.0]
+uv = [108, 17]
+
+[[part.boxes]]
+at = [11.0, 24.045, 14.0]
+size = [10, 2, 4]
+turn = [0.0, 135.0, 0.0]
+uv = [136, 17]
+
+[[part.boxes]]
+at = [15.5, 17.0, 19.5]
+size = [1, 7, 1]
+uv = [40, 17]
+
+[[part.boxes]]
+at = [18.964, 17.0, 13.5]
+size = [1, 7, 1]
+uv = [44, 17]
+
+[[part.boxes]]
+at = [12.036, 17.0, 13.5]
+size = [1, 7, 1]
+uv = [48, 17]
+
+[[part]]
+name = "glow"
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [13.0, 17.0, 15.0]
+size = [6, 7, 2]
+uv = [64, 0]
+
+[[part.boxes]]
+at = [13.0, 17.015, 15.0]
+size = [6, 7, 2]
+turn = [0.0, 45.0, 0.0]
+uv = [80, 0]
+
+[[part.boxes]]
+at = [13.0, 17.03, 15.0]
+size = [6, 7, 2]
+turn = [0.0, 90.0, 0.0]
+uv = [96, 0]
+
+[[part.boxes]]
+at = [13.0, 17.045, 15.0]
+size = [6, 7, 2]
+turn = [0.0, 135.0, 0.0]
+uv = [112, 0]
