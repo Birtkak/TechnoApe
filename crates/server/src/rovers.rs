@@ -15,6 +15,8 @@ const THROWN_M: f64 = 60.0 / TICK_HZ;
 const WORKS: f32 = 0.2;
 /// Ticks between two answers that put a rover back.
 const PUT_BACK: u64 = 5;
+/// Ticks an animal run into is left alone by the next craft.
+const RUN_DOWN: u64 = 12;
 /// Ticks a rover at rest waits between two looks at the ground under it.
 const LOOK: u64 = 20;
 /// Ticks a second press to get out too deep counts within.
@@ -442,17 +444,61 @@ impl Server {
             let seen = !row.floats || self.clients.iter().any(|c| c.phys.pos.distance(r.at.pos) < AFLOAT_M);
             if !driven && seen && (r.still < REST || self.tick.wrapping_add(r.id as u64).is_multiple_of(LOOK)) {
                 let was = r.at.pos;
+                let own = r.at;
                 let n = if row.floats { 1 } else { 3 };
                 for _ in 0..n {
                     (row.step)(&self.world, &mut r.at, Stick { brake: true, empty: r.empty, ..Default::default() }, dt / n as f64);
                 }
+                engine::bump::halt(&self.world, r.id, r.kind, &own, &mut r.at, dt);
                 r.still = if r.at.pos.distance(was) < 1e-4 { (r.still + 1).min(REST) } else { 0 };
             }
             self.seat_rover(k);
         }
+        self.run_down();
         self.press_rovers(dt);
         self.fill_rovers();
         self.tell_rovers();
+    }
+
+    /// Whom one bumps into this tick (`engine::bump`): the players on their feet or in a chair, the craft, and the animals near either.
+    pub(super) fn note_bumps(&mut self) {
+        use engine::bump::Bump;
+        let riding: HashSet<u32> = self.rover_riders().collect();
+        let mut v: Vec<Bump> = self.clients.iter().filter(|c| !c.spectator && c.falls_told && c.avatar.is_none() && c.vitals.dead.is_none() && !riding.contains(&c.player.id)).map(|c| Bump::player(&self.world, c.player.id, c.phys.pos)).collect();
+        v.extend(self.rovers.list.iter().filter(|r| r.aboard.is_none()).map(|r| Bump::craft(r.id, r.kind, &r.at)));
+        let near: Vec<DVec3> = v.iter().map(|b| b.pos).collect();
+        self.herds.bumps(&self.world, &near, &mut v);
+        self.world.bumps = v;
+    }
+
+    /// Who is in the way of a craft at speed is thrown aside; an animal is hurt too.
+    fn run_down(&mut self) {
+        use engine::bump::{points, thrown, Bump, Who};
+        let hits: Vec<(Who, DVec3, f64, u8)> = self.rovers.list.iter().filter(|r| r.aboard.is_none() && r.seats != [None; 2]).flat_map(|r| {
+            let (b, vel) = (Bump::craft(r.id, r.kind, &r.at), r.at.vel);
+            thrown(&self.world, &b, vel).map(|(w, from, by)| (w, from, by, points(vel.length()))).collect::<Vec<_>>()
+        }).collect();
+        for (who, from, by, n) in hits {
+            match who {
+                Who::Player(id) => {
+                    // (one still flying from the last blow is not hit again)
+                    let c = self.clients.iter_mut().find(|c| c.player.id == id && c.seat.is_none() && c.phys.push.length() < 1.0);
+                    if let Some(c) = c {
+                        phys::knock(&self.world, &mut c.phys, from, by);
+                    }
+                }
+                Who::Animal(id) => {
+                    let clock = self.herds.clock;
+                    if self.herds.wounds.get(&id).is_some_and(|w| clock < w.hit + RUN_DOWN) {
+                        continue;
+                    }
+                    if let engine::herds::Struck::Killed { kind, at, fwd } = self.herds.strike(&self.world, id, n, from, clock) {
+                        self.killed(id, kind, at, fwd);
+                    }
+                }
+                Who::Craft(_) => {}
+            }
+        }
     }
 
     /// Craft k a tick on in a gas planet, carried by its air and moved as its driver last asked, and what it catches there into its crate. (Far from
@@ -468,7 +514,9 @@ impl Server {
             return;
         }
         r.empty = r.battery <= 0.0 || r.empty && r.battery < rover::WAKES * row.range;
+        let was = r.at;
         let far = depths::fly(&self.world, &mut r.at, Stick { empty: r.empty, ..r.stick }, dt).0;
+        engine::bump::halt(&self.world, r.id, r.kind, &was, &mut r.at, dt);
         r.battery = (r.battery - far * depths::GAS_PAYS).max(0.0);
         r.still = 0;
         self.seat_rover(k);

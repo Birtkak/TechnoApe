@@ -103,6 +103,7 @@ impl App {
                     // shortcut: the creatures file is read here, once on join (small); the server's index wins
                     let rows = engine::creatures::rows(&std::fs::read_to_string("data/creatures.toml").unwrap_or_default()).unwrap_or_default();
                     self.kind_info = k.iter().map(|n| (n.clone(), rows.iter().find(|c| &c.name == n).map_or(0, |c| c.health))).collect();
+                    self.swimmers = (0..).zip(&k).filter(|(_, n)| rows.iter().any(|c| &c.name == *n && c.swims)).map(|(i, _)| i).collect();
                     self.kinds = k.iter().map(|n| rows.iter().find(|c| &c.name == n).map(|c| (c.model.clone(), c.voice.clone(), c.scale))).collect();
                 }
                 Recv::Msg(ToClient::Animals { seen, gone }) => {
@@ -113,8 +114,9 @@ impl App {
                     let now = Instant::now();
                     for a in seen {
                         let was = self.animals.get(&a.id).map(|(o, _, _)| *o);
+                        let says = was.map_or(crate::cries::Says::Nothing, |o| crate::cries::says((o.call, o.hurt), (a.call, a.hurt)));
                         // a new call plays its voice where it stands
-                        if was.is_some_and(|o| o.call != a.call) {
+                        if says == crate::cries::Says::Call {
                             if let Some(Some((_, voice, _))) = self.kinds.get(a.kind as usize).filter(|_| self.world.frame_at(self.me.pos) == 0) {
                                 // a hunter's call as it charges is its growl (ADR 0447)
                                 let growl = self.kind_info.get(a.kind as usize).map_or(String::new(), |k| format!("{}.growl", k.0));
@@ -124,12 +126,10 @@ impl App {
                                 }
                             }
                         }
-                        // hurt more (ADR 0229): it flinches and cries out where it stands, a small one higher
-                        if was.is_some_and(|o| a.hurt > o.hurt) {
+                        // hurt more (ADR 0229): it flinches and cries out where it stands
+                        if says == crate::cries::Says::Struck {
                             self.animal_hits.insert(a.id, now);
-                            if let Some(Some((_, _, scale))) = self.kinds.get(a.kind as usize).filter(|_| self.world.frame_at(self.me.pos) == 0) {
-                                self.audio.play("hurt", Some(DVec3::from_array(a.pos)), 1.0, 1.0 / scale.max(0.25).sqrt(), false);
-                            }
+                            self.animal_struck(a.kind, DVec3::from_array(a.pos), false);
                         }
                         let from = self.animal_at(a.id, now).unwrap_or(DVec3::from_array(a.pos));
                         self.animals.insert(a.id, (a, from, now));
@@ -211,7 +211,11 @@ impl App {
                 Recv::Msg(ToClient::Burns(v)) => self.burns.extend(v.into_iter().map(|(id, b)| (id, b.min(8) as f32 / 8.0))),
                 Recv::Msg(ToClient::LiftOff(t)) => self.told_liftoff(t),
                 Recv::Msg(ToClient::Danger(d)) => self.endangered(d),
-                Recv::Msg(ToClient::Spectator(on)) => (self.spectator, self.flying, self.hammer) = (on, on || self.flying && self.creative, self.hammer && !on),
+                Recv::Msg(ToClient::Spectator(on)) => {
+                    (self.spectator, self.flying, self.hammer) = (on, on || self.flying && self.creative, self.hammer && !on);
+                    // (a watched player's hands stood in the slots, `pov`: none of the real ones is picked up)
+                    self.inv_told = false;
+                }
                 Recv::Msg(ToClient::Inventory { creative, mut slots, water }) => {
                     (self.creative, self.bucket_water) = (creative, water);
                     self.hammer &= creative;
@@ -227,12 +231,17 @@ impl App {
                         // what came in off the ground is heard, in three sizes (bugs/2026-12-12_09-25-39); not what a
                         // window's moves and crafts bring, nor the first slots told
                         let told = std::mem::replace(&mut self.inv_told, true);
-                        let came = if self.menu.is_some() || self.creative || !told { 0 } else { crate::inventory::gained(&self.inv, &slots) };
-                        if came > 0 {
-                            self.audio.play(crate::inventory::pickup_sound(came), None, 1.0, 1.0, true);
+                        let window = std::mem::take(&mut self.window_moved);
+                        let came = if window || self.menu.is_some() || self.creative || !told { Default::default() } else { crate::inventory::gains(&self.inv, &slots) };
+                        // (another body's pack, or creative's: what stood there is of the one before)
+                        if !told || self.creative {
+                            self.pickups = Default::default();
+                        }
+                        if !came.is_empty() {
+                            self.pickups.told(&came, &slots, Instant::now());
+                            self.audio.play(crate::inventory::pickup_sound(came.values().sum()), None, 1.0, 1.0, true);
                         }
                         // (a slot used up in the world is filled from the pack; what a window moves stays as put)
-                        let window = std::mem::take(&mut self.window_moved);
                         let refill = if told && !window && self.menu.is_none() && !self.creative && self.avatar.is_none() && self.settings.on(crate::settings::S::Refill) { crate::inventory::refills(&self.inv, &slots) } else { Vec::new() };
                         // (not of a stack a window moves: a worn one put where a new one lay)
                         let worn = if told && !window && !self.creative { crate::inventory::wearing(&self.inv, &slots) } else { None };
@@ -332,6 +341,7 @@ impl App {
                             let m = if BLOCKS.get(m).is_some_and(|d| d.solid && d.radiates == 0.0) { m } else { BLOCKS.id("basalt") };
                             self.fx.throw_blocks(&fx::At { block: m, ..here }, *radius);
                             self.fx.start_scaled("impact fireball", &here, 1.0, kf);
+                            self.fall.burst(*at, kf);
                             self.fx.start_scaled("impact cloud", &here, 8.0, kc);
                             // (told within ERUPT_SEEN since bugs/2026-11-29_15-27-54; heard, as an eruption, within ERUPT_HEARD)
                             if far <= engine::events::ERUPT_HEARD {
@@ -349,6 +359,7 @@ impl App {
                             self.fx.start_scaled("impact dust", &here, 1.0, dust);
                             if fire > 0.0 {
                                 self.fx.start_scaled("impact fireball", &here, 0.6, fire);
+                                self.fall.burst(*at, fire);
                             }
                             let loud = crate::liftoff::crash_loud(*speed, far);
                             self.audio.play("ship.crash", Some(self.world.block_centre(*at)), 0.5 + 0.5 * (*speed / 60.0).min(1.0), 1.0, false);
@@ -565,7 +576,10 @@ impl App {
                 Recv::Msg(ToClient::Avatar(t)) => self.told_avatar(t),
                 Recv::Msg(ToClient::Rovers { seen, gone }) => self.told_rovers(seen, gone),
                 // the flying robots ([draft])
-                Recv::Msg(ToClient::Robots { seen, gone, plans }) => self.robots.told(&self.world, seen, gone, plans),
+                Recv::Msg(ToClient::Robots { seen, gone, plans }) => {
+                    plans.iter().for_each(|(b, m)| self.globe.laid(*b, *m));
+                    self.robots.told(&self.world, seen, gone, plans);
+                }
                 Recv::Msg(ToClient::Turning(v)) => {
                     for (b, pace) in v {
                         if pace > 0 {

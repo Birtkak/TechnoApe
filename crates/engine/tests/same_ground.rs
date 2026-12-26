@@ -101,10 +101,10 @@ fn start(b: &engine::world::Body) -> String {
     format!("{:?} {:016x}", b.spawn.to_array().map(|v| format!("{:016x}", v.to_bits())), h.finish())
 }
 
-/// What generation 42 (`world::KIND_START`) has other than `LOCKED`, line for line; and Europa of 44, one sea under its ice (`world::SHELL_SEA`).
+/// What generation 42 (`world::KIND_START`) has other than `LOCKED`, line for line; Europa of 44, one sea under its ice (`world::SHELL_SEA`), and Terra of `world::CLAY_BEDS`.
 const FALLEN: [&str; 8] = [
     "Europa 120 fe36907eeb4b9174",
-    "Terra 1920 04a5c0aa51f7773b",
+    "Terra 1920 bf44f5e30cd4bcf2",
     "Tethys 30 be4d9c7ebeee4433",
     "Dione 30 658a677909dcf60f",
     "Rhea 30 cccb4bcd5730aeb9",

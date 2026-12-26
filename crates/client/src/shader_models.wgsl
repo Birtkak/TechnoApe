@@ -305,10 +305,10 @@ fn fs_still(i: VOut) -> GOut {
     let own_hue = select(vec3f(0.0), g.bodies[(chunks[i.ci].info >> 8u) & 255u].glow.rgb, (f.flags & GLOW) != 0u);
     lit = world_hue(lit, own_hue);
     if (!plant && (f.flags & GLOW) != 0u && ((t.g > 0.3 && t.g > 1.3 * t.r) || (t.r > 0.6 && t.r > 2.0 * t.b))) {
-        // (an ember deep orange, its faces a shade apart so the lump keeps its shape)
+        // (its faces a shade apart, so a cap or a lump keeps its shape; an ember deep orange)
         let n = normalize(i.normal);
-        let hot = vec3f(1.15, 0.6, 0.25) * (0.55 + 0.45 * abs(dot(n, vec3f(0.36, 0.48, 0.8))));
-        let own = world_hue(t.rgb, own_hue) * select(vec3f(1.15), hot, t.r > t.g);
+        let side = 0.55 + 0.45 * abs(dot(n, vec3f(0.36, 0.48, 0.8)));
+        let own = world_hue(t.rgb, own_hue) * select(vec3f(1.0), vec3f(1.15, 0.6, 0.25), t.r > t.g) * side;
         return GOut(vec4f(own, 1.0), vec4f(0.0, 0.0, 0.0, gb_alpha((chunks[i.ci].info >> 8u) & 255u)), gb_pack(n, length(i.rel)));
     }
     let o = terrain_lit(j, lit, -1.0);

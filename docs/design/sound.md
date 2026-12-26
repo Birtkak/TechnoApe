@@ -153,6 +153,11 @@ Besides digging, placing, striking and eating, each a recording of its own:
   hatch or switch aboard a ship is heard too (`swung_aboard`).
 - `wrench.turn`: a copper wrench on a pipe. `drop.toss`: a thing dropped or thrown out of the
   inventory, by the one who does it.
+- **An animal struck** (client `cries`): the blow (`hit.body`, or `hit.shell` on a tortoise or a crab), a small animal's higher, and its cry over
+  it: its voice, a little higher when hurt and lower as it dies, or its row `<kind>.cry` where the voice would not do (a wolf's howl, a boar's
+  grunt, a robin's song). Before, all of them gave the ape's own `hurt`.
+- **Dressing:** `wear.cloth` (clothes, packs, wings), `wear.metal` (armour, steam gear), `wear.suit` (a suit's cloth, its lock, its air), as a
+  piece goes on or off, by window or by hand. A death or a whole kit at once is silent.
 
 ## Ships, rovers and bursts
 
@@ -166,7 +171,8 @@ grapple, a mass driver's shot, a burst boiler and a hull under pressure (`hull.g
 Every voiced animal is a recording (its row in `data/sounds.toml`, three or four calls, all of a row equally loud). Where no
 recording of the animal itself was free it is a near relation, higher or lower: the goat is a sheep, the bison a cow, the fox a small
 dog, the zebra a horse's neigh broken off, the camel a cow over a pig's gargle, the penguin low quacks in a row, the parrot and
-the heron one crow. The cuts are `CALLS` in `tools/machine-sounds.py`. The snake has only its hiss; fish, gazelle, tortoise and crab are silent.
+the heron one crow, the gazelle a snort of air over a pig's, the crab taps of keys. The cuts are `CALLS` in `tools/machine-sounds.py`. The snake
+has only its hiss, the tortoise a slow one; fish are silent.
 
 ## Weather (2026-12-06, ADR 0380)
 - **Wind** (the held row `wind`, 24 s round, two decorrelated sides at `width = 0.85`, their gust in common so

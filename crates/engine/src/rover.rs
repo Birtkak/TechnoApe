@@ -377,8 +377,10 @@ pub fn fits(w: &World, pos: DVec3, fwd: DVec3) -> bool {
 /// Whether its middle can go from `from` to `to` through open cells (the server's look at its driver's word).
 pub fn clear(w: &World, from: DVec3, to: DVec3) -> bool {
     let n = ((to - from).length() / 0.5).ceil().max(1.0) as usize;
-    let open = |p: DVec3| !solid(w, w.block_at(p + phys::up(w, p) * 1.5));
-    open(to) && (!open(from) || (1..n).all(|k| open(from.lerp(to, k as f64 / n as f64))))
+    let mid = |p: DVec3| w.block_at(p + phys::up(w, p) * 1.5);
+    let open = |p: DVec3| !solid(w, mid(p));
+    // (one with a block put over its middle creeps out from under it, and into no other)
+    (open(to) || mid(to) == mid(from)) && (!open(from) || (1..n).all(|k| open(from.lerp(to, k as f64 / n as f64))))
 }
 
 /// Whether a rover at `d` has ground under it or under one of its wheels, near enough to hold it as it climbs: over a gap its wheels stand on
@@ -391,10 +393,10 @@ pub fn over_ground(w: &World, d: &Drive) -> bool {
     under(0.0, 0.0) || [-far, -BASE, BASE, far].iter().any(|f| under(*f, -TRACK) || under(*f, TRACK))
 }
 
-/// The fastest a rover may still rise a tick on, off the ground at `pos`, that rose at `rise`: always slower, if by a fifth of its weight alone where
-/// the ground curves away under it (it drives at `HUGS` at most).
+/// The fastest a rover may still rise a tick on, off the ground at `pos`, that rose at `rise`: always slower, if by less than its weight where
+/// the ground curves away under it (`HUGS` squared of it at most).
 pub fn may_rise(w: &World, pos: DVec3, rise: f64, dt: f64) -> f64 {
-    (rise - 0.2 * phys::pull(w, pos).1 * dt).max(0.0)
+    (rise - 0.45 * phys::pull(w, pos).1 * dt).max(0.0)
 }
 
 /// The fastest it leaves the ground, m/s, driving at `side` m/s where the pull is `g`.
@@ -460,14 +462,12 @@ pub fn step(w: &World, r: &mut Drive, s: Stick, dt: f64) -> (f64, f64) {
     let level = level + thrown.reject_from(up);
     rise += thrown.dot(up);
     let lifted = thrown.dot(up) > g * dt;
-    // (one with a block put over its middle gets out as it can)
-    let inside = solid(w, w.block_at(r.pos + up * 1.5));
     let go_to = |d: DVec3| {
         let p = r.pos + d;
         let on = stands(w, p, r.fwd, up, lie);
         let over = p + up * on.0.clamp(0.0, 0.3);
         // (nor its middle into a wall because a corner comes out of another: the server takes no word of that)
-        (caught(w, over, r.fwd, up, (on.1, on.2)) <= held && (inside || clear(w, r.pos, p) && clear(w, r.pos, over))).then_some((p, on))
+        (caught(w, over, r.fwd, up, (on.1, on.2)) <= held && clear(w, r.pos, p) && clear(w, r.pos, over)).then_some((p, on))
     };
     let d = level * dt;
     let (pos, on, went) = match go_to(d) {
@@ -492,7 +492,7 @@ pub fn step(w: &World, r: &mut Drive, s: Stick, dt: f64) -> (f64, f64) {
         rise = (h / dt).clamp(0.0, (2.0 * g * HOP).sqrt());
     }
     // (no higher than there is room over its middle, and no deeper than a ridge between its wheels lets it: on that it lies)
-    if !inside && !clear(w, pos, pos + up * h) {
+    if !clear(w, pos, pos + up * h) {
         r.on |= h < 0.0;
         (h, rise) = (0.0, 0.0);
     }

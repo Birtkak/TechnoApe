@@ -7710,6 +7710,22 @@ colour = [0.88, 0.70, 0.18]
 colour2 = [0.16, 0.16, 0.18]
 pattern = "frame"
 
+# The shredder ([draft]; `server::chutes`): what a belt, a funnel or a chute brings it is gone for good, while it has power. A sorter
+# with nothing set sends one at its left side only what has no room further on.
+[[block]]
+id = 2717
+name = "shredder"
+model = "shredder"
+tip = ["Destroys what belts, funnels and chutes bring it, for good", "At the left of a sorter set to nothing it gets only what has no room further on", "Needs power by wire"]
+hardness = 4.0
+tool = "pick"
+loose = true
+sound = "metal"
+metal = 0.3
+colour = [0.29, 0.32, 0.37]
+colour2 = [0.85, 0.66, 0.16]
+pattern = "plain"
+
 # The crystal solar panel ([draft]): cells of a crystal grown in orbit (data/power.toml).
 [[block]]
 id = 2715
@@ -7763,7 +7779,7 @@ pattern = "plain"
 id = 3200
 name = "drone dock"
 model = "drone dock"
-tip = ["Keeps a camera drone, flown from a drone console anywhere", "Give it power by wire to charge the drone"]
+tip = ["Keeps a camera drone, flown from a drone console or a ship on its way", "Give it power by wire to charge the drone"]
 hardness = 2.0
 tool = "pick"
 loose = true
@@ -7796,7 +7812,7 @@ metal = 0.3
 id = 3205
 name = "player drone"
 model = "player drone"
-tip = ["Your hands on another world: mine, build and work machines there", "yellow: Place it within 32 m of a robot station: it flies where robots do", "Take it over at a powered drone console, or on the map with a relay satellite", "Right click it to step in from beside it"]
+tip = ["Your hands on another world: mine, build and work machines there", "yellow: Place it within 32 m of a robot station: it flies where robots do", "Take it over at a powered drone console, from a ship on its way, or on the map with a relay satellite", "Right click it to step in from beside it"]
 hardness = 2.0
 tool = "pick"
 loose = true
