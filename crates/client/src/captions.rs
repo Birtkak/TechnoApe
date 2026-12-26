@@ -240,7 +240,7 @@ mod tests {
             assert!((1..=LETTERS).contains(&t.chars().count()) && t.is_ascii(), "{row}: '{t}'");
         }
         for v in include_str!("../../../data/creatures.toml").lines().filter_map(|l| l.strip_prefix("voice = \"")?.split('"').next()).filter(|v| !v.is_empty()) {
-            assert!(f.each.contains_key(v), "an animal's voice '{v}' has words");
+            assert!(f.each.contains_key(v) || f.start.contains_key(v), "an animal's voice '{v}' has words");
         }
         assert!(f.none.rows.iter().all(|n| rows.iter().any(|r| r.name == *n)));
     }

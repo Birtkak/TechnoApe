@@ -280,7 +280,7 @@ pub(crate) fn rows(name: &str, backups: &[String]) -> Vec<String> {
 impl App {
     /// The page of the world on row `k` of the list, if one is there.
     pub(crate) fn world_page(&mut self, k: usize) {
-        if let Some(crate::menu::WayRow::One(w)) = crate::menu::waypoint_row(k, self.worlds.len()) {
+        if let Some(crate::menu::WayRow::One(w)) = crate::menu::list_row(k, self.worlds.len()) {
             let ago = |t: std::time::SystemTime| crate::menu::ago(t.elapsed().map_or(0, |d| d.as_secs()));
             self.world_backups = backups(Path::new(&self.worlds[w])).into_iter().map(|(t, p)| (ago(t), p)).collect();
             self.set_menu(Some(Menu::World(w)));

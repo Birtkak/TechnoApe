@@ -3,7 +3,7 @@
 use crate::app::App;
 use crate::book::{fit, CARD, DONE, LINE_H, TEXT};
 use crate::hud;
-use crate::menu::{waypoint_row, WayRow};
+use crate::menu::{list_row, WayRow};
 
 /// The most characters of a note, and the most notes of a world.
 pub(crate) const WIDTH: usize = 48;
@@ -103,7 +103,7 @@ impl App {
 
     /// Row `k` of the page pressed (`back`: with the right button).
     pub(crate) fn notes_press(&mut self, k: usize, back: bool) {
-        match waypoint_row(k, self.notes.list.len()) {
+        match list_row(k, self.notes.list.len()) {
             Some(WayRow::New) if !back => self.edit = Some((0, String::new())),
             Some(WayRow::New) => {}
             Some(WayRow::One(j)) if back => self.notes_remove(j),

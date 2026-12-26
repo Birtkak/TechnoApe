@@ -412,8 +412,7 @@ pub(crate) enum TitleRow {
     Worlds,
     Online,
     Settings,
-    /// What each update brought; the credits stand under it (a seventh row has no room on a UI 600 high).
-    News,
+    Credits,
     Quit,
 }
 
@@ -422,7 +421,7 @@ pub(crate) enum TitleRow {
 pub(crate) fn title_rows(notes: &[String], reading: bool) -> Vec<TitleRow> {
     let last = notes.iter().position(|n| !n.starts_with(OLD_WORLD));
     let last = (reading || last.is_some()).then_some(TitleRow::Continue(last));
-    last.into_iter().chain([TitleRow::Worlds, TitleRow::Online, TitleRow::Settings, TitleRow::News, TitleRow::Quit]).collect()
+    last.into_iter().chain([TitleRow::Worlds, TitleRow::Online, TitleRow::Settings, TitleRow::Credits, TitleRow::Quit]).collect()
 }
 
 /// The row that goes on with the last world: its name and when it was played, from its note.
@@ -475,7 +474,7 @@ pub(crate) fn as_cards(m: Menu) -> bool {
     matches!(m, Menu::Title | Menu::Worlds | Menu::Remove(..))
 }
 
-/// A row of the waypoint list, and of the world list: make one (a waypoint where you stand), open number `k`, or go back.
+/// A row of the world list, and of the notes: make one, open number `k`, or go back.
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub(crate) enum WayRow {
     New,
@@ -483,8 +482,8 @@ pub(crate) enum WayRow {
     Back,
 }
 
-/// Row `k` of the waypoint list of `n` waypoints: 0 makes one here, 1..=n open one, n+1 goes back; none past it.
-pub(crate) fn waypoint_row(k: usize, n: usize) -> Option<WayRow> {
+/// Row `k` of a list of `n` things: 0 makes one, 1..=n open one, n+1 goes back; none past it.
+pub(crate) fn list_row(k: usize, n: usize) -> Option<WayRow> {
     match k {
         0 => Some(WayRow::New),
         k if k <= n => Some(WayRow::One(k - 1)),
@@ -494,9 +493,33 @@ pub(crate) fn waypoint_row(k: usize, n: usize) -> Option<WayRow> {
 }
 
 #[test]
-fn the_waypoint_list_rows_map_to_their_waypoints_and_back() {
-    assert_eq!((0..5).map(|k| waypoint_row(k, 2)).collect::<Vec<_>>(), [Some(WayRow::New), Some(WayRow::One(0)), Some(WayRow::One(1)), Some(WayRow::Back), None]);
-    assert_eq!((0..3).map(|k| waypoint_row(k, 0)).collect::<Vec<_>>(), [Some(WayRow::New), Some(WayRow::Back), None]);
+fn a_lists_rows_map_to_their_things_and_back() {
+    assert_eq!((0..5).map(|k| list_row(k, 2)).collect::<Vec<_>>(), [Some(WayRow::New), Some(WayRow::One(0)), Some(WayRow::One(1)), Some(WayRow::Back), None]);
+    assert_eq!((0..3).map(|k| list_row(k, 0)).collect::<Vec<_>>(), [Some(WayRow::New), Some(WayRow::Back), None]);
+}
+
+/// The rows over the waypoints in their list: a new one, and whether any are shown.
+pub(crate) const WAY_TOP: usize = 2;
+/// The waypoint list's row that shows or hides them all (`marks_row`).
+const MARKS_ROW: usize = 1;
+
+/// The rows of the waypoint list: one to make one here, `on` whether they show in the world, `list` a row a waypoint, and Back.
+pub(crate) fn way_rows(on: bool, list: Vec<String>) -> Vec<String> {
+    let shown = format!("Waypoints shown: {}", if on { "on" } else { "off" });
+    ["New waypoint here".to_string(), shown].into_iter().chain(list).chain(["Back".into()]).collect()
+}
+
+/// Which waypoint of `n` row `k` of their list is.
+pub(crate) fn way_at(k: usize, n: usize) -> Option<usize> {
+    k.checked_sub(WAY_TOP).filter(|j| *j < n)
+}
+
+#[test]
+fn the_waypoint_lists_rows_are_what_a_click_on_them_does() {
+    let rows = way_rows(false, vec!["Home".into(), "Mine".into()]);
+    assert_eq!(rows, ["New waypoint here", "Waypoints shown: off", "Home", "Mine", "Back"]);
+    assert_eq!(rows[MARKS_ROW], "Waypoints shown: off");
+    assert_eq!((0..5).map(|k| way_at(k, 2)).collect::<Vec<_>>(), [None, None, Some(0), Some(1), None]);
 }
 
 /// The menu's pages (ADR 0023): the title's, and the pause menu's.
@@ -513,8 +536,6 @@ pub(crate) enum Menu {
     Pause,
     /// All the waypoints, nearest first: make one, open one, hide or show it, go back to where the list was opened.
     Waypoints,
-    /// What each update brought (`news`).
-    News,
     /// The player's own to-do list of this world (`notes`).
     Notes,
     /// The world's own rules (`rules`).
@@ -559,7 +580,7 @@ pub(crate) enum Menu {
     Screen,
     /// A remote server's connection lost (reconnect.rs): tried again on its own; the button goes to the title, and one more tries again once it gave up.
     Lost,
-    /// Who made the game and what it is built with (`credits`), from the foot of What's new; Back.
+    /// Who made the game and what it is built with (`credits`), from the title; Back.
     Credits,
 }
 
@@ -650,7 +671,7 @@ pub(crate) fn way_cols(w: f32) -> usize {
 pub(crate) fn side_under(pointer: (f32, f32), boxes: &[[f32; 4]], scroll: usize, n: usize) -> Option<usize> {
     let (x, y) = pointer;
     let v = boxes.iter().map(|b| hud::side_box(*b)).position(|b| x >= b[0] && x < b[0] + b[2] && y >= b[1] && y < b[1] + b[3])?;
-    (v + scroll).checked_sub(1).filter(|k| *k < n)
+    way_at(v + scroll, n)
 }
 
 #[test]
@@ -658,10 +679,11 @@ fn the_hide_button_beside_a_row_is_found_with_scrolling() {
     let boxes = [[100.0, 40.0, 200.0, 30.0], [100.0, 100.0, 200.0, 30.0]];
     let side = hud::side_box(boxes[1]);
     let on = (side[0] + 5.0, side[1] + 5.0);
-    assert_eq!((side_under(on, &boxes, 0, 3), side_under(on, &boxes, 1, 3)), (Some(0), Some(1)));
-    assert_eq!(side_under(on, &boxes, 2, 2), None, "past the last waypoint");
-    assert_eq!(side_under((5.0, 5.0), &boxes, 0, 3), None, "off the buttons");
-    assert_eq!(side_under((110.0, 110.0), &boxes, 0, 3), None, "the row's own box is not its side button");
+    assert_eq!((side_under(on, &boxes, 1, 3), side_under(on, &boxes, 2, 3)), (Some(0), Some(1)));
+    assert_eq!(side_under(on, &boxes, 0, 3), None, "the row that shows them all has none");
+    assert_eq!(side_under(on, &boxes, 3, 2), None, "past the last waypoint");
+    assert_eq!(side_under((5.0, 5.0), &boxes, 1, 3), None, "off the buttons");
+    assert_eq!(side_under((110.0, 110.0), &boxes, 1, 3), None, "the row's own box is not its side button");
 }
 
 /// How many menu rows fit under a page's title on a UI `h` pixels high.
@@ -814,9 +836,6 @@ impl App {
         if self.menu == Some(Menu::Rules) {
             return crate::rules::rows(self.rules).into_iter().map(|r| r.1).collect();
         }
-        if self.menu == Some(Menu::News) {
-            return self.news_rows().into_iter().map(|r| r.1).collect();
-        }
         if self.menu == Some(Menu::Credits) {
             return credits(crate::upscale::DLSS_BUILT).into_iter().map(|r| r.1).collect();
         }
@@ -843,14 +862,13 @@ impl App {
                     TitleRow::Worlds if self.worlds.is_empty() && self.reading.is_none() => "Singleplayer:   make your first world".into(),
                     TitleRow::Worlds => "Singleplayer:   your worlds, or a new one".into(),
                     TitleRow::Online => self.tower.row().0,
-                    TitleRow::News => self.news_row(),
+                    TitleRow::Credits => "Credits".into(),
                     TitleRow::Settings => "Settings".into(),
                     TitleRow::Quit => "Quit game".into(),
                 });
                 rows.collect()
             }
             Some(Menu::Rules) => crate::rules::rows(self.rules).into_iter().map(|r| r.0).collect(),
-            Some(Menu::News) => self.news_rows().into_iter().map(|r| r.0).collect(),
             Some(Menu::Credits) => credits(crate::upscale::DLSS_BUILT).into_iter().map(|r| r.0.to_string()).chain(["Back".into()]).collect(),
             Some(Menu::Worlds) => {
                 let names = self.worlds.iter().zip(&self.world_notes).map(|(p, n)| format!("{}:   {n}", world_name(p)));
@@ -905,7 +923,7 @@ impl App {
             Some(Menu::Pause) => PAUSE.map(String::from).to_vec(),
             Some(Menu::Waypoints) => {
                 let rows: Vec<_> = self.waypoints.iter().map(|p| (p.name.clone(), self.waypoint_far(p).map_or("?".into(), nav::far_text), self.world.bodies.get(p.body).map_or("?".into(), |b| b.name.clone()))).collect();
-                ["New waypoint here".to_string()].into_iter().chain(nav::list_rows(&rows, way_cols(self.ui_size().0))).chain(["Back".into()]).collect()
+                way_rows(self.settings.on(S::Marks), nav::list_rows(&rows, way_cols(self.ui_size().0)))
             }
             Some(Menu::Notes) => self.notes.rows(self.edit.as_ref().map(|e| (self.field.label(&e.1), self.field.place(&e.1).0)), hud::menu_cols(self.ui_size().0)),
             Some(Menu::Waypoint(k)) => {
@@ -947,7 +965,7 @@ impl App {
         match self.menu {
             Some(Menu::Overlays) => self.overlay_rows().into_iter().map(|r| r.2).collect(),
             // (a hidden one's faint)
-            Some(Menu::Waypoints) => [None].into_iter().chain(self.waypoints.iter().map(|p| Some((0, p.icon, c(p, if p.hidden { 0.3 } else { 1.0 }))))).collect(),
+            Some(Menu::Waypoints) => [None; WAY_TOP].into_iter().chain(self.waypoints.iter().map(|p| Some((0, p.icon, c(p, if p.hidden { 0.3 } else { 1.0 }))))).collect(),
             Some(Menu::Waypoint(j)) => self.waypoints.get(j).map_or(Vec::new(), |p| vec![None, Some(("Colour: ".len(), hud::SWATCH, c(p, 1.0))), Some(("Icon: ".len(), p.icon, c(p, 1.0)))]),
             _ => Vec::new(),
         }
@@ -960,7 +978,7 @@ impl App {
             Some(Menu::Waypoints) => {
                 let under = self.side_under(boxes);
                 for (k, w) in self.waypoints.iter().enumerate() {
-                    if let Some(b) = (k + 1).checked_sub(self.scroll).and_then(|v| boxes.get(v)) {
+                    if let Some(b) = (k + WAY_TOP).checked_sub(self.scroll).and_then(|v| boxes.get(v)) {
                         hud::button(p, hud::side_box(*b), if w.hidden { "Show" } else { "Hide" }, None, under == Some(k), false);
                     }
                 }
@@ -1055,7 +1073,7 @@ impl App {
             let notes = (self.menu == Some(Menu::Notes)).then_some(self.notes.list.len());
             self.submit();
             if let Some(n) = notes {
-                if v.is_some_and(|v| matches!(waypoint_row(v + self.scroll, n), Some(WayRow::Back))) {
+                if v.is_some_and(|v| matches!(list_row(v + self.scroll, n), Some(WayRow::Back))) {
                     self.set_menu(Some(Menu::Pause));
                 }
                 return;
@@ -1201,7 +1219,8 @@ impl App {
                 self.sel = Some(k.min(self.menu_items().len() - 1));
                 return;
             }
-            (Some(Menu::Waypoints), Some(k)) if k > 0 => return self.hide_waypoint(k - 1),
+            (Some(Menu::Waypoints), Some(MARKS_ROW)) => return self.show_marks(),
+            (Some(Menu::Waypoints), Some(k)) if way_at(k, self.waypoints.len()).is_some() => return self.hide_waypoint(k - WAY_TOP),
             (Some(Menu::Worlds), Some(k)) => return self.world_page(k),
             (Some(Menu::Ape), Some(k)) if k <= crate::ape::FUR => return self.ape_press(k, back),
             _ => {}
@@ -1231,7 +1250,7 @@ impl App {
 
     /// Asks whether to remove the world on row `k` of the list, if one is there.
     pub(crate) fn ask_remove(&mut self, k: usize) {
-        if let Some(WayRow::One(w)) = waypoint_row(k, self.worlds.len()) {
+        if let Some(WayRow::One(w)) = list_row(k, self.worlds.len()) {
             self.set_menu(Some(Menu::Remove(w, k.saturating_sub(self.scroll))));
         }
     }
@@ -1255,28 +1274,24 @@ impl App {
                     let name = self.args.0.get("name").cloned().or_else(|| std::env::var("USERNAME").ok()).unwrap_or("player".into());
                     self.start_again(vec![format!("connect={TOWER}"), format!("name={name}")]);
                 }
-                Some(TitleRow::News) => self.news_open(),
+                Some(TitleRow::Credits) => self.set_menu(Some(Menu::Credits)),
                 Some(TitleRow::Settings) => self.set_menu(Some(Menu::Page(0))),
                 Some(TitleRow::Quit) => self.finish(),
                 None => {}
             },
             // the settings open straight on their first page (2026-12-18)
             (Some(Menu::Pause), 1) => self.set_menu(Some(Menu::Page(0))),
-            (Some(Menu::Credits), k) if k == credits(crate::upscale::DLSS_BUILT).len() => self.set_menu(Some(Menu::News)),
+            (Some(Menu::Credits), k) if k == credits(crate::upscale::DLSS_BUILT).len() => self.set_menu(Some(self.home())),
             (Some(Menu::Credits), _) => {}
-            (Some(Menu::News), k) => match self.menu_items().len() - k {
-                1 => self.set_menu(Some(self.home())),
-                2 => self.set_menu(Some(Menu::Credits)),
-                _ => {}
-            },
             (Some(Menu::Pause), 8) => self.finish(),
             (Some(Menu::Pause), 2) => {
                 self.waypoints_back = Menu::Pause;
                 self.set_menu(Some(Menu::Waypoints));
             }
             // the waypoint list: make one here, open one, or go back to where it was opened from
-            (Some(Menu::Waypoints), k) => match waypoint_row(k, self.waypoints.len()) {
-                Some(WayRow::New) if !back => {
+            (Some(Menu::Waypoints), MARKS_ROW) => self.show_marks(),
+            (Some(Menu::Waypoints), k) => match way_at(k, self.waypoints.len()) {
+                None if k == 0 && !back => {
                     let at = self.me.pos;
                     let body = self.world.frame_at(at);
                     if body == engine::world::INERTIAL {
@@ -1292,8 +1307,8 @@ impl App {
                         }
                     }
                 }
-                Some(WayRow::New) => {}
-                Some(WayRow::One(j)) => {
+                None if k == 0 => {}
+                Some(j) => {
                     if back {
                         self.remove_waypoint(j);
                     } else {
@@ -1301,7 +1316,7 @@ impl App {
                         self.set_menu(Some(Menu::Waypoint(j)));
                     }
                 }
-                Some(WayRow::Back) | None => self.set_menu(Some(self.waypoints_back)),
+                None => self.set_menu(Some(self.waypoints_back)),
             },
             // a waypoint's page: the name is typed (Enter or a click away keeps it), the next rows open their picker
             (Some(Menu::Waypoint(j)), 0) if j < self.waypoints.len() => self.edit = Some((0, self.waypoints[j].name.clone())),
@@ -1366,7 +1381,7 @@ impl App {
                 self.set_menu(Some(Menu::Worlds));
             }
             (Some(Menu::Remove(..)), _) => self.set_menu(Some(Menu::Worlds)),
-            (Some(Menu::Worlds), k) => match waypoint_row(k, self.worlds.len()) {
+            (Some(Menu::Worlds), k) => match list_row(k, self.worlds.len()) {
                 Some(WayRow::New) => self.new_world_page(),
                 Some(WayRow::One(w)) if self.world_notes.get(w).is_some_and(|n| n.starts_with(OLD_WORLD)) => {
                     if let Err(e) = server::save::Save::read(std::path::Path::new(&self.worlds[w])) {
@@ -1594,6 +1609,12 @@ impl App {
         let at = if self.creative { format!(", {}", nav::geo_text(nav::geo(p.rel, self.meridian(p.body)))) } else { String::new() };
         let how = if self.edit.is_some() { "Enter or a click elsewhere keeps the name, Esc the old one." } else { "Click a row to change it." };
         format!("On {}, {} away{at}. {how}", self.world.bodies[p.body].name, nav::far_text(far))
+    }
+
+    /// Shows the waypoints in the world and on the compass, or hides them all; kept with the settings.
+    pub(crate) fn show_marks(&mut self) {
+        self.settings.set(S::Marks, !self.settings.on(S::Marks) as u8 as f64);
+        self.save_settings();
     }
 
     /// Hides waypoint `k` everywhere, or shows it again; keeps it so.

@@ -417,7 +417,7 @@ pub fn page_rows(page: usize) -> Vec<Row> {
             Row::Group("Volume"), Set(S::Volume), Set(S::VolWorld), Set(S::VolSteps), Set(S::VolUi), Set(S::VolMusic),
             Row::Group("Output"), Set(S::SoundDevice), Set(S::MuteBack), Set(S::SpaceSound), Set(S::WeatherSound),
         ],
-        _ => vec![Set(S::UiScale), Set(S::ViewerCols), Set(S::Contrast), Set(S::Minimap), Set(S::Clock), Set(S::Marks), Set(S::Goal), Set(S::Pickups), Set(S::Subtitles), Set(S::Coords), Set(S::Hints), Set(S::ChatStays), Set(S::Crosshair), Set(S::CrossColour), Set(S::CrossSize), Set(S::Outline), Set(S::ZoomMode), Set(S::SprintMode), Set(S::CrouchMode), Set(S::AutoJump), Set(S::Textures), Set(S::Brightness), Set(S::HeadBob)],
+        _ => vec![Set(S::UiScale), Set(S::ViewerCols), Set(S::Contrast), Set(S::Minimap), Set(S::Clock), Set(S::Goal), Set(S::Pickups), Set(S::Subtitles), Set(S::Coords), Set(S::Hints), Set(S::ChatStays), Set(S::Crosshair), Set(S::CrossColour), Set(S::CrossSize), Set(S::Outline), Set(S::ZoomMode), Set(S::SprintMode), Set(S::CrouchMode), Set(S::AutoJump), Set(S::Textures), Set(S::Brightness), Set(S::HeadBob)],
     }
 }
 
@@ -520,7 +520,7 @@ pub fn help(row: Row) -> &'static str {
         S::UiScale => "The size of the menus and the HUD. Auto follows the size of the window.",
         S::Contrast => "Makes the menus' backing nearly solid and their numbers full strength, easier to read over a bright world.",
         S::ViewerCols => "How many items a row the inventory's item list shows. Its grip can be dragged to the same end.",
-        S::Marks => "Shows your waypoints in the world and on the compass. Their key shows or hides them while you play.",
+        S::Marks => "Shows your waypoints in the world and on the compass. Set in the Waypoints menu, or by their key.",
         S::Minimap => "Shows the ground around you at the top left while you play. North is up.",
         S::Goal => "Shows the journal's goal as a card on the screen while you play.",
         S::SleepHours => "How many hours you sleep in a bed. Chosen on the bed's own panel; the last one is kept.",
@@ -1162,10 +1162,10 @@ mod tests {
             let l = ACTS[*a as usize].label;
             assert!(s.key_text(*a).starts_with(&format!("{l}  ")), "{}", s.key_text(*a));
         }
-        // every setting is on a page, but for width and height, which the resolution row holds, and the sleep panel's hours
+        // every setting is on a page, but for width and height, which the resolution row holds, the sleep panel's hours and the waypoint list's own
         let on_pages: Vec<Row> = (0..PAGES.len()).flat_map(page_rows).collect();
         for (i, d) in DEFS.iter().enumerate() {
-            assert!(i < 2 || [S::SleepHours, S::HintsSeen, S::SeekOre].iter().any(|s| *s as usize == i) || on_pages.iter().any(|r| matches!(r, Row::Set(s) if *s as usize == i)), "{} is on no page", d.key);
+            assert!(i < 2 || [S::SleepHours, S::Marks, S::HintsSeen, S::SeekOre].iter().any(|s| *s as usize == i) || on_pages.iter().any(|r| matches!(r, Row::Set(s) if *s as usize == i)), "{} is on no page", d.key);
         }
     }
 
