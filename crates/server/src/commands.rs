@@ -207,6 +207,7 @@ impl Server {
                             let o = DVec3::new(x as f64, y as f64, z as f64);
                             let b = self.world.block_at(p + o);
                             if o.length() <= r && seen.insert(b) && BLOCKS.solid(self.world.block(b)) {
+                                self.struck(b);
                                 self.world.set_block(b, engine::blocks::AIR);
                                 changed.push((b, engine::blocks::AIR));
                             }
@@ -510,6 +511,9 @@ impl Server {
             let thrown = if throw { std::mem::take(&mut f.c.thrown) } else { Vec::new() };
             for n in start..end {
                 let (b, m) = self.forming[k].c.edits[n];
+                if m == engine::blocks::AIR {
+                    self.struck(b);
+                }
                 self.world.set_block(b, m);
                 changed.push((b, m));
             }

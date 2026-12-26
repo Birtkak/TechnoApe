@@ -187,6 +187,36 @@ fn builder_robots_build_clear_and_repair() {
     assert_eq!(built(&s), 0, "what the robots took is no loss");
 }
 
+/// A glass roof holed by a slow meteorite's pit, and by a faster one's crater, is closed again.
+#[test]
+fn builder_robots_close_a_roof_a_meteorite_holed() {
+    for (size, speed) in [(1.0, 30.0), (0.2, 1000.0)] {
+        let (mut s, l) = server_with(1);
+        let b = yard(&mut s, &l[0], &[(5, 0, 0, "supply chest"), (5, 4, 0, "storage chest")]);
+        put(&mut s, b[0], 0, "builder robot", 2);
+        put(&mut s, b[2], 0, "glass", 64);
+        put(&mut s, b[2], 1, "glass", 64);
+        let glass = BLOCKS.id("glass");
+        let roof: Vec<Block> = (0..49).map(|k| Block { pos: b[2].pos + glam::IVec3::new(12 + k % 7, k / 7 - 3, 5), ..b[2] }).collect();
+        roof.iter().for_each(|c| s.world.set_block(*c, glass));
+        let whole = |s: &Server| roof.iter().filter(|c| s.world.block(**c) == glass).count();
+        assert_eq!(whole(&s), 49);
+        let (hit, p) = (roof[24], s.world.block_centre(roof[24]));
+        let up = phys::up(&s.world, p);
+        let over = Block { pos: hit.pos + glam::IVec3::Z, ..hit };
+        s.meteor_contact(hit, over, engine::impact::Meteoroid { p: p + up, v: -up * speed, size }, None, None, &mut Vec::new());
+        // (a crater forms in the next ticks)
+        let mut least = whole(&s);
+        (0..20).for_each(|_| {
+            s.tick();
+            least = least.min(whole(&s));
+        });
+        assert!((1..49).contains(&least), "{speed} m/s: {least} of 49 left");
+        assert!(until(&mut s, 120, |s| whole(s) == 49), "{speed} m/s: {} of 49, {least} at the least, {}", whole(&s), s.robots_line(""));
+        println!("{size} m at {speed} m/s left {least} of 49 panes, all whole again");
+    }
+}
+
 /// What a few hundred robots in the air cost the server a tick (`cargo test -p server --lib robots_cost -- --ignored --nocapture`).
 #[test]
 #[ignore]

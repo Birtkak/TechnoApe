@@ -154,6 +154,8 @@ pub(super) struct Robots {
     flew: Vec<u32>,
     gone: Vec<u32>,
     laid: Vec<PileKey>,
+    /// What an impact took of what was put there, with what it was: its thousands of edits are told as one event, so not found among those.
+    struck: Vec<(Block, u16)>,
     /// The cells robots emptied this tick: no loss to make good.
     pub(super) took: Vec<Block>,
 }
@@ -889,14 +891,22 @@ impl Server {
         }
     }
 
+    /// Cell `b` is about to be emptied by an impact: what somebody built there, on a world with a robot station, is a loss for `plan_losses`.
+    pub(super) fn struck(&mut self, b: Block) {
+        if let Some(m) = self.world.edit(b).filter(|m| *m != AIR && self.bots.stations_on(b.body).next().is_some()) {
+            self.bots.struck.push((b, m));
+        }
+    }
+
     /// What a fire, an impact or a melt took this tick from among what was built in reach of a station is laid out to be built again.
     pub(super) fn plan_losses(&mut self) {
         if self.bots.stations.is_empty() {
             return;
         }
         let mut lost = Vec::new();
-        for e in &self.events {
-            let Event::Edit { at, was, now, by: None } = e else { continue };
+        let struck = std::mem::take(&mut self.bots.struck);
+        let told = self.events.iter().filter_map(|e| if let Event::Edit { at, was, now, by: None } = e { Some((at, was, now)) } else { None });
+        for (at, was, now) in told.chain(struck.iter().map(|(b, m)| (b, m, &AIR))) {
             let made = |m: u16| robots::holds(m) && RECIPES.makes(robots::made_of(m));
             // (what hung on a wall someone took, and a lift's car on its way, are no losses)
             if made(*was) && !made(*now) && *now != *was && !BLOCKS.get(*was).is_some_and(|d| d.hangs || d.hung) && !crate::lifts::is_lift(*was) && !self.bots.took.contains(at) {
