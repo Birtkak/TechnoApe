@@ -3,6 +3,7 @@
 # crates/client/src/settings.rs). The game sorts by day itself. One line a thing: git keeps the lines of both branches (.gitattributes).
 news = [
   { day = "2026-12-26", text = "Look at a machine that stands still: it says why" },
+  { day = "2026-12-26", text = "A recipe short of parts shows which, in the grid" },
   { day = "2026-12-26", text = "Your world is backed up before each update" },
   { day = "2026-12-26", text = "Server restarts: you rejoin automatically" },
   { day = "2026-12-26", text = "World rules: keep your things when you die" },
@@ -21,6 +22,7 @@ news = [
   { day = "2026-12-26", text = "On a trip: right click opens your factories" },
   { day = "2026-12-26", text = "{map} at the helm: prepare your landing in flight" },
   { day = "2026-12-26", text = "Wings to wear in Titan's thick air" },
+  { day = "2026-12-26", text = "Cargo ships fly by themselves between two pads" },
   { day = "2026-12-26", text = "A shredder for by-products nobody wants" },
   { day = "2026-12-26", text = "Clay at every shore (in a new world)" },
   { day = "2026-12-26", text = "Bump into friends, animals and rovers" },

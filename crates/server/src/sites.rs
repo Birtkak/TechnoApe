@@ -84,10 +84,11 @@ impl Server {
     pub(super) fn sites(&mut self) {
         let ships = &self.ships;
         self.sites.retain(|body, _| ships.iter().any(|s| s.body == *body && s.aim.is_some()));
-        let n = self.ships.iter().filter(|s| s.aim.is_some()).count();
+        let n = self.ships.iter().filter(|s| s.aim.is_some() && s.goes.is_none()).count();
         for k in 0..self.ships.len() {
             let s = &self.ships[k];
-            let (Some(aim), Some(b)) = (s.aim, self.world.rigid.get(s.body)) else { continue };
+            // (on a cargo run it goes back to its pad, whatever is even beside it)
+            let (Some(aim), Some(b)) = (s.aim.filter(|_| s.goes.is_none()), self.world.rigid.get(s.body)) else { continue };
             let new = || Site { aim, search: Some(Search::new(aim.0 as usize, aim.1, site::reach(b.dims))) };
             let a = self.sites.entry(s.body).or_insert_with(new);
             if a.aim != aim {

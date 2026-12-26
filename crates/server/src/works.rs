@@ -67,7 +67,7 @@ impl Works {
                 catchers.push(c);
             } else if wired {
                 self.machines.push((c, m));
-            } else if BLOCKS.get(m).is_some_and(|d| d.window.as_deref() == Some("chest")) && !ship::is_air(m) && !ship::is_loader(m) {
+            } else if BLOCKS.get(m).is_some_and(|d| d.window.as_deref() == Some("chest")) && !ship::is_air(m) && !ship::is_loader(m) && ship::cargo_loader(m).is_none() {
                 self.chests.push(c);
             }
         }

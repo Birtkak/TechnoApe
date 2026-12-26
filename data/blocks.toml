@@ -9567,6 +9567,37 @@ colour = [0.29, 0.32, 0.37]
 colour2 = [0.85, 0.66, 0.16]
 pattern = "plain"
 
+# The cargo loader and unloader ([draft], `server::cargo`): chests beside a launch pad that fill and empty the ship on a cargo run.
+[[block]]
+id = 2718
+name = "cargo loader"
+model = "cargo loader"
+tip = ["Stands beside a launch pad and loads the ship on a cargo run", "Belts, chutes and hands bring the cargo"]
+window = "chest"
+hardness = 4.0
+tool = "pick"
+loose = true
+sound = "metal"
+metal = 0.3
+colour = [0.29, 0.32, 0.37]
+colour2 = [0.85, 0.66, 0.16]
+pattern = "plain"
+
+[[block]]
+id = 2719
+name = "cargo unloader"
+model = "cargo unloader"
+tip = ["Stands beside a launch pad and unloads the ship on a cargo run", "Belts, chutes and hands take the cargo out"]
+window = "chest"
+hardness = 4.0
+tool = "pick"
+loose = true
+sound = "metal"
+metal = 0.3
+colour = [0.29, 0.32, 0.37]
+colour2 = [0.35, 0.62, 0.42]
+pattern = "plain"
+
 # The monolith (docs/design/lore.md, `world::monolith`): generated on the home alone, and nothing digs it (`World::closed_floor`).
 # Its seams and signs give the cinematic's light; `inlay` is the dark ground of its cut panels. `afar`: metal and light in one, for the far chunks' cells as wide as itself.
 [[block]]

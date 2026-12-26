@@ -6,6 +6,7 @@ mod looks;
 mod bad_input;
 mod dials;
 mod ships;
+mod cargo;
 mod cabins;
 mod sites;
 mod airships;

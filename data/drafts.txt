@@ -2427,3 +2427,7 @@ data/models/shredder.toml
 data/models/shredder.png
 data/models/copilot seat.toml
 data/models/copilot seat.png
+data/models/cargo loader.toml
+data/models/cargo loader.png
+data/models/cargo unloader.toml
+data/models/cargo unloader.png

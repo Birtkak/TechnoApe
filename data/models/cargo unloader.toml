@@ -1,0 +1,63 @@
+# cargo unloader (a draft of Claude's, listed in data/drafts.txt; drawn by tools/box-models.py), painted boxes at 32 px a metre:
+# a steel chest on a hazard plinth, green arrows down
+colours = []
+
+[[part]]
+name = "body"
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [1.0, 0.0, 1.0]
+size = [30, 4, 30]
+uv = [104, 0]
+
+[[part.boxes]]
+at = [3.0, 4.0, 3.0]
+size = [26, 18, 26]
+uv = [0, 0]
+
+[[part.boxes]]
+at = [7.0, 6.0, 2.4]
+size = [18, 14, 1]
+uv = [164, 44]
+
+[[part.boxes]]
+at = [7.0, 6.0, 28.6]
+size = [18, 14, 1]
+uv = [202, 44]
+
+[[part.boxes]]
+at = [2.4, 6.0, 7.0]
+size = [1, 14, 18]
+uv = [0, 44]
+
+[[part.boxes]]
+at = [28.6, 6.0, 7.0]
+size = [1, 14, 18]
+uv = [38, 44]
+
+[[part.boxes]]
+at = [5.0, 22.0, 5.0]
+size = [22, 3, 22]
+uv = [76, 44]
+
+[[part.boxes]]
+at = [4.0, 22.013, 4.0]
+size = [3, 6, 3]
+uv = [240, 44]
+
+[[part.boxes]]
+at = [4.5, 28.0, 4.5]
+size = [2, 2, 2]
+uv = [12, 76]
+
+[[part.boxes]]
+at = [25.0, 22.013, 25.0]
+size = [3, 6, 3]
+uv = [0, 76]
+
+[[part.boxes]]
+at = [25.5, 28.0, 25.5]
+size = [2, 2, 2]
+uv = [20, 76]
