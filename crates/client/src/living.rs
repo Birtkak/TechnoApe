@@ -17,7 +17,7 @@ const LOST_M: f64 = 18.0;
 /// Columns looked at a frame: the caves', of which each keeps its list, and the trees', cell by cell.
 const CAVES: usize = 6;
 const TREES: usize = 2;
-/// A canopy is looked for from the eye up to this far over it, m, every second cell (a crown is thicker than one).
+/// A canopy is looked for from the eye up to this far over it, m.
 const CANOPY: i32 = 12;
 /// The most places kept of each sort.
 const KEPT: usize = 48;
@@ -31,7 +31,7 @@ pub(crate) enum Sort {
     Crystals,
 }
 use Sort::*;
-const SORTS: [(Sort, f64, f64); 4] = [(Leaves, 3.0, 0.06), (Drips, 1.2, 0.05), (Spores, 5.0, 0.3), (Crystals, 2.5, 0.12)];
+const SORTS: [(Sort, f64, f64); 4] = [(Leaves, 6.0, 0.15), (Drips, 1.2, 0.05), (Spores, 5.0, 0.3), (Crystals, 2.5, 0.12)];
 /// Fireflies a second on the best of nights: each lives some 6 s.
 const FIREFLIES: f64 = 10.0;
 
@@ -120,8 +120,7 @@ impl Living {
             let block = |dz: i32| world.edit(cell(dz)).unwrap_or_else(|| world.generated_under(cell(dz), high));
             let leaf = |dz: i32| Some(block(dz)).filter(|m| leaf_of(*m, NO_SEASON).is_some());
             // (from within a crown or under a hill nothing falls: the first cell met that is no air says it)
-            let Some(z) = (0..=CANOPY).step_by(2).find(|z| block(*z) != AIR) else { continue };
-            let z = if z > 0 && leaf(z - 1).is_some() { z - 1 } else { z };
+            let Some(z) = (0..=CANOPY).find(|z| block(*z) != AIR) else { continue };
             if let Some(m) = leaf(z).filter(|_| z > 0) {
                 self.keep(Leaves, cell(z), m);
             }
@@ -323,8 +322,7 @@ mod tests {
             l.look(&w, eye, true, |_, _| true);
         }
         let n = l.found[Leaves as usize].len();
-        // (every second cell is asked: a crown one cell thick is seen where the ground's step suits)
-        assert!(n > 5 && n <= KEPT, "{n}");
+        assert!(n > 30 && n <= KEPT, "{n}");
         assert!(l.found[Leaves as usize].iter().all(|x| x.1 == leaves && x.0.pos.z == foot.pos.z + 7));
         l.look(&w, eye + phys::up(&w, eye) * 40.0, false, |_, _| true);
         assert!(l.found[Leaves as usize].is_empty());

@@ -80,7 +80,7 @@ server checking the time, other players seeing the cracks). Built as ADR 0034: t
 A quiet place moves by itself, within 14 m of the eye: leaves fall from crowns (green, in autumn brown and three times as many, a
 cherry's petals in spring; no needles or fronds), drops fall from stalactites on Terra (the drip that is heard is one of them),
 spores rise from glowing fungus, crystals twinkle where a lamp shines on them, and fireflies go about over grass on the nights the
-crickets are heard. A few columns a frame are looked at and what is found is kept; at most some 16 particles start a second.
+crickets are heard. A few columns a frame are looked at and what is found is kept; at most some 20 particles start a second.
 
 ## Later, on the same system
 Footstep dust and landing puffs by the block underfoot; rain, snow and blown sand from the air (W3);
