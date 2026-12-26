@@ -290,7 +290,8 @@ impl App {
         let open = self.fall.open;
         // (Titan's methane patters softer: slow drops)
         let methane = if title || self.settings.at(S::Rain) == 0 { 0.0 } else { 0.45 * engine::methane::rain(&self.world, p.pos) as f32 * air };
-        let rains = if rain_on { wet } else { methane };
+        let acid = if title || self.settings.at(S::Rain) == 0 || self.world.bodies.get(cf).is_none_or(|b| b.over_top(p.pos) > 200.0) { 0.0 } else { 0.8 * engine::acidrain::hard(&self.world, cf, wt) as f32 };
+        let rains = if rain_on { wet } else { methane.max(acid) };
         self.audio.hold("rain", rains * open);
         self.audio.hold("rain.in", rains * (1.0 - open) * 0.7);
         // hail rattles, out in it and on a roof (ADR 0633)

@@ -620,6 +620,10 @@ impl Server {
         }
         // (any cell of a steel boiler opens the boiler's window)
         let at = engine::multiblocks::of(&self.world, at).unwrap_or(at);
+        // (a machine acid rain stopped, with a steel plate in hand)
+        if self.mend_eaten(i, at) {
+            return;
+        }
         if let Some(car) = phys::lift_car(&self.world, at) {
             self.use_lift(i, car, at);
             return;

@@ -54,6 +54,8 @@ pub enum Why {
     NoEnd,
     /// A dust storm jams it: it has no roof (`duststorm::jammed`).
     Jammed,
+    /// Acid rain stopped it (`acidrain`): it waits for a steel plate.
+    Eaten,
 }
 
 impl Why {
@@ -109,6 +111,7 @@ impl Why {
             (Why::Dusty, _) => "Needs clean air: seal it in a room with an air filter".into(),
             (Why::NoEnd, _) => "Needs its other end: set a second belt tunnel in line with up to 7 blocks between".into(),
             (Why::Jammed, _) => "Jammed by the dust storm: put a roof over it".into(),
+            (Why::Eaten, _) => "Stopped by acid: right click it with a steel plate in hand".into(),
             (Why::Held, _) => "Waits: a switch tells it to stand still".into(),
         }
     }

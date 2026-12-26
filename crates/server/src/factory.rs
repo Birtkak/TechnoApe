@@ -170,7 +170,7 @@ impl Server {
     pub(super) fn stands_still(&self, at: Block) -> Option<(Why, u16)> {
         let b = engine::multiblocks::of(&self.world, at).unwrap_or(at);
         match self.does(b) {
-            Some(Does::Waits(why @ (Why::Held | Why::Jammed), _)) => Some((why, 0)),
+            Some(Does::Waits(why @ (Why::Held | Why::Jammed | Why::Eaten), _)) => Some((why, 0)),
             _ if hand_fed(self.world.block(b)).is_some() => self.by_hand(b),
             Some(Does::Waits(why, item)) => Some((why, item)),
             Some(Does::Works) => None,
@@ -243,7 +243,7 @@ impl Server {
         let (k, m) = (key(b), self.world.block(b));
         if self.told_to_wait(k) {
             // (a switch first: a roof would not start it)
-            return Some(Waits(if self.signals.held.contains(&k) { Why::Held } else { Why::Jammed }, 0));
+            return Some(Waits(if self.signals.held.contains(&k) { Why::Held } else if self.acid.eaten.contains(&k) { Why::Eaten } else { Why::Jammed }, 0));
         }
         let since = self.factory.since(self.tick, k);
         let lull = |w: Does| if since.is_some_and(|s| s <= LULL_S) { Works } else { w };

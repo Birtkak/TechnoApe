@@ -817,6 +817,7 @@ impl Server {
         // now; later ones fly off.
         self.sky_falls();
         self.showers();
+        self.acid_rain();
         let dt = 1.0 / TICK_HZ;
         let mut struck = Vec::new();
         let world = &self.world;

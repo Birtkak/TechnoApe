@@ -42,6 +42,7 @@ mod wreck;
 mod stage;
 mod cutter;
 mod factory;
+mod acidrain;
 mod alarms;
 mod lights;
 mod overlay;
@@ -641,6 +642,8 @@ pub struct Server {
     storm_phase: Option<u8>,
     /// Each body's dust storm's phase at the last tick (`duststorm::at`: 0 calm, 1 on, 2 warned): a change is said.
     dust_phase: HashMap<usize, u32>,
+    /// The acid rain's state (`acidrain`).
+    acid: acidrain::Acid,
     /// Each vent's eruption and its phase when last looked at, by body and vent (`run_vents`).
     vent_phase: HashMap<(usize, usize), (u64, engine::vents::Phase)>,
     /// Each valley's flood and its phase, the same way (`run_floods`).
