@@ -1131,7 +1131,7 @@ out in space there is none.
 - Open: the globe map waits for the bake and the attitude ball for the jetpack [0030]; the look has
   no settings yet (the Interface page) [0030].
 
-### The top of the screen says only what is new or harms [draft, 2026-12-26]
+### The top of the screen says only what is new or harms (ADR 0731, 2026-12-26)
 The developer: "keep text consize", "still a lot of text and clutter". The compass keeps its winds, ticks and marks; its numbers and the
 heading in degrees are gone. The line under it names the world and the season for 6 s when they are new, and the felt temperature only while
 it gets to the body (`vitals::COMFORT`, less the clothes' warmth, past a suit's heater and cooler; a degree of play); with nothing to say it
@@ -1619,7 +1619,7 @@ not judged by the developer yet.
 - What one machine makes a minute stands in its recipe and in its window (at full power there), so how many are needed can be planned.
 - On the wire: `Overview::parts`, for the round that joins it.
 
-### An item's plan: how many machines for so many a minute ([draft], 2026-12-26)
+### An item's plan: how many machines for so many a minute (ADR 0732, 2026-12-26)
 To build a line, or a bigger one, a player had to work out from sixty recipes how many of each machine it takes. Claude's choice in the swarm round, not
 judged by the developer yet.
 - "Plan how many" on an item's page in the Factory view: a number a minute by - and +, then each step down to what is dug: "4 x electric furnace", "40 iron
