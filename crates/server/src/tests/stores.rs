@@ -6,7 +6,7 @@ fn told(l: &Link<ToServer, ToClient>) -> Told {
 }
 
 /// The chests of the player's world counted together, and one item's chests, the nearest first; a sign's text, what a request chest asks for
-/// and what lies on another world are none of them.
+/// and what lies on another world are none of them. A machine that holds some is found with them.
 #[test]
 fn the_stores_are_counted_and_an_item_is_found_the_nearest_first() {
     let (mut s, links) = server_with(1);
@@ -28,15 +28,23 @@ fn the_stores_are_counted_and_an_item_is_found_the_nearest_first() {
     let far = Block { body: 1, face: 0, pos: glam::IVec3::new(4, 4, 40) };
     s.world.set_block(far, BLOCKS.id("chest"));
     s.chests.insert(key(far), full(&[Stack::new(stick, 30)]));
+    // and one stands on a shelf, which has no window
+    s.world.set_block(at(8), BLOCKS.id("wall shelf"));
+    s.chests.insert(key(at(8)), vec![Some(Stack::new(stick, 1)), None, None]);
+    // a machine holds some too: found, but not in the list of what the chests hold
+    s.world.set_block(at(6), BLOCKS.id("bloomery"));
+    let mut fire = engine::furnace::Furnace::default();
+    fire.slots[0] = Some(Stack::new(stick, 6));
+    s.furnaces.insert(key(at(6)), fire);
     l.send(ToServer::Stores(None));
     (0..5).for_each(|_| s.tick());
     let all = told(l);
-    assert_eq!(all, Told::All { body: feet.body, items: vec![(stick, 11), (flint, 9)] });
+    assert_eq!(all, Told::All { body: feet.body, items: vec![(stick, 12), (flint, 9)] });
     assert!(engine::net::fits(&s.world, &ToClient::Stores(all)));
     l.send(ToServer::Stores(Some(stick)));
     (0..5).for_each(|_| s.tick());
     let found = told(l);
-    assert_eq!(found, Told::Found(Found { item: stick, spots: vec![(at(3), 4), (at(9), 7)], chests: 2, n: 11, away: vec![(1, 30)], aboard: 0 }));
+    assert_eq!(found, Told::Found(Found { item: stick, spots: vec![(at(3), 4), (at(6), 6), (at(8), 1), (at(9), 7)], chests: 4, n: 18, away: vec![(1, 30)], aboard: 0 }));
     assert!(engine::net::fits(&s.world, &ToClient::Stores(found)));
     // an item there is not: no answer, and no harm
     drain(l);
@@ -87,7 +95,7 @@ fn the_pack_is_put_away_into_the_chests_that_hold_the_same() {
     c[items::ROWS_AT + 3] = Some(Stack::new(twig, 6));
     let n = |s: &Server, d: i32| s.chests[&key(at(d))].iter().flatten().filter(|s| s.item == stick).map(|s| s.n).sum::<u16>();
     drain(l);
-    l.send(ToServer::Stash);
+    l.send(ToServer::Stash(0));
     s.tick();
     assert_eq!((n(&s, 2), n(&s, 5), n(&s, 3)), (most, 4 + 9, 1));
     let c = &s.clients[0].slots;
@@ -97,7 +105,7 @@ fn the_pack_is_put_away_into_the_chests_that_hold_the_same() {
     // nothing more to put away; the item list, asked for in the same tick, does not swallow the press
     (0..5).for_each(|_| s.tick());
     l.send(ToServer::Stores(None));
-    l.send(ToServer::Stash);
+    l.send(ToServer::Stash(0));
     s.tick();
     assert!(drain(l).into_iter().any(|m| matches!(m, ToClient::Notice(n) if n.title == "Nothing put away" && n.todo.chars().count() <= engine::notice::TODO)));
     // chests that hold the same, but full
@@ -106,9 +114,15 @@ fn the_pack_is_put_away_into_the_chests_that_hold_the_same() {
     }
     s.clients[0].slots[items::ROWS_AT] = Some(Stack::new(stick, 3));
     (0..5).for_each(|_| s.tick());
-    l.send(ToServer::Stash);
+    l.send(ToServer::Stash(0));
     s.tick();
     assert!(drain(l).into_iter().any(|m| matches!(m, ToClient::Notice(n) if n.todo.contains("are full"))));
+    // room again, but the place is locked: it stays, and the card says why
+    s.chests.insert(key(at(2)), chest(&[Stack::new(stick, 1)], items::CHEST_SLOTS));
+    (0..5).for_each(|_| s.tick());
+    l.send(ToServer::Stash(1 << items::ROWS_AT));
+    s.tick();
+    assert!(drain(l).into_iter().any(|m| matches!(m, ToClient::Notice(n) if n.todo.contains("locked places") && n.todo.chars().count() <= engine::notice::TODO)));
     assert_eq!(s.clients[0].slots[items::ROWS_AT].map(|s| s.n), Some(3));
 }
 

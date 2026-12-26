@@ -4,6 +4,7 @@
 //! Kept in a file beside the settings, as the favourites are.
 use crate::app::App;
 use crate::book::{fit, needs_of, station_of, way_card, CARD, DONE, LINE_H, TEXT};
+use crate::gather::{gives, Gather};
 use crate::hud;
 use crate::inventory::{cap, Card};
 use engine::items::{Slot, Stack, ITEMS};
@@ -17,6 +18,8 @@ const MAKES: u32 = 99;
 /// A pin's row of pictures and counts, where there is no room for a line a thing.
 const ROW_H: f32 = 28.0;
 const PAD: f32 = 8.0;
+/// The most rows of what is still to be gathered.
+const RAW_ROWS: f32 = 3.0;
 /// Half the hotbar's pane.
 const HOTBAR_HALF: f32 = 268.0;
 const DIM: [f32; 4] = [0.76, 0.81, 0.88, 1.0];
@@ -40,14 +43,6 @@ impl Pin {
     }
 }
 
-/// What a recipe makes, and how many a make.
-fn gives(c: Card) -> (u16, u16) {
-    match c {
-        Card::Craft(k) => RECIPES.rows[k].out,
-        Card::Work(k) => RECIPES.works[k].out,
-    }
-}
-
 fn name(c: Card) -> &'static str {
     match c {
         Card::Craft(k) => &RECIPES.rows[k].name,
@@ -63,9 +58,22 @@ pub(crate) struct Pins {
     pub unknown: Vec<String>,
     /// The slots as the server told them last; none: the next are only where counting starts from (a join, another body).
     pub told: Option<Vec<Slot>>,
+    /// What the pins take out of the world, and the makes and things held it was worked out for.
+    pub raw: std::cell::RefCell<(Vec<(Card, u32)>, Vec<(u16, u32)>, Gather)>,
 }
 
 impl Pins {
+    /// What the pins still take out of the world with `held` in the pack, worked out anew only as either changes.
+    fn gather(&self, held: Vec<(u16, u32)>) -> Gather {
+        let makes: Vec<_> = self.list.iter().map(|q| (q.card, q.left())).collect();
+        let mut raw = self.raw.borrow_mut();
+        if raw.0 != makes || raw.1 != held {
+            let g = Gather::of(&makes, &held);
+            *raw = (makes, held, g);
+        }
+        raw.2.clone()
+    }
+
     pub(crate) fn has(&self, c: Card) -> bool {
         self.list.iter().any(|p| p.card == c)
     }
@@ -130,11 +138,36 @@ fn height(all: &[(Pin, Vec<(u16, u32, u32)>)], names: bool) -> f32 {
     all.iter().map(|(_, need)| 2.0 * LINE_H + if names { need.len() as f32 * LINE_H } else { ROW_H } + PAD).sum::<f32>() + PAD
 }
 
+/// What is to be gathered in rows `w` wide, `most` of them: each item, its count and where in the row it stands.
+fn raw_rows(g: &Gather, w: f32, most: f32) -> Vec<Vec<(u16, String, f32)>> {
+    let wide = |s: &str| 28.0 + s.chars().count() as f32 * hud::ADV * TEXT;
+    let (mut rows, mut cx): (Vec<Vec<_>>, f32) = (Vec::new(), 0.0);
+    if !g.parts || most < 1.0 {
+        return rows;
+    }
+    for &(item, n) in &g.find {
+        let s = n.to_string();
+        if rows.is_empty() || cx + wide(&s) > w {
+            if rows.len() as f32 >= most.min(RAW_ROWS) {
+                break;
+            }
+            rows.push(Vec::new());
+            cx = 0.0;
+        }
+        let at = cx;
+        cx += wide(&s) + 14.0;
+        rows.last_mut().unwrap().push((item, s, at));
+    }
+    rows
+}
+
 /// The pinned recipes at the right edge from `y` down, ending over `foot`: each with its picture, how many, where it is made
 /// (`fire`: whether one burns here) and what it takes, held of needed. By name where they all fit, else as pictures; what then
 /// still does not fit is left out.
+/// Under them, where it still fits, what all of them take out of the world (`gather`), as pictures and counts.
 /// Returns its rect, none with nothing pinned.
-pub(crate) fn draw(pins: &Pins, p: &mut hud::Paint, y: f32, foot: f32, fire: bool, held: &dyn Fn(u16) -> u32, look: &mut dyn FnMut(&mut hud::Paint, u16, f32, f32, f32)) -> Option<[f32; 4]> {
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn draw(pins: &Pins, gather: &Gather, p: &mut hud::Paint, y: f32, foot: f32, fire: bool, held: &dyn Fn(u16) -> u32, look: &mut dyn FnMut(&mut hud::Paint, u16, f32, f32, f32)) -> Option<[f32; 4]> {
     let mut all: Vec<_> = pins.list.iter().map(|q| (*q, needs_of(q.card, q.left(), held))).collect();
     let names = height(&all, true) <= foot - y;
     while !names && !all.is_empty() && height(&all, false) > foot - y {
@@ -143,8 +176,10 @@ pub(crate) fn draw(pins: &Pins, p: &mut hud::Paint, y: f32, foot: f32, fire: boo
     if all.is_empty() {
         return None;
     }
-    let (w, h) = (CARD.0, height(&all, names));
+    let (w, pinned) = (CARD.0, height(&all, names));
     let x = p.w - w - 12.0;
+    let raw = raw_rows(gather, w - 24.0, ((foot - y - pinned - LINE_H) / ROW_H).floor());
+    let h = pinned + if gather.parts && foot - y - pinned >= LINE_H { LINE_H + raw.len() as f32 * ROW_H } else { 0.0 };
     hud::glass(p, x, y, w, h);
     p.rect(x, y, 3.0, h, hud::CYAN, 0);
     let cols = |w: f32| (w / (hud::ADV * TEXT)).floor() as usize;
@@ -180,11 +215,29 @@ pub(crate) fn draw(pins: &Pins, p: &mut hud::Paint, y: f32, foot: f32, fire: boo
         }
         at += if names { PAD } else { ROW_H + PAD };
     }
+    if h > pinned {
+        p.rect(x + 12.0, at - PAD / 2.0 - 1.0, w - 24.0, 1.0, [1.0, 1.0, 1.0, 0.1], 0);
+        let out = gather.find.len() - raw.iter().map(Vec::len).sum::<usize>();
+        let (s, ink) = match (gather.find.len(), out) {
+            (0, _) => ("You hold all it takes".to_string(), DONE),
+            (_, 0) => ("Still to gather".to_string(), DIM),
+            (_, out) => (format!("Still to gather, +{out} kinds"), DIM),
+        };
+        p.text_px(x + 14.0, at, &fit(&s, cols(w - 24.0)), ink, TEXT);
+        at += LINE_H;
+        for row in &raw {
+            for (item, s, cx) in row {
+                look(p, *item, x + 12.0 + cx, at, 24.0);
+                p.text_px(x + 12.0 + cx + 28.0, at + 4.0, s, [1.0; 4], TEXT);
+            }
+            at += ROW_H;
+        }
+    }
     Some([x, y, w, h])
 }
 
 /// Where the room for the pins ends: over the screen's foot, or over the hotbar and its bars on a screen too narrow for both.
-fn foot(w: f32, h: f32) -> f32 {
+pub(crate) fn foot(w: f32, h: f32) -> f32 {
     if w >= 2.0 * (HOTBAR_HALF + CARD.0 + 12.0) { h - 24.0 } else { h - 160.0 }
 }
 
@@ -230,12 +283,15 @@ impl App {
 
     /// The pinned recipes under the goal's card, whose foot is `under`; survival's, as creative takes nothing, and not at a helm,
     /// where the ship's own drawings stand there.
-    pub(crate) fn pins_draw(&self, p: &mut hud::Paint, under: f32, season: (f64, f64)) {
+    /// Returns where they end.
+    pub(crate) fn pins_draw(&self, p: &mut hud::Paint, under: f32, season: (f64, f64)) -> f32 {
         if !self.spawned || self.dead.is_some() || self.creative || self.spectator || self.helm.is_some() || self.pins.list.is_empty() {
-            return;
+            return under;
         }
         let held = |i: u16| self.inv.iter().flatten().filter(|s| s.item == i).map(|s| s.n as u32).sum();
-        draw(&self.pins, p, under, foot(p.w, p.h), !self.world.airless(self.world.block_at(self.me.pos)), &held, &mut |p, item, x, y, size| self.look_of(p, Stack::new(item, 1), x, y, size, season));
+        let gather = self.pins.gather(self.inv.iter().flatten().map(|s| (s.item, s.n as u32)).collect());
+        draw(&self.pins, &gather, p, under, foot(p.w, p.h), !self.world.airless(self.world.block_at(self.me.pos)), &held, &mut |p, item, x, y, size| self.look_of(p, Stack::new(item, 1), x, y, size, season))
+            .map_or(under, |r| r[1] + r[3] + 8.0)
     }
 }
 
@@ -327,18 +383,22 @@ mod tests {
         cards.sort_by_key(|c| std::cmp::Reverse(needs_of(*c, 1, &|_| 0).len()));
         cards.iter().take(MOST).for_each(|c| p.press(*c, false));
         p.list[0].makes = MAKES;
+        let gather = p.gather(vec![]);
+        assert!(gather.parts && gather.find.len() > 5);
         for (_, _, _, lw, lh) in crate::ui_fit::ui_sizes() {
             let mut q = hud::Paint::new(lw, lh);
             let (top, foot) = (260.0, foot(lw, lh));
             let mut pictures = 0;
-            let Some([x, y, w, h]) = draw(&p, &mut q, top, foot, true, &|_| 1234, &mut |_, _, _, _, _| pictures += 1) else {
+            let Some([x, y, w, h]) = draw(&p, &gather, &mut q, top, foot, true, &|_| 1234, &mut |_, _, _, _, _| pictures += 1) else {
                 assert!(foot - top < 100.0, "{lw}x{lh}: nothing shown with room");
                 continue;
             };
             assert!(x >= 0.0 && x + w <= lw && y >= top && y + h <= foot + 0.01, "{lw}x{lh}: {:?}", [x, y, w, h]);
             let bar = crate::hud::layer(lw, lh, &std::array::from_fn::<_, 9, _>(|_| None), 0, false, None, None, &mut |_, _, _, _, _| {});
-            let clear = |r: &hud::Rect| (r.xy[2] + 1.0) / 2.0 * lw <= x || (1.0 - r.xy[3]) / 2.0 * lh >= y + h;
-            assert!(bar.iter().all(clear), "{lw}x{lh}: over the hotbar");
+            // (side by side with it at 1280: the panes' edges may touch)
+            let clear = |r: &hud::Rect| (r.xy[2] + 1.0) / 2.0 * lw <= x + 3.1 || (1.0 - r.xy[3]) / 2.0 * lh >= y + h;
+            let over = bar.iter().find(|r| !clear(r)).map(|r| [(r.xy[0] + 1.0) / 2.0 * lw, (1.0 - r.xy[3]) / 2.0 * lh, (r.xy[2] + 1.0) / 2.0 * lw, (1.0 - r.xy[1]) / 2.0 * lh]);
+            assert!(over.is_none(), "{lw}x{lh}: {:?} over the hotbar's {over:?}", [x, y, w, h]);
             for r in q.out.iter().filter(|r| r.glyph != 0) {
                 let (l, t) = ((r.xy[0] + 1.0) / 2.0 * lw, (1.0 - r.xy[3]) / 2.0 * lh);
                 let (e, b) = ((r.xy[2] + 1.0) / 2.0 * lw, (1.0 - r.xy[1]) / 2.0 * lh);
@@ -351,11 +411,11 @@ mod tests {
         p.press(way_card(item("workbench")).unwrap(), false);
         let tall = |held: u32| {
             let mut q = hud::Paint::new(1280.0, 720.0);
-            let r = draw(&p, &mut q, 260.0, 696.0, true, &|_| held, &mut |_, _, _, _, _| {}).unwrap();
+            let r = draw(&p, &p.gather(vec![]), &mut q, 260.0, 696.0, true, &|_| held, &mut |_, _, _, _, _| {}).unwrap();
             (r[3], q.out.iter().filter(|g| g.glyph != 0 && g.colour == DONE).count())
         };
         assert_eq!(tall(0).1, 0);
         assert!(tall(99).1 > 0, "Ready is green");
-        assert!(draw(&Pins::default(), &mut hud::Paint::new(1280.0, 720.0), 260.0, 696.0, true, &|_| 0, &mut |_, _, _, _, _| {}).is_none());
+        assert!(draw(&Pins::default(), &Gather::default(), &mut hud::Paint::new(1280.0, 720.0), 260.0, 696.0, true, &|_| 0, &mut |_, _, _, _, _| {}).is_none());
     }
 }

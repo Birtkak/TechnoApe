@@ -112,6 +112,7 @@ mod cranes;
 mod starts;
 mod lightning;
 mod vents;
+mod finds;
 mod floods;
 mod voyage;
 mod tide;
@@ -120,6 +121,7 @@ mod arrival;
 mod stores;
 mod tally;
 mod street;
+mod stowed;
 pub use replay::*;
 
 /// Hash checkpoints in a recording: one a second.
@@ -780,6 +782,8 @@ pub struct Server {
     /// The shelter one wakes in on a melted planet (`wake_point`), by its melt's hour: its room, its stair's way and steps.
     /// None where the search found no place.
     shelter: Option<(f64, Option<(Block, (i32, i32), i32)>)>,
+    /// The loose stacks aboard ships that fly, found again each tick (`stow`).
+    stowed: Vec<stowed::Stowed>,
     /// World clock at the last tick the meteorite falls looked, [draft] (`sky_falls`): a fall whose moment lies between
     /// it and this tick's comes now. None until the first tick.
     fall_t: Option<f64>,
@@ -1026,6 +1030,8 @@ pub struct Server {
     away: away::Away,
     /// What each player did here, by name (`tally`).
     tallies: BTreeMap<String, engine::tally::Tally>,
+    /// The rare find that lies somewhere, or the wait for the next (`finds`).
+    finds: finds::Finds,
 }
 
 #[cfg(test)]
