@@ -32,6 +32,7 @@ mod power;
 mod lightning;
 mod dangers;
 mod rocks;
+mod copilot;
 mod voyage;
 mod radiation;
 mod machines;

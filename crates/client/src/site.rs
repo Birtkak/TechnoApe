@@ -55,7 +55,7 @@ impl App {
     /// Whether the ship flown can land on body `b` at a place picked for it.
     fn site_can(&self, b: usize) -> bool {
         // (one too big to land may scan the world ahead all the same)
-        self.helm.is_some_and(|h| h.bag.is_none() && (!h.orbit || self.world_ahead() == Some(b))) && self.world.bodies.get(b).is_some_and(|b| !b.gas)
+        self.helm.is_some_and(|h| h.bag.is_none() && !h.mate && (!h.orbit || self.world_ahead() == Some(b))) && self.world.bodies.get(b).is_some_and(|b| !b.gas)
     }
 
     /// The world ahead of the ship flown, while it is between two.
@@ -91,7 +91,8 @@ impl App {
             self.globe.scan = None;
             return;
         };
-        let Some(dir) = self.site_asked(b) else { return };
+        // (the scan is the pilot's)
+        let Some(dir) = self.site_asked(b).filter(|_| self.flies()) else { return };
         if self.site_scanned(b, dir) {
             return;
         }
@@ -230,7 +231,7 @@ impl App {
         }
         if self.site_bound() {
             // (between two worlds, or on its hop, there is no turning back)
-            let stop = if busy.is_none() { vec![(Act::Stop, "Call it off".into())] } else { Vec::new() };
+            let stop = if busy.is_none() && self.flies() { vec![(Act::Stop, "Call it off".into())] } else { Vec::new() };
             return (busy.unwrap_or_else(|| vec![line(Sign::Do, "On the way", hud::CYAN)]), stop);
         }
         match (busy, self.globe.site.as_ref().and_then(|s| s.way.as_ref())) {

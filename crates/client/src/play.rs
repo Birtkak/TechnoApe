@@ -1346,7 +1346,8 @@ impl App {
         }
         if self.rover_in().is_some() {
             self.rover_out();
-        } else if let Some(h) = self.helm {
+        } else if let Some(h) = self.helm.filter(|h| !h.mate) {
+            // (a copilot gets up by the key held, as from any seat aboard: `Input::down`)
             // (the server takes the same word for sitting down: a second press before its answer would sit down again)
             if self.got_up.is_none_or(|t| t.elapsed().as_secs_f64() > 0.5) {
                 self.got_up = Some(Instant::now());
@@ -1505,6 +1506,12 @@ impl App {
                     }
                 }
             }
+            // a copilot has the picture of the ship on it, whatever is in hand (`shipcheck`; on the ground it stands there anyway)
+            "R" if self.is_mate() && self.menu.is_none() => {
+                if self.helm.as_ref().is_some_and(|h| !crate::shipcheck::stands(h)) {
+                    self.shipcheck.on = !self.shipcheck.on;
+                }
+            }
             // the star telescope under the feet, or up to 3 m under a flyer's, looked through (off-screen films:
             // `say:/place star telescope` first)
             // the look turned to the nearest block of that name in the ship one is in, for films: `aboard:sleeping pod`, then `R`
@@ -1558,12 +1565,12 @@ impl App {
             "R" if self.helm.is_some() && self.crosses() && self.drone_waits() => self.link.send(ToServer::Drone(engine::drone::Order::Call)),
             "L" | "R" if self.helm.is_some() => {}
             // (flown by hand they pick what the computer holds, `attitude`)
-            "1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "9" if self.steers() => {
+            "1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "9" if self.steers() && self.flies() => {
                 if let Some(h) = engine::attitude::HOLDS.get(a.parse::<usize>().unwrap() - 1) {
                     self.link.send(ToServer::Steer(Some(*h)));
                 }
             }
-            "1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "9" if self.goes_places() => {
+            "1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "9" if self.goes_places() && self.flies() => {
                 let to = a.parse::<u16>().unwrap() - 1;
                 if (to as usize) < self.world.bodies.len() {
                     let again = self.helm.unwrap().to.is_some_and(|t| engine::ship::Goal::of(t).body() == Some(to));
@@ -1857,12 +1864,12 @@ impl App {
                 self.link.send(ToServer::Mirror(self.mirror));
             }
             // at a ship's helm: stand still beside what is looked at (the server finds what)
-            "manual" if self.goes_places() && self.menu.is_none() && !self.texting() => {
+            "manual" if self.goes_places() && self.flies() && self.menu.is_none() && !self.texting() => {
                 let on = self.steers();
                 self.link.send(ToServer::Steer((!on).then(Default::default)));
             }
             "match" if self.avatar.is_some() && self.menu.is_none() && !self.texting() => self.link.send(ToServer::Drone(engine::drone::Order::Leave)),
-            "match" if self.helm.is_some() && self.menu.is_none() && !self.texting() => self.link.send(ToServer::Match),
+            "match" if self.flies() && self.menu.is_none() && !self.texting() => self.link.send(ToServer::Match),
             "ping" => self.ping_due = self.menu.is_none() && !self.texting(),
             "waypoints" => {
                 let on = !self.settings.on(S::Marks);
@@ -2082,7 +2089,8 @@ impl App {
                 Some(Menu::Inventory) | Some(Menu::Book) | Some(Menu::Prints) | Some(Menu::Guide) | Some(Menu::Sleep) | Some(Menu::Drill) | Some(Menu::Signal) | Some(Menu::Overlays) | Some(Menu::Screen) | Some(Menu::Sign) => None,
                 Some(Menu::Console) => (self.home() == Menu::Title).then_some(Menu::Title),
                 Some(Menu::Pause) | Some(Menu::Confirm) => None,
-                Some(Menu::Page(_) | Menu::Credits | Menu::Ape | Menu::Notes) => Some(self.home()),
+                Some(Menu::Credits) => Some(Menu::News),
+                Some(Menu::Page(_) | Menu::News | Menu::Ape | Menu::Notes) => Some(self.home()),
                 Some(Menu::Title | Menu::Worlds) => Some(Menu::Title),
                 Some(Menu::Remove(..) | Menu::NewWorld) => Some(Menu::Worlds),
                 Some(Menu::Waypoints) => Some(self.waypoints_back),
@@ -4636,6 +4644,7 @@ impl App {
                 Menu::Page(_) => unreachable!(),
                 Menu::Confirm => ("Display", "Can you see this? It goes back by itself if you do nothing."),
                 Menu::Lost => ("Connection lost", lost.as_str()),
+                Menu::News => ("What's new", crate::news::HINT),
                 Menu::Credits => ("Credits", "The wheel or the arrow keys scroll. Esc goes back."),
                 Menu::Signal => ("Automatic switch", switched.as_str()),
                 Menu::Overlays => ("Overlays", overlaid.as_str()),

@@ -579,8 +579,8 @@ play = [{ row = "cart.clack", t = 1, every = 0.4, n = 15, at = [0, -1, 0] }]
 
 [[scene]]
 name = "hunt"
-say = "A hunt: a shirt, plates and a suit put on; a boar, a wolf, a goat, a tortoise and a robin struck; a gazelle, a tortoise and a crab by themselves"
-seconds = 27
+say = "A hunt: a shirt, plates and a suit put on; a boar, a wolf, a goat, a tortoise and a robin struck; a gazelle, a tortoise and a crab by themselves; wings beating"
+seconds = 31
 hold = [
   { row = "breeze", at = [[0, 0.04]] },
 ]
@@ -601,4 +601,5 @@ play = [
   { row = "gazelle.snort", t = 20, every = 1.5, n = 2, at = [5, 0, 6] },
   { row = "tortoise.hiss", t = 23, at = [2, -1.4, 3] },
   { row = "crab.click", t = 25, every = 0.7, n = 2, at = [-2, -1.4, 2] },
+  { row = "wings.flap", t = 27, every = 0.8, n = 4 },
 ]
