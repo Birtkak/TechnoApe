@@ -3160,14 +3160,15 @@ impl Models {
         // wind's clock (family 4); a `vane` is held at the clip time turning it into the wind; a chimney cap plays `over fire` while
         // something works under it (family 6). Near ones only; none with `placed` or asked into another.
         // (by the block's row, looked up once a frame: most placed models have none of the four)
-        let mut own: engine::world::FxMap<u16, Option<(usize, [bool; 4])>> = Default::default();
+        let mut own: engine::world::FxMap<u16, Option<(usize, [bool; 5])>> = Default::default();
+        let mut suns = vec![None; world.bodies.len()];
         for (b, id) in &world.models {
             let of = || {
                 let m = by_name(BLOCKS.get(*id)?.model.as_deref()?)?;
-                let has = [PLACED, WIND, VANE, OVER_FIRE].map(|n| self.list[m].0.life.states.iter().any(|s| s.name == n));
+                let has = [PLACED, WIND, VANE, OVER_FIRE, SUN[0]].map(|n| self.list[m].0.life.states.iter().any(|s| s.name == n));
                 has.contains(&true).then_some((m, has))
             };
-            let Some((m, [placed, wind, vane, over])) = *own.entry(*id).or_insert_with(of) else { continue };
+            let Some((m, [placed, wind, vane, over, sun])) = *own.entry(*id).or_insert_with(of) else { continue };
             if self.states.contains_key(b) || (world.block_centre(*b) - cams[b.body as usize].0).length() >= NEAR_M {
                 continue;
             }
@@ -3183,6 +3184,10 @@ impl Models {
                 if let Some((st, at)) = by_wind(world, *b, wind, vane, self.wind, self.blown, step) {
                     asked.push((*b, m, st, at));
                 }
+            } else if sun {
+                let to = *suns[b.body as usize].get_or_insert_with(|| engine::power::to_sun(world, b.body as usize));
+                let (st, at) = by_sun(world, *b, to);
+                asked.push((*b, m, st, at));
             } else if over && over_fire(world, *b, &|c| self.states.get(&c).is_some_and(|s| s != "turning")) {
                 asked.push((*b, m, OVER_FIRE, t));
             }
@@ -3200,7 +3205,7 @@ impl Models {
             };
             // (the parts of a shaft's line, and belts, on one clock, so one placed later turns in step with the rest)
             let line = world.models.get(&b).is_some_and(|id| engine::shaft::SHAFTS.of(*id).is_some() || engine::belt::runs(*id).is_some());
-            let (start, prev) = if st.is_empty() || line || st == WIND || st == VANE { (0.0, clock) } else { (clock, -1e-9) };
+            let (start, prev) = if st.is_empty() || line || st == WIND || st == VANE || SUN.contains(&st) { (0.0, clock) } else { (clock, -1e-9) };
             let run = self.runs.entry(b).or_insert_with(|| Run { model: l.name.clone(), state: st.to_string(), start, prev, fx: Vec::new() });
             if run.model != l.name || run.state != st {
                 for (h, _) in run.fx.drain(..) {
@@ -4096,6 +4101,30 @@ pub fn by_wind(world: &World, b: Block, cloth: bool, vane: bool, wind: [f32; 2],
     Some((VANE, (bearing(world, b, wind) as f64 + wobble).rem_euclid(360.0) / 360.0 * VANE_TURN))
 }
 
+/// The states of a panel that leans after the sun (the solar tracker, the solar dish): its clip leans it from `-SUN_LEAN` to `SUN_LEAN` degrees in `SUN_TURN`
+/// seconds, the first about the model's z (toward its x), the second about its x (toward its z), and is held where the sun is.
+pub const SUN: [&str; 2] = ["sun x", "sun z"];
+pub const SUN_LEAN: f64 = 60.0;
+pub const SUN_TURN: f64 = 4.0;
+
+/// The state and clip time that lean a tracker in cell `b` to the sun, `to` in its body's own axes. It leans about the one of the grid's two
+/// ways that lies nearest north, so a row stays in line and follows the sun from east to west; flat by night, and aboard a ship (`rigid`).
+pub fn by_sun(world: &World, b: Block, to: DVec3) -> (&'static str, f64) {
+    let c = world.block_centre(b);
+    let axis = |v: glam::IVec3| (world.block_centre(Block { pos: b.pos + v, ..b }) - c).normalize();
+    // (the model's x is the grid's j, its z the grid's i)
+    let (up, x, z) = (axis(glam::IVec3::Z), axis(glam::IVec3::Y), axis(glam::IVec3::X));
+    let about_z = z.z.abs() >= x.z.abs();
+    let (side, high) = (to.dot(if about_z { x } else { z }), to.dot(up));
+    // (back to flat while the sun sinks its last degrees, not at once)
+    // (nor from one side to the other at once where a low sun goes round the horizon, near a pole)
+    let lean = (side.atan2(high.max(0.1)).to_degrees()).clamp(-SUN_LEAN, SUN_LEAN) * ((high + 0.1) / 0.1).clamp(0.0, 1.0);
+    // (a turn about +z leans the top toward -x)
+    let lean = if about_z { -lean } else { lean };
+    // (by quarter degrees, so that a field shares its poses)
+    (SUN[!about_z as usize], ((lean * 4.0).round() / 4.0 / SUN_LEAN + 1.0) / 2.0 * SUN_TURN)
+}
+
 /// Whether something burns or works under cell `b` (for a chimney cap's smoke): down through at most six air cells and
 /// models, to the first flame that is not out or a `works` cell; a solid block ends the flue.
 pub fn over_fire(world: &World, b: Block, works: &dyn Fn(Block) -> bool) -> bool {
@@ -4366,6 +4395,43 @@ pub(crate) mod tests {
         for (n, st) in [("weathervane", VANE), ("wind chimes", WIND), ("chimney cap", OVER_FIRE)] {
             let text = std::fs::read_to_string(format!("{}/../../data/models/{n}.toml", env!("CARGO_MANIFEST_DIR"))).unwrap();
             assert!(text.contains(&format!(r#"name = "{st}""#)), "{n}");
+        }
+    }
+
+    /// A solar tracker's panel, and a solar dish, faces the sun as far as it leans, by its own file's clip; it lies flat by night, and moves by no jump at dusk.
+    #[test]
+    fn a_tracker_leans_to_the_sun_and_lies_flat_by_night() {
+        let w = World::new(768, 256, 1);
+        let (panel, dish) = (shipped("solar tracker"), shipped("solar dish"));
+        for (l, at) in [(&panel, w.bodies[0].spawn), (&dish, DVec3::new(0.7, 0.1, 0.2).normalize()), (&panel, DVec3::new(-0.2, 0.9, -0.4).normalize())] {
+            let b = w.air_over_ground(0, at);
+            let c = w.block_centre(b);
+            let axis = |v: glam::IVec3| (w.block_centre(Block { pos: b.pos + v, ..b }) - c).normalize();
+            let (up, x, z) = (axis(glam::IVec3::Z), axis(glam::IVec3::Y), axis(glam::IVec3::X));
+            // the panel's face in the world, for the sun at `to`
+            let face = |to: DVec3| {
+                let (st, t) = by_sun(&w, b, to.normalize());
+                let clip = l.life.states.iter().find(|s| s.name == st).and_then(|s| s.clip.as_deref()).unwrap();
+                let poses = l.model.pose(Some(clip), t as f32);
+                let n = (l.model.point_at(&poses, "face").unwrap() - l.model.point_at(&poses, "knuckle").unwrap()).normalize();
+                x * n.x as f64 + up * n.y as f64 + z * n.z as f64
+            };
+            // (from east to west: along the grid's way it leans, the other one)
+            let east = if by_sun(&w, b, up).0 == SUN[0] { x } else { z };
+            for deg in [-85.0f64, -60.0, -30.0, 0.0, 20.0, 60.0, 80.0] {
+                let r = deg.to_radians();
+                let (to, held) = (up * r.cos() + east * r.sin(), r.clamp(-SUN_LEAN.to_radians(), SUN_LEAN.to_radians()));
+                let want = up * held.cos() + east * held.sin();
+                assert!(face(to).dot(want) > 0.999, "{deg}: {:?}, not {want:?}", face(to));
+            }
+            assert!(face(-up).dot(up) > 0.999, "flat by night");
+            let dusk = |h: f64| face(east * (1.0 - h * h).sqrt() + up * h);
+            assert!((0..40).all(|k| dusk(0.05 - k as f64 * 0.005).dot(dusk(0.045 - k as f64 * 0.005)) > 0.99), "no jump at dusk");
+            // a sun that goes round just over or under the horizon, as near a pole
+            for h in [-0.03f64, 0.0, 0.03] {
+                let round = |deg: f64| face((x * deg.to_radians().cos() + z * deg.to_radians().sin()) * (1.0 - h * h).sqrt() + up * h);
+                assert!((0..360).all(|k| round(k as f64).dot(round(k as f64 + 1.0)) > 0.97), "no jump round the horizon at {h}");
+            }
         }
     }
 

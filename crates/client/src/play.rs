@@ -624,7 +624,7 @@ impl App {
                 }),
                 None => edit::look(&self.world, p.pos, p.fwd, AIM_REACH).filter(|_| !self.spectator && self.helm.is_none() && !rides).map(|l| {
                     let mut on = looked(&self.world, l, live);
-                    if matches!(l, edit::Look::Block(b) if self.signals.holds(&self.world, b)) {
+                    if matches!(l, edit::Look::Block(b) if self.signals.holds(&self.world, b)) && ![engine::factory::Why::Jammed, engine::factory::Why::Eaten].iter().any(|w| on.note.contains(&w.needs(None))) {
                         on.note = format!("Waits: a switch stops it{}{}", if on.note.is_empty() { "" } else { ", " }, on.note);
                     }
                     on
@@ -1243,6 +1243,22 @@ fn sought(lw: f32, set: Option<usize>) -> (String, &'static str, f32) {
     (s, how, x)
 }
 
+/// How high over the foot of the view a note over the hotbar's right end stands: clear of survival's `bars`, and of what a tool looks for (`seeks`).
+fn over_bars(bars: bool, seeks: bool) -> f32 {
+    match (bars, seeks) {
+        (_, true) => SOUGHT_UP + 24.0,
+        (true, false) => SOUGHT_UP,
+        (false, false) => 112.0,
+    }
+}
+
+/// A note over the hotbar's right end, whose pane ends 268 px right of the middle, on a pane of its own as it is read over any ground.
+fn right_note(p: &mut hud::Paint, y: f32, s: &str) {
+    let x = p.w / 2.0 + 268.0 - s.len() as f32 * hud::ADV * hud::SMALL;
+    p.rect(x - 8.0, y - 4.0, p.w / 2.0 + 276.0 - x, 22.0, [0.03, 0.06, 0.09, 0.8], 0);
+    p.text_px(x, y, s, [1.0, 1.0, 1.0, 0.9], hud::SMALL);
+}
+
 /// The drawing eye within this many metres of the point: the server is sent it as the watch point, so the live
 /// things there come (players, animals and events within `SEE`; the developer's call 3: by themselves).
 pub(crate) const SCOPE_LIVE: f64 = 150.0;
@@ -1724,11 +1740,15 @@ impl App {
             "factory" => self.toggle_factory(),
             a if a.starts_with("alarm:") => self.alarm_shown(&a[6..]),
             a if a.starts_with("factory:") => self.factory_page(&a[8..]),
-            // F7: the 3D gas overlay (ADR 0337)
-            "gas" => {
-                (self.gas_view, self.gas_dirty) = (!self.gas_view, true);
-                self.note(if self.gas_view { "gas overlay on: oxygen green, CO2 dark red, nitrogen light red, argon purple, steam blue, smoke brown, vacuum grey".into() } else { "gas overlay off".into() })
+            // F7: the overlays' page ([draft], `overlays`), and the overlays themselves by name (acts=)
+            "overlays" => {
+                let shut = self.menu == Some(Menu::Overlays);
+                if shut || self.menu.is_none() {
+                    self.set_menu((!shut).then_some(Menu::Overlays));
+                }
             }
+            "gas" => self.overlay_act("gases"),
+            a if a.starts_with("overlay:") => self.overlay_act(&a[8..]),
             // mirror building: through the aimed block, then between it and the next, then off
             "mirror" if self.menu.is_none() && !self.texting() && !self.hands_away() => {
                 // (while it is on, its panel says what it does and what the key does next: `blueprint::mirror_words`)
@@ -1866,6 +1886,8 @@ impl App {
                 self.zoomed &= self.settings.at(S::ZoomMode) == 1;
                 self.hands_off();
             }
+            // a sign's lines are typed one after the other
+            "enter" | "tab" | "later" | "earlier" if self.menu == Some(Menu::Sign) && self.edit.is_some() && self.bug.is_none() => self.sign_next(a != "earlier", a == "enter"),
             "enter" => {
                 self.submit();
                 // the console's line stays open for the next command
@@ -1957,7 +1979,7 @@ impl App {
             }
             "esc" => self.set_menu(match self.menu {
                 None => Some(Menu::Pause),
-                Some(Menu::Inventory) | Some(Menu::Book) | Some(Menu::Prints) | Some(Menu::Guide) | Some(Menu::Sleep) | Some(Menu::Drill) | Some(Menu::Signal) | Some(Menu::Screen) => None,
+                Some(Menu::Inventory) | Some(Menu::Book) | Some(Menu::Prints) | Some(Menu::Guide) | Some(Menu::Sleep) | Some(Menu::Drill) | Some(Menu::Signal) | Some(Menu::Overlays) | Some(Menu::Screen) | Some(Menu::Sign) => None,
                 Some(Menu::Console) => (self.home() == Menu::Title).then_some(Menu::Title),
                 Some(Menu::Pause) | Some(Menu::Confirm) => None,
                 Some(Menu::Page(_) | Menu::Credits) => Some(self.home()),
@@ -2076,6 +2098,8 @@ impl App {
             }
             // (Esc in the console's line closes the console)
             "cancel" if self.menu == Some(Menu::Console) && self.typing.is_some() => self.toggle_console(),
+            // (and in a sign's line the sign, as it was)
+            "cancel" if self.menu == Some(Menu::Sign) && self.bug.is_none() && self.typing.is_none() => self.set_menu(None),
             "cancel" => (self.typing, self.bug, self.bug_shot, self.edit) = (None, None, None, None),
             // lclick: a left click at the pointer in the menu, let go at once (a slider jumps there); as the mouse's
             // own, only where the menu takes one
@@ -2137,6 +2161,7 @@ impl App {
         use crate::textedit::Key;
         // a slider's number takes digits and a point only; the keys' search and a waypoint's name take words
         let words = matches!(self.menu, Some(Menu::Waypoint(_) | Menu::NewWorld)) || self.page_row(0) == Some(Row::Search);
+        let sign = self.menu == Some(Menu::Sign);
         let any: fn(char) -> bool = |_| true;
         let number: fn(char) -> bool = |c| c.is_ascii_digit() || c == '.';
         // the chat's line and the form are held to what a person writes (a pasted megabyte would be sent, wrapped
@@ -2146,7 +2171,7 @@ impl App {
         } else if let Some(t) = self.typing.as_mut() {
             (2, t, 1000, any)
         } else if let Some((k, t)) = self.edit.as_mut() {
-            (4 + *k, t, if words { 32 } else { 6 }, if words { any } else { number })
+            (4 + *k, t, if sign { engine::signs::WIDTH } else if words { 32 } else { 6 }, if sign { crate::signs::takes } else if words { any } else { number })
         } else if let Some(c) = self.cutter.as_mut().filter(|c| c.naming && self.search_on && self.menu == Some(Menu::Inventory)) {
             (9, &mut c.name, engine::cut::NAME, any)
         } else if self.search_on && self.menu == Some(Menu::Inventory) {
@@ -2531,6 +2556,13 @@ impl App {
                 w.name = name;
                 self.save_waypoints();
             }
+            return;
+        }
+        if let (Some((k, t)), Some((_, lines)), Some(Menu::Sign)) = (&self.edit, &mut self.signs.page, self.menu) {
+            if let Some(l) = lines.get_mut(*k) {
+                *l = t.trim_end().to_string();
+            }
+            self.edit = None;
             return;
         }
         if let (Some((k, t)), Some(Menu::NewWorld)) = (&self.edit, self.menu) {
@@ -3465,6 +3497,9 @@ impl App {
         self.send_steps();
         self.edit_after = self.next_step.wrapping_sub(1);
         self.link.send(ToServer::Edit { seq, shape: *s, material: item, put: (!dig).then_some(m) });
+        if !dig && s.min == s.max && turned.is_none() {
+            self.sign_put(Block { body: s.body, face: s.face, pos: s.min }, m);
+        }
     }
 
     /// The survival dig (ADR 0034): the held dig gathers time on its shape (`edit::Hold`, as the server
@@ -3835,6 +3870,7 @@ impl App {
         if let Some(b) = take {
             self.take(b);
         }
+        self.sign_frame();
         // a workbench gone or left out of reach closes its screen (ADR 0140)
         if self.menu == Some(Menu::Inventory) && self.bench_left() {
             self.set_menu(None);
@@ -3940,16 +3976,22 @@ impl App {
             (self.ghost_n, self.ghost_of, self.ghost_thing, self.ghost_body, self.ghost_plan) = (verts.len() as u32, ghost, thing, body.is_some() || line.is_some(), plan);
         }
         // the open cells for the air's dots again when the player is in another cell
-        let here = self.gas_view.then(|| self.world.block_at(self.me.pos));
+        let (gases, heat) = (self.overlays.shows(engine::overlay::Layer::Gases), self.overlays.shows(engine::overlay::Layer::Heat));
+        let here = (gases || heat).then(|| self.world.block_at(self.me.pos));
         if here != self.gas_open.0 {
-            self.gas_open = (here, here.map(|b| hud::open_near(&self.world, b)).unwrap_or_default());
+            self.gas_open = (here, here.filter(|_| gases).map(|b| hud::open_near(&self.world, b)).unwrap_or_default());
             self.gas_dirty = true;
         }
         if self.gas_dirty {
-            let verts = if self.gas_view { hud::gas(&self.world, &self.gas_cells, &self.gas_open.1, self.args.get("gas_alpha", hud::AIR_ALPHA), self.gas_open.0.unwrap_or(self.world.block_at(self.me.pos))) } else { Vec::new() };
+            let at = here.unwrap_or(self.world.block_at(self.me.pos));
+            let mut verts = if heat { crate::overlays::heat_clouds(&self.world, at) } else { Vec::new() };
+            if gases {
+                verts.extend(hud::gas(&self.world, &self.gas_cells, &self.gas_open.1, self.args.get("gas_alpha", hud::AIR_ALPHA), at));
+            }
             gpu.write_verts(&gpu.gas_buf, bytemuck::cast_slice(&verts));
             (self.gas_n, self.gas_dirty) = (verts.len() as u32, false);
         }
+        self.overlays.step(&self.world, self.glints.signs(), self.view_at(), gpu);
         let season = crate::gpu::season_here(&self.world, self.view_at());
         // the hotbar's nine slots as they lie (ADR 0074), each drawn as the inventory draws it (ADR 0114)
         // (and the offhand's after them, drawn apart at its left, ADR 0321)
@@ -4073,6 +4115,7 @@ impl App {
         let lines: Vec<(f32, &str)> = self.chat.iter().map(|(at, l, kept)| (if *kept { f32::INFINITY } else { at.elapsed().as_secs_f32() }, l.as_str())).collect();
         let caret = self.start.elapsed().as_millis() / 400 % 2 == 0;
         let (at, hints) = complete(self.typing.as_deref().unwrap_or(""));
+        let (mut cards, mut under_list) = (0.0, 0.0);
         if !title {
             // (the opened chat has what the cards said)
             // (and all of it stands over what is told in the middle, where the screen is too narrow for both)
@@ -4082,6 +4125,7 @@ impl App {
             let clear = |right: f32| crate::notices::clear_of(told, right).max(crate::notices::clear_of(word, right));
             let over = clear(crate::notices::card_right());
             let lift = if self.typing.is_some() { 0.0 } else { self.notices_draw(&mut paint, p.fwd, over) };
+            cards = if lift > 0.0 { crate::notices::FOOT.max(over) + lift } else { 0.0 };
             let lift = if lift > 0.0 { lift + hud::chat_over(over).max(0.0) } else { lift };
             let cards = lift;
             let lift = lift.max(hud::chat_over(clear(hud::chat_right())));
@@ -4093,6 +4137,8 @@ impl App {
             let says = lines.iter().any(|l| l.0 < hud::CHAT_SECS);
             let under = lh - hud::CHAT_FOOT - if says { lift + 4.0 * hud::LINE } else { cards };
             let foot = self.liftoff.foot.get().max(self.modes_draw(&mut paint, under, ails));
+            // (what ails a ship reaches over the left on a narrow screen: the overlays' pane goes under it)
+            under_list = ails.filter(|a| a[0] < 12.0 + crate::overlays::WIDE).map_or(foot, |a| foot.max(a[3]));
             (self.chat_rows, self.chat_scroll) = hud::chat(&mut paint, &lines, self.typing.as_deref(), self.typing.as_deref().filter(|_| self.bug.is_none()).map(|t| self.field.marks(t, caret)), at, &hints, self.pick, self.chat_scroll, (lift, foot));
         }
         // a vote, for a minute or till answered (bugs/2026-11-30_20-11-03)
@@ -4292,13 +4338,8 @@ impl App {
                 }
             }
         }
-        // which colour is which gas while the gas overlay is on (ADR 0337)
-        if self.gas_view && !title {
-            // the open cell before the block aimed at; with none in reach the eye's own
-            let eye = || self.world.block_at(self.me.pos + phys::up(&self.world, self.me.pos) * self.eye_h());
-            let (title, at) = self.aim.map_or_else(|| ("here", eye()), |(_, before)| ("aimed at", before));
-            hud::gas_legend(&mut paint, lh, title, &hud::gas_here(&self.world, &self.gas_cells, at));
-        }
+        // what the overlays on show, what their colours mean and how to turn them off
+        self.overlay_pane(&mut paint, lh, under_list, cards);
         // The block in hand, large at lower right (ADR 0031): dips when it digs or places, bobs with the steps.
         if !title {
             if let (Some(d), false) = (self.slot_block(self.slot).and_then(|m| BLOCKS.get(m)), self.hammer || self.f3 || self.spectator || self.third() || lw < 1100.0) {
@@ -4321,12 +4362,14 @@ impl App {
             }
         }
         if self.looking && !title {
-            let s = format!("Telescope {:.0}x", self.glass);
-            paint.text_px(lw / 2.0 + 268.0 - s.len() as f32 * hud::ADV * hud::SMALL, lh - 126.0, &s, [1.0, 1.0, 1.0, 0.9], hud::SMALL);
+            let up = over_bars(!self.creative && !self.spectator, false);
+            // (over how fast one flies)
+            let up = if self.flying && self.drone.is_none() && self.avatar.is_none() { up + 24.0 } else { up };
+            right_note(&mut paint, lh - up, &format!("Telescope {:.0}x", self.glass));
         }
         if let Some(k) = self.dev_tool().filter(|_| !title) {
             let s = crate::devtools::label(k, self.dev.power[k]);
-            paint.text_px(lw / 2.0 + 268.0 - s.len() as f32 * hud::ADV * hud::SMALL, lh - 126.0, &s, [1.0, 0.85, 0.6, 0.95], hud::SMALL);
+            paint.text_px(lw / 2.0 + 268.0 - s.len() as f32 * hud::ADV * hud::SMALL, lh - 136.0, &s, [1.0, 0.85, 0.6, 0.95], hud::SMALL);
         }
         if let Some((_, set)) = self.seeking().filter(|_| !title && !self.looking && self.scope.is_none()) {
             // what the prospecting tool in hand looks for, in the ore's colour, and how to change it
@@ -4341,13 +4384,13 @@ impl App {
         if let Some(s) = self.scope.filter(|_| !title) {
             let live = if s.reach / s.zoom <= SCOPE_LIVE { ", live" } else { "" };
             let s = crate::guide::keyed(&format!("{{telescope}}: put it down   Telescope {:.0}x, {:.0} m off{live}", s.zoom, s.reach / s.zoom), &self.settings);
-            paint.text_px(lw / 2.0 + 268.0 - s.len() as f32 * hud::ADV * hud::SMALL, lh - 126.0, &s, [1.0, 1.0, 1.0, 0.9], hud::SMALL);
+            paint.text_px(lw / 2.0 + 268.0 - s.len() as f32 * hud::ADV * hud::SMALL, lh - 136.0, &s, [1.0, 1.0, 1.0, 0.9], hud::SMALL);
         }
         if self.flying && self.drone.is_none() && self.avatar.is_none() && !title {
             let most = engine::items::drives(&self.inv).filter(|_| !self.creative && !self.spectator).map_or(f64::MAX, |d| d.speed);
             let s = format!("{} {:.0} m/s", if self.spectator { "Spectator, flying" } else { "Flying" }, self.fly_speed.min(most));
-            // over the hotbar's right end (hud::layer: its pane ends 268 px right of the middle)
-            paint.text_px(lw / 2.0 + 268.0 - s.len() as f32 * hud::ADV * hud::SMALL, lh - 110.0, &s, [1.0, 1.0, 1.0, 0.9], hud::SMALL);
+            let seeks = self.seeking().is_some() && !self.looking && self.scope.is_none();
+            right_note(&mut paint, lh - over_bars(!self.creative && !self.spectator, seeks), &s);
         }
         if !title {
             self.gesture_draw(&mut paint);
@@ -4403,6 +4446,7 @@ impl App {
             let whereabouts = if let Menu::Waypoint(j) = m { self.waypoint_hint(j) } else { String::new() };
             let drilled = self.drill.as_ref().map_or(String::new(), |d| d.1.clone());
             let switched = self.signals.told.as_ref().map_or(String::new(), crate::signals::hint);
+            let overlaid = self.overlay_hint();
             let screened = match self.screen.as_ref().map(|s| &s.1) {
                 Some(Err(why)) => why.clone(),
                 Some(Ok(r)) if r.own => "Read once a second.".to_string(),
@@ -4434,8 +4478,10 @@ impl App {
                 Menu::Lost => ("Connection lost", lost.as_str()),
                 Menu::Credits => ("Credits", "The wheel or the arrow keys scroll. Esc goes back."),
                 Menu::Signal => ("Automatic switch", switched.as_str()),
+                Menu::Overlays => ("Overlays", overlaid.as_str()),
                 Menu::Drill => ("Prospecting drill", drilled.as_str()),
                 Menu::Screen => (screen_title.as_str(), screened.as_str()),
+                Menu::Sign => ("Sign", crate::signs::HINT),
                 Menu::Sleep => ("Sleep", "How long to sleep. Esc stays lying awake; then crouch or jump gets up."),
             };
             let (items, sliders, tones, pics) = (self.menu_items(), self.menu_sliders(), self.menu_tones(), self.menu_pics());

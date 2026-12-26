@@ -1,5 +1,5 @@
 # A draft solar dish (Claude's, listed in data/drafts.txt): a blocks model, ADR 0374. Painted
-# boxes at 32 px a metre (a mirror dish on a post, a ceramic hot end at its focus).
+# boxes at 32 px a metre (a mirror dish on a post, a ceramic hot end at its focus; it leans after the sun, `models::by_sun`).
 colours = ["iron-nickel"]
 
 [[part]]
@@ -16,6 +16,12 @@ uv = [0, 0]
 at = [13.0, 3.0, 13.0]
 size = [6, 9, 6]
 uv = [72, 0]
+
+[[part]]
+name = "panel"
+pivot = [4.0, 3.25, 4.0]
+box = [1, 1, 1]
+voxels = "."
 
 [[part.boxes]]
 at = [11.0, 11.0, 11.0]
@@ -89,3 +95,45 @@ uv = [0, 34]
 at = [14.0, 29.0, 14.0]
 size = [4, 1, 4]
 uv = [32, 34]
+
+[[point]]
+name = "knuckle"
+part = "panel"
+at = [0.0, 0.0, 0.0]
+
+[[point]]
+name = "face"
+part = "panel"
+at = [0.0, 2.0, 0.0]
+
+[[clip]]
+name = "sun x"
+length = 4.0
+loop = false
+key = [
+  { part = "panel", t = 0.0, turn = [0, 0, -60.0] },
+  { part = "panel", t = 1.0, turn = [0, 0, -30.0] },
+  { part = "panel", t = 2.0, turn = [0, 0, 0.0] },
+  { part = "panel", t = 3.0, turn = [0, 0, 30.0] },
+  { part = "panel", t = 4.0, turn = [0, 0, 60.0] },
+]
+
+[[state]]
+name = "sun x"
+clip = "sun x"
+
+[[clip]]
+name = "sun z"
+length = 4.0
+loop = false
+key = [
+  { part = "panel", t = 0.0, turn = [-60.0, 0, 0] },
+  { part = "panel", t = 1.0, turn = [-30.0, 0, 0] },
+  { part = "panel", t = 2.0, turn = [0.0, 0, 0] },
+  { part = "panel", t = 3.0, turn = [30.0, 0, 0] },
+  { part = "panel", t = 4.0, turn = [60.0, 0, 0] },
+]
+
+[[state]]
+name = "sun z"
+clip = "sun z"

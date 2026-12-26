@@ -820,7 +820,7 @@ impl App {
                 if p.hidden {
                     lines.push(line(Sign::Bare, "Hidden outside the map", GREY));
                 }
-                let acts = land(p.body).into_iter().chain([act(Act::Edit, "Edit"), act(Act::Hide, if p.hidden { "Show it" } else { "Hide it" }), act(Act::Delete, "Delete")]).collect();
+                let acts = land(p.body).into_iter().chain([act(Act::Edit, "Edit"), act(Act::Share, "Share with friends"), act(Act::Hide, if p.hidden { "Show it" } else { "Hide it" }), act(Act::Delete, "Delete")]).collect();
                 Some(Card { title: p.name.clone(), lines, acts, pic: None })
             }
             Some(Pick::Finding(at)) => {
@@ -963,6 +963,7 @@ impl App {
                 self.waypoint_from_list = false;
                 self.set_menu(Some(Menu::Waypoint(k)));
             }
+            (Act::Share, Some(Pick::Waypoint(k))) => self.share_waypoint(k),
             (Act::Hide, Some(Pick::Waypoint(k))) => self.hide_waypoint(k),
             (Act::Delete, Some(Pick::Waypoint(k))) => self.remove_waypoint(k),
             (Act::Mined, Some(Pick::Finding(at))) => {

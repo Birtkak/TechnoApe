@@ -389,6 +389,9 @@ pub(crate) struct App {
     pub(crate) drill: Option<(Block, String, Option<engine::survey::Finding>, bool)>,
     /// The automatic switch set last and what the switches hold ([draft], `signals`).
     pub(crate) signals: crate::signals::Signals,
+    pub(crate) signs: crate::signs::Signs,
+    /// The key pressed last while a line was typed: only it repeats there.
+    pub(crate) text_key: Option<winit::keyboard::KeyCode>,
     /// The screen whose panel is open and its last reading ([draft], `ToClient::Screen`).
     pub(crate) screen: Option<(Block, Result<engine::power::Reading, String>)>,
     /// The BlockCutter used (ADR 0420), while its window is open: the shape being cut and its view.
@@ -462,8 +465,9 @@ pub(crate) struct App {
     pub(crate) ghost_plan: Vec<(Block, u16, engine::multiblocks::Holds)>,
     pub(crate) ghost_site: Option<Block>,
     pub(crate) ghost_n: u32,
-    /// 3D gas overlay (F7, ADR 0337): on/off, cells last sent, whether its buffer needs rewriting, vertex count.
-    pub(crate) gas_view: bool,
+    /// What the player chose to see over the world (F7, `overlays`).
+    pub(crate) overlays: crate::overlays::Overlays,
+    /// The clouds of the gas and heat overlays (ADR 0337): the cells last sent, whether their buffer needs rewriting, its vertices.
     pub(crate) gas_cells: Vec<engine::gas::Sent>,
     /// The open cells near the player (the overlay's air dots) and the player's cell they are for.
     pub(crate) gas_open: (Option<Block>, Vec<Block>),

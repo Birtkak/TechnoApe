@@ -70,6 +70,8 @@ pub enum Cmd {
     Say(String),
     /// Shows the others the block at this offset (`ToServer::Ping`).
     Ping(DVec3),
+    /// Shares a waypoint at this offset with the others, named by the rest of the line (`ToServer::Share`).
+    Share(DVec3, String),
     /// The map shows this body (its number in `data/bodies.toml`), so its air is asked for; 0: the home, no other air.
     Map(u16),
     /// Items (ADR 0074): report slots, move within them, throw, pile at a cell, creative grid by name.
@@ -141,6 +143,7 @@ pub fn parse(line: &str) -> Result<Option<Cmd>, String> {
         "report" => Cmd::Report,
         "say" => Cmd::Say(w[1..].join(" ")),
         "ping" => Cmd::Ping(v()?),
+        "share" => Cmd::Share(v()?, w.get(4..).unwrap_or_default().join(" ")),
         "map" => Cmd::Map(num(1)? as u16),
         "slots" => Cmd::Slots,
         "move" => Cmd::Shift(num(1)? as u16, num(2)? as u16, num(3)? as u16),
@@ -568,6 +571,7 @@ impl Bot {
                     self.asking = None;
                 }
                 Recv::Msg(ToClient::Ping { name, at, .. }) => self.notes.push(format!("{{\"bot\":{:?},\"ping\":{:?},\"by\":{name:?}}}", self.name, at.pos.to_array())),
+                Recv::Msg(ToClient::Shared { by, spot }) => self.notes.push(format!("{{\"bot\":{:?},\"shared\":{:?},\"by\":{by:?}}}", self.name, spot.name)),
                 Recv::Msg(ToClient::Notice(n)) => self.notes.push(format!("{{\"bot\":{:?},\"notice\":{:?}}}", self.name, n.line())),
                 Recv::Msg(ToClient::Chat(t)) => self.notes.push(format!("{{\"bot\":{:?},\"chat\":{t:?}}}", self.name)),
                 Recv::Msg(ToClient::Water(v)) => {
@@ -580,7 +584,7 @@ impl Bot {
                 // (a bot draws no sea: ADR 0255)
                 Recv::Msg(ToClient::Waves { .. }) => {}
                 // (nor a map: what it charted is the game's)
-                Recv::Msg(ToClient::Cells(_) | ToClient::Opened { .. } | ToClient::Voyage { .. } | ToClient::Slipway { .. } | ToClient::Charts(_) | ToClient::Satellites(_) | ToClient::Tethers(_) | ToClient::Aways(_) | ToClient::Stores(_) | ToClient::Signs(_) | ToClient::LiftOff(_) | ToClient::Factory(_) | ToClient::Alarms(_) | ToClient::FarSky { .. } | ToClient::QuietVents(_) | ToClient::Rooms(_) | ToClient::Pots(_) | ToClient::Totals(_) | ToClient::Gas(_)) => {}
+                Recv::Msg(ToClient::Cells(_) | ToClient::Opened { .. } | ToClient::Voyage { .. } | ToClient::Slipway { .. } | ToClient::Charts(_) | ToClient::Satellites(_) | ToClient::Tethers(_) | ToClient::Aways(_) | ToClient::Overlay(_) | ToClient::Stores(_) | ToClient::Signs(_) | ToClient::LiftOff(_) | ToClient::Factory(_) | ToClient::Alarms(_) | ToClient::FarSky { .. } | ToClient::QuietVents(_) | ToClient::Rooms(_) | ToClient::Pots(_) | ToClient::Totals(_) | ToClient::Gas(_)) => {}
                 // a far tile's coarse copy takes the whole one back (ADR 0250)
                 Recv::Msg(ToClient::FarWater(v)) => {
                     if let Some(w) = self.world.as_mut() {
@@ -708,6 +712,13 @@ impl Bot {
                 self.link.send(ToServer::Hand(*k));
             }
             Cmd::Ping(d) => self.link.send(ToServer::Ping(w.block_at(self.feet() + *d))),
+            Cmd::Share(d, name) => {
+                let at = self.feet() + *d;
+                let body = w.frame_at(at);
+                if let Some(b) = w.bodies.get(body) {
+                    self.link.send(ToServer::Share(engine::net::Spot { name: name.clone(), body: body as u16, rel: (at - b.centre).to_array(), colour: 5, icon: 0 }));
+                }
+            }
             Cmd::Strike(d) => self.link.send(ToServer::Strike(w.block_at(self.feet() + *d))),
             Cmd::Bucket(d, fill) => {
                 self.seq += 1;

@@ -87,6 +87,10 @@ impl App {
                 if hard > 0.0 {
                     self.fall.methane(&mut self.fx, &self.world, p.pos, hard, self.settings.at(S::Rain), dt as f32);
                 }
+                let acid = engine::acidrain::hard(&self.world, self.world.frame_at(p.pos), self.world.time);
+                if acid > 0.0 {
+                    self.fall.acid(&mut self.fx, &self.world, p.pos, acid, self.settings.at(S::Rain), dt as f32);
+                }
             }
             self.whirlwinds(p, dt as f32);
             self.burning.step(&mut self.fx, &self.world, p.pos, self.start.elapsed().as_secs_f64());

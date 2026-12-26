@@ -169,6 +169,11 @@ fn closest(p1: DVec3, q1: DVec3, p2: DVec3, q2: DVec3) -> (f64, f64, f64) {
 }
 
 impl Lines {
+    /// The two poles of every line strung.
+    pub fn spans(&self) -> impl Iterator<Item = (Block, Block)> + '_ {
+        self.owners.keys().filter_map(|o| if let Owner::Span(a, b) = o { Some((*a, *b)) } else { None })
+    }
+
     /// Adds `owner`'s pieces.
     fn add(&mut self, owner: Owner, pieces: impl IntoIterator<Item = Piece>) {
         let mut ids = Vec::new();

@@ -7,10 +7,10 @@ use crate::nav::{self, Waypoint};
 use crate::places::View;
 use crate::{globe, App};
 use engine::blocks::BLOCKS;
-use engine::factory::{Overview, Rate, Stuck, Why};
+use engine::factory::{Overview, Power, Rate, Stuck, Why};
 use engine::items::{Stack, ITEMS};
 use engine::net::ToServer;
-use engine::output::{Graph, POINTS};
+use engine::output::{Graph, POINTS, POWER};
 use engine::world::Block;
 
 /// The panel's width, its place from the right and the top, and a row's height in its two lists.
@@ -24,6 +24,9 @@ const ROW: f32 = 42.0;
 /// Rows shown at most of the machines that stand still, and on an item's page; the wheel goes through the rest.
 const STUCK: usize = 5;
 const OF_ITEM: usize = 3;
+/// Rows on the page of the power: what takes the most, and at most `DARK` of them of what has none.
+const OF_POWER: usize = 5;
+const DARK: usize = 2;
 /// The height of a key on an item's page.
 const KEY: f32 = 30.0;
 /// The keys of the graph's spans (`engine::output::SPANS`), and where each begins.
@@ -79,6 +82,9 @@ pub(crate) struct Layout {
     pub frame: [f32; 4],
     pub stuck: Vec<(usize, [f32; 4])>,
     pub rates: Vec<(usize, [f32; 4])>,
+    /// The way to the power's page, where all that is drawn stands; and that page's rows.
+    power: Option<[f32; 4]>,
+    users: Vec<(usize, [f32; 4])>,
     item: Option<ItemPage>,
 }
 
@@ -96,7 +102,7 @@ impl Layout {
         let rates = o.map_or(&[][..], |o| &o.rates);
         let page = self.item.iter().flat_map(|i| std::iter::once((Key::Back, i.back)).chain(i.spans.iter().enumerate().map(|(k, r)| (Key::Span(k), *r))));
         let rows = self.stuck.iter().map(|(k, r)| (Key::Stuck(*k), *r)).chain(self.rates.iter().filter_map(|(k, r)| Some((Key::Item(rates.get(*k)?.item), *r))));
-        page.chain(rows).collect()
+        page.chain(rows).chain(self.power.map(|r| (Key::Item(POWER), r))).collect()
     }
 }
 
@@ -110,16 +116,24 @@ pub(crate) fn layout(frame: [f32; 4], o: Option<&Overview>, page: &Page) -> Layo
     let [x, top, w, h] = frame;
     let room = |y: f32| ((top + h - y - 6.0) / ROW).max(0.0) as usize;
     let rows = |y: f32, of: &mut dyn Iterator<Item = usize>| of.enumerate().map(|(n, k)| (k, [x + 8.0, y + ROW * n as f32, w - 16.0, ROW - 4.0])).collect::<Vec<_>>();
-    let Some(o) = o.filter(|o| !o.asleep && (o.machines > 0 || !o.rates.is_empty())) else { return Layout { frame, stuck: Vec::new(), rates: Vec::new(), item: None } };
+    let Some(o) = o.filter(|o| !o.asleep && (o.machines > 0 || !o.rates.is_empty() || o.grid)) else { return Layout { frame, stuck: Vec::new(), rates: Vec::new(), power: None, users: Vec::new(), item: None } };
+    let dark = |s: &Stuck| matches!(s.why, Why::NoPower | Why::Slow);
     if let Some(item) = page.item {
         // (the graph has what its rows under it leave)
-        let (y, foot) = (top + 152.0, 24.0 + TITLE + ROW * OF_ITEM as f32 + 6.0);
+        let (y, foot) = (top + 152.0, 24.0 + TITLE + ROW * if item == POWER { OF_POWER } else { OF_ITEM } as f32 + 6.0);
         let each = (w - 24.0) / SPANS.len() as f32;
         let graph = [x + 12.0, y + KEY + 8.0, w - 24.0, (top + h - y - KEY - 8.0 - foot).max(60.0)];
         let of = graph[1] + graph[3] + 24.0 + TITLE;
-        let mut about = o.stuck.iter().enumerate().filter(|(_, s)| s.item == item).map(|(k, _)| k).take(OF_ITEM.min(room(of)));
+        let (about, users): (Vec<usize>, usize) = if item == POWER {
+            let about: Vec<usize> = o.stuck.iter().enumerate().filter(|(_, s)| dark(s)).map(|(k, _)| k).take(DARK).collect();
+            let users = o.power.as_ref().map_or(0, |p| p.users.len()).min(OF_POWER.min(room(of)).saturating_sub(about.len()));
+            (about, users)
+        } else {
+            (o.stuck.iter().enumerate().filter(|(_, s)| s.item == item).map(|(k, _)| k).take(OF_ITEM.min(room(of))).collect(), 0)
+        };
         let page = ItemPage { item, span: page.span.min(SPANS.len() - 1), back: [x + 8.0, top + 8.0, w - 16.0, KEY], spans: std::array::from_fn(|k| [x + 12.0 + each * k as f32, y, each - 4.0, KEY]), graph };
-        return Layout { frame, stuck: rows(of, &mut about), rates: Vec::new(), item: Some(page) };
+        let under = of + ROW * if item == POWER { users.max(1) } else { 0 } as f32;
+        return Layout { frame, stuck: rows(under, &mut about.into_iter()), rates: Vec::new(), power: None, users: rows(of, &mut (0..users)), item: Some(page) };
     }
     let list = |n: usize, most: usize, from: usize| {
         let from = from.min(n.saturating_sub(most));
@@ -128,7 +142,9 @@ pub(crate) fn layout(frame: [f32; 4], o: Option<&Overview>, page: &Page) -> Layo
     let at = top + HEAD + TITLE;
     let stuck = rows(at, &mut list(o.stuck.len(), STUCK, page.stuck));
     let y = at + ROW * stuck.len().max(1) as f32 + TITLE;
-    Layout { frame, stuck, rates: rows(y, &mut list(o.rates.len(), room(y), page.rates)), item: None }
+    let wide = hud::text_width(&hud::watts(o.drawn)) + 20.0;
+    let power = (o.grid || o.stuck.iter().any(dark)).then_some([x + w - 8.0 - wide, top + 8.0, wide, KEY]);
+    Layout { frame, stuck, rates: rows(y, &mut list(o.rates.len(), room(y), page.rates)), power, users: Vec::new(), item: None }
 }
 
 /// Which of a list's `n` rows are seen, as a bar at the right of them; none when all are.
@@ -164,6 +180,8 @@ pub(crate) fn why(s: &Stuck) -> String {
         (Why::NoVacuum, _) => "waits for its vacuum".into(),
         (Why::WrongAir, _) => "cannot work this air".into(),
         (Why::NoSun, _) => "too little sun".into(),
+        (Why::Eaten, _) => "stopped by acid: use a steel plate".into(),
+        (Why::Jammed, _) => "jammed by dust: needs a roof".into(),
         (Why::Dusty, _) => "slow: dust in its air".into(),
         (Why::NoMethane, _) => "must touch liquid methane".into(),
         (Why::NoGeyser, _) => "must stand on a geyser".into(),
@@ -217,6 +235,27 @@ fn fit(s: &str, w: f32, px: f32) -> String {
     if s.chars().count() <= cols { s.to_string() } else { s.chars().take(cols.saturating_sub(2)).chain("..".chars()).collect() }
 }
 
+/// The number at the top of a graph of `item`: so many a minute, or W of its kJ a minute.
+fn top_of(item: u16, a_minute: f32) -> String {
+    if item == POWER { hud::watts(a_minute * 1000.0 / 60.0) } else { format!("{} a minute", count(a_minute)) }
+}
+
+/// What the stores hold, in two parts of 12 letters at most: how much, and how long it lasts or takes at the pace of now.
+fn stored(p: &Power) -> (String, String) {
+    let span = |s: f32| match s / 3600.0 {
+        h if h < 1.0 => format!("{} min", (s / 60.0).ceil() as u32),
+        h if h < 99.5 => format!("{h:.1} h"),
+        _ => ">99 h".into(),
+    };
+    let rest = match p.charging {
+        _ if p.capacity <= 0.0 => return ("-".into(), "no batteries".into()),
+        c if c < -1.0 && p.stored > 0.0 => format!("{} left", span(p.stored / -c)),
+        c if c > 1.0 && p.stored < p.capacity * 0.995 => format!("full: {}", span((p.capacity - p.stored) / c)),
+        _ => format!("stored, {:.0}%", 100.0 * p.stored / p.capacity),
+    };
+    (hud::joules(p.stored), rest)
+}
+
 /// The graph of `g` over span `k` in `r`: what was made as columns, what was used as a line over them.
 fn graph(p: &mut Paint, r: [f32; 4], g: &Graph, k: usize) {
     let [x, y, w, h] = r;
@@ -253,7 +292,7 @@ fn graph(p: &mut Paint, r: [f32; 4], g: &Graph, k: usize) {
         }
         was = Some(at(m.1));
     }
-    p.text_px(x + 6.0, y + 4.0, &format!("{} a minute", count(most)), DIM, hud::PX);
+    p.text_px(x + 6.0, y + 4.0, &top_of(g.item, most), DIM, hud::PX);
 }
 
 fn slot(p: &mut Paint, r: &[f32; 4]) {
@@ -296,7 +335,7 @@ pub(crate) fn draw(p: &mut Paint, l: &Layout, name: &str, o: Option<&Overview>, 
         p.text_px(x + 12.0, y + 14.0, &fit(&format!("{name} stands still"), w - 24.0, px * 1.5), INK, px * 1.5);
         return p.text_px(x + 12.0, y + 44.0, "Visit once and its machines start.", DIM, px);
     }
-    if o.machines == 0 && o.rates.is_empty() {
+    if o.machines == 0 && o.rates.is_empty() && !o.grid {
         p.text_px(x + 12.0, y + 14.0, &fit(&format!("No machines on {name}"), w - 24.0, px * 1.5), INK, px * 1.5);
         return p.text_px(x + 12.0, y + 44.0, "What you build is counted here.", DIM, px);
     }
@@ -309,15 +348,31 @@ pub(crate) fn draw(p: &mut Paint, l: &Layout, name: &str, o: Option<&Overview>, 
         };
         key(p, Key::Back, i.back, "Back to all items", false);
         p.rect(x + 12.0, y + 46.0, 40.0, 40.0, [0.0, 0.0, 0.0, 0.35], 0);
-        look(p, i.item, x + 16.0, y + 50.0, 32.0);
-        p.text_px(x + 62.0, y + 56.0, &fit(ITEMS.name(i.item), w - 74.0, px * 1.5), INK, px * 1.5);
+        let power = i.item == POWER;
+        if power {
+            hud::icon(p, x + 32.0, y + 66.0, 13.0, 1, USED);
+        } else {
+            look(p, i.item, x + 16.0, y + 50.0, 32.0);
+        }
+        p.text_px(x + 62.0, y + 56.0, &fit(if power { "Power" } else { ITEMS.name(i.item) }, w - 74.0, px * 1.5), INK, px * 1.5);
         // now, a minute, and since the first machine
         let ever = g.map_or("..".into(), |g| all_of(g.ever.0));
-        for (k, (s, v, c)) in [("made / min", count(r.made), GOOD), ("used / min", count(r.used), USED), ("made in all", ever, INK)].into_iter().enumerate() {
+        let heads = if power {
+            let now = o.power.clone().unwrap_or_default();
+            let told = |w: f32| if o.power.is_some() { hud::watts(w) } else { "..".into() };
+            // (less than is asked for: the one number to act on, in red)
+            let little = now.used < now.wants * 0.97 - 1.0;
+            let (held, rest) = if o.power.is_some() { stored(&now) } else { ("..".into(), "stored".into()) };
+            let used = if little { (format!("of {}", hud::watts(now.wants)), hud::watts(now.used), BAD) } else { ("used".into(), told(now.used), USED) };
+            [("made".into(), told(now.made), GOOD), used, (rest, held, INK)]
+        } else {
+            [("made / min".to_string(), count(r.made), GOOD), ("used / min".into(), count(r.used), USED), ("made in all".into(), ever, INK)]
+        };
+        for (k, (s, v, c)) in heads.into_iter().enumerate() {
             let x = x + 12.0 + 150.0 * k as f32;
             let big = if hud::text_width(&v) * 1.5 > w - 24.0 - 300.0 { px } else { px * 1.5 };
             p.text_px(x, y + 96.0, &v, c, big);
-            p.text_px(x, y + 122.0, s, DIM, px);
+            p.text_px(x, y + 122.0, &s, if c == BAD { BAD } else { DIM }, px);
         }
         for (k, r) in i.spans.iter().enumerate() {
             key(p, Key::Span(k), *r, SPANS[k].0, k == i.span);
@@ -330,6 +385,26 @@ pub(crate) fn draw(p: &mut Paint, l: &Layout, name: &str, o: Option<&Overview>, 
         p.text_px(gx, gy + gh + 4.0, SPANS[i.span].1, DIM, px);
         right(p, gx + gw, gy + gh + 4.0, "now", DIM);
         let y = gy + gh + 24.0;
+        if power {
+            title(p, y, "TAKES THE MOST");
+            if l.users.is_empty() && o.power.is_some() {
+                p.text_px(x + 12.0, y + TITLE + 10.0, "No machine draws power.", DIM, px);
+            }
+            let users = o.power.as_ref().map_or(&[][..], |p| &p.users);
+            let most = users.first().map_or(1.0, |u| u.2.max(1.0));
+            for (k, r) in &l.users {
+                let (m, n, watts) = users[*k];
+                let watts_said = hud::watts(watts);
+                slot(p, r);
+                look(p, m, r[0] + 3.0, r[1] + 3.0, 32.0);
+                let name = BLOCKS.get(m).map_or("machine", |d| d.name.as_str());
+                let name = if n == 1 { name.to_string() } else { format!("{n} x {name}") };
+                p.text_px(r[0] + 44.0, r[1] + 4.0, &fit(&name, r[2] - 60.0 - hud::text_width(&watts_said), px), INK, px);
+                right(p, r[0] + r[2] - 8.0, r[1] + 4.0, &watts_said, USED);
+                p.rect(r[0] + 44.0, r[1] + 27.0, (r[2] - 52.0) * watts / most, 4.0, USED, 0);
+            }
+            return stuck_rows(p, l, o, far, lit, look);
+        }
         title(p, y, "HELD UP");
         if l.stuck.is_empty() {
             p.text_px(x + 12.0, y + TITLE + 10.0, "No machine is held up by it.", GOOD, px);
@@ -340,9 +415,15 @@ pub(crate) fn draw(p: &mut Paint, l: &Layout, name: &str, o: Option<&Overview>, 
     let all = o.working >= o.machines;
     let n = format!("{} of {}", o.working, o.machines);
     p.text_px(x + 12.0, y + 12.0, &n, if all { GOOD } else { INK }, px * 1.5);
-    p.text_px(x + 24.0 + hud::text_width(&n) * 1.5, y + 18.0, "machines work", DIM, px);
-    if o.drawn >= 1.0 {
-        right(p, x + w - 12.0, y + 18.0, &hud::watts(o.drawn), USED);
+    // (a big factory's numbers leave it less room: said shorter, never under the key)
+    let at = x + 24.0 + hud::text_width(&n) * 1.5;
+    let room = l.power.map_or(x + w, |r| r[0]) - at - 8.0;
+    if let Some(s) = ["machines work", "at work"].into_iter().find(|s| hud::text_width(s) <= room) {
+        p.text_px(at, y + 18.0, s, DIM, px);
+    }
+    if let Some(r) = l.power {
+        p.rect(r[0], r[1], r[2], r[3], if lit == Some(Key::Item(POWER)) { [0.20, 0.25, 0.32, 1.0] } else { [0.12, 0.15, 0.20, 1.0] }, 0);
+        right(p, r[0] + r[2] - 10.0, r[1] + 7.0, &hud::watts(o.drawn), if o.drawn < 1.0 { BAD } else { USED });
     }
     p.rect(x + 12.0, y + 48.0, w - 24.0, 8.0, if o.working < o.machines { [BAD[0], BAD[1], BAD[2], 0.55] } else { [0.0, 0.0, 0.0, 0.5] }, 0);
     p.rect(x + 12.0, y + 48.0, (w - 24.0) * o.working as f32 / o.machines.max(1) as f32, 8.0, GOOD, 0);
@@ -480,10 +561,11 @@ impl App {
         true
     }
 
-    /// factory:item:<name>, factory:span:<k> and factory:rows:<k> (acts=): an item's page, its graph's span, the first item listed.
+    /// factory:item:<name> (power among them), factory:span:<k> and factory:rows:<k> (acts=): an item's page, its graph's span, the first item listed.
     pub(crate) fn factory_page(&mut self, s: &str) {
         let page = &mut self.factory.page;
         match s.split_once(':') {
+            Some(("item", "power")) => page.item = Some(POWER),
             Some(("item", name)) => page.item = ITEMS.named(name),
             Some(("span", k)) => page.span = k.parse().unwrap_or(0),
             Some(("rows", k)) => page.rates = k.parse().unwrap_or(0),
@@ -579,6 +661,7 @@ pub(crate) mod tests {
             working: 41,
             machines: 60,
             drawn: 48_000.0,
+            grid: true,
             stuck: vec![
                 stuck("", Why::NoPower, "", 9),
                 stuck("industrial assembler", Why::NoInput, "silicon wafer", 4),
@@ -632,6 +715,65 @@ pub(crate) mod tests {
             }
         }
         assert_eq!([0, 999, 1000, 99_999_999, 45_678_901_234].map(all_of), ["0", "999", "1 000", "99 999 999", "45678 M"]);
+    }
+
+    /// The power's page, by a click on what is drawn: what takes the most, and under it what has none; words and rows in the panel.
+    #[test]
+    fn the_powers_page_says_what_takes_it() {
+        let mut o = full();
+        let users = ["electric furnace", "industrial assembler", "crusher", "electric heater", "aluminium smelter"].map(|n| (BLOCKS.id(n), 1234, 45_600.0));
+        o.power = Some(Power { made: 1.234e6, used: 9.9994e6, wants: 9.99999e6, stored: 1.5e6, capacity: 9e9, charging: -200.0, users: users.to_vec() });
+        o.graph = Some(Graph { item: POWER, ever: (1, 1), spans: std::array::from_fn(|_| vec![(30_000, 60_000); POINTS]) });
+        for (lw, lh) in [(1280.0, 720.0), (2560.0, 1440.0)] {
+            let l = layout(frame(lw, lh), Some(&o), &Page::default());
+            let (_, r) = l.keys(Some(&o)).into_iter().find(|k| k.0 == Key::Item(POWER)).expect("a way to it");
+            assert!(r[1] + r[3] <= l.frame[1] + 48.0, "clear of the bar: {r:?}");
+            for (stuck, wants) in [(o.stuck.clone(), 4), (Vec::new(), 5), (vec![stuck("", Why::NoPower, "", 9), stuck("crusher", Why::Slow, "", 2), stuck("pump", Why::Slow, "", 2)], 3)] {
+                let o = Overview { stuck, ..o.clone() };
+                let l = layout(frame(lw, lh), Some(&o), &Page { item: Some(POWER), ..Page::default() });
+                assert_eq!(l.users.len(), wants);
+                let all: Vec<_> = l.users.iter().chain(&l.stuck).map(|r| r.1).collect();
+                assert!(all.windows(2).all(|w| w[0][1] + w[0][3] <= w[1][1]) && all.iter().all(|b| b[1] + b[3] <= l.frame[1] + l.frame[3]), "{all:?}");
+                let mut p = Paint::new(lw, lh);
+                draw(&mut p, &l, "Terra", Some(&o), &|_| Some(12.0), None, &mut |_, _, _, _, _| {});
+                let most = p.out.iter().map(|r| (r.xy[2] + 1.0) / 2.0 * lw).fold(0.0, f32::max);
+                assert!(most <= l.frame[0] + l.frame[2] + 0.1, "out of the panel: {most}");
+            }
+        }
+        assert!(layout(frame(1280.0, 720.0), Some(&Overview { grid: false, stuck: Vec::new(), ..full() }), &Page::default()).power.is_none(), "no power anywhere: no way to it");
+        // the head of a huge factory stays clear of the key, and a base of lamps and panels has its key too
+        let huge = Overview { working: 1234, machines: 5678, drawn: 123_400.0, ..full() };
+        let l = layout(frame(1280.0, 720.0), Some(&huge), &Page::default());
+        let mut p = Paint::new(1280.0, 720.0);
+        draw(&mut p, &l, "Terra", Some(&huge), &|_| None, None, &mut |_, _, _, _, _| {});
+        let key = l.power.unwrap();
+        let x = |v: f32| (v + 1.0) / 2.0 * 1280.0;
+        // (what is drawn before the key, over its height)
+        let first = p.out.iter().position(|r| (x(r.xy[0]) - key[0]).abs() < 0.1 && (x(r.xy[2]) - key[0] - key[2]).abs() < 0.1).expect("the key");
+        assert!(p.out[1..first].iter().all(|r| x(r.xy[2]) <= key[0]), "words under the key");
+        let lamps = Overview { grid: true, ..Default::default() };
+        assert!(layout(frame(1280.0, 720.0), Some(&lamps), &Page::default()).power.is_some());
+        assert_eq!(top_of(POWER, 60.0), "1000 W");
+        let p = |stored: f32, charging: f32| stored_words(stored, charging);
+        assert_eq!(p(3.6e6, -1000.0), "3.6 MJ, 1.0 h left");
+        assert_eq!(p(3.6e6, 1000.0), "3.6 MJ, full: 1.0 h");
+        assert_eq!(p(7.2e6, 0.0), "7.2 MJ, stored, 100%");
+    }
+
+    /// The words under the three numbers fit under them, whatever the stores do.
+    #[test]
+    fn what_is_stored_is_short() {
+        for charging in [-1e9, -5e3, -2.0, 0.0, 2.0, 5e3, 1e9] {
+            for (stored, capacity) in [(0.0, 0.0), (0.0, 9e6), (3.3e6, 9e6), (9e6, 9e6), (1e9, 9e12)] {
+                let (a, b) = super::stored(&Power { stored, charging, capacity, ..Default::default() });
+                assert!(a.len().max(b.len()) <= 12, "{a}, {b}");
+            }
+        }
+    }
+
+    fn stored_words(stored: f32, charging: f32) -> String {
+        let (a, b) = super::stored(&Power { stored, charging, capacity: 7.2e6, ..Default::default() });
+        format!("{a}, {b}")
     }
 
     /// The panel's rows lie in it and apart, at the smallest page and a large one, clear of the bodies' column.

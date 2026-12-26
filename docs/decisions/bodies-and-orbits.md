@@ -1294,6 +1294,22 @@ but on nineteen worlds nothing ever happened. The rest is Claude's pick, every n
 Rejected: strikes on bases (a player away or asleep would lose work), and blast ejecta (it flies far without air and would come down on somebody's base).
 Open: how often and how hard, once played.
 
+### A dust storm jams the machines that have no roof (ADR 0717, 2026-12-26)
+Offered to the developer as the first of three bigger dangers; picked for them by the coordinator while they were away, so it is theirs to change. While Mars's
+dust is at least half its thickest (`jams` in `data/duststorms.toml`), a machine that makes things by wire or shaft, or digs, stands still
+with no whole block or glass in the 32 blocks over it. It
+is not harmed and runs on by itself, so nobody loses anything while away. What carries, serves a player or keeps them alive runs on, and no
+alarm is raised for it. The card before the storm says so, the machine's panel says "put a roof over it". Nothing is saved: it follows from the clock.
+
+### Acid rain on Venus burns and stops machines without a roof (ADR 0720, 2026-12-26)
+The second of the three bigger dangers, picked for the developer by the coordinator, so theirs to change. Once a day it rains acid all over Venus
+(`data/acidrain.toml`), told 90 s ahead by a card. It takes a point of health in 6 s from who stands out in it, and one after another stops up to three machines
+that make things, only those with no whole block or glass in the 32 blocks over them and within 150 m of the player who placed them (or first used them), there in person: a friend walking by an
+absent owner's base does it no harm. Solar furnaces and reactors stand it. At a time warp or asleep it does nothing. A stopped machine
+keeps all that is in it and runs again once a steel plate is used on it. Nothing is ever lost, and nothing happens to a base whose owner is away.
+Rejected for now: eating blocks and ships, since it is the one danger that can destroy what somebody built. Start gentle, and see how it plays.
+Save: whose the machines are and which stand stopped, a part by name (`acid`). Wire: a last row of `factory::Why`.
+
 ## No longer holds
 
 - (2026-12-24) A crossing as a smooth path straight up from one world and straight down on the other (0572), but for worlds too small to go round.

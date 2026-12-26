@@ -2,6 +2,7 @@
 //! and z are drawn only on the sides where `linked` holds, parts named `open+y` and so on only where it does not
 //! (client `models.rs`, the guide screen). One rule for every kind of network, each asked in turn: shafts and chutes
 //! today; pipes and belts add theirs here.
+use crate::same::Same;
 use glam::IVec3;
 
 /// Whether block `a` and block `b`, one grid step `d` from it, are joined.
@@ -109,9 +110,9 @@ pub fn blade(id: u16, next: impl Fn(IVec3) -> u16) -> Option<(Piece, IVec3, f64)
     // the blades that way before the row ends, and whether a frame holds it there
     let end = |d: IVec3| { let n = (1..ROW).find(|k| !row(d * *k)).unwrap_or(ROW); (n - 1, frame(d * n)) };
     // (the shoulder is the root's far end: the blade next to it starts as wide)
-    let out = |n: i32| TAPER.powi((n - 1).max(0));
+    let out = |n: i32| TAPER.powi_same((n - 1).max(0));
     // (a row no frame holds, straight across a bearing: two blades, back to back in its middle)
-    let from_middle = |near: i32, far: i32| TAPER.powi((far - near) / 2);
+    let from_middle = |near: i32, far: i32| TAPER.powi_same((far - near) / 2);
     if let Some(&d) = ways.iter().find(|d| row(**d) && row(-**d)) {
         let ((up, held_up), (down, held_down)) = (end(d), end(-d));
         // which way its length points, by its hub or the nearer of two; by its nearer free end where it has none

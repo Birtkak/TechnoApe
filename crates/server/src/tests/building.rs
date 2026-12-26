@@ -259,6 +259,26 @@ fn a_sign_is_written_cleaned_told_and_kept() {
     l.send(ToServer::Use(ahead));
     s.tick();
     assert_eq!(s.sign(ahead), Some(want.clone()));
+    // its page names the cell: written with the look elsewhere, not from far off, and a line of chat says nothing of it
+    l.send(ToServer::Move { pos: pole.to_array(), fwd: look, pitch: 1.2 });
+    s.tick();
+    drain(l);
+    l.send(ToServer::Sign(ahead, "|Page".into()));
+    s.tick();
+    assert_eq!((s.sign(ahead).unwrap()[1].as_str(), s.sign(behind)), ("Page", Some(Default::default())));
+    assert!(drain(l).iter().all(|m| !matches!(m, ToClient::Chat(_) | ToClient::Notice(_))));
+    let off = Block { pos: ahead.pos + glam::IVec3::X * 12, ..ahead };
+    s.world.set_block(off, id("wooden sign 1"));
+    l.send(ToServer::Sign(off, "far".into()));
+    l.send(ToServer::Sign(Block { pos: under.pos, ..ahead }, "no sign".into()));
+    s.tick();
+    assert_eq!(s.sign(off), Some(Default::default()));
+    let told_why: Vec<_> = drain(l).into_iter().filter_map(|m| if let ToClient::Notice(n) = m { Some(n.title) } else { None }).collect();
+    assert_eq!(told_why, ["The sign is too far away", "The sign is gone"]);
+    s.world.set_block(off, AIR);
+    l.send(ToServer::Move { pos: pole.to_array(), fwd: look, pitch: 0.0 });
+    l.send(ToServer::Sign(ahead, want.join("|")));
+    s.tick();
     // the look's pitch chooses between two in one heading (the review): the one over it, looked up at
     let over = Block { pos: ahead.pos + glam::IVec3::Z, ..ahead };
     s.world.set_block(over, id("wooden sign 1"));

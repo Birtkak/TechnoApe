@@ -42,8 +42,10 @@ mod wreck;
 mod stage;
 mod cutter;
 mod factory;
+mod acidrain;
 mod alarms;
 mod lights;
+mod overlay;
 mod farm;
 mod roles;
 mod furnaces;
@@ -429,6 +431,8 @@ struct Client {
     told_gauge: Option<engine::cooling::Gauge>,
     /// Why the machine it looks at stands still, as last sent (`ToClient::Needs`).
     told_needs: Option<(engine::factory::Why, u16)>,
+    /// The overlays it has on ([draft], `overlay`).
+    shown: overlay::Shown,
     /// The screen whose panel it has open ([draft], `ToClient::Screen`).
     screen: Option<Block>,
     /// The factory overview it has open (ADR 0592, `ToServer::Factory`): on which body, None the nearest, and the item its graph is of; and the tick it was last told.
@@ -508,6 +512,8 @@ struct Client {
     crust: Option<(Block, u32)>,
     /// The vent whose area it is in, by body and vent (`run_vents`): told as it comes in.
     vent: Option<(usize, usize)>,
+    /// The world and what it was told of the acid rain there (`acid_rain`): 0 nothing or over, 1 it rains, 2 it comes.
+    acid: (usize, u32),
     /// The valley that floods on whose ground it is, by body and valley (`run_floods`): told as it comes in.
     valley: Option<(usize, usize)>,
     sent_rad: Option<(u32, u32, Option<(bool, u32)>)>,
@@ -550,8 +556,9 @@ struct Client {
     last: Input,
     /// What its body does for others to see (`ToServer::Gesture`). Not saved.
     gesture: u8,
-    /// The tick of its last ping (`ping`).
+    /// The ticks of its last ping and of the last waypoint it shared (`pings`).
     pinged: Option<u64>,
+    shared: Option<u64>,
     /// Seated on a chair (ADR 0216): its feet on the seat and where it stands up (`phys::sit`);
     /// what its client was last told. Not saved: a load stands.
     seat: Option<(DVec3, DVec3)>,
@@ -638,6 +645,8 @@ pub struct Server {
     storm_phase: Option<u8>,
     /// Each body's dust storm's phase at the last tick (`duststorm::at`: 0 calm, 1 on, 2 warned): a change is said.
     dust_phase: HashMap<usize, u32>,
+    /// The acid rain's state (`acidrain`).
+    acid: acidrain::Acid,
     /// Each vent's eruption and its phase when last looked at, by body and vent (`run_vents`).
     vent_phase: HashMap<(usize, usize), (u64, engine::vents::Phase)>,
     /// Each valley's flood and its phase, the same way (`run_floods`).
@@ -803,6 +812,8 @@ pub struct Server {
     alarms: alarms::Alarms,
     /// What the lights on the machines show (`lights`).
     lights: lights::Lights,
+    /// Where the belts' first items were a tick ago, while someone watches belts (`overlay`).
+    belt_heads: engine::world::FxMap<Block, overlay::Heads>,
     /// The kg that left the items since the start (or the load), by what took it (lane C's matter, `matter`):
     /// "fire" a furnace's burnt fuel and its melts' slag, "worn" a tool's wear, "chips" knapping, "eaten" food.
     matter_out: BTreeMap<&'static str, f64>,
