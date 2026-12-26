@@ -11,17 +11,17 @@ const TOP: f32 = 202.0;
 const AMBER: [f32; 4] = [1.0, 0.78, 0.35, 1.0];
 
 /// Who flies the ship one sits at the helm of, off the ground and on no trip: its computer after the walk keys (`beside`: kept still beside
-/// something), or the pilot, who turns it.
+/// something; `high`: over `ship::LOW`, where it holds no speed and back brakes), or the pilot, who turns it.
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum Flown {
-    Computer { beside: bool },
+    Computer { beside: bool, high: bool },
     Hand,
 }
 
 /// Who flies the ship at whose helm `h` is; None where its keys are not these: on the pad, docked, on its way or landing by itself, an airship.
 fn flown(h: &engine::ship::Helm) -> Option<Flown> {
     let free = crate::ways::by_hand(h) && h.leg.is_none() && h.eta <= 0.0 && h.bag.is_none();
-    free.then_some(if h.steer.is_some() { Flown::Hand } else { Flown::Computer { beside: h.beside.is_some() } })
+    free.then_some(if h.steer.is_some() { Flown::Hand } else { Flown::Computer { beside: h.beside.is_some(), high: f64::from(h.high) >= engine::ship::LOW } })
 }
 
 /// What is on: who flies the ship, the shape of a build hammer in hand with its height, and how fast time runs.
@@ -43,8 +43,8 @@ fn told(on: &On) -> Vec<Row> {
     let mut out = Vec::new();
     let mut row = |name: String, colour, keys: &[&str]| out.push(Row { name, colour, keys: keys.iter().map(|k| k.to_string()).collect() });
     match on.ship {
-        Some(Flown::Computer { beside }) => row("Computer keeps it level".into(), hud::CYAN, &[
-            "{forward} {left} {back} {right}: move",
+        Some(Flown::Computer { beside, high }) => row("Computer keeps it level".into(), hud::CYAN, &[
+            if high { "{forward} {left} {right}: push  {back}: brake" } else { "{forward} {left} {back} {right}: move" },
             "{jump}: up  {down}: down",
             if beside { "{match_speed}: let go" } else { "{match_speed}: match speed" },
             "{map}: worlds  {manual_flight}: manual",
@@ -53,7 +53,7 @@ fn told(on: &On) -> Vec<Row> {
             "{forward} {left} {back} {right}: turn",
             "{roll_left} {roll_right}: roll",
             "{jump}: burn  {down}: gently",
-            "{map}: worlds",
+            "{map}: worlds  {match_speed}: match speed",
             "{manual_flight}: back to computer",
         ]),
         None => {}
@@ -103,6 +103,15 @@ fn draw(p: &mut Paint, (x, top): (f32, f32), rows: &[Row]) {
     }
 }
 
+/// Half as wide as the panel of what ails a ship gets (`hud::danger`).
+const DANGER: f32 = 340.0;
+
+/// Whether a pilot's keys, a list of `all`, have room on a view `sw` wide: over the cards and the chat, which begin at `under`, and beside what
+/// ails the ship where that is told (`ails`). They matter more, and are gone sooner.
+fn has_room(all: (f32, f32), sw: f32, under: f32, ails: bool) -> bool {
+    TOP + all.1 <= under && !(ails && LEFT + all.0 > sw / 2.0 - DANGER)
+}
+
 /// The rows with the keys named as they are bound.
 fn named(on: &On, s: &crate::settings::Settings) -> Vec<Row> {
     told(on).into_iter().map(|r| Row { keys: r.keys.iter().map(|k| keyed(k, s)).collect(), ..r }).collect()
@@ -111,15 +120,18 @@ fn named(on: &On, s: &crate::settings::Settings) -> Vec<Row> {
 impl App {
     /// Not in a menu, beside F3's numbers or an open chat; the hammer only where its keys are its own, and time not while asleep, when the
     /// hours pass by themselves (who is awake while the others sleep sees it for those seconds: the server does not say why time runs).
-    /// Where the list ends, px from the top; 0: nothing is on.
-    pub(crate) fn modes_draw(&self, p: &mut Paint) -> f32 {
+    /// `under`: where the cards or the chat begin, for the pilot's keys. Where the list ends, px from the top; 0: nothing is on.
+    pub(crate) fn modes_draw(&self, p: &mut Paint, under: f32) -> f32 {
         if self.menu.is_some() || self.f3 || self.typing.is_some() {
             return 0.0;
         }
         let own = self.drone.is_none() && self.avatar.is_none() && self.helm.is_none() && self.rover_in().is_none();
         let warp = self.clock.filter(|_| self.lies().is_none()).map_or(1, |c| c.1 as u64);
-        let ship = self.helm.as_ref().and_then(flown);
-        let rows = named(&On { ship, hammer: (self.hammer && own).then_some((self.tool.kind, self.tool.height)), warp }, &self.settings);
+        let hammer = (self.hammer && own).then_some((self.tool.kind, self.tool.height));
+        let mut rows = named(&On { ship: self.helm.as_ref().and_then(flown), hammer, warp }, &self.settings);
+        if self.helm.is_some() && !has_room(size(&rows), p.w, under, self.danger.is_some()) {
+            rows = named(&On { ship: None, hammer, warp }, &self.settings);
+        }
         if rows.is_empty() {
             return 0.0;
         }
@@ -149,14 +161,16 @@ mod tests {
     fn a_pilot_reads_the_keys_that_fly() {
         let s = Settings::default();
         let say = |ship| named(&On { ship: Some(ship), hammer: None, warp: 1 }, &s).remove(0).keys;
-        assert_eq!(say(Flown::Hand), ["W A S D: turn", "Q E: roll", "Space: burn  Shift: gently", "M: worlds", "Y: back to computer"]);
-        assert_eq!(say(Flown::Computer { beside: false }), ["W A S D: move", "Space: up  Shift: down", "X: match speed", "M: worlds  Y: manual"]);
-        assert_eq!(say(Flown::Computer { beside: true })[2], "X: let go");
+        assert_eq!(say(Flown::Hand), ["W A S D: turn", "Q E: roll", "Space: burn  Shift: gently", "M: worlds  X: match speed", "Y: back to computer"]);
+        assert_eq!(say(Flown::Computer { beside: false, high: false }), ["W A S D: move", "Space: up  Shift: down", "X: match speed", "M: worlds  Y: manual"]);
+        assert_eq!(say(Flown::Computer { beside: true, high: false })[2], "X: let go");
+        assert_eq!(say(Flown::Computer { beside: false, high: true })[0], "W A D: push  S: brake");
         use crate::ways::tests::helm;
         use engine::ship::{Helm, Leg, Pad};
-        assert_eq!(flown(&helm()), Some(Flown::Computer { beside: false }));
+        assert_eq!(flown(&helm()), Some(Flown::Computer { beside: false, high: false }));
+        assert_eq!(flown(&Helm { high: 2000.0, beside: Some(engine::ship::Beside::Ground), ..helm() }), Some(Flown::Computer { beside: true, high: true }));
         assert_eq!(flown(&Helm { steer: Some(Default::default()), ..helm() }), Some(Flown::Hand));
-        for h in [Helm { pad: Pad::Stands, ..helm() }, Helm { to: Some(1), ..helm() }, Helm { landing: true, ..helm() }, Helm { leg: Some(Leg::Rise), ..helm() }, Helm { eta: 60.0, ..helm() }] {
+        for h in [Helm { pad: Pad::Stands, ..helm() }, Helm { to: Some(1), ..helm() }, Helm { landing: true, ..helm() }, Helm { leg: Some(Leg::Rise), ..helm() }, Helm { eta: 60.0, ..helm() }, Helm { dock: engine::ship::Dock::Full, ..helm() }] {
             assert_eq!(flown(&h), None, "{h:?}");
         }
     }
@@ -165,11 +179,14 @@ mod tests {
     #[test]
     fn a_pilots_keys_run_over_nothing() {
         for (.., w, h) in crate::ui_fit::ui_sizes() {
-            for ship in [Flown::Hand, Flown::Computer { beside: false }] {
+            for ship in [Flown::Hand, Flown::Computer { beside: false, high: false }] {
                 let rows = named(&On { ship: Some(ship), hammer: None, warp: 100 }, &Settings::default());
                 let (wide, tall) = size(&rows);
                 let (x, y) = place((wide, tall), (w, h), 0.0, false, None);
                 assert!(y >= crate::ways::UNDER_STRIP, "{w} x {h}: on the strip");
+                // (nothing told: there is room at every size; three cards or a leak on a small one take it)
+                assert!(has_room((wide, tall), w, h - hud::CHAT_FOOT, false), "{w} x {h}: no room at all");
+                assert!(!has_room((wide, tall), w, TOP + tall - 1.0, false) && (w > 1300.0 || !has_room((wide, tall), w, h, true)), "{w} x {h}");
                 assert!(ship != Flown::Hand || crate::ball::clear(w, h, x + wide, y + tall), "{w} x {h}: on the ball: {}, {}", x + wide, y + tall);
             }
         }
