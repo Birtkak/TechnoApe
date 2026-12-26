@@ -58,8 +58,8 @@ struct View {
     tops: Vec<Option<Top>>,
     foot: Vec<bool>,
     spot: Option<Spot>,
-    /// The ship's lowest layer over the highest ground under it.
-    high: i32,
+    /// The ship's lowest layer over the highest ground under it, m.
+    high: f64,
 }
 
 /// The columns ship `b` covers, in its own cells.
@@ -118,7 +118,9 @@ impl Kept {
         let on = || foot.iter().zip(&tops).filter(|f| *f.0).map(|f| *f.1);
         // (said once all of it is seen)
         let spot = on().all(|t| t.is_some()).then(|| spot(on().flatten()));
-        let high = here.pos.z - on().flatten().map(|t| t.z).max().unwrap_or(here.pos.z);
+        // (in metres, as the pilot's strip has it: layers grow taller with height, on a small world soon)
+        let floor = on().flatten().map(|t| t.z).max().unwrap_or(here.pos.z).min(here.pos.z);
+        let high = w.block_centre(here).distance(w.block_centre(Block { pos: here.pos.with_z(floor), ..here }));
         Some(View { side, tops, foot, spot, high })
     }
 }
@@ -149,7 +151,7 @@ fn panel(p: &mut Paint, v: &View, slide: f32) {
     p.rect(x, y, w, h, [0.03, 0.04, 0.06, 0.72], 0);
     p.rect(x + w - 3.0, y, 3.0, h, colour, 0);
     p.text(x + 12.0, y + 8.0, "BELOW", AMBER);
-    let high = format!("{} m", v.high.max(0));
+    let high = format!("{:.0} m", v.high);
     p.text(x + w - 12.0 - hud::text_width(&high), y + 8.0, &high, GREY);
     let (x0, y0) = (x + ((w - wide) / 2.0).floor(), y + LINE + 14.0);
     let low = v.foot.iter().zip(&v.tops).filter(|f| *f.0).filter_map(|f| f.1.map(|t| t.z)).min().unwrap_or(0);
@@ -223,7 +225,7 @@ mod tests {
         let mut k = Kept::default();
         let v = see(&w, &mut k, rot * DVec3::Y);
         assert_eq!((v.side, v.spot, v.foot.iter().filter(|f| **f).count()), (33, Some(Spot::Even), 15));
-        assert!((15..=20).contains(&v.high), "{}", v.high);
+        assert!((15.0..=20.5).contains(&v.high), "{}", v.high);
         let rows = |v: &View| (0..v.side).filter(|r| (0..v.side).any(|c| v.foot[(r * v.side + c) as usize])).count();
         assert_eq!((rows(&v), rows(&see(&w, &mut k, rot * DVec3::X))), (5, 3), "up on it is the way looked");
         w.set_block(at(0, 0, 1), BLOCKS.id("stone"));
@@ -240,6 +242,21 @@ mod tests {
             drawn += !p.out.is_empty() as usize;
         }
         assert!(drawn > 0);
+    }
+
+    /// How high it is told in metres, where a small world's layers are taller than that.
+    #[test]
+    fn the_height_under_the_ship_is_in_metres() {
+        let w = World::new(768, 256, 1);
+        let c = w.block_at(w.bodies[0].spawn_point());
+        let g = w.bodies[0].first_air(w.column_height(c));
+        let at = |z: i32| w.block_centre(Block { pos: c.pos.with_z(g + z), ..c });
+        let up = (at(100) - w.bodies[0].centre).normalize();
+        let mut all = engine::rigid::Bodies::default();
+        let id = all.spawn(IVec3::ONE, vec![BLOCKS.id("ship hull")], at(100), DQuat::from_rotation_arc(DVec3::Z, up), false);
+        let v = Kept::default().view(&w, all.get(id).unwrap(), up.any_orthonormal_vector(), Duration::from_secs(9)).unwrap();
+        let metres = at(100).distance(at(0));
+        assert!(metres > 110.0 && (v.high - metres).abs() < 3.0, "{} of {metres}", v.high);
     }
 
     /// What a look at the ground costs: a column, and a frame that has seen it all.

@@ -669,7 +669,7 @@ impl Server {
             s.still = self.dt;
             let body = self.world.rigid.get(s.body).expect("just spawned");
             self.bags.insert(s.body, airships::Aloft::of(body, s.helm, kept));
-            return Ok((k, Some(words)));
+            return Ok((k, words));
         }
         let (craft, kind) = fitted(&blocks)?;
         let creative = self.clients[i].creative;

@@ -333,18 +333,18 @@ impl Server {
         self.fitted(at, steps).1
     }
 
-    /// The airship of `steps` round the wheel at `at` allowed off the ground, client i at its wheel: what its pilot is told, and what its bag
-    /// still holds; or why not.
-    pub(super) fn airship_ready(&self, i: usize, at: Block, steps: &[IVec3]) -> Result<(String, Kept), String> {
+    /// The airship of `steps` round the wheel at `at` allowed off the ground, client i at its wheel: what its pilot is told, if
+    /// anything is not as it should be, and what its bag still holds; or why not.
+    pub(super) fn airship_ready(&self, i: usize, at: Block, steps: &[IVec3]) -> Result<(Option<String>, Kept), String> {
         let (a, list, fire) = self.fitted(at, steps);
         // (in creative every fire has fuel)
         if let Some(no) = list.iter().find(|c| c.go == Go::No && !(self.clients[i].creative && c.name == "Fuel")) {
             return Err(no.say.clone());
         }
         // (the worst alone: it is a card, of four lines; the list at the wheel has them all)
-        let care = fire.or_else(|| list.iter().find(|c| c.go == Go::Care).map(|c| format!(" {}: {}.", c.name, c.say))).unwrap_or_default();
-        // (the keys that push and turn it stand on the strip of the ways)
-        Ok((format!("Aboard: Jump climbs, Sprint sinks.{care} Crouch to get up."), a.kept))
+        let care = fire.or_else(|| list.iter().find(|c| c.go == Go::Care).map(|c| format!(" {}: {}.", c.name, c.say)));
+        // (its keys stand at the left of the screen, `modes` in the client)
+        Ok((care.map(|c| format!("Aboard:{c}")), a.kept))
     }
 
     /// Airship k, a tick after it moved: once a second a fire aboard may set its hydrogen alight, and its pilot hears when its fuel runs low.
