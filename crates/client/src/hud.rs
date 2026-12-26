@@ -378,7 +378,7 @@ pub fn wrap(s: &str, cols: usize) -> Vec<String> {
     out
 }
 
-/// The chat's width in characters, how long a line stays, and the lines shown while not typing.
+/// The chat's width in characters, how long a line stays unless the settings say otherwise, and the lines shown while not typing.
 pub const CHAT_COLS: usize = 56;
 pub const CHAT_SECS: f32 = 10.0;
 pub const CHAT_LINES: usize = 10;
@@ -410,13 +410,13 @@ pub fn chat_over(up: f32) -> f32 {
 
 /// The chat, bottom-left: `lines` (oldest first, with age in seconds), the newest at the bottom over the hotbar. While
 /// `typing` holds the line being written, the bar runs along the bottom with a caret and older lines show too;
-/// otherwise a line fades after CHAT_SECS. `hints`: the command line's completions from byte `at` of the typed line,
+/// otherwise a line fades after `chat_secs`. `hints`: the command line's completions from byte `at` of the typed line,
 /// `pick` the one Tab takes (None: hidden). `scroll`: while typing, rows back from the newest the list ends (held to
 /// what there is). `lift`: how high the cards under it stand (`notices`), closed; `top`: closed, it keeps under this, px from the top. Returns the rows drawn while typing (box and place in `lines`) and the scroll as held.
 pub fn chat(p: &mut Paint, lines: &[(f32, &str)], typing: Option<&str>, marks: Option<Marks>, at: usize, hints: &[String], pick: Option<usize>, scroll: usize, (lift, top): (f32, f32)) -> (Vec<([f32; 4], usize)>, usize) {
     let mut rows: Vec<(f32, [f32; 3], String, usize)> = Vec::new();
     for (k, (age, l)) in lines.iter().enumerate() {
-        let a = if typing.is_some() { 1.0 } else { ((CHAT_SECS - age) / 2.0).clamp(0.0, 1.0) };
+        let a = if typing.is_some() { 1.0 } else { ((chat_secs() - age) / 2.0).clamp(0.0, 1.0) };
         if a > 0.0 {
             let c = chat_colour(l);
             rows.extend(wrap(l, CHAT_COLS).into_iter().map(|r| (a, c, r, k)));
@@ -962,8 +962,16 @@ pub fn brackets(p: &mut Paint, b: [f32; 4], arm: f32, all: bool, colour: [f32; 4
 
 /// The settings' high contrast interface: the menu's shade nearly solid, its numbers full strength.
 static CONTRAST: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
-pub fn set_contrast(on: bool) {
-    CONTRAST.store(on, std::sync::atomic::Ordering::Relaxed);
+/// The crosshair's shape and colour, a choice's index each, its size in percent and how long a chat line stays, s.
+static LOOK: [std::sync::atomic::AtomicU32; 4] = [const { std::sync::atomic::AtomicU32::new(0) }; 4];
+
+/// What the settings say of how the HUD is drawn.
+pub fn set_look(s: &crate::settings::Settings) {
+    use crate::settings::S;
+    CONTRAST.store(s.on(S::Contrast), std::sync::atomic::Ordering::Relaxed);
+    for (l, v) in LOOK.iter().zip([S::Crosshair, S::CrossColour, S::CrossSize, S::ChatStays]) {
+        l.store(s.get(v) as u32, std::sync::atomic::Ordering::Relaxed);
+    }
 }
 
 /// A small picture in a menu row's label: the label's character it starts at, over `PIC` spaces left for it, the icon's
@@ -1028,11 +1036,17 @@ const NUMBER: f32 = 7.0 * ADV * MENU_PX;
 /// Slider labels take at least this many characters' room, so the tracks line up (the longest one's).
 const SLIDER_LABEL: usize = 17;
 
+/// The letters a menu row takes on a UI `w` wide.
+pub fn menu_cols(w: f32) -> usize {
+    ((w - 64.0) / (ADV * MENU_PX) - 4.0).max(8.0) as usize
+}
+
 /// Menu buttons on an `h` px screen: x, y, width, height in px; a column left; lit ones take clicks. Rows stand 96 px
 /// in (ADR 0279).
 pub fn menu_boxes(w: f32, h: f32, items: &[String], sliders: &[Slider]) -> Vec<[f32; 4]> {
     let (bh, gap, glyph) = (50.0, 10.0, ADV * MENU_PX);
-    let top = (h * 0.36).max(200.0);
+    // (more rows than fit from there start a little higher: the Esc menu's eight at 1280 x 720)
+    let top = (h * 0.36).min(h - 12.0 - items.len() as f32 * (bh + gap) + gap).max(200.0);
     let width = |k: usize, l: &String| {
         let slider = if sliders.get(k).is_some_and(|s| s.is_some()) { 24.0 + TRACK + 24.0 + NUMBER } else { 0.0 };
         let chars = if slider > 0.0 { l.chars().count().max(SLIDER_LABEL) } else { l.chars().count() };
@@ -2317,14 +2331,46 @@ pub fn item_help(p: &mut Paint, name: &str, lines: &[String], slot: [f32; 4]) {
     }
 }
 
-/// The crosshair: four short arms round a gap and a dot, each on a dark edge so it shows on snow and in caves.
+/// The settings' crosshair (`set_look`), each part on a dark edge so it shows on snow and in caves.
 pub fn crosshair(p: &mut Paint) {
+    let [shape, colour, size, _] = LOOK.each_ref().map(|l| l.load(std::sync::atomic::Ordering::Relaxed));
+    // (never set, as in a test: at its full size)
+    crosshair_as(p, shape, CROSS_COLOURS[colour as usize % CROSS_COLOURS.len()], if size == 0 { 1.0 } else { size as f32 / 100.0 });
+}
+
+/// The crosshair's colours, in the order of `S::CrossColour`'s names.
+const CROSS_COLOURS: [[f32; 3]; 6] = [[1.0, 1.0, 1.0], [0.35, 1.0, 0.4], [1.0, 0.95, 0.3], [0.35, 0.95, 1.0], [1.0, 0.45, 1.0], [1.0, 0.35, 0.3]];
+
+/// `shape` in the order of `S::Crosshair`'s names: four short arms round a gap and a dot; the arms alone; a dot; a ring round a dot; none.
+fn crosshair_as(p: &mut Paint, shape: u32, [r, g, b]: [f32; 3], k: f32) {
     let (cx, cy) = (p.w / 2.0, p.h / 2.0);
-    for pass in 0..2 {
-        let (grow, colour) = if pass == 0 { (1.0, [0.0, 0.0, 0.0, 0.45]) } else { (0.0, [1.0, 1.0, 1.0, 0.92]) };
-        for (dx, dy, aw, ah) in [(-11.0, -1.0, 7.0, 2.0), (4.0, -1.0, 7.0, 2.0), (-1.0, -11.0, 2.0, 7.0), (-1.0, 4.0, 2.0, 7.0), (-1.0, -1.0, 2.0, 2.0)] {
-            p.rect(cx + dx - grow, cy + dy - grow, aw + 2.0 * grow, ah + 2.0 * grow, colour, 0);
+    let arms = [(-11.0, -1.0, 7.0, 2.0), (4.0, -1.0, 7.0, 2.0), (-1.0, -11.0, 2.0, 7.0), (-1.0, 4.0, 2.0, 7.0)];
+    let mut parts: Vec<(f32, f32, f32, f32)> = Vec::new();
+    match shape {
+        0 => parts.extend(arms.into_iter().chain([(-1.0, -1.0, 2.0, 2.0)])),
+        1 => parts.extend(arms),
+        2 => parts.push((-2.0, -2.0, 4.0, 4.0)),
+        3 => {
+            parts.push((-1.0, -1.0, 2.0, 2.0));
+            parts.extend((0..24).map(|i| {
+                let (s, c) = (i as f32 * std::f32::consts::TAU / 24.0).sin_cos();
+                (9.0 * c - 1.0, 9.0 * s - 1.0, 2.0, 2.0)
+            }));
         }
+        _ => {}
+    }
+    for (grow, colour) in [(1.0, [0.0, 0.0, 0.0, if shape == 3 { 0.25 } else { 0.45 }]), (0.0, [r, g, b, 0.92])] {
+        for &(dx, dy, w, h) in &parts {
+            p.rect(cx + dx * k - grow, cy + dy * k - grow, w * k + 2.0 * grow, h * k + 2.0 * grow, colour, 0);
+        }
+    }
+}
+
+/// How long a chat line stays (`set_look`), s.
+pub fn chat_secs() -> f32 {
+    match LOOK[3].load(std::sync::atomic::Ordering::Relaxed) {
+        0 => CHAT_SECS,
+        s => s as f32,
     }
 }
 
@@ -3768,6 +3814,26 @@ pub(crate) mod tests {
         for f in ["hud::marker(", "hud::nametag(", "hud::hole_tag(", "hud::edge_glow(", "self.doze_draw(", "crate::path::draw(self, ", "crate::signals::draw(self, "] {
             let calls: Vec<&str> = play.split(f).skip(1).collect();
             assert!(!calls.is_empty() && calls.iter().all(|c| c.starts_with("&mut under.")), "{f} over the HUD's words");
+        }
+    }
+
+    /// Every shape and colour the settings name is drawn, in the middle, at every size; "off" draws nothing.
+    #[test]
+    fn a_crosshair_for_every_choice_of_the_settings() {
+        use crate::settings::{Kind, DEFS, S};
+        let names = |s: S| if let Kind::Choice(n) = DEFS[s as usize].kind { n } else { panic!() };
+        assert_eq!(names(S::CrossColour).len(), CROSS_COLOURS.len());
+        for (k, name) in names(S::Crosshair).iter().enumerate() {
+            for size in [0.5, 1.0, 2.0] {
+                let mut p = Paint::new(1280.0, 720.0);
+                crosshair_as(&mut p, k as u32, CROSS_COLOURS[1], size);
+                assert_eq!(p.out.is_empty(), *name == "off", "{name}");
+                let far = p.out.iter().flat_map(|r| [r.xy[0].abs() * 640.0, r.xy[2].abs() * 640.0, r.xy[1].abs() * 360.0, r.xy[3].abs() * 360.0]).fold(0.0, f32::max);
+                assert!(far <= 11.0 * size + 1.1, "{name} at {size}: {far}");
+                // as far to one side as to the other
+                let side = |i: usize| p.out.iter().map(|r| r.xy[i]).fold(0.0f32, |a, b| if b.abs() > a.abs() { b } else { a });
+                assert!((side(0) + side(2)).abs() < 1e-3 && (side(1) + side(3)).abs() < 1e-3, "{name} off the middle");
+            }
         }
     }
 
