@@ -123,3 +123,54 @@ fn the_checklist_names_what_lets_the_air_out() {
     let seat = s.ships[0].helm;
     assert!(k.why == Why::Hole && k.spots.len() == 1 && (k.spots[0] - seat).abs() == IVec3::new(0, 3, 0), "{k:?} from {seat}");
 }
+
+/// The life support's window in flight says how long its oxygen lasts, and what it needs when it keeps no air; the robot station's whether it
+/// mends the ship.
+#[test]
+fn a_life_support_aboard_says_how_long_its_air_lasts() {
+    let (mut s, l) = looking(IVec3::X);
+    l.send(ToServer::Chat("/structure ship".into()));
+    run(&mut s, 0.3);
+    let helm = helm_of(&s);
+    cabin(&mut s, &l, helm);
+    let id = s.ships[0].body;
+    let unit = engine::trim::cells(s.world.rigid.get(id).unwrap()).find(|c| engine::ship::is_air(c.1)).unwrap().0;
+    let says = |s: &Server| s.doing_aboard(0, unit);
+    let hours = |line: String| line.strip_prefix("Keeps the cabin in air: oxygen for ").and_then(|t| t.strip_suffix(" hours")).and_then(|t| t.parse::<usize>().ok()).unwrap_or_else(|| panic!("{line}"));
+    let one = hours(says(&s));
+    assert!(one >= 2, "a tank for {one} hours");
+    // over the wire, to who opens it
+    let at = engine::ship::aboard_cell(&s.world, id, unit);
+    s.clients[0].phys.pos = s.world.rigid.get(id).unwrap().to_world(unit.as_dvec3() + 0.5);
+    s.clients[0].chest = Some(at);
+    drain(&l);
+    s.tell_doing(&[0]);
+    let told: Vec<_> = drain(&l).into_iter().filter_map(|m| if let ToClient::Doing { at, line } = m { Some((at, line)) } else { None }).collect();
+    assert_eq!(told, [(at, says(&s))]);
+    // a robot station aboard: a builder robot first, then patches for it
+    let station = engine::trim::cells(s.world.rigid.get(id).unwrap()).find(|c| c.1 == BLOCKS.id("chest")).expect("a chest aboard").0;
+    s.ships[0].chests.push((station, vec![None; 9]));
+    let chest = s.ships[0].chests.len() - 1;
+    s.world.rigid.get_mut(id).unwrap().set_cell(station, BLOCKS.id("robot station"));
+    let put = |s: &mut Server, k: usize, item: u16| s.ships[0].chests[chest].1[k] = Some(Stack::new(item, 1));
+    assert!(s.doing_aboard(0, station).starts_with("Needs a builder robot"));
+    put(&mut s, 0, engine::robots::item_of(engine::robots::Kind::Builder));
+    assert!(s.doing_aboard(0, station).starts_with("Needs hull patches"));
+    put(&mut s, 1, *engine::dangers::PATCH_ID);
+    assert!(s.doing_aboard(0, station).starts_with("A builder robot aboard mends"));
+    // a tank gone, a door open
+    let slots = s.ships[0].chests.iter().position(|c| c.0 == unit).unwrap();
+    let full = std::mem::replace(&mut s.ships[0].chests[slots].1, vec![None; 3]);
+    assert_eq!(says(&s), "Needs an oxygen tank with oxygen in it");
+    s.ships[0].chests[slots].1 = full;
+    // too little for a cabin that lost its air
+    let kept = std::mem::take(&mut s.ships[0].cabin);
+    assert!(says(&s).starts_with("Needs a fuller oxygen tank"), "{}", says(&s));
+    s.ships[0].cabin = kept;
+    hours(says(&s));
+    let hatch = engine::trim::cells(s.world.rigid.get(id).unwrap()).filter(|c| BLOCKS.get(c.1).is_some_and(|d| d.name.starts_with("airlock hatch"))).collect::<Vec<_>>();
+    for (c, m) in hatch {
+        s.world.rigid.get_mut(id).unwrap().set_cell(c, BLOCKS.get(m).unwrap().opens.unwrap());
+    }
+    assert_eq!(says(&s), "Needs a closed cabin: shut the doors and close every gap, or wall it smaller");
+}
