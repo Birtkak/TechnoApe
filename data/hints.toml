@@ -7,7 +7,7 @@
 
 [[hint]]
 trigger = "flint"
-text = "Got flint? 2 flint and 2 logs make a workbench."
+text = "2 flint and 2 logs make a workbench."
 
 [[hint]]
 trigger = "cold"
@@ -27,4 +27,4 @@ text = "Your items lie where you died: follow the Death waypoint."
 
 [[hint]]
 trigger = "inventory"
-text = "Craft in the grid, or pick from the list of recipes."
+text = "Craft in the grid or pick a recipe."
