@@ -14,7 +14,7 @@ const FIRST: [f64; 5] = [5.0, 5.5, 6.0, 6.5, 7.0];
 const LATER: f64 = 10.0;
 /// Tries in all: ten minutes.
 pub const TRIES: usize = 62;
-/// The tries a rejoin counts for: a server that lets the game in and closes on it each time is joined five times, not `TRIES`.
+/// The tries a rejoin counts for: a server that lets the game in and closes on it each time is joined six times, not `TRIES`.
 pub const REJOIN: usize = 12;
 
 /// The waits left to one who has used `used` tries.
@@ -107,9 +107,9 @@ impl Reconnect {
         if self.gave_up {
             format!("The server at {} does not answer.", self.addr)
         } else if self.probe.is_some() {
-            "You join again by yourself. Trying now...".into()
+            "You rejoin automatically. Trying now...".into()
         } else {
-            format!("You join again by yourself. Next try in {:.0} s.", (self.next - t).max(0.0).ceil())
+            format!("You rejoin automatically. Next try in {:.0} s.", (self.next - t).max(0.0).ceil())
         }
     }
 }
@@ -157,7 +157,7 @@ mod tests {
             t += 0.005;
         }
         assert!(r.tries >= 1 && !r.gave_up, "it tried and goes on: {} tries", r.tries);
-        assert!(r.text(t).starts_with("You join again by yourself"), "{}", r.text(t));
+        assert!(r.text(t).starts_with("You rejoin automatically"), "{}", r.text(t));
         let up = std::net::TcpListener::bind(&addr).unwrap();
         assert!(!lets_in(&addr, Duration::from_millis(200)), "it takes the connection and says nothing");
         drop(up.accept().unwrap());

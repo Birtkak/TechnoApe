@@ -887,8 +887,8 @@ impl App {
             Some(Menu::Dead) => vec!["Respawn".into(), "Main menu".into()],
             Some(Menu::Sleep) => std::iter::once(s.row_text(S::SleepHours)).chain(self.sleep_buttons().into_iter().map(|b| b.0)).collect(),
             Some(Menu::Ape) => crate::ape::rows(&self.own_look()),
-            // (once it has given up, tried again only when asked)
-            Some(Menu::Lost) => self.gave_up().then(|| "Try again".into()).into_iter().chain(["Main menu".into()]).collect(),
+            // (once it has given up, tried again only when asked; under the other, which so never moves from under a click)
+            Some(Menu::Lost) => std::iter::once("Main menu".into()).chain(self.gave_up().then(|| "Try again".into())).collect(),
             Some(Menu::Drill) => self.drill_rows().into_iter().map(|r| r.0).collect(),
             Some(Menu::Signal) => self.signal_rows().into_iter().map(|r| r.0).collect(),
             Some(Menu::Overlays) => self.overlay_rows().into_iter().map(|r| r.0).collect(),
@@ -1403,9 +1403,11 @@ impl App {
                 }
                 self.set_menu(None);
             }
-            (Some(Menu::Lost), 0) if self.gave_up() => {
-                let again = self.reconnect.take().map(|(r, _)| crate::reconnect::Reconnect::new(r.addr, 0));
-                (self.reconnect, self.rejoin_used) = (again.map(|r| (r, std::time::Instant::now())), 0);
+            (Some(Menu::Lost), 1) => {
+                if self.gave_up() {
+                    let again = self.reconnect.take().map(|(r, _)| crate::reconnect::Reconnect::new(r.addr, 0));
+                    (self.reconnect, self.rejoin_used) = (again.map(|r| (r, std::time::Instant::now())), 0);
+                }
             }
             (Some(Menu::Lost), _) => self.start_again(TITLE_ARGS[2..].iter().map(|s| s.to_string()).collect()),
             (Some(Menu::Dead), 1) => self.start_again(TITLE_ARGS[2..].iter().map(|s| s.to_string()).collect()),
