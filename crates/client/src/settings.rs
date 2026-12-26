@@ -149,6 +149,8 @@ settings! {
     Crosshair "crosshair" "Crosshair" Kind::Choice(&["cross and dot", "cross", "dot", "circle", "off"]), 0.0;
     CrossColour "crosshair_colour" "Crosshair colour" Kind::Choice(&["white", "green", "yellow", "cyan", "pink", "red"]), 0.0;
     CrossSize "crosshair_size" "Crosshair size" Kind::Slider { lo: 50.0, hi: 200.0, step: 10.0, max: 200.0, unit: Unit::Pct }, 100.0;
+    // the sounds heard, in words (captions.rs)
+    Subtitles "subtitles" "Subtitles" Kind::Choice(OFF_ON), 0.0;
     ChatStays "chat_stays" "Chat stays for" Kind::Slider { lo: 2.0, hi: 60.0, step: 1.0, max: 60.0, unit: Unit::Secs }, 10.0;
     Volume "volume" "Master volume" VOLUME, 100.0;
     SoundDevice "sound_device" "Sound device" Kind::Steps { list: &[], lo: 0.0, hi: 16.0 }, 0.0; // 0: the system's default
@@ -415,7 +417,7 @@ pub fn page_rows(page: usize) -> Vec<Row> {
             Row::Group("Volume"), Set(S::Volume), Set(S::VolWorld), Set(S::VolSteps), Set(S::VolUi), Set(S::VolMusic),
             Row::Group("Output"), Set(S::SoundDevice), Set(S::MuteBack), Set(S::SpaceSound), Set(S::WeatherSound),
         ],
-        _ => vec![Set(S::UiScale), Set(S::ViewerCols), Set(S::Contrast), Set(S::Minimap), Set(S::Clock), Set(S::Marks), Set(S::Goal), Set(S::Pickups), Set(S::Coords), Set(S::Hints), Set(S::ChatStays), Set(S::Crosshair), Set(S::CrossColour), Set(S::CrossSize), Set(S::Outline), Set(S::ZoomMode), Set(S::SprintMode), Set(S::CrouchMode), Set(S::AutoJump), Set(S::Textures), Set(S::Brightness), Set(S::HeadBob)],
+        _ => vec![Set(S::UiScale), Set(S::ViewerCols), Set(S::Contrast), Set(S::Minimap), Set(S::Clock), Set(S::Marks), Set(S::Goal), Set(S::Pickups), Set(S::Subtitles), Set(S::Coords), Set(S::Hints), Set(S::ChatStays), Set(S::Crosshair), Set(S::CrossColour), Set(S::CrossSize), Set(S::Outline), Set(S::ZoomMode), Set(S::SprintMode), Set(S::CrouchMode), Set(S::AutoJump), Set(S::Textures), Set(S::Brightness), Set(S::HeadBob)],
     }
 }
 
@@ -524,6 +526,7 @@ pub fn help(row: Row) -> &'static str {
         S::SleepHours => "How many hours you sleep in a bed. Chosen on the bed's own panel; the last one is kept.",
         S::Clock => "Shows the time where you stand, and how many minutes you play until it gets dark or light.",
         S::Pickups => "Shows what goes into your pack at the bottom right: its picture, how many came in, and how many you have now.",
+        S::Subtitles => "Names the sounds you hear at the right edge of the screen, with an arrow to the side they come from.",
         S::Coords => "Shows your latitude, longitude and height under the compass in creative. F3 always has them.",
         S::Hints => "Short tips under the compass the first time something happens, such as your first night.",
         S::HintsSeen => "Which first-hour hints have been shown already. Kept by the game itself.",

@@ -206,6 +206,7 @@ impl App {
         });
         let vol = |s: S| (self.settings.get(s) / 100.0) as f32;
         let listening = self.focused || !self.onscreen || !self.settings.on(S::MuteBack);
+        self.audio.captions.turn(self.settings.on(S::Subtitles), self.menu.is_none() && !self.f3 && self.helm.is_none() && self.dead.is_none());
         self.audio.levels(if listening { vol(S::Volume) } else { 0.0 }, [vol(S::VolWorld), vol(S::VolSteps), vol(S::VolUi), vol(S::VolMusic)]);
         // (the title has its music and no wind: bug reports 2026-11-11_12-53-31 and 12-55-41)
         let title = self.home() == Menu::Title;

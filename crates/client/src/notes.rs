@@ -134,7 +134,7 @@ impl App {
     /// The open notes on the screen under `under`, where the pins stand (`pins_draw`); in creative too.
     pub(crate) fn notes_draw(&self, p: &mut hud::Paint, under: f32) {
         if self.spawned && self.dead.is_none() && !self.spectator && self.helm.is_none() {
-            draw(&self.notes, p, under, crate::pins::foot(p.h));
+            draw(&self.notes, p, under, self.right_foot(p.w, p.h));
         }
     }
 }

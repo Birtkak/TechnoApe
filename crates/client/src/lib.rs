@@ -68,6 +68,7 @@ pub mod models;
 mod photo;
 mod gather;
 mod locks;
+mod captions;
 mod pickups;
 mod pins;
 mod planner;
