@@ -4540,9 +4540,6 @@ impl App {
                 let left = boxes.iter().map(|b| b[0] + b[2]).fold(0.0, f32::max) + 24.0;
                 self.dock_scroll = self.dock_scroll.min(hud::screen(&mut paint, &hud::screen_sections(r), left, self.dock_scroll));
             }
-            if m == Menu::Ape {
-                self.ape_picture(&mut paint, lw, lh);
-            }
             if m == Menu::Pause {
                 let left = boxes.iter().map(|b| b[0] + b[2]).fold(0.0, f32::max) + 24.0;
                 // (beside the rows, clear of the line over them)
@@ -4551,6 +4548,9 @@ impl App {
                 if !list.is_empty() {
                     hud::screen_from(&mut paint, &list, left, top, 0);
                 }
+            }
+            if m == Menu::Ape {
+                self.ape_picture(&mut paint, lw, lh);
             }
             self.waypoint_buttons(&mut paint, &boxes, hover);
             self.menu_boxes = boxes;
