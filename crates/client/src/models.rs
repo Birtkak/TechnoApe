@@ -1607,8 +1607,13 @@ pub(crate) struct Heard {
 impl Hall {
     /// A machine at `to` from the ear, its sound gone at `reach` metres.
     pub(crate) fn add(&mut self, row: &str, to: DVec3, reach: f32) {
+        self.add_at(row, to, reach, 1.0);
+    }
+
+    /// `add` for one running at `share` of its full loudness.
+    pub(crate) fn add_at(&mut self, row: &str, to: DVec3, reach: f32, share: f32) {
         let d = to.length();
-        let g = (1.0 - d as f32 / reach).max(0.0).powi(2);
+        let g = (1.0 - d as f32 / reach).max(0.0).powi(2) * share;
         if g <= 0.0 {
             return;
         }

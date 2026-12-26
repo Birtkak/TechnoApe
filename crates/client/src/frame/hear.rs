@@ -233,14 +233,15 @@ impl App {
         // (and the air round one that comes in fast, `entry`: through its hull too)
         self.audio.hold("ship.entry", if title { 0.0 } else { self.liftoff.entry * air.max(hull) });
         self.audio.hold("rover.drive", if title { 0.0 } else { self.rover_hum(p.pos, air) });
-        // the robots and drones in the air, each kind from where most of it is
+        // the robots and drones in the air, a windmill's rotor, an airship's propellers, each kind from where most of it is
         let mut fliers = crate::models::Hall::default();
         if !title {
             self.robots.heard(&self.world, p.pos, &mut fliers);
             self.drones_heard(p.pos, &mut fliers);
+            self.rotors_heard(p.pos, Instant::now(), &mut fliers);
         }
         let (fliers, own) = (fliers.heard(&[]), if title { 0.0 } else { self.own_jets() });
-        for row in [crate::robots::FLY, crate::drone::FLY] {
+        for row in [crate::robots::FLY, crate::drone::FLY, crate::rigid::MILL, crate::rigid::PROPELLER] {
             let (g, way) = fliers.iter().find(|f| f.0 == row).map_or((0.0, DVec3::ZERO), |f| (f.1 * self.audio.carry, f.2));
             // (one's own jets are heard through the frame, where there is no air too, and from no side)
             let own = if row == crate::drone::FLY { own } else { 0.0 };

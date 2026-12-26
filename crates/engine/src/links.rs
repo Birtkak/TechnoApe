@@ -78,8 +78,9 @@ impl Piece {
 
 /// Whether block `m` is a windmill blade, either way it is turned.
 pub fn is_blade(m: u16) -> bool {
-    let b = &crate::blocks::BLOCKS;
-    b.get(b.get(m).map_or(m, |d| d.upright())).is_some_and(|d| d.name == "windmill blade")
+    // (asked of every cell of a yard of 290,000)
+    static IDS: std::sync::LazyLock<[u16; 2]> = std::sync::LazyLock::new(|| ["windmill blade", "windmill blade 1"].map(|n| crate::blocks::BLOCKS.id(n)));
+    IDS.contains(&m)
 }
 
 /// Whether block `m` is what a windmill's blades hang from: its bearing or a rotor's frame (the hub, steel, iron, planks, any log).

@@ -127,6 +127,10 @@ VOICES = {
     'robot.fly': (6, lambda v: v.bed('helicopter-2', 1.0, 0.2, 2.0, 3.4, low=130, high=3500).bed('helicopter-3', 0.5, 1, 12, 3.0, low=130, high=3000, beat=(4, 0.5)).bed('airplane-2', 0.35, 1, 11, 1.6, low=500, high=5000).bed('generator-2', 0.35, 1, 12, 2.2, low=350, high=5000, beat=(3, 0.4))),
     # jets of cold gas that hold a drone up: a steady breath, a valve and a puff now here, now there
     'drone.fly': (6, lambda v: v.bed('airplane-2', 0.8, 1, 11, 1.5, low=350, high=5000, beat=(7, 0.35)).bed('fridge-3', 0.35, 1, 12, 2.0, low=100).hits(['hiss-1', 'hiss-3'], 1.6, [0.3, 1.1, 1.6, 2.9, 3.5, 4.6, 5.4], (0.9, 1.3), low=400, high=7000, long=0.35).hits(LEVERS, 0.9, [0.27, 1.57, 2.87, 4.57], (1.6, 2.0), low=900)),
+    # long blades through the air: a broad, low rush (the game swells it as each goes past the tower) over the gears' faint hum
+    'windmill.turn': (6, lambda v: v.bed('airplane-2', 1.0, 1, 11, 0.7, low=70, high=1400).bed('airplane-1', 0.4, 1, 11, 0.9, low=300, high=3000).bed('fridge-3', 0.2, 1, 12, 0.8, low=50, high=500)),
+    # four broad wooden blades beating the air
+    'propeller.turn': (6, lambda v: v.bed('helicopter-1', 1.0, 1, 12, 1.0, low=45, high=3500).bed('helicopter-2', 0.6, 0.2, 2.0, 1.2, low=60, high=1800).bed('airplane-2', 0.3, 1, 11, 1.0, low=300, high=2500, beat=(42, 0.5))),
 }
 
 
