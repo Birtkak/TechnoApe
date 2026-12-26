@@ -418,6 +418,8 @@ pub(crate) struct App {
     pub(crate) pins: crate::pins::Pins,
     /// What came into the pack just now (`pickups`).
     pub(crate) pickups: crate::pickups::Pickups,
+    /// What of "What's new" was seen (`news`).
+    pub(crate) news: crate::news::News,
     /// The player's own to-do list (`notes`).
     pub(crate) notes: crate::notes::Notes,
     /// The pack's locked places (`locks`).
@@ -524,6 +526,7 @@ pub(crate) struct App {
     pub(crate) ambience: crate::ambience::Ambience,
     /// What falls, drips, floats and twinkles round the eye.
     pub(crate) living: crate::living::Living,
+    pub(crate) soarers: crate::looks::Soarers,
     /// Each near animal's neck turned after this player, eased (ADR 0269).
     pub(crate) watch: std::collections::HashMap<u32, (f32, glam::DVec3)>,
     /// Each drawn figure's body heading and body frame, by player; it turns round to the look (`watch::follow`).
