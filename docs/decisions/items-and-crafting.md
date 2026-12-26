@@ -580,7 +580,7 @@ Replaces: 0141's crucible as a furnace block (eight clay at a workbench, its own
 - Replaces: progression.md's and crafting.md's bloom to hammer and shaft bellows (the design docs are amended).
 - Open: steel and the blast furnace (1600 C); the bloomery's model.
 
-### Bog iron gives nuggets, iron tools last 1600 uses [draft, 2026-12-26]
+### Bog iron gives nuggets, iron tools last 1600 uses (ADR 0749, 2026-12-26)
 The developer, 2026-12-26: "i think iron bog should give nuggets. are ingots not too OP", "give iron tools 1600 uses".
 - 1 bog iron melts into 3 `iron nugget` at 1400 C in 2 s; 9 nuggets make an ingot at the workbench or in the bloomery (5 s), an ingot splits
   into 9 by hand, as copper's. So 3 bog iron an ingot: hematite (1) and iron pebbles (4 bits off the ground) stay the better finds.

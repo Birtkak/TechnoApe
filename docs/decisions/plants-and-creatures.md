@@ -642,7 +642,7 @@ kept as a delta, and not ticked when nobody is near. Design: `docs/design/creatu
   its lower end, laid flat on a face and slid to lie wholly on it. Never turned or scaled off the body's grid, so it reads as the body's own pixels; a
   tilt and a size by id were tried and dropped for their jagged mixels. Where and how big: the next entry.
 
-### Wounds lie where the blow landed [draft, 2026-12-26]
+### Wounds lie where the blow landed (ADR 0747, 2026-12-26)
 - The developer: "the wounds on animals still dont look and place right". 0229 set them at random on a part's voxel box, and since the animals were
   repainted as many boxes that box is not their skin: the gashes hung in the air or sank in, and were wider than a leg or a neck.
 - One blow leaves one wound, found once by a ray through the body as it stands at that moment (`crates/client/src/wounds.rs`), kept in the space of the

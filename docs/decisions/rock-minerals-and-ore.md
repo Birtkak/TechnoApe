@@ -294,7 +294,7 @@ alone, at 1.5 times its head's range as before (0242); a copper or better pick o
 the first hammer is copper, and the first malachite lay 500 to 1,400 m from the start in four worlds.
 Replaces: 0138's and 0242's prospecting pick.
 
-### The flint pick finds copper gravel and bog iron alone [draft, 2026-12-26]
+### The flint pick finds copper gravel and bog iron alone (ADR 0748, 2026-12-26)
 The developer, 2026-12-26: "lets make the flint pick only find bog sources", "or copper gravel". A head's material lists the kinds of body its
 tools find (`seeks` in data/items.toml; none listed: every kind). Hafted flint: `copper gravel`, `bog iron`; its reach stays 1,280 m. Malachite,
 tin, coal and the deep layers are told by the copper hammer on, whose head takes 27 copper gravel. On a world with neither, the flint pick
