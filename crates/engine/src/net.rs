@@ -213,6 +213,8 @@ pub enum ToServer {
     /// The dig button held at a star telescope aboard a ship in flight (its rigid body and the telescope's cell), or let go (`voyage`): what the
     /// look is on of the world ahead is searched for ores.
     Sight(Option<(u32, [i32; 3])>),
+    /// What the sign in a cell is to say (`signs`): its lines with `|` between them, empty ones wipe it.
+    Sign(Block, String),
     /// Speaks to somebody (`people`, by the `Animal::id` they are sent as): answered by a card with what they say. Last variant.
     Talk(u32),
 }

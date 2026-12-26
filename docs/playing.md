@@ -115,7 +115,7 @@ Moved out of CLAUDE.md (principle 15) so a feature's keys do not touch the file 
   you face), `display stand` (`_R_ / _R_ / RRR` loose stones; 1), `tool rack` (`S S / PPP / S S`; 3), `open crate`
   (`P P / P P / PPP` planks; 4). Anything can go on them: a sapling in a pot, tools on the rack.
   Signs: put down or right clicked a sign opens its page: four lines of sixteen plain characters, Enter for the next line
-  and after the last to write it; all lines empty wipe it. Crouch to place against one. `/sign line one|line two` does the
+  and after the last to write it; all lines empty wipe it, Esc leaves it as it was. Crouch to place against one. `/sign line one|line two` does the
   same to the sign you look at, within 6 m. `wooden sign` (`PPP / _S_` planks over a stick, 2; on a post, both
   faces), `wall sign` (`PPP`, 2; against the wall you face), `hanging sign` (`F F / PPP` plant fibre over planks,
   2; both faces). The text is read up to 16 m away.

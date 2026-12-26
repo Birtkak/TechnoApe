@@ -282,6 +282,13 @@ impl ApplicationHandler for App {
                     self.photo_grab |= state == ElementState::Pressed && !repeat && self.loaded_at.is_some();
                     return;
                 }
+                // (held since before a line was opened, a walking key would fill it)
+                if state == ElementState::Pressed && !repeat {
+                    self.text_key = self.texting().then_some(code);
+                }
+                if self.texting() && repeat && self.text_key != Some(code) {
+                    return;
+                }
                 if self.texting() {
                     // the chat's bar or the report's form takes the keys; Esc closes it
                     if state == ElementState::Pressed {
@@ -1344,6 +1351,7 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, mut window: O
         drill: None,
         signals: Default::default(),
         signs: Default::default(),
+        text_key: None,
         screen: None,
         cutter: None,
         designs: Vec::new(),

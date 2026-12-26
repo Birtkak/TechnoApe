@@ -1,4 +1,4 @@
-//! Writing on a sign: its page opens as it is put down or used, and "Write it" sends the lines as `/sign` would (`engine::signs`, ADR 0419).
+//! Writing on a sign: its page opens as it is put down or used, and "Write it" sends its lines (`ToServer::Sign`; `engine::signs`, ADR 0419).
 use crate::app::App;
 use crate::menu::Menu;
 use engine::blocks::BLOCKS;
@@ -7,7 +7,7 @@ use engine::signs::LINES;
 use engine::world::Block;
 
 /// The page's hint.
-pub(crate) const HINT: &str = "Enter goes to the next line, after the last one the sign is written. A line holds sixteen letters.";
+pub(crate) const HINT: &str = "Enter goes to the next line, after the last one the sign is written. Sixteen letters a line. Esc leaves the sign as it was.";
 /// The row under the lines; Back is after it.
 pub(crate) const WRITE: usize = LINES;
 /// How many frames a sign just put down is waited for: the look falls on it once it stands.
@@ -18,18 +18,11 @@ const WAIT: u8 = 5;
 pub(crate) struct Signs {
     pub(crate) page: Option<(Block, [String; LINES])>,
     put: Option<(Block, u8)>,
-    /// How many written signs the server has still to answer for.
-    asked: u8,
 }
 
-/// Whether a sign's line takes `c`: `|` parts the lines in the command.
+/// Whether a sign's line takes `c`: `|` parts the lines on their way.
 pub(crate) fn takes(c: char) -> bool {
     (' '..='~').contains(&c) && c != '|'
-}
-
-/// The command that writes `lines`, all empty: that wipes the sign.
-fn command(lines: &[String; LINES]) -> String {
-    format!("/sign {}", lines.join("|"))
 }
 
 /// The page's rows; the line typed into as `typed` has it.
@@ -73,20 +66,10 @@ impl App {
         if k < LINES {
             return self.sign_line(k);
         }
-        if let Some((_, l)) = self.signs.page.as_ref().filter(|_| k == WRITE) {
-            self.link.send(ToServer::Chat(command(l)));
-            self.signs.asked = self.signs.asked.saturating_add(1);
+        if let Some((b, l)) = self.signs.page.as_ref().filter(|_| k == WRITE) {
+            self.link.send(ToServer::Sign(*b, l.join("|")));
         }
         self.set_menu(None);
-    }
-
-    /// Whether the chat's `line` is the server's word that a page's sign is written, which the sign itself shows.
-    pub(crate) fn sign_answer(&mut self, line: &str) -> bool {
-        let ours = self.signs.asked > 0 && matches!(line, "written" | "the sign is wiped");
-        if ours {
-            self.signs.asked -= 1;
-        }
-        ours
     }
 
     /// A block put down by hand at `b`: a sign is written on next.
@@ -96,16 +79,21 @@ impl App {
         }
     }
 
-    /// Each frame: the page of a sign just put down opens, and one whose sign is gone closes.
+    /// A sign stands at `b`, near enough to write on.
+    fn sign_near(&self, b: Block) -> bool {
+        is_sign(self.world.block(b)) && self.world.block_centre(b).distance(self.me.pos) <= engine::items::BENCH_REACH
+    }
+
+    /// Each frame: the page of a sign just put down opens, and one whose sign is gone or left behind closes.
     pub(crate) fn sign_frame(&mut self) {
-        if self.menu == Some(Menu::Sign) && self.signs.page.as_ref().is_none_or(|p| !is_sign(self.world.block(p.0))) {
+        if self.menu == Some(Menu::Sign) && self.signs.page.as_ref().is_none_or(|p| !self.sign_near(p.0)) {
             self.set_menu(None);
         }
         let Some((b, left)) = self.signs.put.take() else { return };
         if self.menu.is_some() || self.texting() || self.dead.is_some() {
             return;
         }
-        if self.aim.is_some_and(|a| a.0 == b) && is_sign(self.world.block(b)) {
+        if self.aim.is_some_and(|a| a.0 == b) && self.sign_near(b) {
             self.sign_open(b);
         } else if left > 0 {
             self.signs.put = Some((b, left - 1));
@@ -118,13 +106,11 @@ mod tests {
     use super::*;
     use engine::signs::WIDTH;
 
-    /// What is typed on the page is what the server's command reads, a line with a space before it and an empty one too.
+    /// What is typed on the page is what the server reads, a line with a space before it and an empty one too.
     #[test]
     fn the_lines_typed_are_the_lines_written() {
         let page = ["Iron ore".to_string(), String::new(), " <- this way".into(), "x".repeat(WIDTH)];
-        let sent = command(&page);
-        assert_eq!(engine::signs::lines(sent.strip_prefix("/sign ").unwrap()), page);
-        assert!(engine::signs::lines(command(&Default::default()).strip_prefix("/sign ").unwrap()).iter().all(String::is_empty));
+        assert_eq!(engine::signs::lines(&page.join("|")), page);
         // (a bar would part a line in two, and the sign has plain letters only)
         assert!(takes('a') && takes(' ') && takes('?') && !takes('|') && !takes('\n') && !takes('é'));
     }
@@ -136,6 +122,6 @@ mod tests {
         assert_eq!(rows(&page, Some((1, "or_".into())))[1], "Line 2: or_");
         assert_eq!(rows(&page, None)[WRITE], "Write it");
         assert!(is_sign(BLOCKS.id("wall sign 2")) && !is_sign(BLOCKS.id("planks")));
-        assert!(HINT.contains("sixteen") && WIDTH == 16);
+        assert!(HINT.contains("Sixteen") && WIDTH == 16);
     }
 }

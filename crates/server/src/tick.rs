@@ -671,6 +671,7 @@ impl Server {
                     Recv::Msg(ToServer::Steer(h)) => self.steer(i, h),
                     Recv::Msg(ToServer::Wrench(at)) => self.wrench(i, at, &mut changed),
                     Recv::Msg(ToServer::Survey(at)) => self.save_finding(i, at),
+                    Recv::Msg(ToServer::Sign(at, text)) => self.sign_page(i, at, &text),
                     Recv::Msg(ToServer::Mined(at, mined)) => self.mark_mined(i, at, mined),
                     Recv::Msg(ToServer::Close) => self.uncraft(i),
                     Recv::Msg(ToServer::Launches { open, at }) => self.see_launches(i, open, at.filter(|b| self.exists(*b))),

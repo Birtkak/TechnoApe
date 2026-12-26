@@ -2048,6 +2048,8 @@ impl App {
             }
             // (Esc in the console's line closes the console)
             "cancel" if self.menu == Some(Menu::Console) && self.typing.is_some() => self.toggle_console(),
+            // (and in a sign's line the sign, as it was)
+            "cancel" if self.menu == Some(Menu::Sign) && self.bug.is_none() && self.typing.is_none() => self.set_menu(None),
             "cancel" => (self.typing, self.bug, self.bug_shot, self.edit) = (None, None, None, None),
             // lclick: a left click at the pointer in the menu, let go at once (a slider jumps there); as the mouse's
             // own, only where the menu takes one
@@ -4262,7 +4264,7 @@ impl App {
         }
         if let Some(k) = self.dev_tool().filter(|_| !title) {
             let s = crate::devtools::label(k, self.dev.power[k]);
-            paint.text_px(lw / 2.0 + 268.0 - s.len() as f32 * hud::ADV * hud::SMALL, lh - 126.0, &s, [1.0, 0.85, 0.6, 0.95], hud::SMALL);
+            paint.text_px(lw / 2.0 + 268.0 - s.len() as f32 * hud::ADV * hud::SMALL, lh - 136.0, &s, [1.0, 0.85, 0.6, 0.95], hud::SMALL);
         }
         if let Some((_, set)) = self.seeking().filter(|_| !title && !self.looking && self.scope.is_none()) {
             // what the prospecting tool in hand looks for, in the ore's colour, and how to change it
@@ -4277,7 +4279,7 @@ impl App {
         if let Some(s) = self.scope.filter(|_| !title) {
             let live = if s.reach / s.zoom <= SCOPE_LIVE { ", live" } else { "" };
             let s = crate::guide::keyed(&format!("{{telescope}}: put it down   Telescope {:.0}x, {:.0} m off{live}", s.zoom, s.reach / s.zoom), &self.settings);
-            paint.text_px(lw / 2.0 + 268.0 - s.len() as f32 * hud::ADV * hud::SMALL, lh - 126.0, &s, [1.0, 1.0, 1.0, 0.9], hud::SMALL);
+            paint.text_px(lw / 2.0 + 268.0 - s.len() as f32 * hud::ADV * hud::SMALL, lh - 136.0, &s, [1.0, 1.0, 1.0, 0.9], hud::SMALL);
         }
         if self.flying && self.drone.is_none() && self.avatar.is_none() && !title {
             let most = engine::items::drives(&self.inv).filter(|_| !self.creative && !self.spectator).map_or(f64::MAX, |d| d.speed);
