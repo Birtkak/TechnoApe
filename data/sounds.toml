@@ -3078,3 +3078,15 @@ pitch = 0.08
 mix = -4
 layer = [{ wave = "triangle", freq = [3200, 2400], decay = 0.1 }]
 chain = [{ lowpass = 12000 }]
+
+# One's own wings (docs/design/sound.md "Hands"): as they open, then a stroke at a time while the arms work them.
+[[sound]]
+name = "wings.flap"
+bus = "world"
+reach = 20
+gain = 0.45
+variants = 3
+pitch = 0.08
+mix = -13
+layer = [{ wave = "noise", freq = [700, 300], q = 1.0, decay = 0.4 }]
+chain = [{ lowpass = 2500 }]

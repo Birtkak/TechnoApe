@@ -883,3 +883,111 @@ fn a_restart_while_dead_takes_no_room_away() {
         assert_eq!(s.clients[0].marks.home, Some(bed));
     }
 }
+
+/// A rover put down, got into and driven on the made ground of every world, by day and by night, by a driver who backs off and turns away where it stops: it gets
+/// somewhere, the server takes its driver's word, it hurts nobody, and it stands where it was left after a save and a restart. WORLDS_N, WORLDS_SEED and WORLDS_ONLY as above.
+#[test]
+fn a_rover_gets_about_on_every_world() {
+    use engine::rover::{self, Order, Stick};
+    let ask = |k: &str, or: i32| std::env::var(k).ok().and_then(|v| v.parse().ok()).unwrap_or(or);
+    let only = std::env::var("WORLDS_ONLY").unwrap_or_default();
+    let (mut s, c) = sky(ask("WORLDS_N", 1536), ask("WORLDS_SEED", 1));
+    let item = ITEMS.named(rover::ITEM).unwrap();
+    let (mut bad, mut left) = (Vec::new(), Vec::new());
+    for i in 0..s.world.bodies.len() {
+        let name = s.world.bodies[i].name.clone();
+        if s.world.rows[i].deep.is_some() || s.world.bodies[i].gas || !only.is_empty() && !only.split(',').any(|o| o == name) {
+            continue;
+        }
+        bring(&mut s, i);
+        for noon in [true, false] {
+            let b = place(&s, i, noon);
+            let mid = s.world.block_centre(b);
+            let up = phys::up(&s.world, mid);
+            s.put(0, mid - up * 0.49, up.any_orthonormal_vector());
+            c.send(ToServer::Input(Input::default()));
+            s.tick();
+            s.clients[0].slots[0] = Some(Stack::new(item, 1));
+            s.clients[0].hand = 0;
+            let had = s.rovers.list.len();
+            // (the first of the blocks round one that has room, as a player looks for it)
+            let near = [(2, 0), (0, 2), (-2, 0), (0, -2), (3, 3), (-3, -3), (3, -3), (-3, 3)].into_iter().find(|(x, y)| {
+                let d = s.world.block_centre(Block { pos: b.pos + glam::IVec3::new(*x, *y, 0), ..b });
+                let over = s.world.air_over_ground(i, (d - s.world.bodies[i].centre).normalize());
+                s.clients[0].phys.fwd = phys::tangent(d - mid, up, up);
+                s.put_rover(0, Block { pos: over.pos - glam::IVec3::Z, ..over });
+                s.rovers.list.len() > had
+            });
+            if near.is_none() {
+                bad.push(format!("{name}: no room to put one down"));
+                continue;
+            }
+            let k = had;
+            let (id, from) = (s.rovers.list[k].id, s.rovers.list[k].at.pos);
+            c.send(ToServer::Rover(Order::Ride(id)));
+            s.tick();
+            if s.rovers.list[k].seats[0].is_none() {
+                bad.push(format!("{name}: no getting into it"));
+                continue;
+            }
+            let (mut at, mut put, mut off) = (s.rovers.list[k].at, s.rovers.list[k].put, 0);
+            let (mut far, mut way, mut high, mut slow, mut back, mut stops, mut worst, mut quick) = (0.0f64, 0.0, 0.0f64, 0, 0, 0, 0.0f64, 0.0f64);
+            for t in 0..40 * TICK_HZ as usize {
+                // (back with the wheels one way, on with them the other, then straight)
+                let side = if stops % 6 < 3 { 1.0 } else { -1.0 };
+                let (go, turn) = if back > 30 { (-1.0, side) } else if back > 0 { (1.0, -side) } else { (1.0, 0.0) };
+                let stick = Stick { go, left: turn, ..Default::default() };
+                back = (back - 1i32).max(0);
+                let was = at.pos;
+                for _ in 0..3 {
+                    worst = worst.max(rover::step(&s.world, &mut at, stick, 1.0 / (3.0 * TICK_HZ)).1);
+                }
+                way += at.pos.distance(was);
+                let (up, g) = phys::pull(&s.world, at.pos);
+                quick = quick.max(at.vel.reject_from(up).length() / (g * (at.pos - s.world.bodies[i].centre).length()).sqrt());
+                slow = if back <= 30 && at.pos.distance(was) < 0.04 { slow + 1 } else { 0 };
+                if slow > 20 {
+                    (slow, back, stops) = (0, 60, stops + 1);
+                }
+                c.send(ToServer::Rover(Order::Drive { id, at, lamp: true, up: false }));
+                c.send(ToServer::Input(Input::default()));
+                s.tick();
+                let _ = drain(&c);
+                let r = &s.rovers.list[k];
+                if r.put != put {
+                    if off < 6 {
+                        println!("  {name} put back at {t}: {:.2} m off, {:.3} m up, on {}, over ground {}, way clear {}", at.pos.distance(r.at.pos), (at.pos - r.at.pos).dot(phys::up(&s.world, r.at.pos)), at.on, rover::over_ground(&s.world, &at), rover::clear(&s.world, r.at.pos, at.pos));
+                    }
+                    (put, off, at) = (r.put, off + 1, r.at);
+                }
+                far = far.max(at.pos.distance(from));
+                let ground = s.world.air_over_ground(i, (at.pos - s.world.bodies[i].centre).normalize());
+                high = high.max((at.pos - s.world.block_centre(ground)).dot(phys::up(&s.world, at.pos)));
+            }
+            let when = if noon { "noon" } else { "night" };
+            println!("{name} {when}: {far:.0} m off after {way:.0} m, {stops} stops, {off} times put back, {high:.1} m over the ground, struck at {worst:.0} m/s");
+            // (at 1.4 of that speed it would leave a moon for good)
+            if far < 5.0 || off > 2 || quick > 1.0 {
+                bad.push(format!("{name} {when}: {far:.0} m, put back {off}, at {quick:.2} of the speed the ground falls away at"));
+            }
+            c.send(ToServer::Rover(Order::Leave));
+            wait(&mut s, 3.0);
+            if s.clients[0].seat.is_some() || phys::blocked(&s.world, s.clients[0].phys.pos) {
+                bad.push(format!("{name} {when}: not well out of it"));
+            }
+            left.push((name.clone(), id));
+        }
+    }
+    let was: Vec<_> = left.iter().map(|l| s.rovers.list.iter().find(|r| r.id == l.1).map(|r| r.at.pos)).collect();
+    let save = Save::from_bytes(&s.snapshot().to_bytes()).unwrap();
+    drop(s);
+    let mut s = Server::from_save(save, channel().1);
+    wait(&mut s, 5.0);
+    for ((name, id), was) in left.iter().zip(was) {
+        let now = s.rovers.list.iter().find(|r| r.id == *id).map(|r| r.at.pos);
+        if was.zip(now).is_none_or(|(a, b)| a.distance(b) > 0.5) {
+            bad.push(format!("{name}: at {was:?}, after the restart {now:?}"));
+        }
+    }
+    assert!(bad.is_empty(), "{bad:#?}");
+}

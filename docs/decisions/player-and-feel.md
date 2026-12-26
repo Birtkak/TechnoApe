@@ -950,7 +950,7 @@ The developer chose "a small win every 20 to 30 minutes" (2026-12-26); which upg
 kinds, 37 steps (`data/boosts.toml`, `engine::boosts`): dig, walk, reach, pick-up, landing, hunger, breath, healing and how long
 tools last. A step opens with a main entry of the journal and is made once in the journal's Upgrades tab from up to four kinds of thing in the pack,
 a few minutes' worth (`cargo run -p engine --example pace -- upgrades`); no item, no slot, no recipe. It is the player's for good, a death included, kept by name
-(save part `boosts`). A line under the goal card names one only while it can be made from the pack. The drone worked through has none of them; `/start` gives those of the way there but the last three.
+(save part `boosts`). A line under the goal card names one only while it can be made from the pack; the journal's key then opens the book on this tab, once a step. The drone worked through has none of them; `/start` gives those of the way there but the last three.
 - The server keeps and applies them; the client is told its own (`ToClient::Boosts`) and steps, digs and aims by the same numbers (`Input::haste` is set on both sides, as `jet` is).
 - What a player threw down itself comes back only from 1.5 m, however wide its pick-up (until the world is loaded again, which forgets whose it was).
 - Paid with whole things only (no oxygen tank breathed from), and a press names the step it buys, so a double click buys one.
