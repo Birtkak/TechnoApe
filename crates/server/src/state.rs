@@ -246,6 +246,7 @@ impl Server {
             moored: BTreeMap::new(),
             tanks: BTreeMap::new(),
             flown: BTreeSet::new(),
+            runs: Default::default(),
             places_sent: Vec::new(),
             fuelling: Default::default(),
             grav: Default::default(),
@@ -541,6 +542,7 @@ impl Server {
         s.load_rovers(&save.rovers, &save.crafts);
         s.load_carried(&save.carried);
         s.load_aims(&save.aims);
+        s.load_runs(&save.runs);
         s.load_left(&save.left);
         s.load_ends(&save.ends);
         // ejecta flying when it was saved fly on by gravity (ADR 0350 review: the solver would let them through the
@@ -775,6 +777,7 @@ impl Server {
             rovers: self.rovers_file(),
             carried: self.carried_file(),
             aims: self.aims_file(),
+            runs: self.runs_file(),
             weight: self.weigh_file(),
             alarms: self.alarms_file(),
             output: self.factory.output_file(),
@@ -982,6 +985,10 @@ impl Server {
         let aims = self.aims_file();
         if !aims.is_empty() {
             h = fnv(h, &postcard::to_allocvec(&aims).unwrap());
+        }
+        let runs = self.runs_file();
+        if runs != Default::default() {
+            h = fnv(h, &postcard::to_allocvec(&runs).unwrap());
         }
         if !self.left.is_empty() {
             h = fnv(h, &postcard::to_allocvec(&self.left_file()).unwrap());

@@ -947,6 +947,7 @@ impl Server {
         // nor the spaceships ([draft])
         self.sites();
         self.scan_ahead();
+        self.cargo_runs(&mut changed);
         self.ships(&mut changed);
         self.cool_airships();
         // the rovers, after the ships some of them are in (ADR 0627)

@@ -1694,6 +1694,8 @@ choice in the swarm round, not judged by the developer yet.
 - No blueprint with a sorter can be flipped any more: a sorter gives to its left alone, so a mirrored one turned its back on its machine and fed nothing.
 
 ### An item's plan: how many machines for so many a minute (ADR 0732, 2026-12-26)
+Changed by the developer the same day, on a picture of it: "Too much text. dont say the machine u need just materials u need". The page lists only materials
+a minute now; machines, how many there are and "comes along from" are gone from it. "Lay out" stays, and still counts the machines itself.
 To build a line, or a bigger one, a player had to work out from sixty recipes how many of each machine it takes. Claude's choice in the swarm round, not
 judged by the developer yet.
 - "Plan how many" on an item's page in the Factory view: a number a minute by - and +, then each step down to what is dug: "4 x electric furnace", "40 iron

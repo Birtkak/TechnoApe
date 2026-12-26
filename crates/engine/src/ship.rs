@@ -163,6 +163,12 @@ pub fn is_loader(m: u16) -> bool {
     m == *ID
 }
 
+/// The chests beside a launch pad that fill (true) and empty (false) the ship there on a cargo run; None: `m` is neither.
+pub fn cargo_loader(m: u16) -> Option<bool> {
+    static IDS: LazyLock<[u16; 2]> = LazyLock::new(|| ["cargo loader", "cargo unloader"].map(|n| BLOCKS.id(n)));
+    IDS.iter().position(|k| *k == m).map(|k| k == 0)
+}
+
 pub fn is_helm(m: u16) -> bool {
     SHIPS.of(m).is_some_and(|p| p.helm)
 }

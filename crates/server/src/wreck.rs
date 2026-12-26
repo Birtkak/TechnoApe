@@ -45,6 +45,7 @@ impl Server {
     pub(super) fn wreck(&mut self, k: usize, knock: f64, v: DVec3, changed: &mut Vec<(Block, u16)>) {
         let Some(mut body) = self.world.rigid.get(self.ships[k].body).cloned() else { return };
         let s = self.ships.remove(k);
+        self.run_lost(&s, body.pos);
         // (its legs and ladders lie there as the blocks they are, not drawn up)
         body.cells.iter_mut().for_each(|m| *m = engine::ship::let_down(*m));
         let up = phys::up_outside(&self.world, body.pos);
