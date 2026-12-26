@@ -348,6 +348,7 @@ impl Server {
                 fluid: engine::fluids::WATER,
                 swing: 0,
                 gesture: 0,
+                pinged: None,
                 last: Input::default(),
             });
         }
@@ -666,6 +667,7 @@ impl Server {
                     Recv::Msg(ToServer::Land { body, dir, go }) => self.land_at(i, body, dir, go),
                     Recv::Msg(ToServer::Ways) => self.ways(i),
                     Recv::Msg(ToServer::Gesture(g)) => self.clients[i].gesture = g & engine::net::gesture::ALL,
+                    Recv::Msg(ToServer::Ping(at)) => self.ping(i, at),
                     Recv::Msg(ToServer::Mirror(m)) => self.clients[i].mirror = m.filter(|m| self.exists(m.at)),
                     Recv::Msg(ToServer::Match) => self.match_speed(i),
                     Recv::Msg(ToServer::Steer(h)) => self.steer(i, h),

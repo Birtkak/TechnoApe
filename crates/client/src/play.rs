@@ -1701,6 +1701,7 @@ impl App {
             }
             "match" if self.avatar.is_some() && self.menu.is_none() && !self.texting() => self.link.send(ToServer::Drone(engine::drone::Order::Leave)),
             "match" if self.helm.is_some() && self.menu.is_none() && !self.texting() => self.link.send(ToServer::Match),
+            "ping" => self.ping_due = self.menu.is_none() && !self.texting(),
             "waypoints" => {
                 let on = !self.settings.on(S::Marks);
                 self.settings.set(S::Marks, on as u8 as f64);
@@ -3692,6 +3693,9 @@ impl App {
         // (nor the dead: the outline stood behind the death screen; nor in photo mode)
         self.print_frame(p.pos, p.fwd);
         let idle = self.blue.busy() || self.photo.is_some() || self.spectator || self.drone.is_some() || self.helm.is_some() || self.dead.is_some() || self.rover_in().is_some();
+        if std::mem::take(&mut self.ping_due) && !idle {
+            self.ping(p.pos, p.fwd);
+        }
         self.aim = if idle { None } else { edit::aim(&self.world, p.pos, p.fwd, AIM_REACH) };
         // a rigid body in front of the aimed block takes the aim (bugs/2026-11-26_14-51-04); shortcut: no outline of
         // its cell yet, the planet's outline goes instead
@@ -3971,12 +3975,15 @@ impl App {
             // each waypoint where it is now in the camera's frame (it may be on another body, or this one in
             // space), and its up there; those its view lets show from here, unless the marks are switched off
             let wd = &self.world;
+            // (the players' pings show whether the marks do or not)
             let here: Vec<(&nav::Waypoint, DVec3, DVec3)> = self
                 .waypoints
                 .iter()
                 .chain(&self.marks)
                 .chain(&self.factory.mark)
-                .filter(|p| p.body < wd.bodies.len() && self.settings.on(S::Marks))
+                .filter(|_| self.settings.on(S::Marks))
+                .chain(crate::pings::standing(&self.pings, Instant::now()))
+                .filter(|p| p.body < wd.bodies.len())
                 .map(|p| {
                     let (rot, off) = wd.place(p.body, on);
                     (p, rot * p.rel + off, rot * p.rel.normalize())

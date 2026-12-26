@@ -540,6 +540,10 @@ pub(crate) struct App {
     pub(crate) home: Option<(usize, glam::DVec3)>,
     /// The game's own mark for this player (Death), as the server last sent it (`nav::game_marks`).
     pub(crate) marks: Vec<nav::Waypoint>,
+    /// The players' pings (pings.rs), whether the key was pressed since the last frame, and whether another's was explained.
+    pub(crate) pings: Vec<crate::pings::Ping>,
+    pub(crate) ping_due: bool,
+    pub(crate) ping_told: bool,
     /// The book's own state (book.rs): every entry, whatever the server says (draft ADR journal-open).
     pub(crate) book: crate::book::Book,
     /// The guides and the one open (ADR 0239, guide.rs).
