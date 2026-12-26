@@ -1064,8 +1064,9 @@ ordinary and `play` builds have no hooks at all.
 
 ## The space elevator ([draft])
 - Build the anchor within 10 degrees of the equator (on Luna: of the middle of her near side): 7 x 7 x 3 `anchor footing`, with a `space
-  elevator interface`, an `elevator desk` and an `elevator cabin` among them; the journal's entry has the shape. A right click on the desk says what
-  it still takes, its charge, or how far off the equator it stands and which way to go.
+  elevator interface`, an `elevator desk` and an `elevator cabin` among them; the journal's entry has the shape. A right click on the desk lists what
+  the next stage still takes, how the elevator does and what it waits for, or how far off the equator it stands and which way to go. The line over the
+  anchor's hold says as much, and the one over a pod pad why no pod comes.
 - Feed `tether spool`s (8 steel ingots in the wire drawer) and the stage's parts by belt through any wall. Wire goes to any wall too.
 - `pod pad`: put one of each thing you want in it. An anchor with a tether, power, `cargo pod`s and those things in its hold sends them; from
   the second stage to pads on other bodies too. A belt from the pad always leaves one of each behind.
@@ -1102,7 +1103,7 @@ ordinary and `play` builds have no hooks at all.
 - `copper chest`, `iron chest`, `steel chest` (ADR 0636; 8 plates round a `chest`): 18 slots as the wooden one, and they do not burn.
 - The journal (its title row) and the Ponder window (over its list) have a search field: click it and type; Enter opens the first found, Esc lets it go. It looks through every age's entries, by title, item and text.
 - `dev generator` (ADR 0636; creative or `/give`, no recipe): 10 MW, always, to whatever touches it or is wired to it.
-- A chest's lid is up while you have it open. Others' chests are not seen to open yet.
+- A chest's lid is up while you or a friend has it open.
 - Emotes (2026-12-23): hold V, move the mouse to Wave, Point or Sit and let go; the others near you see it. A wave lasts 3 s, pointing 6 s along your look, sitting until you walk, jump or crouch (or Sit again); you can wave or point sitting down, and working with your hands ends a wave or a point. A chair, a stool or a bench is sat on. Off-screen: `acts="1:emote:wave"` (`point`, `sit`), the wheel `emotes`, let go `emotes-`; a bot `gesture sit wave`, `gesture off`. Check: `cargo test -p server gestures`.
 - Ping (2026-12-26): look at a place within 512 m and press the key left of 1 (`` ` ``, rebindable: "Ping: show others a place"). Everyone sees your name and how far it is over that place, through what stands between, and on the compass, for 12 s; your arm points at it. One a player, the last. On a ship under way it stays on the part you looked at, in space too, so a crew can show each other a leak or an engine. Off-screen `acts="1:ping"`; a bot `ping dx dy dz`. Check: `cargo test -p server a_ping`.
 - Finding a friend (2026-12-26): everyone on your world is on the compass, a small figure in the colour of their pings; look their way and their name and distance stand under it. K hides them with the waypoints. On the map they are in the list under their world (Land and Travel), with a card and "Make a waypoint". Off-screen `globe:pick:<name>`.
@@ -1130,6 +1131,8 @@ ordinary and `play` builds have no hooks at all.
   counted. "You hold all it takes": nothing more to fetch, only to make.
 - Refill the hotbar (2026-12-26, Settings > Controls, on by default): put down the last block of a stack, eat the last bite or break a tool, and the next stack of the same comes out
   of the pack's rows into that slot. A stack you drop or move yourself is not replaced.
+- Finding a thing in an open chest (2026-12-26): click the search under the item list and type: in the chest and your pack too, everything it doesn't name goes dark while the field has the keys. A click elsewhere, Enter or Esc ends it.
+- A pick, axe or shovel says how many times as fast as a bare hand it digs what it is for, and how that compares with the fastest of its kind you carry that works now (2026-12-26); a pick also when it breaks harder rock. In the item list and at the workbench too, before you make it.
 - What your chests hold (2026-12-26): in the inventory, a click on RECIPES above the item list turns it to STORED: everything in the chests on this world, the most first, with
   how many; the search works on it too. Left click an item there, or press F over any item in the inventory, and the window closes and every chest, shelf and machine that holds it
   (48 at most) gets a pulsing orange frame, seen through walls, the nearest five with how many each holds, for two minutes or until you open them. None here: the item says how much lies on other worlds or in ships in flight. Off-screen `stored`, `find`.

@@ -434,6 +434,7 @@ impl App {
                 Recv::Msg(ToClient::Air(h)) => self.air = h,
                 Recv::Msg(ToClient::Sky { t, all, changed }) => self.sky.take(t, all, changed),
                 Recv::Msg(ToClient::FarSky { body, t, air }) => self.far_sky.take(body, t, air),
+                Recv::Msg(ToClient::Lids(v)) => self.lids = v,
                 Recv::Msg(ToClient::QuietVents(v)) => self.world.quiet = v.into_iter().collect(),
                 // a prospecting strike's answer (ADR 0138): a card with the way there (`notices`), and the knock rings higher the nearer the nearest
                 Recv::Msg(ToClient::Prospect { ore, reach, finds }) => {

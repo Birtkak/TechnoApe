@@ -363,6 +363,9 @@ impl Server {
     /// Why the machine at `at` (any block of it) stands still, and the item that is about.
     pub(super) fn stands_still(&self, at: Block) -> Option<(Why, u16)> {
         let b = engine::multiblocks::of(&self.world, at).unwrap_or(at);
+        if engine::tether::is_elevator(self.world.block(b)) {
+            return self.elevator_waits(b);
+        }
         match self.does(b) {
             Some(Does::Waits(why @ (Why::Held | Why::Jammed | Why::Eaten), _)) => Some((why, 0)),
             _ if hand_fed(self.world.block(b)).is_some() => self.by_hand(b),

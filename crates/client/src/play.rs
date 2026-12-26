@@ -203,7 +203,8 @@ pub(crate) fn looked(w: &World, look: edit::Look, live: Option<f64>) -> Looked {
             // (with the multimeter in hand, [draft]: a machine's watts now of its rating, the server's reading)
             let told = w.told_cable.filter(|c| c.0 == b);
             let metered = told.filter(|_| w.meter);
-            let wire = match engine::power::MACHINES.of(m).map(|p| p.kind) {
+            // (a space elevator takes what its stage does, its row's watts at the last: its desk and the meter say how much)
+            let wire = match engine::power::MACHINES.of(m).map(|p| p.kind).filter(|_| metered.is_some() || !engine::tether::is_elevator(m)) {
                 Some(engine::power::Kind::Dynamo { watts }) => metered.map_or(format!("Wire +{watts:.0} W, "), |t| format!("Wire +{:.0}/{:.0} W, ", t.1, t.2)),
                 Some(engine::power::Kind::Use { watts, .. }) => metered.map_or(format!("Wire -{watts:.0} W, "), |t| format!("Wire -{:.0}/{:.0} W, ", t.1, t.2)),
                 Some(engine::power::Kind::Store { .. } | engine::power::Kind::Panel { .. }) => metered.map_or(String::new(), |t| format!("Wire {:.0}/{:.0} W, ", t.1, t.2)),
@@ -356,10 +357,20 @@ fn still_wants(w: &World, b: Block) -> String {
         }
     }
     let wrong = plan.iter().filter(|c| c.2 == Holds::Wrong).count();
+    // (an elevator's anchor holds together without them, but has no list of what it takes and no way up)
+    let anchor = engine::multiblocks::heart(w.block(b)).is_some_and(|h| h.0.name == "space elevator");
+    if let Some(k) = Some(()).filter(|_| anchor).and_then(|_| wants.iter().position(|x| x.0 == BLOCKS.id("anchor footing"))) {
+        for part in ["elevator desk", "elevator cabin"].map(|n| BLOCKS.id(n)) {
+            if wants[k].1 > 0 && !plan.iter().any(|c| w.block(c.0) == part) {
+                wants[k].1 -= 1;
+                wants.push((part, 1));
+            }
+        }
+        wants.retain(|x| x.1 > 0);
+    }
     let list = wants.iter().map(|&(m, n)| format!("{n} {}", placed_as(m))).collect::<Vec<_>>().join(" and ");
     let way = if wrong > 0 { format!("Blocked {wrong}, ") } else { String::new() };
     // (an elevator's anchor where no tether can hang: said by its interface alone, before 146 footings stand round it for nothing)
-    let anchor = engine::multiblocks::heart(w.block(b)).is_some_and(|h| h.0.name == "space elevator");
     if let Some(why) = Some(b).filter(|_| anchor && !wants.is_empty()).and_then(|b| engine::tether::stands(w, b).err()) {
         return format!("Can't stand here: {why}, ");
     }
@@ -4649,11 +4660,14 @@ impl App {
             let overlaid = self.overlay_hint();
             let screened = match self.screen.as_ref().map(|s| &s.1) {
                 Some(Err(why)) => why.clone(),
+                Some(Ok(_)) if self.screen.as_ref().and_then(|s| BLOCKS.get(self.world.block(s.0))).is_some_and(|d| d.name == "elevator control desk") => "Feed any wall, by belt or by hand.".to_string(),
                 Some(Ok(r)) if r.own => "Read once a second.".to_string(),
                 _ => "This network's power, once a second.".to_string(),
             };
             // (an instrument's own panel is named by its block, [draft])
             let screen_title = match self.screen.as_ref().and_then(|s| engine::blocks::BLOCKS.get(self.world.block(s.0))).map(|d| d.name.as_str()) {
+                // (short: its panel stands beside the title)
+                Some("elevator control desk") => "Space elevator".to_string(),
                 Some(n) if !n.starts_with("screen") => {
                     let mut c = n.chars();
                     c.next().map_or(String::new(), |f| f.to_uppercase().chain(c).collect())
@@ -5329,7 +5343,7 @@ mod looked_tests {
         };
         let far = says(40.0);
         assert!(far.starts_with("Can't stand here: a tether hangs over the equator: build at least ") && far.ends_with(" m further south, "), "{far}");
-        assert_eq!(says(2.0), "Needs 146 anchor footing, ");
+        assert_eq!(says(2.0), "Needs 144 anchor footing and 1 elevator desk and 1 elevator cabin, ");
     }
 
     /// A turned twin is the item it was placed from (2026-12-06): a laid log's row is "oak log side 1".

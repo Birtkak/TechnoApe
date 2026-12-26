@@ -464,33 +464,6 @@ def pine(k, foot, size):
         k.card(s, (16, foot + 9, 16), (0, a, 0))
 
 
-def banana(k):
-    tip = ramp("#6a5426")
-    for n, z in enumerate((13.5, 16, 18.5)):
-        p = skin(YELLOW, k.rnd)
-        k.box((7, 3, z - 1.5), (6, 3, 3), p, (0, 0, -32))
-        k.box((11 + n * 0.4, 1 + n * 0.3, z - 1.5), (9, 3, 3), p)
-        k.box((18, 3, z - 1.5), (6, 3, 3), p, (0, 0, 32))
-        k.box((6, 6, z - 1), (2, 2, 2), skin(tip, k.rnd))
-
-
-# (the round fruit and the berries one carries are carved by tools/item-models.py)
-ITEMS = {
-    "banana": ("three in a hand", 0.6, banana),
-    "pineapple": ("a pineapple", 0.6, lambda k: pine(k, 0, 1)),
-}
-GROUND = {
-    "raspberry bush": ("a bush hung with raspberries", None, berry_bush(GREEN, RASP, 32, 28, 1.5)),
-    "blueberry bush": ("a low bush of blueberries", None, berry_bush(DEEP, BLUE, 30, 17, 1.2)),
-    "cranberry bush": ("a creeping mat with red berries", None, berry_bush(ramp("#56702f"), CRAN, 28, 9, 1.2)),
-    "strawberry plant": ("three-fold leaves over strawberries", None, strawberry_plant),
-    "prickly pear cactus": ("green paddles with red fruit", None, prickly_pear_cactus),
-    "pineapple plant": ("a pineapple in its rosette", None, pineapple_plant),
-}
-
-
-# --- fruit trees ------------------------------------------------------------------------------------------------------
-
 def tinted(im, colour):
     """A painting in another colour, its light and dark kept."""
     h, l0, s = colorsys.rgb_to_hls(*(int(colour[i:i + 2], 16) / 255 for i in (1, 3, 5)))

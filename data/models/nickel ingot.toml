@@ -1,7 +1,7 @@
 # nickel ingot (a draft of Claude's, listed in data/drafts.txt; drawn by tools/item-models.py), painted boxes at 32 px a metre:
-# two thin pale bars joined by a web
+# a cast pale warm bar, a slanting shine on it
 colours = []
-item = 0.262
+item = 0.24
 
 [[part]]
 name = "body"
@@ -9,31 +9,11 @@ box = [1, 1, 1]
 voxels = "."
 
 [[part.boxes]]
-at = [5.0, 0.0, 11.0]
-size = [22, 4, 4]
+at = [4.0, 0.0, 10.0]
+size = [24, 8, 12]
 uv = [0, 0]
 
 [[part.boxes]]
-at = [5.0, 0.0, 17.0]
-size = [22, 4, 4]
-uv = [52, 0]
-
-[[part.boxes]]
-at = [6.0, 4.0, 11.0]
-size = [20, 1, 4]
-uv = [104, 0]
-
-[[part.boxes]]
-at = [6.0, 4.0, 17.0]
-size = [20, 1, 4]
-uv = [152, 0]
-
-[[part.boxes]]
-at = [8.0, 0.0, 15.0]
-size = [3, 3, 2]
-uv = [200, 0]
-
-[[part.boxes]]
-at = [21.0, 0.0, 15.0]
-size = [3, 3, 2]
-uv = [210, 0]
+at = [6.0, 8.0, 12.0]
+size = [20, 2, 8]
+uv = [72, 0]

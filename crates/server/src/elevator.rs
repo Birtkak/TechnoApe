@@ -5,6 +5,8 @@
 //! the far end slings pods to pads on other bodies, with no fuel. Each lift takes the real work of the climb, by wire. The cabin takes a
 //! player up to the balance height and back.
 //! The tether is kept by its anchor's cell: an anchor taken apart stops, and goes on where it was when it is whole again.
+use engine::factory::Why;
+use engine::instruments::{Panel, Sheet};
 use engine::notice::{Notice, Tone};
 use super::*;
 use engine::pods::{self, Away, What};
@@ -85,7 +87,7 @@ fn formed_cabin(m: u16) -> bool {
     m == *ID
 }
 
-fn pod_item() -> u16 {
+pub(super) fn pod_item() -> u16 {
     static ID: std::sync::LazyLock<u16> = std::sync::LazyLock::new(|| ITEMS.named("cargo pod").expect("cargo pod"));
     *ID
 }
@@ -343,9 +345,9 @@ impl Server {
             let s = &RULES.stages[e.stage as usize - 1];
             let body = self.world.bodies[b.body as usize].name.clone();
             let gives = match (e.stage, s.reach) {
-                (1, _) => "Ride its cabin up to build ships in orbit",
-                (2, Reach::Escape) => "It can now send pods to other worlds",
-                _ => "It lifts more, faster",
+                (1, _) => format!("Wire it {}, then ride its cabin up in a space suit", watts(s.watts)),
+                (2, Reach::Escape) => "It can now send pods to other worlds".into(),
+                _ => "It lifts more, faster".into(),
             };
             self.announce(Notice::new(Tone::Good, "elevator", format!("{body}'s elevator: {} done", s.name), gives));
         }
@@ -371,37 +373,20 @@ impl Server {
         n - left
     }
 
-    /// A pod loaded and sent up, when one may leave: to the pad within its reach that asks for the most stacks of what its hold has.
-    fn send_pod(&mut self, b: Block, t: &Tether) {
+    /// The pad the anchor at `b`, `stage` its ribbon, would send to next, and what: the one within its reach that asks for the most stacks of what its hold has.
+    fn load_for(&self, b: Block, stage: &tether::Stage) -> Option<(Block, Vec<(Stack, u32)>)> {
         let k = key(b);
-        let e = &self.lifters.list[&k];
-        let Some(stage) = (e.stage as usize).checked_sub(1).and_then(|s| RULES.stages.get(s)) else { return };
-        let empty = Stack::new(pod_item(), 1);
-        if e.wait > 0.0 || e.charge < RULES.lift_j(t, 0.0) || self.in_hold(k, &empty) == 0 {
-            return;
-        }
         let mut best: Option<(f64, Block, Vec<(Stack, u32)>)> = None;
         for &p in &self.lifters.pads {
             let pad = unkey(p);
-            if pad.body != b.body && stage.reach != Reach::Escape || !self.world.loaded(pad.body as usize) {
+            if !self.world.loaded(pad.body as usize) || !self.serves(b, stage, pad) {
                 continue;
             }
-            // (a yard is its own elevator's to fill)
-            let up = self.is_store(pad);
-            if up && (pad.pos.x, pad.pos.y, pad.face, pad.body) != (b.pos.x, b.pos.y, b.face, b.body) {
-                continue;
-            }
-            // (one with nothing in it asks for nothing, but what a yard's cranes need)
-            let bare = [None; items::CHEST_SLOTS];
-            let Some(slots) = self.chests.get(&p).map(|v| &v[..]).or(up.then_some(&bare[..])) else { continue };
             let (mut load, mut stacks) = (Vec::new(), 0.0);
-            let asked = asks(slots);
-            for (like, more) in if up { self.cranes_ask(k, slots, asked) } else { asked } {
-                // (less what is on its way there)
-                let coming: u32 = self.lifters.pods.iter().filter(|q| q.0 == pad).flat_map(|q| &q.2).filter(|s| s.item == like.item && s.payload == like.payload).map(|s| s.n as u32).sum();
+            for (like, more) in self.pad_asks(pad) {
                 // (its own next pod is not cargo)
-                let have = self.in_hold(k, &like).saturating_sub((like.item == empty.item) as u32);
-                let n = more.saturating_sub(coming).min(have);
+                let have = self.in_hold(k, &like).saturating_sub((like.item == pod_item()) as u32);
+                let n = more.min(have);
                 if n > 0 {
                     stacks += n as f64 / ITEMS.stack(like.item) as f64;
                     load.push((like, n));
@@ -411,7 +396,42 @@ impl Server {
                 best = Some((stacks, pad, load));
             }
         }
-        let Some((_, pad, load)) = best else { return };
+        best.map(|b| (b.1, b.2))
+    }
+
+    /// Whether the anchor at `b`, `stage` its ribbon, reaches `pad`: on its own body, or any from the `escape` stages on. A yard is its own elevator's to fill.
+    fn serves(&self, b: Block, stage: &tether::Stage, pad: Block) -> bool {
+        let own = || (pad.pos.x, pad.pos.y, pad.face, pad.body) == (b.pos.x, b.pos.y, b.face, b.body);
+        (pad.body == b.body || stage.reach == Reach::Escape) && (!self.is_store(pad) || own())
+    }
+
+    /// What `pad` still asks for, less what is on its way there. (One with nothing in it asks for nothing, but what a yard's cranes need.)
+    fn pad_asks(&self, pad: Block) -> Vec<(Stack, u32)> {
+        let up = self.is_store(pad);
+        let bare = [None; items::CHEST_SLOTS];
+        let Some(slots) = self.chests.get(&key(pad)).map(|v| &v[..]).or(up.then_some(&bare[..])) else { return Vec::new() };
+        let mut asked = asks(slots);
+        if let Some(y) = self.lifters.yards.values().find(|y| up && y.at.body == pad.body && crate::yard::store(&self.world, y.at) == pad) {
+            asked = self.cranes_ask(key(y.at), slots, asked);
+        }
+        for (like, more) in &mut asked {
+            let coming: u32 = self.lifters.pods.iter().filter(|q| q.0 == pad).flat_map(|q| &q.2).filter(|s| s.item == like.item && s.payload == like.payload).map(|s| s.n as u32).sum();
+            *more = more.saturating_sub(coming);
+        }
+        asked.retain(|a| a.1 > 0);
+        asked
+    }
+
+    /// A pod loaded and sent up, when one may leave (`load_for`).
+    fn send_pod(&mut self, b: Block, t: &Tether) {
+        let k = key(b);
+        let e = &self.lifters.list[&k];
+        let Some(stage) = (e.stage as usize).checked_sub(1).and_then(|s| RULES.stages.get(s)) else { return };
+        let empty = Stack::new(pod_item(), 1);
+        if e.wait > 0.0 || e.charge < RULES.lift_j(t, 0.0) || self.in_hold(k, &empty) == 0 {
+            return;
+        }
+        let Some((pad, load)) = self.load_for(b, stage) else { return };
         // as many stacks as the pod takes, as heavy as the flywheels lift now
         let (mut kg, mut room) = (0.0, stage.stacks);
         let mut take: Vec<Stack> = Vec::new();
@@ -509,7 +529,12 @@ impl Server {
         }
         let need = RULES.lift_j(&t, RIDER_KG);
         if e.charge < need {
-            return Err(format!("The cabin's flywheels are at {:.0} %: bring the anchor power by wire.", 100.0 * e.charge / need));
+            let part = 100.0 * e.charge / need;
+            return Err(match self.told_to_wait(k) {
+                true => "The elevator is switched off.".into(),
+                false if self.elec.share(k) > 0.0 => format!("The cabin is charging: {part:.0} %."),
+                false => "The cabin has no power: bring the anchor some by wire.".into(),
+            });
         }
         e.charge -= need;
         let c = &mut self.clients[i];
@@ -616,33 +641,155 @@ impl Server {
         self.lifters.rides = rides;
     }
 
-    /// What the desk at `at` says, in a line the screens have room for; None for any other block.
-    pub(super) fn elevator_panel(&self, at: Block) -> Option<String> {
+    /// What the anchor's next stage still asks for, of how many: the item, what of it is built in and what it takes.
+    fn still_asks(&self, b: Block, t: &Tether) -> Vec<(u16, u32, u32)> {
+        let e = self.lifters.list.get(&key(b));
+        let bill = RULES.bill(t, e.map_or(0, |e| e.stage as usize));
+        bill.iter().enumerate().map(|(i, &(item, n))| (item, e.and_then(|e| e.got.get(i)).map_or(0, |g| (*g).min(n)), n)).collect()
+    }
+
+    /// The first thing the elevator at `b` waits for: the parts of its first ribbon, a switch, power, a pod for a load that is asked for, a cabin. None: it works,
+    /// or nothing is asked of it.
+    pub(super) fn elevator_waits(&self, b: Block) -> Option<(Why, u16)> {
+        let t = self.stands(b).ok()?;
+        let k = key(b);
+        let Some(stage) = self.lifters.list.get(&k).and_then(|e| RULES.stages.get((e.stage as usize).checked_sub(1)?)) else {
+            return self.still_asks(b, &t).iter().find(|p| p.1 < p.2).map(|p| (Why::NoInput, p.0));
+        };
+        // (a switch, dust or acid: what `does` says of any machine so stopped)
+        if self.told_to_wait(k) {
+            return match self.does(b) {
+                Some(crate::factory::Does::Waits(why, item)) => Some((why, item)),
+                _ => None,
+            };
+        }
+        // (none yet: it began to want power since the last step)
+        if self.elec.shares_at(k).is_some_and(|s| s <= 0.0) && self.elevator_draw(b).is_some() {
+            return Some((Why::NoPower, 0));
+        }
+        if self.in_hold(k, &Stack::new(pod_item(), 1)) == 0 && self.load_for(b, stage).is_some() {
+            return Some((Why::NoInput, pod_item()));
+        }
+        // (last: pods go up without one)
+        static CABIN: std::sync::LazyLock<u16> = std::sync::LazyLock::new(|| ITEMS.named("elevator cabin").expect("elevator cabin"));
+        (!engine::multiblocks::cells_of(&self.world, b).iter().any(|c| formed_cabin(self.world.block(*c)))).then(|| (Why::NoInput, *CABIN))
+    }
+
+    /// `elevator_waits` in words with what to do about it, and whether it waits for something; else what its next stage takes.
+    fn elevator_line(&self, b: Block, t: &Tether) -> (String, bool) {
+        let stage = self.lifters.list.get(&key(b)).map_or(0, |e| e.stage as usize);
+        let bill = || engine::notice::and(&self.still_asks(b, t).iter().filter(|p| p.1 < p.2).map(|&(item, got, n)| format!("{} {}", n - got, ITEMS.name(item))).collect::<Vec<_>>());
+        match self.elevator_waits(b) {
+            Some(_) if stage == 0 => (format!("Needs {}", bill()), true),
+            Some((Why::NoPower, _)) => (format!("Needs power: up to {}, at any wall", watts(RULES.stages[stage - 1].watts)), true),
+            Some((_, item)) if item == pod_item() => ("Needs cargo pods in here: one goes with each load".into(), true),
+            Some((why, _)) if why != Why::NoInput => (why.needs(None), true),
+            Some(_) => ("Needs an elevator cabin in place of one footing: it is the way up".into(), true),
+            None if stage < RULES.stages.len() => (format!("Stage {} takes {}", stage + 1, bill()), false),
+            None => (String::new(), false),
+        }
+    }
+
+    /// The line over the anchor's open hold (`doing`).
+    pub(super) fn hold_line(&self, b: Block) -> String {
+        match self.stands(b) {
+            Ok(t) => self.elevator_line(b, &t).0,
+            Err(e) => format!("Can't stand here: {e}"),
+        }
+    }
+
+    /// The line over a pad's open window, or a yard's store: when its next pod comes, or why none does. Empty: it asks for nothing.
+    pub(super) fn pad_line(&self, pad: Block) -> String {
+        if let Some(s) = self.lifters.pods.iter().filter(|p| p.0 == pad).map(|p| p.1).min_by(f64::total_cmp) {
+            return match s {
+                s if s <= 0.0 => "Needs emptying: a pod waits for room in it".into(),
+                s => format!("A pod comes in {}", clock(s)),
+            };
+        }
+        let asked = self.pad_asks(pad);
+        if asked.is_empty() {
+            return String::new();
+        }
+        let up = self.lifters.list.iter().filter(|e| self.world.loaded(unkey(*e.0).body as usize) && tether::is_elevator(self.world.block(unkey(*e.0)))).filter_map(|(k, e)| Some((unkey(*k), RULES.stages.get((e.stage as usize).checked_sub(1)?)?)));
+        let mut near: Vec<(Block, &tether::Stage)> = up.filter(|(b, stage)| self.serves(*b, stage, pad) && self.stands(*b).is_ok()).collect();
+        near.sort_by_key(|n| n.0.body != pad.body);
+        let Some(&(first, _)) = near.first() else {
+            if self.is_store(pad) {
+                return "Needs the elevator's anchor below: it is not whole".into();
+            }
+            return "Needs a space elevator on this world, or one at stage 2 on another".into();
+        };
+        // (one that has something for it: what holds that one back)
+        match near.iter().find(|(b, _)| asked.iter().any(|(like, _)| self.in_hold(key(*b), like) > (like.item == pod_item()) as u32)) {
+            Some((b, _)) => match self.elevator_waits(*b) {
+                Some((Why::NoPower, _)) => "Needs power at the elevator".into(),
+                Some((_, item)) if item == pod_item() => "Needs cargo pods in the elevator's hold".into(),
+                Some((why, _)) if why != Why::NoInput => format!("The elevator: {}", why.needs(None)),
+                _ => "The elevator sends more as soon as it can".into(),
+            },
+            None => {
+                let names: Vec<String> = asked.iter().take(2).map(|a| ITEMS.name(a.0.item).to_string()).collect();
+                let at = if first.body == pad.body { String::new() } else { format!(" on {}", self.world.bodies[first.body as usize].name) };
+                format!("Needs {} in the elevator's hold{at}", engine::notice::and(&names))
+            }
+        }
+    }
+
+    /// The panel of the desk at `at`: what the elevator waits for, how it does, and what its next stage takes; why it has none. None for any other block.
+    pub(super) fn elevator_panel(&self, at: Block) -> Option<Result<Panel, String>> {
         if !formed_console(self.world.block(at)) {
             return None;
         }
-        let Some(b) = engine::multiblocks::of(&self.world, at) else { return Some("The anchor is not whole: look at its interface, it says what is missing.".into()) };
+        let Some(b) = engine::multiblocks::of(&self.world, at) else { return Some(Err("The anchor is not whole: look at its interface, it says what is missing.".into())) };
         let t = match self.stands(b) {
             Ok(t) => t,
-            Err(e) => return Some(format!("No elevator here: {e}.")),
+            Err(e) => return Some(Err(format!("No elevator here: {e}."))),
         };
         let e = self.lifters.list.get(&key(b)).cloned().unwrap_or_default();
-        let bill = RULES.bill(&t, e.stage as usize);
-        let all = RULES.stages.len();
-        let now = match (e.stage as usize).checked_sub(1).map(|s| &RULES.stages[s]) {
-            None => "No tether yet.".to_string(),
-            Some(s) => {
-                let full = HOLDS * RULES.lift_j(&t, s.load);
-                format!("Stage {} of {all}, {}: a pod of {} stacks every {:.0} s. Charge {:.0} %.", e.stage, s.name, s.stacks, s.every, (100.0 * e.charge / full).min(100.0))
+        let (all, stage) = (RULES.stages.len(), e.stage as usize);
+        let mut sheets = Vec::new();
+        if let Some(s) = stage.checked_sub(1).map(|s| &RULES.stages[s]) {
+            let mut rows = vec![(format!("Stage {stage} of {all}: {}", s.name), 0)];
+            match self.elevator_line(b, &t) {
+                (line, true) => rows.push((line.replace("in here", "in the hold"), 3)),
+                _ if self.lifters.rides.iter().any(|r| r.at == b) => rows.push(("The cabin is on its way: wait for it".into(), 2)),
+                _ if e.charge < RULES.lift_j(&t, RIDER_KG) => rows.push(("Charging: the cabin can't go up yet".into(), 2)),
+                _ => rows.push(("Ready: ride the cabin up in a space suit".into(), 1)),
             }
-        };
-        let left: Vec<String> = bill.iter().enumerate().map(|(i, &(item, n))| (item, n.saturating_sub(e.got.get(i).copied().unwrap_or(0)))).filter(|x| x.1 > 0).map(|(item, n)| format!("{n} {}", ITEMS.name(item))).collect();
-        let next = RULES.stages.get(e.stage as usize).map_or(String::new(), |s| format!(" The {} still takes {}.", s.name, left.join(", ")));
-        let mut line = format!("{now}{next}");
-        // (by the letter: a cut inside one would stop the server)
-        if let Some((end, _)) = line.char_indices().nth(200) {
-            line.truncate(end);
+            let drawn = self.elevator_draw(b).map_or(0.0, |_| self.elec.share(key(b)) as f64 * s.watts);
+            let full = HOLDS * RULES.lift_j(&t, s.load);
+            rows.push((format!("Charge {:.0} %, draws {} of {}", (100.0 * e.charge / full).min(100.0), watts(drawn), watts(s.watts)), 0));
+            // (what its motors lift at full power, or how soon the ribbon is free again)
+            let each = s.every.max(RULES.lift_j(&t, s.load) / s.watts);
+            rows.push((format!("A full load every {} at full power", clock(each)), 0));
+            sheets.push(Sheet { title: 6, rows });
         }
-        Some(line)
+        if let Some(s) = RULES.stages.get(stage) {
+            let mut rows: Vec<(String, u8)> = self.still_asks(b, &t).iter().map(|&(item, got, n)| (format!("{got} of {n} {}", ITEMS.name(item)), if got >= n { 1 } else { 2 })).collect();
+            rows.push((match stage {
+                0 => format!("Gives a yard in orbit for ships up to {} m", s.yard),
+                _ if s.reach != RULES.stages[stage - 1].reach => format!("Gives pods to other worlds, and a {} m yard", s.yard),
+                _ => format!("Gives bigger loads, and a {} m yard", s.yard),
+            }, 0));
+            sheets.push(Sheet { title: 7, rows });
+        }
+        Some(Ok(Panel::Space(sheets)))
+    }
+}
+
+/// `w` watts as a player reads them.
+fn watts(w: f64) -> String {
+    match w {
+        w if w >= 1.0e6 => format!("{} MW", (w / 1.0e5).round() / 10.0),
+        w => format!("{:.0} kW", w / 1.0e3),
+    }
+}
+
+/// `s` seconds on a clock.
+fn clock(s: f64) -> String {
+    match s.ceil() as u64 {
+        s if s < 60 => format!("{s} s"),
+        s if s % 60 == 0 => format!("{} min", s / 60),
+        s => format!("{} min {:02} s", s / 60, s % 60),
     }
 }
