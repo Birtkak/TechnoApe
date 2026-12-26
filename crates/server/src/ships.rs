@@ -3006,11 +3006,17 @@ impl Server {
                 self.stand_by(i, self.world.block_centre(b));
             }
         }
+        // what lay loose in it lies in the same cell (by the grid: its columns are not a metre wide everywhere)
+        let turn = rot * DQuat::from_rotation_z(quarter as f64 * std::f64::consts::FRAC_PI_2);
+        let spots: HashMap<IVec3, DVec3> = self.stowed.iter().filter(|t| t.ship == s.body).map(|t| t.at.floor().as_ivec3()).filter_map(|c| Some((c, self.world.block_centre(step(&self.world, helm, across(c - s.helm))?)))).collect();
+        let mid = self.world.block_centre(helm);
+        self.unstow(s.body, DVec3::ZERO, |l| {
+            let c = l.floor();
+            spots.get(&c.as_ivec3()).map_or(mid, |m| *m + turn * (l - c - 0.5))
+        });
         // the rovers lashed down in it stand where they stood
         let (mid, q) = (self.world.block_centre(helm), rot * DQuat::from_rotation_z(quarter as f64 * std::f64::consts::FRAC_PI_2));
         self.unload_rovers(s.body, |l| mid + q * (l - (s.helm.as_dvec3() + 0.5)), q);
-        let from = s.helm.as_dvec3() + 0.5;
-        self.unstow(s.body, |l| mid + q * (l - from));
         // who left the server aboard comes back to it here
         for (name, l) in &s.riders {
             if let Some(a) = self.absent.get_mut(name) {

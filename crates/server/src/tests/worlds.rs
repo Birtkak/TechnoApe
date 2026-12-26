@@ -840,3 +840,46 @@ fn who_dies_on_any_world_wakes_where_there_is_air_and_finds_its_things() {
     }
     assert!(bad.is_empty(), "{}", bad.join("\n"));
 }
+
+/// A server that starts again with somebody dead far from home: they wake in their room there though it was not looked at yet, and not where it has no oxygen.
+#[test]
+fn a_restart_while_dead_takes_no_room_away() {
+    for tanks in [1, 0] {
+        let (mut s, c) = sky(1536, 1);
+        c.send(ToServer::hello("ape".into()));
+        s.tick();
+        bring(&mut s, 1);
+        let g = place(&s, 1, true);
+        let feet = Block { pos: g.pos + glam::IVec3::Z * 4, ..g };
+        let mut put: Vec<(i32, i32, i32, &str)> = Vec::new();
+        for k in 0..125 {
+            let (x, y, z) = (k % 5 - 2, k / 5 % 5 - 2, k / 25 - 1);
+            put.push((x, y, z, if x.abs() == 2 || y.abs() == 2 || z == -1 || z == 3 { "steel" } else { "air" }));
+        }
+        put.extend([(2, 0, 1, "habitat air unit"), (3, 0, 1, "electric flywheel"), (1, 1, 0, "bed")]);
+        let on = set_up(&mut s, feet, &put);
+        let (unit, bed) = (on[125], on[127]);
+        s.chests.insert(key(unit), vec![Some(Stack::new(ITEMS.named("oxygen tank").unwrap(), 1)); items::CHEST_SLOTS]);
+        wait(&mut s, 2.0);
+        s.clients[0].creative = false;
+        s.clients[0].marks.home = Some(bed);
+        s.clients[0].vitals.dead = Some("a test".into());
+        if tanks == 0 {
+            s.chests.insert(key(unit), vec![None; items::CHEST_SLOTS]);
+        }
+        let (tx, rx) = channel();
+        let mut s = Server::from_save(Save::from_bytes(&s.snapshot().to_bytes()).unwrap(), rx);
+        bring(&mut s, 1);
+        let (c, sv) = local();
+        tx.send(sv).unwrap();
+        c.send(ToServer::hello("ape".into()));
+        s.tick();
+        assert!(s.clients[0].vitals.dead.is_some(), "still dead");
+        assert!(s.world.rooms.is_empty(), "no room looked at yet");
+        c.send(ToServer::Respawn);
+        s.tick();
+        let woke = s.clients[0].phys.pos.distance(vitals::wake_at(&s.world, bed));
+        assert_eq!(woke < 0.1, tanks > 0, "{woke} m from the bed");
+        assert_eq!(s.clients[0].marks.home, Some(bed));
+    }
+}

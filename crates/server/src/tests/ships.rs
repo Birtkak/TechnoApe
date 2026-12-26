@@ -504,6 +504,10 @@ fn a_fast_crash_breaks_the_ship_and_loses_nothing() {
         let iron = engine::items::ITEMS.named("iron ingot").unwrap();
         let chest = (0..b.cells.len()).find(|k| b.cells[*k] != AIR).map(|k| IVec3::new(k as i32 % b.dims.x, k as i32 / b.dims.x % b.dims.y, k as i32 / (b.dims.x * b.dims.y))).unwrap();
         s.ships[0].chests.push((chest, vec![Some(engine::items::Stack::new(iron, 40))]));
+        // (and something that lay on its floor)
+        let copper = engine::items::ITEMS.named("copper ingot").unwrap();
+        let floor = s.world.rigid.get(id).unwrap().to_world((s.ships[0].helm - IVec3::X).as_dvec3() + 0.5);
+        s.let_go(floor, DVec3::ZERO, vec![engine::items::Stack::new(copper, 7)], (9, u64::MAX), 0);
         drain(l);
         let mut slow = 0.0f64;
         for _ in 0..1200 {
@@ -527,6 +531,8 @@ fn a_fast_crash_breaks_the_ship_and_loses_nothing() {
         let drawn = |m: &u16| engine::ship::let_down(*m) != *m;
         assert!(!s.world.edits.iter().flat_map(|e| e.1.values()).any(drawn) && !s.world.rigid.list.iter().flat_map(|b| &b.cells).any(drawn), "its legs lie there let down");
         assert!(s.world.rigid.loose().iter().any(|x| x.1.stack.item == iron && x.1.stack.n == 40), "its cargo lies there");
+        let lies = s.world.rigid.list.iter().find(|b| b.loose.is_some_and(|x| x.stack.item == copper)).expect("what lay loose in it is not lost").pos;
+        assert!(lies.distance(under) < 25.0 && !BLOCKS.solid(s.world.block(s.world.block_at(lies))), "{speed} m/s: {} m from the wreck", lies.distance(under));
         assert!(s.clients[0].vitals.dead.is_none() && s.clients[0].seat.is_none());
         assert!(!phys::blocked(&s.world, s.clients[0].phys.pos), "its pilot stands free");
     }

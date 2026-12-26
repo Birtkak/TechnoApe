@@ -8,6 +8,8 @@ use glam::{DQuat, IVec3};
 
 /// What lies aboard sinks to the floor under it at this speed, m/s.
 const SINKS: f64 = 4.0;
+/// How far up out of the rock it is looked for a free place, quarters of a metre: past the crater of a crash.
+const RAISED: usize = 160;
 
 /// A loose stack aboard a ship, where it lies in that ship's own cells and how it is turned there.
 #[derive(Clone, Copy, Debug)]
@@ -57,7 +59,7 @@ impl Server {
         }
     }
 
-    /// Each stowed stack where its ship is now, with its speed: what the ship's end lets go flies on.
+    /// Each stowed stack where its ship is now, with its speed.
     pub(super) fn carry_stowed(&mut self) {
         for t in &self.stowed {
             let speed = self.ships.iter().find(|s| s.body == t.ship).map(|s| s.flight.v);
@@ -70,12 +72,15 @@ impl Server {
         self.stowed.retain(|t| flying.contains(&t.ship));
     }
 
-    /// Ship `body` stands on the ground as blocks: what lay in it lies there still, `place` where a point of its cells is now.
-    pub(super) fn unstow(&mut self, body: u32, place: impl Fn(DVec3) -> DVec3) {
+    /// Ship `body` is no more: what lay in it is let go at `v`, each where `place` says a point of its cells is now, out of the rock upwards.
+    pub(super) fn unstow(&mut self, body: u32, v: DVec3, place: impl Fn(DVec3) -> DVec3) {
         for t in self.stowed.extract_if(.., |t| t.ship == body) {
             let p = place(t.at);
+            let up = phys::up_outside(&self.world, p);
+            let solid = |q: DVec3| BLOCKS.solid(self.world.block(self.world.block_at(q)));
+            let p = (0..=RAISED).map(|k| p + up * (k as f64 * 0.25)).find(|q| !solid(*q)).unwrap_or(p);
             if let Some(x) = self.world.rigid.get_mut(t.stack) {
-                (x.pos, x.v, x.w, x.asleep, x.idle) = (p, DVec3::ZERO, DVec3::ZERO, false, 0.0);
+                (x.pos, x.v, x.w, x.asleep, x.idle) = (p, v, DVec3::ZERO, false, 0.0);
             }
         }
     }

@@ -120,7 +120,7 @@ impl Server {
         // (by the free cell over it: deep in a small world the cells are thin, and the eyes of who stands on it touch the roof)
         let over = Block { pos: bed.pos + glam::IVec3::Z, ..bed };
         let eye = self.world.block_centre(over);
-        let kept = self.world.rooms.contains(&over) || self.ship_air(eye) || self.yard_air(eye) || self.in_station(eye).is_some_and(|s| s.0);
+        let kept = self.world.rooms.contains(&over) || self.room_waits(over) || self.ship_air(eye) || self.yard_air(eye) || self.in_station(eye).is_some_and(|s| s.0);
         (self.outside(eye).harms.iter().any(|h| h.1 == Level::Deadly), kept)
     }
 
