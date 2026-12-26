@@ -64,6 +64,7 @@ pub mod models;
 mod photo;
 mod gather;
 mod locks;
+mod pickups;
 mod pins;
 mod planner;
 mod stores;
@@ -1508,6 +1509,7 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, mut window: O
         tally: None,
         tally_asked: None,
         alarms: Default::default(),
+        pickups: Default::default(),
         notes: notes_file.map_or(Default::default(), |f| notes::Notes { list: std::fs::read_to_string(&f).map_or(Vec::new(), |t| notes::Notes::parse(&t)), file: Some(f) }),
         waypoint_file,
         waypoints_back: Menu::Pause,
