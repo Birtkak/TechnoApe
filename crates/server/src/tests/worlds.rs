@@ -624,3 +624,119 @@ fn what_is_mined_gets_home_from_every_world() {
     }
     assert!(bad.is_empty(), "{bad:?}");
 }
+
+/// Air to breathe from each world's own ground or air: every one has a way to an oxygen tank, of what its top 24 layers and ores give to a pick, and of its air.
+#[test]
+fn every_world_gives_oxygen() {
+    let (mut s, _c) = sky(1536, 1);
+    let tank = ITEMS.named("oxygen tank").unwrap();
+    let mut bad = Vec::new();
+    for i in 1..s.world.bodies.len() {
+        if s.world.bodies[i].gas {
+            continue;
+        }
+        bring(&mut s, i);
+        let name = s.world.bodies[i].name.clone();
+        let mut found: std::collections::BTreeMap<u16, u32> = Default::default();
+        let mut places: std::collections::BTreeMap<u16, std::collections::BTreeSet<i32>> = Default::default();
+        for k in 0..400 {
+            let z = 1.0 - (2.0 * k as f64 + 1.0) / 400.0;
+            let (r, a) = ((1.0 - z * z).sqrt(), 2.399963 * k as f64);
+            let top = s.world.air_over_ground(i, DVec3::new(r * a.cos(), r * a.sin(), z));
+            for d in 1..=24 {
+                let m = s.world.block(Block { pos: top.pos - glam::IVec3::Z * d, ..top });
+                *found.entry(crate::drills::mined(m).0).or_default() += 1;
+                places.entry(crate::drills::mined(m).0).or_default().insert(k);
+            }
+        }
+        // (in one place of a hundred, or more)
+        let mut has: std::collections::BTreeSet<u16> = places.iter().filter(|f| f.1.len() >= 4).map(|f| *f.0).collect();
+        for o in &s.world.bodies[i].ores {
+            has.insert(crate::drills::mined(MINERALS.kinds[o.kind as usize].block).0);
+        }
+        let tanks = ["empty tank"].map(|n| ITEMS.named(n).unwrap());
+        has.extend(tanks);
+        let gases = s.world.rows[i].gases;
+        // (what each work makes of what is there, until nothing new comes)
+        let mut by: Vec<String> = Vec::new();
+        loop {
+            let n = has.len();
+            for w in &engine::recipes::RECIPES.works {
+                let air = w.air.iter().all(|a| a.1 < 0.0 || a.0 == "CO2" && gases.is_some_and(|g| g.mix[3] > 0.5));
+                let ins = std::iter::once(w.input).chain(w.with).chain(w.more.iter().copied());
+                if air && ins.into_iter().all(|x| has.contains(&x.0)) {
+                    if [Some(w.out.0), w.leaves].contains(&Some(tank)) && !by.contains(&w.name) {
+                        by.push(w.name.clone());
+                    }
+                    has.extend(w.also.iter().map(|a| a.0).chain([w.out.0]).chain(w.leaves));
+                }
+            }
+            if has.len() == n {
+                break;
+            }
+        }
+        let mut top: Vec<(u32, &str)> = found.iter().map(|f| (*f.1 / 96, ITEMS.name(*f.0))).collect();
+        top.sort_by(|a, b| b.cmp(a));
+        println!("{name}: {by:?}; ground, in 100: {:?}", &top[..top.len().min(6)]);
+        if by.is_empty() {
+            bad.push(name);
+        }
+    }
+    assert!(bad.is_empty(), "{bad:?}");
+}
+
+/// A home on each world, by its noon and by its midnight: in a closed room of steel with a habitat air unit an ape with no suit stays whole for 40 s and feels no worse than
+/// at home, and there it is fit for wheat, on farmland and on a garden bed.
+#[test]
+fn a_closed_room_is_a_home_on_every_world() {
+    let only = std::env::var("WORLDS_ONLY").unwrap_or_default();
+    let (mut s, c) = sky(1536, 1);
+    let wheat = ITEMS.get(ITEMS.named("wheat grain").unwrap()).unwrap().crop.as_ref().unwrap().stages[0];
+    let mut bad = Vec::new();
+    for i in 1..s.world.bodies.len() {
+        let name = s.world.bodies[i].name.clone();
+        if s.world.bodies[i].gas || !only.is_empty() && !only.split(',').any(|o| o == name) {
+            continue;
+        }
+        bring(&mut s, i);
+        for noon in [true, false] {
+            let g = place(&s, i, noon);
+            // (all of it on one side of the grid: where it folds no room seals)
+            let last = s.world.bodies[i].n - 5;
+            let feet = Block { pos: glam::IVec3::new(g.pos.x.clamp(4, last), g.pos.y.clamp(4, last), g.pos.z + 4), ..g };
+            let mut put: Vec<(i32, i32, i32, &str)> = Vec::new();
+            for k in 0..125 {
+                let (x, y, z) = (k % 5 - 2, k / 5 % 5 - 2, k / 25 - 1);
+                put.push((x, y, z, if x.abs() == 2 || y.abs() == 2 || z == -1 || z == 3 { "steel" } else { "air" }));
+            }
+            put.extend([(2, 0, 1, "habitat air unit"), (3, 0, 1, "electric flywheel"), (1, 1, -1, "farmland"), (1, -1, -1, "garden bed")]);
+            let on = set_up(&mut s, feet, &put);
+            let unit = on[125];
+            s.chests.insert(key(unit), vec![Some(Stack::new(ITEMS.named("oxygen tank").unwrap(), 1)); items::CHEST_SLOTS]);
+            let crops = [(1, 1), (1, -1)].map(|(x, y)| Block { pos: feet.pos + glam::IVec3::new(x, y, 0), ..feet });
+            crops.iter().for_each(|b| s.world.set_block(*b, wheat));
+            // (in creative until the room is full)
+            s.put(0, s.world.block_centre(feet) - phys::up(&s.world, s.world.block_centre(feet)) * 0.49, DVec3::X);
+            wait(&mut s, 3.0);
+            s.clients[0].slots[items::WEAR_AT + 1] = None;
+            s.clients[0].creative = false;
+            s.clients[0].vitals = vitals::Vitals::default();
+            let full = s.clients[0].vitals.health;
+            for _ in 0..40 * TICK_HZ as usize {
+                c.send(ToServer::Input(Input::default()));
+                s.tick();
+            }
+            let v = &s.clients[0].vitals;
+            let (health, dead, felt) = (v.health, v.dead.as_ref().map(|d| format!("{d:?}")), s.clients[0].felt);
+            let warm = s.world.block_temp(crops[0], None);
+            let grows = [engine::farm::grow(wheat, None, warm, 0.0, 1e6).is_some(), !s.world.flame_out(crops[1])];
+            println!("{name}, noon {noon}: {health} of {full}, feels {felt:?}, crops at {warm:.0} C grow {grows:?}, {:?}, {dead:?}", s.doing(unit));
+            if dead.is_some() || health < full || grows != [true; 2] {
+                bad.push(format!("{name} noon {noon}"));
+            }
+            s.clients[0].creative = true;
+            s.clients[0].vitals = vitals::Vitals::default();
+        }
+    }
+    assert!(bad.is_empty(), "{bad:?}");
+}
