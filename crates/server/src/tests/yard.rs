@@ -808,7 +808,8 @@ fn what_a_ship_held_is_kept_when_it_is_set_down() {
     s.clients[0].aired = true;
     let helm = build(&mut s, id, 24, 8, 6);
     let unit = helm + IVec3::new(2, 0, 0);
-    s.world.rigid.set_cells(id, &[(unit, BLOCKS.id("ship life support"))]);
+    let chest = helm + IVec3::new(2, 1, 0);
+    s.world.rigid.set_cells(id, &[(unit, BLOCKS.id("ship life support")), (chest, BLOCKS.id("chest"))]);
     let store = s.world.block_at(s.world.block_centre(Block { pos: IVec3::new(at.pos.x, at.pos.y, s.world.bodies[0].layers - 1), ..at }));
     assert!(s.is_store(store));
     s.fill(store, stack("oxygen tank", 1));
@@ -828,6 +829,16 @@ fn what_a_ship_held_is_kept_when_it_is_set_down() {
     assert_eq!((s.ships[0].chests.iter().map(|c| tanks(&c.1)).sum::<u32>(), tanks(&s.chests[&key(store)])), (1, 1), "{:?}", chat(&l));
     let fuel = s.ships[0].flight.fuel;
     assert!(fuel > 0.0);
+    // (its chest is named, up here and in the yard after)
+    let named = |s: &Server| {
+        let b = s.world.rigid.get(s.ships[0].body).unwrap();
+        let v: Vec<_> = s.labels.aboard.iter().filter(|x| x.0 .0 == b.id).map(|(k, n)| (BLOCKS.get(b.cell(IVec3::from_array(k.1))).unwrap().name.clone(), n.clone())).collect();
+        v
+    };
+    let c = chest - helm + s.ships[0].helm;
+    s.labels.aboard.insert((s.ships[0].body, c.to_array()), "Food".into());
+    run(&mut s, 1.5);
+    assert_eq!(named(&s), [("chest".to_string(), "Food".to_string())]);
     // (one who left the server two blocks from the cockpit)
     let aboard = s.ships[0].helm.as_dvec3() + DVec3::new(2.5, 0.5, 0.0);
     s.ships[0].riders.insert("bo".into(), aboard);
@@ -838,6 +849,8 @@ fn what_a_ship_held_is_kept_when_it_is_set_down() {
     l.send(ToServer::Bound(Some(ship::STATION)));
     run(&mut s, 0.2);
     assert!(s.ships.is_empty(), "{:?}", chat(&l));
+    run(&mut s, 1.5);
+    assert_eq!((s.labels.yards.len(), s.labels.aboard.len()), (1, 0), "set down with it");
     let r = s.world.rigid.get(id).unwrap();
     assert!(DVec3::from_array(s.absent["bo"].pos).distance(r.to_world(helm.as_dvec3() + DVec3::new(2.5, 0.5, 0.0))) < 0.1);
     // the unit still holds a tank: not to be dug before that is out
@@ -853,6 +866,8 @@ fn what_a_ship_held_is_kept_when_it_is_set_down() {
     s.world.rigid.set_cells(id, &[(helm, engine::blocks::AIR), (to, BLOCKS.id("cockpit"))]);
     seat(&mut s, to);
     assert_eq!((s.ships.len(), s.ships[0].flight.fuel), (1, fuel), "{:?}", chat(&l));
+    run(&mut s, 1.5);
+    assert_eq!((named(&s), s.labels.yards.len()), (vec![("chest".to_string(), "Food".to_string())], 0), "out again with it");
     assert!(s.lifters.yards.values().all(|y| y.laid.is_empty()));
 }
 

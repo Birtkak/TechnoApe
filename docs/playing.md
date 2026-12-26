@@ -65,6 +65,7 @@ Moved out of CLAUDE.md (principle 15) so a feature's keys do not touch the file 
   nickel-iron battery (5 kWh, 4000 W). `/meteor` leaves meteoric iron now too. `/fall` (creative or spectator) sets the clock a second before the next fall and tells you where it will land (`/goto` takes the place); on a world without air it brings a shower of them to where you stand, 25 s ahead, red rings where they land (`data/strikes.toml`); filmed from 1.5 km: `planet=6144 seed=1 acts="1:say:/playmode creative,2:say:/goto 3567,-2340,778,4:pitch:12,4.1:yaw:57,5:say:/fall" seconds=74 gif=out/x.gif`.
 - The map zoomed in all the way (ADR 0609) shows every block: each column is a square in its top block's colour, your base's floor plan with it.
 - The minimap (ADR 0598): the blocks round you at the top left, north up, you in the middle, with your waypoints and the other players. Settings, Accessibility, "Minimap" turns it off.
+- The clock: the time where you stand, on the minimap's corner, and at its foot how long you play until dusk or dawn (orange in the last three minutes of light). With the minimap off it stands in its place. Settings, Accessibility, "Clock" turns it off.
 - The map's Factory view (ADR 0592): P opens the map on it (P, M or Esc closes; its key along the top and Tab reach it too). At the right: how many machines
   of the planet work, which stand still and why, and what is made and used a minute; on the globe a red square on each that stands still.
   On top stands what to mend first: a red row that "holds up 34" is a drill, a machine or a generator that 34 others wait for, straight or further down the
@@ -76,7 +77,10 @@ Moved out of CLAUDE.md (principle 15) so a feature's keys do not touch the file 
   everyone, and again at each ten times that. The watts at its top right open the same page for power: made, used, how long the batteries last, and what takes the most.
   "Plan how many" on an item's page: set how many you want a minute with - and +, and it lists the machines that takes, step by step down to the ore, with how many
   of each you have. It goes by the machines you already use; fuel and power are not in it.
-  Off-screen: `acts="1:say:/start compute,6:factory"`, `globe:mode:factory`; `factory:plan:9` the open item's plan at 60 a minute; `factory:0` clicks the first row,
+  "Lay out" at one of its rows ([draft]) puts the machines you still miss in your hand as a blueprint, in a line with chests, belts and sorters: set it down as
+  ghosts, build them, bring one cable to it and fill the chests at its start. Not for fires, sun
+  furnaces and what wants water to cool it, a vacuum pump or another world's air. It can be turned, not flipped: a sorter only gives to its left.
+  Off-screen: `acts="1:say:/start compute,6:factory"`, `globe:mode:factory`; `factory:plan:9` the open item's plan at 60 a minute, `factory:lay:1` its second row laid out; `factory:0` clicks the first row,
   `factory:item:iron ingot` opens an item and `factory:item:power` the power, `factory:span:1` shows its hour, `factory:rows:8` turns the list.
 - Signal lights ([draft]): every machine has a small light on top. Green: it works. Amber, slowly breathing: it waits (nothing to do, or full; a battery or flywheel: nearly empty). Red, blinking twice: it is stuck
   (no power, a missing part, no water). By night they, your lamps, fires and lit windows are seen from the air and from orbit. `glints=0` on the command line leaves all
@@ -107,7 +111,7 @@ Moved out of CLAUDE.md (principle 15) so a feature's keys do not touch the file 
   roof. X leaves it: it hangs there and keeps what it carries. Your body waits,
   unharmed. Off-screen: `/give player drone`, `/give robot station`, `/give drone console`.
 - The rover (ADR 0627, Space Age): put it down with the place button where three by two blocks are free, right click to get in; a friend takes the other
-  seat. The walk keys drive, jump brakes, left click is its lamps, crouch gets out, F5 shows it from outside. The keys of whatever you drive, fly or steer stand at the left while you do. Right click on the crate on its back
+  seat. The walk keys drive, jump brakes, left click is its lamps, crouch gets out, F5 shows it from outside. The keys of whatever you drive, fly or steer stand at the left until they have stood there for 20 s, then only how you get out; a tap of G (act `keys`) shows them all, to stay, and another folds them. Right click on the crate on its back
   opens it (27 slots); left click takes the rover up when the crate is empty. It drives up one block, not two. On the smallest moons (Phobos, Deimos, Nereid) it goes slower, for at full speed it would leave the ground for good. 12 km on a full battery (over the hotbar stand how far it still goes and how fast it drives); its roof fills that in
   the sun, a `rover charger` (2 kW by wire) within 5 m in a minute and a half, and an empty one still crawls. Park it in a ship's cabin to take it along. It is solid: nobody walks
   through it, another rover stops it, and from 4 m/s on it throws who is in its way (a friend is not hurt, an animal is). Players and animals shoulder each other aside softly, so a friend in a doorway never holds you up
@@ -606,6 +610,8 @@ Moved out of CLAUDE.md (principle 15) so a feature's keys do not touch the file 
 - The `belt tunnel` ([draft]; `["C C", "PPP"]`: 2 conveyors and 3 iron plates make 2) takes a line under whatever is in its way: set one down at the end of a belt, then a second
   further on in the same line, with up to 7 blocks between them. The first is the way in, the second becomes the way out by itself. Items keep their order and pace, and the
   power goes through too (10 W an end). It takes from behind only. `/give belt tunnel 8`. Check: `cargo test -p engine a_tunnel`, `cargo test -p server a_belt_tunnel`.
+- A chest's name: the Name button in its window (act `name`), up to 20 letters; empty takes it away. It stands over the window and where you look at the
+  chest, for everyone, and stays on a chest aboard a ship.
 - The `funnel` (ADR 0613; `["PCP", " P "]`: 3 planks and a copper ingot make 2) moves things between a chest and a belt, no power of its own. Set it on the belt beside
   the chest (the chest at the belt's level or one up), or in line between the two: it finds the chest and the way by itself, out over a belt's start, in over its end.
   Its wide end takes and its narrow end gives, as the yellow arrows point; the place button on it turns the way round (with a block in hand that is placed). On a belt that
@@ -757,7 +763,7 @@ Moved out of CLAUDE.md (principle 15) so a feature's keys do not touch the file 
   speed sideways (about 350 m/s, 2 km over Terra) it goes round with the engines off; with less it falls. A line in the sky shows where you go with the engines off: green stays up, amber and red comes down, a cross where. On it stand its highest and lowest point, and a ring where to burn for the world you picked, which is ringed and named in the sky too. With only what coming down takes left in the tanks it says so and lands. **Y turns the ship by hand** (low down it hovers until you first turn it or burn): W and S tip its top
   forward and back, A and D sideways, Q and E roll it, Space burns along the way its engines point and sprint (Ctrl) burns gently; let go it stays so. A ball at the
   bottom shows sky, ground and the directions of the flight, and 1 to 7, in the hotbar's place, have the computer hold one: still, prograde, retrograde, radial out and in, normal and
-  antinormal, each with a plain word under its sign (Still, Ahead, Back, Up, Down, Left, Right). The keys that fly it stand at the left, those of the computer's way or of yours, whichever holds. Under 60 m, or falling too fast to stop in time, the computer flies it again; Y, X or a trip hands it back too. **To another world** the autopilot climbs, tips over into an orbit, waits for the side away from its goal, burns there, is braked into an orbit at the goal, goes round a little and lands; a world too small to go round it leaves and meets straight.
+  antinormal, each with a plain word under its sign (Still, Ahead, Back, Up, Down, Left, Right). The keys that fly it stand at the left (after 20 s behind a tap of G), those of the computer's way or of yours, whichever holds. Under 60 m, or falling too fast to stop in time, the computer flies it again; Y, X or a trip hands it back too. **To another world** the autopilot climbs, tips over into an orbit, waits for the side away from its goal, burns there, is braked into an orbit at the goal, goes round a little and lands; a world too small to go round it leaves and meets straight.
   Between two worlds a line shows how far of the way is behind you (with the time left, for who walks about); the view from outside rises over your ship, so that you see that world past it. "Whole ship" on the checklist warns of hull, engines or legs that touch the ship but stand off the launch pad: they stay behind.
   Come down on another world and its name stands large on the screen, with whether anybody was ever there before you and what waits outside for you in what you wear: the air, the cold or heat, the pull. Everyone else hears who landed where.
   Take the stick or press Y on the way up or in orbit and the goal stays marked: the strip counts down to the burn, a ring in the sky says "Burn here", and the crossing begins once your own way leads there. The goal catches the ship and you have it back in orbit. It costs no more than the autopilot; a burn elsewhere only makes your orbit wider. `/stage burn` begins 30 s before that burn by hand, `/stage auto` the same with the autopilot (both need the full-size world: at `planet=768` there is no orbit to wait in). Check: `cargo test -p server the_autopilot_goes a_pilot_flies_to_luna a_trip`.
@@ -942,7 +948,7 @@ Moved out of CLAUDE.md (principle 15) so a feature's keys do not touch the file 
 - `/goto titan`, `/goto enceladus` and the rest land there. Titan's air is thick but has no oxygen: wear a suit.
 - **Wings** (`/give wings`), worn on the back: jump, then hold jump in the air to glide where you look; forward flaps and climbs. On Titan
   you fly by your own strength; at home you only glide.
-- A **methane pump** beside a methane lake or sea, with power, fills empty tanks. A **plume catcher** in the mouth of one of
+- A **methane pump** on the shore of a methane lake or sea (up to four blocks over it), with power, fills empty tanks. A **plume catcher** in the mouth of one of
   Enceladus's jets (south pole) fills empty tanks with water and needs no wire.
 - **Soot sand** from Titan's dunes gives plastic in the chemical reactor.
 - **A boat** (`/give boat`): look at a sea and place it, get in as in a rover. A battery and a crate, two seats; it floats on water too.
