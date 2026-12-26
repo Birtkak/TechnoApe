@@ -281,6 +281,13 @@ Claude's.
 
 Open: a sitter's shadow is the standing one pressed lower; riders of carts and cockpits still stand.
 
+### A ping shows the others a place [draft, 2026-12-26]
+A key (the one left of 1) shows everyone the block looked at, up to 512 m off (`PING_M`), for 12 s: a waypoint's tag and beam with the
+pinger's name and the distance, a mark on the compass, a chime, and the pinger's arm pointing. The client says which block
+(`ToServer::Ping`), the server passes it on to all (`ToClient::Ping`, half a second apart at least) and keeps nothing. One a player.
+The waypoints' switch (K) leaves pings on. Key, time and reach are Claude's picks, not judged by the developer yet.
+Open: a ping on a ship in flight stays where the ship was.
+
 ## Sprint
 
 - Hold-only key "Sprint (hold)", default Left Ctrl, Keys > Moving, rebindable, `key.sprint=` in `settings.txt` [0118].

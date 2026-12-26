@@ -1759,6 +1759,7 @@ impl App {
             }
             "match" if self.avatar.is_some() && self.menu.is_none() && !self.texting() => self.link.send(ToServer::Drone(engine::drone::Order::Leave)),
             "match" if self.helm.is_some() && self.menu.is_none() && !self.texting() => self.link.send(ToServer::Match),
+            "ping" => self.ping_due = self.menu.is_none() && !self.texting(),
             "waypoints" => {
                 let on = !self.settings.on(S::Marks);
                 self.settings.set(S::Marks, on as u8 as f64);
@@ -3804,6 +3805,9 @@ impl App {
         // (nor the dead: the outline stood behind the death screen; nor in photo mode)
         self.print_frame(p.pos, p.fwd);
         let idle = self.blue.busy() || self.hands_away();
+        if std::mem::take(&mut self.ping_due) && !idle {
+            self.ping(p.pos, p.fwd);
+        }
         self.aim = if idle { None } else { edit::aim(&self.world, p.pos, p.fwd, AIM_REACH) };
         // a rigid body in front of the aimed block takes the aim (bugs/2026-11-26_14-51-04); shortcut: no outline of
         // its cell yet, the planet's outline goes instead
@@ -4111,6 +4115,8 @@ impl App {
                 .filter(|p| p.body < wd.bodies.len())
                 // (the chests just asked for show with the marks switched off too)
                 .chain(self.stores.marks.iter().map(|m| &m.1).filter(|p| p.body < wd.bodies.len()))
+                // (and the players' pings)
+                .chain(crate::pings::standing(&self.pings, Instant::now()).filter(|p| p.body < wd.bodies.len()))
                 .map(|p| {
                     let (rot, off) = wd.place(p.body, on);
                     (p, rot * p.rel + off, rot * p.rel.normalize())
@@ -4199,7 +4205,9 @@ impl App {
             self.signs(&mut under.world, &vp, eye);
             // 4. the nearest sixteen are drawn: more would crowd the view and the HUD's room for rectangles
             let mut here = here;
-            here.sort_by(|a, b| a.1.distance_squared(eye).total_cmp(&b.1.distance_squared(eye)));
+            // (the players' pings before all: they stand for seconds)
+            let ping = |w: &nav::Waypoint| self.pings.iter().any(|p| std::ptr::eq(&p.mark, w));
+            here.sort_by(|a, b| ping(b.0).cmp(&ping(a.0)).then(a.1.distance_squared(eye).total_cmp(&b.1.distance_squared(eye))));
             here.truncate(16);
             // (under the looked-at label too, and a ship's strip: the tag stands 34 px over the beam's top)
             let roof = (label_y + 96.0).max(self.trip_foot().1 + 40.0);

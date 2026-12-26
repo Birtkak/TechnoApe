@@ -217,8 +217,10 @@ pub enum ToServer {
     Talk(u32),
     /// Asks what the chests of the world it is on hold together, or where this item lies ([draft], `stores`): answered by `ToClient::Stores`.
     Stores(Option<u16>),
-    /// Puts what the pack's rows hold away into the chests within `stores::STASH_M` that hold the same ([draft]): answered by a card. Last variant.
+    /// Puts what the pack's rows hold away into the chests within `stores::STASH_M` that hold the same ([draft]): answered by a card.
     Stash,
+    /// This player shows the others the block it looks at, `PING_M` away at most ([draft]): passed on as `ToClient::Ping`. Last variant.
+    Ping(Block),
 }
 
 /// What a player does with its body for the others to see (ADR 0625), a bit each. It changes nothing in the world: the player's
@@ -529,8 +531,10 @@ pub enum ToClient {
     /// The pods and rockets that set out for a pad, to be drawn on their way ([draft], `pods`): each once as it leaves, to everyone, and all under
     /// way on join.
     Aways(Vec<crate::pods::Away>),
-    /// What the chests hold, as asked ([draft], `stores`). Last variant.
+    /// What the chests hold, as asked ([draft], `stores`).
     Stores(crate::stores::Told),
+    /// Player `id`, called `name`, shows everyone the block at `at` ([draft]), its own ping told back to it too. Last variant.
+    Ping { id: u32, name: String, at: Block },
 }
 
 impl ToClient {
@@ -651,6 +655,10 @@ pub struct Player {
     /// torch there lights the world as one in its hand does.
     pub off: u16,
 }
+
+/// How far off a player can ping a place (`ToServer::Ping`), m, and the least time between two of its pings, s.
+pub const PING_M: f64 = 512.0;
+pub const PING_S: f64 = 0.5;
 
 /// The download's stage name in `bake::Progress`.
 pub const DOWNLOAD: &str = "downloading the map";
@@ -807,6 +815,7 @@ pub fn fits(world: &crate::world::World, m: &ToClient) -> bool {
         ToClient::Signal(t) => ok(&t.at) && t.full.is_finite() && t.set.goods.iter().map(|g| g.0).chain(t.has.iter().copied()).all(|i| crate::items::ITEMS.known(i)),
         ToClient::Held(v) => v.iter().all(|h| ok(&h.0)),
         ToClient::Stores(t) => t.fits(world.bodies.len()) && !matches!(t, crate::stores::Told::Found(f) if !f.spots.iter().all(|s| ok(&s.0))),
+        ToClient::Ping { at, .. } => ok(at),
         ToClient::Aways(v) => v.iter().all(|a| ok(&a.pad) && a.from.as_ref().is_none_or(ok) && a.fits()),
         ToClient::Launches(o) => o.fits(world.bodies.len()) && o.gantries.iter().flat_map(|g| std::iter::once(&g.at).chain(&g.pad)).chain(o.pads.iter().map(|p| &p.at)).chain(o.flights.iter().map(|f| &f.from)).all(ok),
         ToClient::Site(t) => match t {

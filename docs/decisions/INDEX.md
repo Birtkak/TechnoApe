@@ -721,3 +721,6 @@ States: `in force`; `amended by NNNN` (the topic document states the current for
 | 0710 | Rocks between the worlds and large ring ice are solid for ships: the autopilot goes round them, by hand a hit holes the hull and never breaks the ship up | [bodies-and-orbits.md](bodies-and-orbits.md) - Rocks are solid for ships | in force |
 | 0711 | Meteorites fall on the worlds without air, and more of the ground moves | [bodies-and-orbits.md](bodies-and-orbits.md) - Meteorites fall on the worlds without air, and more of the ground moves | in force |
 | 0712 | Decoration by age | [items-and-crafting.md](items-and-crafting.md) - Decoration by age | in force |
+| draft | A ping shows the others a place: a block, for 12 s, up to 512 m off (`ToServer::Ping`, `ToClient::Ping`) | [player-and-feel.md](player-and-feel.md) - A ping shows the others a place | in force |
+| [draft] | Shift gets out of every seat, the place button of none; sprint sinks a craft | [player-and-feel.md](player-and-feel.md) - Shift gets out of every seat | in force |
+| [draft, 2026-12-25] | The elevator's ribbon costs 43,000 steel again, a water bucket fills a tank, Jupiter takes a ship of 500 blocks, aluminium takes half the time and a fusion engine half the parts | [items-and-crafting.md](items-and-crafting.md) - A shorter way from the elevator to fusion | in force |
