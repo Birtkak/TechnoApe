@@ -173,10 +173,13 @@ fn the_autopilot_flies_to_luna_and_lands() {
             }
         }
         if t == 150.0 {
-            // on the way its pilot gets up with the crouch key, walks to the chest, takes a plate out of it and puts it back in another slot
+            // on the way the key that sinks the ship does nothing; its pilot gets up, walks to the chest, takes a plate out of it and puts it back
+            // in another slot
             l[0].send(ToServer::Input(Input { down: true, ..Default::default() }));
             run(&mut s, 0.2);
+            assert!(s.ships[0].pilot.is_some() && s.clients[0].seat.is_some(), "still in its seat");
             l[0].send(ToServer::Input(Input::default()));
+            l[0].send(ToServer::Touch { id: s.ships[0].body, at: s.ships[0].helm.to_array() });
             run(&mut s, 2.0);
             let id = s.ships[0].body;
             assert!(s.ships[0].cross.is_some() && s.ships[0].pilot.is_none() && s.clients[0].seat.is_none() && s.clients[0].phys.on_ground, "up on its feet");
@@ -2196,10 +2199,8 @@ fn a_flight_and_a_crash_are_staged() {
         if what == "trip" {
             // up from the helm, into a pod: the only one aboard, so the trip goes by
             assert_eq!(s.world.rows[s.ships[0].cross.unwrap().to as usize].name, "Mars");
-            for down in [true, false] {
-                l.send(ToServer::Input(Input { down, ..Default::default() }));
-                run(&mut s, 0.3);
-            }
+            l.send(ToServer::Touch { id: s.ships[0].body, at: s.ships[0].helm.to_array() });
+            run(&mut s, 0.3);
             let b = s.world.rigid.get(s.ships[0].body).unwrap();
             let d = b.dims;
             let pod = (0..b.cells.len() as i32).map(|n| glam::IVec3::new(n % d.x, n / d.x % d.y, n / (d.x * d.y))).find(|c| engine::voyage::is_pod(b.cell(*c))).expect("a pod aboard");

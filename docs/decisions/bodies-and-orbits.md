@@ -988,7 +988,7 @@ The developer's call (2026-12-23): lift-off with a mission control checklist, a 
 - A ship gathered on the ground is held there (`server::liftoff`). Its pilot is told a checklist once a second; each line is go, check (flown at the pilot's own risk) or no go.
   No go: engines too weak, no fuel, a solid block within 64 m over the ship or earth inside its hull, and a trip to another body with someone aboard who has neither a cabin fit to
   breathe nor a suit with air. A ship that cannot be gathered shows all its faults on the same list.
-- Jump or a world's number starts the count: 10 s for a cockpit that has never flown, 5 s after that. The down key, the number again, an empty helm or a line gone to no go stops it.
+- Jump or a world's number starts the count: 10 s for a cockpit that has never flown, 5 s after that. Sprint (it was the down key), the number again, an empty helm or a line gone to no go stops it.
   The engines light at 3; the propellant of those seconds is not counted. It climbs to 30 m by itself, then its pilot flies.
 - Those within 400 m see the count. A first flight and a trip to another body are told to everyone, their count once each time a ship is boarded; a hop is told only to those near.
 - Not saved: a ship saved on its pad stands there as blocks after the load, its trip called off, and its next count is the short one. Otherwise a cockpit that never left its pad keeps
@@ -1015,7 +1015,7 @@ Solar storms, meteoroids and hull leaks, "but always with a warning, and never w
 The developer's playtest, 2026-12-23: "We decided that travel time could be longer but u could walk and interact with the ship. right now im stuck in the
 cockpit" and "cant really fly since i cant controll yaw and pitch. Add some options to have manual fly but have direction automatic like retrograde etc.."
 
-- Between two worlds the crouch key gets the pilot up, and the strip says so. Chests and workbenches aboard open in flight as on the ground: on the wire
+- The crouch key gets the pilot up, between two worlds as anywhere, and the strip says so. Chests and workbenches aboard open in flight as on the ground: on the wire
   such a cell is named by a cell in the home's topmost layer (`ship::aboard_cell`), where nothing is built. Who walks about sees where the ship goes and how long yet.
 - A ship in an orbit that stays keeps to it when its pilot gets up.
 - **Over the air a ship waits for who gets out** (2026-12-24, filmed: up from an open cockpit the ship flew home at once and was out of sight in seconds). On any path it

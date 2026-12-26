@@ -272,6 +272,8 @@ pub(crate) struct App {
     pub(crate) aim_cart: Option<u32>,
     /// Carts told of before the rail they are on: tried again each frame.
     pub(crate) carts_late: Vec<engine::rail::Cart>,
+    /// When this player last asked to get up from a helm (`App::get_out`).
+    pub(crate) got_up: Option<Instant>,
     /// The step this player jumped out of a cart in, until the server's answer is past it: a seat told before it is an old one.
     pub(crate) got_out: Option<u32>,
     /// The way the cart ridden faced last frame: the look turns with it.

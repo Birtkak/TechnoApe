@@ -102,7 +102,7 @@ impl App {
             (_, Some(_)) => crate::ways::STRIP_Y + crate::ways::TRIP_LINE,
             _ => crate::ways::STRIP_Y,
         };
-        let line = trip.and_then(|v| pods_line(v.3, v.4, self.in_pod(), &crate::guide::keyed("{jump}", &self.settings)));
+        let line = trip.and_then(|v| pods_line(v.3, v.4, self.in_pod(), &crate::guide::keyed("{down}", &self.settings)));
         let foot = y + if line.is_some() { crate::ways::TRIP_LINE } else { 0.0 };
         (line.map(|l| (l, y)), foot)
     }
