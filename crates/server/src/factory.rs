@@ -226,8 +226,8 @@ impl Server {
         };
         let (made, used) = (rows(false), rows(true));
         let sum = kinds.iter().fold((0.0, 0.0), |s, k| (s.0 + k.1, s.1 + k.2));
-        // (more is made than used: what waits is not reached by it; and one of the same kind that stands could be the one that is missed)
-        let short = at_work && !made.0.is_empty() && sum.0 <= sum.1 * 1.1 && all.iter().any(|a| a.1 == Does::Waits(Why::NoInput, item));
+        // (more is made than used: what waits is not reached by it; a blueprint waits once, a line for ever; and one of the same kind that stands could be the one that is missed)
+        let short = at_work && !made.0.is_empty() && sum.0 <= sum.1 * 1.1 && all.iter().any(|a| a.1 == Does::Waits(Why::NoInput, item) && !engine::robots::is_station(self.world.block(a.0)));
         let short = short && !all.iter().any(|a| a.1 != Does::Works && of.contains_key(&(kind(self.world.block(a.0)), false)));
         Parts { made: made.0, used: used.0, more: (made.1, used.1), short }
     }
@@ -376,6 +376,13 @@ impl Server {
                     _ if !self.derrick_works(b) => Waits(Why::Done, 0),
                     _ => worked(share),
                 })
+            } else if engine::robots::is_station(m) {
+                // (its robots carry on; what is laid out waits for this)
+                match (self.bots.lack(k), share) {
+                    (Some(l), None) => Some(Waits(Why::NoInput, l.item)),
+                    (Some(l), s) if powered(s) == Works => Some(Waits(Why::NoInput, l.item)),
+                    (_, s) => s.map(|s| powered(Some(s))),
+                }
             } else if crate::europa::is_turbine(m) {
                 Some(if engine::grotto::vent_by(&self.world, b, crate::europa::REACH).is_some() { Works } else { Waits(Why::NoVent, 0) })
             } else {
