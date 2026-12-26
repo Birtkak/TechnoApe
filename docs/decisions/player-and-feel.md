@@ -172,13 +172,14 @@ Open: one that sits still stands on its seat, as before; the shadow is still the
 
 ### The ground answers the feet: prints, kicked grains, ripples [0266, 2026-11-27]
 The developer (2026-11-27) asked for more feedback from the world; "Ground reacts" second. At each of this player's
-footsteps (`client::ground`, where its step sounds, once a 1.8 m stride): on a block whose sound family is dirt or
-dust (sand, gravel, soil), or with snow in the feet's cell, two prints, left and right of the way walked half a stride
+footsteps (`client::ground`, where its step sounds, once a 1.8 m stride): on a block whose sound family is
+dust (sand, the dust of the moon and the planets), or with snow in the feet's cell, two prints, left and right of the way walked half a stride
 apart, drawn as the piles' contact shadows (`piles::shade`: a round darkening of the ground's albedo in whole texels,
-lifted to the snow's top on snow, moved in from a cell's edge so it is never cut); the last 48 lie, each for 90 s,
-then go at once (no fade: a fade needs `fs_shade` to take a strength, the renderer's lane). A sprint's step or a
+lifted to the snow's top on snow, moved in from a cell's edge so it is never cut); they stay
+(the developer, 2026-12-26: only in sand, snow and other loose ground, "where they stay") until the ground under them is dug or
+built on or the snow changes; the last 1024 lie, those within 40 m are drawn, and they are not saved. A sprint's step or a
 landing on dust or bare dirt kicks up six grains of the block's own texels ("kick", data/effects.toml); a step wading
-rings the water's top round the feet with droplets ("ripple"). Grass and rock take no print. An acts command
+rings the water's top round the feet with droplets ("ripple"). Earth, gravel, grass and rock take no print. An acts command
 `yaw:deg` turns the body, so a filmed walk can be aimed. Open: only this player's own steps (other players' and the
 animals' footfalls play from their clips, not this hook); prints are round, not foot-shaped; the ripple is droplets on
 a ring, not a wave on the water's surface.
@@ -294,7 +295,7 @@ Claude's.
 - Emotes: V held opens a wheel of three (Wave, Point, Sit). What a player does is one byte of bits (`net::gesture`), sent by the
   player (`ToServer::Gesture`) and passed on by the server with those near (`Mover::gesture`), never saved. The server drops the
   sitting of one who moves, floats, flies or rides, and everything of the dead. One arm waves (3 s) or points along the look
-  (6 s), the left if the right holds something; sitting goes with either. A player on a chair, stool or bench sits there too.
+  (6 s), the left if the right holds something; for 0.9 s after a bite the server itself adds `EAT`, the hand at the mouth (2026-12-26); sitting goes with either. A player on a chair, stool or bench sits there too.
 - Photo mode (F6): the camera leaves the eyes, at most 6 m from the head and only where the head has a clear line to it, so it
   can look round a corner as F5's view can, but never through a wall. At a ship's helm it reaches as far as F5's view does. The world runs on, singleplayer
   too; the player stands still and is thrown out of it when hurt.

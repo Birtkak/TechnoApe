@@ -271,7 +271,10 @@ impl App {
         self.fx.lay(ships);
         // this player's prints (ADR 0266) are contact shadows too
         let mut shades = shades;
-        shades.extend(self.prints.shades(self.start.elapsed().as_secs_f64()));
+        let body = self.world.frame_at(self.me.pos);
+        if let Some(b) = self.world.bodies.get(body) {
+            shades.extend(self.prints.shades(&self.world, body, (self.me.pos - b.centre).as_vec3()));
+        }
         // last in the buffer: `vs_shade` draws them after the particles (frame.rs)
         self.fx.shades = shades.len();
         self.fx.lay(shades);
