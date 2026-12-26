@@ -65,9 +65,9 @@ pub(super) fn counted(m: u16) -> bool {
 }
 
 /// Whether block `m` is a machine a dust storm can jam: one that makes things by wire or shaft, or digs. Not what serves a player or keeps them alive, nor
-/// what carries: consoles, docks, air units, pumps, rails, belts, lifts.
+/// a reactor, nor what carries: consoles, docks, air units, pumps, rails, belts, lifts.
 pub(super) fn outdoors(m: u16) -> bool {
-    RECIPES.furnace(m).is_some_and(|d| (d.powered || d.driven) && !d.generates) || drills::mine_way(m).is_some() || diggers::is_digger(m) || luna::is_harvester(m) || oil::is_derrick(m)
+    RECIPES.furnace(m).is_some_and(|d| (d.powered || d.driven) && !d.generates && !luna::is_reactor(m)) || drills::mine_way(m).is_some() || diggers::is_digger(m) || luna::is_harvester(m) || oil::is_derrick(m)
 }
 
 /// The fire a hand feeds and lights that block `m` is, but a steel boiler's; None: anything else.
