@@ -1461,11 +1461,16 @@ pub const GAS_LEGEND: [(usize, &str); 7] = [
 /// How wide the gas overlay's legend is, px.
 pub const GAS_LEGEND_W: f32 = 376.0;
 
+/// Where it begins, px from the top of a `h` high screen.
+pub fn gas_legend_top(h: f32) -> f32 {
+    h * 0.5 - (GAS_LEGEND.len() as f32 + 2.0) * 11.0
+}
+
 /// The gas overlay's legend at the left edge, halfway down a `h` high screen: a swatch of each kind's colour, its
 /// name and how much of it is in one cell (`read`, from `gas_here`) under that cell's `title`, then its pressure.
 pub fn gas_legend(p: &mut Paint, h: f32, title: &str, read: &[String; 8]) {
     let (row, w, rows) = (22.0, GAS_LEGEND_W, GAS_LEGEND.len() as f32 + 2.0);
-    let (x, y) = (12.0, h * 0.5 - rows * row / 2.0);
+    let (x, y) = (12.0, gas_legend_top(h));
     glass(p, x, y, w, rows * row + 12.0);
     p.text(x + 10.0, y + 8.0, "Gas overlay (F7)", [0.85, 0.9, 0.95, 1.0]);
     p.text(x + 270.0, y + 8.0, title, [0.6, 0.65, 0.7, 1.0]);

@@ -1791,6 +1791,8 @@ impl App {
             "screenshot" => self.photo_grab = true,
             "photo" => self.photo_start(),
             // first person, from behind, from the front (ADR 0208)
+            // (a spectator and a player drone see with their own eyes only: ADR 0208)
+            "f5" if self.spectator || self.avatar.is_some() => {}
             "f5" => {
                 self.person = (self.person + 1) % 3;
                 let (name, next) = [("Your own eyes", ""), ("Seen from behind", "{person}: seen from the front"), ("Seen from the front", "{person}: back to your own eyes")][self.person as usize];
@@ -2208,8 +2210,12 @@ impl App {
             return self.note("Telescope down".into());
         }
         if !self.spectator && !(self.creative && self.flying) {
-            let (title, how) = if self.creative { ("Fly first", "This looks far while you fly") } else { ("No telescope in hand", "Make one at a workbench: hold right click to look") };
-            return self.notice(engine::notice::Notice::new(engine::notice::Tone::Care, "telescope", title, how));
+            let (title, how) = match (self.telescope_in_hand(), self.creative) {
+                (true, _) => ("A telescope in hand", "Hold {place}: look through it"),
+                (_, true) => ("Fly first", "This looks far while you fly"),
+                _ => ("No telescope in hand", "Make one at a workbench. In hand, hold {place}"),
+            };
+            return self.notice(engine::notice::Notice::new(engine::notice::Tone::Care, "telescope", title, crate::guide::keyed(how, &self.settings)));
         }
         let Some((pos, fwd)) = self.sensed.eye else { return };
         let w = &self.world;
@@ -3956,7 +3962,8 @@ impl App {
             let under = self.seeking().filter(|_| !self.looking && self.scope.is_none()).is_some_and(|(_, set)| sought(lw, set).2 - 8.0 < hud::chat_right());
             let lift = if under { lift.max(hud::chat_over(SOUGHT_UP + 8.0)) } else { lift };
             let lift = self.ball_lift(lw).map_or(lift, |l| lift.max(l));
-            (self.chat_rows, self.chat_scroll) = hud::chat(&mut paint, &lines, self.typing.as_deref(), self.typing.as_deref().filter(|_| self.bug.is_none()).map(|t| self.field.marks(t, caret)), at, &hints, self.pick, self.chat_scroll, (lift, self.liftoff.foot.get()));
+            let foot = self.liftoff.foot.get().max(self.modes_draw(&mut paint));
+            (self.chat_rows, self.chat_scroll) = hud::chat(&mut paint, &lines, self.typing.as_deref(), self.typing.as_deref().filter(|_| self.bug.is_none()).map(|t| self.field.marks(t, caret)), at, &hints, self.pick, self.chat_scroll, (lift, foot));
         }
         // a vote, for a minute or till answered (bugs/2026-11-30_20-11-03)
         if self.vote.as_ref().is_some_and(|v| v.1.elapsed().as_secs() >= 60) {
@@ -4214,9 +4221,6 @@ impl App {
             self.gesture_draw(&mut paint);
         }
         self.minimap_draw(&mut paint, p.fwd);
-        if !title {
-            self.modes_draw(&mut paint);
-        }
         if self.menu == Some(Menu::Globe) {
             self.menu_boxes = self.globe_draw(&mut paint, lw, lh, p.fwd, season);
         } else if self.menu == Some(Menu::Inventory) {
