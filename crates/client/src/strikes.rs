@@ -40,10 +40,15 @@ pub(crate) fn rings(world: &World, at: Block, path: &[DVec3], size: f64) -> Opti
     Some(Rings { mid, harms: round(strikes::reach(r)), crater: round(r) })
 }
 
+/// The world `eye` is on and its centre; none between two of them, where nothing lands.
+fn ground(world: &World, eye: DVec3) -> Option<(usize, DVec3)> {
+    let on = world.frame_at(eye);
+    world.bodies.get(on).map(|b| (on, b.centre))
+}
+
 pub(crate) fn draw(app: &App, p: &mut Paint, vp: &Mat4, eye: DVec3) {
-    let on = app.world.frame_at(eye);
+    let Some((on, c)) = ground(&app.world, eye) else { return };
     let near = |m: &&crate::app::Meteor| m.1.body as usize == on && m.6.is_some();
-    let c = app.world.bodies[on].centre;
     let mut list: Vec<(f64, f64, &Rings)> = Vec::new();
     for m in app.meteors.iter().filter(near) {
         let Some(r) = &m.6 else { continue };
@@ -95,5 +100,14 @@ mod tests {
         assert!((harms / crater - strikes::STRIKES.reach).abs() < 0.1 && (1.0..10.0).contains(&crater), "{harms} {crater}");
         assert!(r.harms.iter().all(|q| (q.length() - w.bodies[b].height(q.normalize())).abs() < 0.5));
         assert!(rings(&w, w.air_over_ground(0, d), &path, 0.4).is_none());
+    }
+
+    /// On a trip between two worlds one is on neither: nothing is drawn, and the game goes on.
+    #[test]
+    fn between_two_worlds_there_is_no_ground() {
+        let w = World::new(512, 32, 5);
+        let over = |m: f64| w.bodies[0].centre + DVec3::X * m;
+        assert_eq!(ground(&w, over(w.bodies[0].radius + 5.0)), Some((0, w.bodies[0].centre)));
+        assert_eq!(ground(&w, over(w.soi(0) * 1.6)), None);
     }
 }
