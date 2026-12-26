@@ -2869,7 +2869,7 @@ impl Server {
             let up = if docks { self.goal_berth(s, body).map_or(0.0, |b| ship::lift(gt, rt, rt + ship::CLEAR, self.from_middle(b.over, b.at).length())) } else { 0.0 };
             let ahead = (out * to_go + self.arrives(&s.craft, mass, t) - caught + throw + up) * SPARE;
             let back = (self.way_back(&s.craft, c.from as usize, t), world.bodies[t].gas || s.craft.orbit);
-            self.boost(s, &c, ahead, back);
+            self.stoke(s, &c, ahead, back);
         }
         // (one that will circle a body with ground ends its way over the air)
         let circles = !docks && s.craft.orbit && !world.bodies[c.to as usize].gas;

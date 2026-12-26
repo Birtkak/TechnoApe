@@ -77,7 +77,7 @@ impl Server {
 
     /// The engine boost of ship `s` a tick on, on its crossing `c` between two worlds; `ahead`: the change of speed the rest of the way and the landing take,
     /// m/s; `back`: what the way back takes, kg, and whether that must stay in the tanks, for nothing fills them there. It lets go by itself while nobody is at the helm, or its pilot works through a drone.
-    pub(super) fn boost(&self, s: &mut Ship, c: &ship::Crossing, ahead: f64, (back, keep): (f64, bool)) {
+    pub(super) fn stoke(&self, s: &mut Ship, c: &ship::Crossing, ahead: f64, (back, keep): (f64, bool)) {
         let pilot = s.pilot.and_then(|p| self.clients.iter().find(|c| c.player.id == p)).filter(|c| c.avatar.is_none() && c.drone.is_none());
         let asks = pilot.is_some_and(|c| c.last.jump);
         s.trip.free |= !asks;
