@@ -218,6 +218,8 @@ const SORT: &str = "Sort";
 const MAKES: &str = "Recipes";
 /// The button that puts the pack's rows away into the chests round about.
 const STASH: &str = "Stack nearby";
+/// The button over the hotbar that fills its stacks up out of the chests round about.
+const RESTOCK: &str = "Restock";
 /// Two clicks on a slot this close (s) are a double-click.
 pub(crate) const DOUBLE_S: f32 = 0.35;
 /// The hotbar's keys, slot 1 to 9: over a slot of the inventory's screen one swaps it with that hotbar slot.
@@ -473,6 +475,8 @@ pub(crate) struct Layout {
     pub sort: [f32; 4],
     /// "Stack nearby", left of Sort, in the inventory alone (`App::stash`).
     pub stash: [f32; 4],
+    /// "Restock", at the right over the hotbar, in the inventory alone (`App::restock`).
+    pub restock: [f32; 4],
     /// A chest's Sort, left of its Stack (bugs/2026-11-30_20-24-43).
     pub chest_sort: [f32; 4],
     /// A chest's Stack button at the right end of its heading: the pack's items it holds moved in (2026-11-30).
@@ -718,6 +722,8 @@ pub(crate) fn layout(lw: f32, lh: f32, screen: Screen, (grid, scroll): (&[u16], 
             if screen == Screen::Inventory {
                 let w = STASH.len() as f32 * hud::ADV * CARD_PX + 16.0;
                 l.stash = [l.sort[0] - 8.0 - w, l.sort[1], w, 20.0];
+                let w = RESTOCK.len() as f32 * hud::ADV * CARD_PX + 16.0;
+                l.restock = [hx + wide - w, hot_y - HEAD, w, 20.0];
             }
         }
     }
@@ -1058,7 +1064,8 @@ fn the_screens_put_every_slot_apart_and_inside_the_panel() {
             // the Sort button on the pack's heading, a chest's Stack on its own (2026-11-30)
             assert_eq!((l.sort[2] > 0.0, l.stack[2] > 0.0), (!creative && open > items::ROWS_AT, chest), "{at}: Sort and Stack");
             assert_eq!(l.stash[2] > 0.0, matches!(screen, Screen::Inventory) && open > items::ROWS_AT, "{at}: Stack nearby");
-            own.extend([l.sort, l.stack, l.stash, l.makes].into_iter().filter(|b| b[2] > 0.0));
+            assert_eq!(l.restock[2] > 0.0, l.stash[2] > 0.0, "{at}: Restock");
+            own.extend([l.sort, l.stack, l.stash, l.restock, l.makes].into_iter().filter(|b| b[2] > 0.0));
             for (k, b) in own.iter().enumerate() {
                 assert!(within(l.panel, *b), "{at}: box {k} {b:?} out of the panel");
                 assert!(own[..k].iter().all(|o| !over(*o, *b)) && l.spots.iter().all(|s| !over(s.2, *b)), "{at}: box {k} over another");
@@ -2348,6 +2355,15 @@ impl App {
         }
     }
 
+    /// The hotbar's stacks filled up out of the chests round about: the server's to do, with a card of what came.
+    pub(crate) fn restock(&mut self) {
+        if self.lifted.is_none() && self.inv_drag.is_none() {
+            self.audio.play("ui.put", None, 1.0, 1.0, false);
+            self.window_moved = true;
+            self.link.send(ToServer::Restock);
+        }
+    }
+
     /// A hotbar key over a slot (the developer, 2026-11-30): the slot under the pointer and hotbar slot `k` swap
     /// (one empty: the other's stack moves over; the same item: as much as fits goes onto the hotbar's). Not
     /// with a stack lifted, nor over creative's grid or under the recipe window.
@@ -2643,7 +2659,7 @@ impl App {
             let parts = self.win_slots(&l).into_iter().map(|s| s.0).chain(l.win_tabs).chain(l.plan_by.into_iter().take(2).filter(|_| v.plan.is_some())).chain(back).chain([l.win_close]).chain(l.cat_tabs.iter().copied()).chain(pages).chain(fills).chain(pins);
             return parts.chain(docks).filter(|b| b[2] > 0.0).find(|b| inside(*b, p));
         }
-        let parts = l.spots.iter().map(|s| s.2).chain(docks).chain([l.out, l.sort, l.stash, l.stack, l.chest_sort]).chain(self.makes().map(|_| l.makes)).chain(l.tabs.iter().copied());
+        let parts = l.spots.iter().map(|s| s.2).chain(docks).chain([l.out, l.sort, l.stash, l.restock, l.stack, l.chest_sort]).chain(self.makes().map(|_| l.makes)).chain(l.tabs.iter().copied());
         parts.filter(|b| b[2] > 0.0).find(|b| inside(*b, p))
     }
 
@@ -2871,6 +2887,9 @@ impl App {
             }
             if inside(l.stash, p) && self.lifted.is_none() {
                 return self.stash();
+            }
+            if inside(l.restock, p) && self.lifted.is_none() {
+                return self.restock();
             }
             if inside(l.stack, p) && self.lifted.is_none() {
                 return self.quick_stack();
@@ -3263,6 +3282,9 @@ impl App {
             }
             if l.stash[2] > 0.0 {
                 button(p, l.stash, STASH, false, [1.0; 4], pointer);
+            }
+            if l.restock[2] > 0.0 {
+                button(p, l.restock, RESTOCK, false, [1.0; 4], pointer);
             }
             if l.own[2] > 0.0 {
                 p.rect(l.own[0], l.own[1], l.own[2], l.own[3], INSET, 0);
