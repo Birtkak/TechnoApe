@@ -1131,6 +1131,14 @@ out in space there is none.
 - Open: the globe map waits for the bake and the attitude ball for the jetpack [0030]; the look has
   no settings yet (the Interface page) [0030].
 
+### The top of the screen says only what is new or harms (ADR 0731, 2026-12-26)
+The developer: "keep text consize", "still a lot of text and clutter". The compass keeps its winds, ticks and marks; its numbers and the
+heading in degrees are gone. The line under it names the world and the season for 6 s when they are new, and the felt temperature only while
+it gets to the body (`vitals::COMFORT`, less the clothes' warmth, past a suit's heater and cooler; a degree of play); with nothing to say it
+is not drawn, and what stands under it stays where it was. The ground's name goes after 6 s too; a vent's or a flood's warning stays.
+Coordinates and height in creative are a setting, "Coordinates in creative", off by default (Claude's pick: the developer had asked for them
+always, 2026-11-11). The goal card says where a thing lies in place of naming it twice ("Flint", "Find: flint").
+
 ### Waypoints: choices drawn, a click away keeps the name [0458, 2026-12-12]
 
 From the developer's reports bugs/2026-12-12_09-16-51, 09-17-04 and 09-17-32.
@@ -1611,6 +1619,18 @@ not judged by the developer yet.
 - What one machine makes a minute stands in its recipe and in its window (at full power there), so how many are needed can be planned.
 - On the wire: `Overview::parts`, for the round that joins it.
 
+### An item's plan: how many machines for so many a minute (ADR 0732, 2026-12-26)
+To build a line, or a bigger one, a player had to work out from sixty recipes how many of each machine it takes. Claude's choice in the swarm round, not
+judged by the developer yet.
+- "Plan how many" on an item's page in the Factory view: a number a minute by - and +, then each step down to what is dug: "4 x electric furnace", "40 iron
+  ingot", and how many of that kind there are. A click on a row opens that item's page. On the map, as all overviews; nothing is built or set by it.
+- Each thing is made as the planet's machines make it now; what nobody makes there, in the best kind of machine that stands there; else in the first the game
+  has. So the plan never tells someone with bloomeries to use an induction furnace. A cast or a crucible's work needs a hand each time and is left out.
+- By the work meant for the thing, before one that only gives it beside a rare ore, and never out of its own nuggets. What one work gives together (naphtha and
+  diesel) takes its machine once: the other row says "comes along from the refinery column".
+- Left out: fuel, power, the room for them, and how fast a drill digs, which hangs on the rock: ore is told as so many a minute. "have 3" counts machines that
+  make the thing, also those at work for something else.
+
 ### What to mend first stands on top (ADR 0727, 2026-12-26)
 When a big factory stopped, the Factory view told the reasons by how many machines each had: forty that wait for iron, above the one dry drill that caused
 it. Claude's choice in the swarm round, not judged by the developer yet.
@@ -1706,6 +1726,8 @@ Rejected: a find for each player (two marks and two cards for friends who play t
 Open: how often, how far and how much, once played; what keeps a trip worth it once drills and robots dig.
 
 ## No longer holds
+- 0199's felt temperature, 0218's season and 0077's coordinates always on the line under the compass, and 0030's heading in degrees: only what
+  is new or harms ([draft, 2026-12-26] The top of the screen).
 - 0298's clothes in a 2 x 2 under the ape and 0402's copper armour in the clothes' slots, as warm as leather: armour's own slots round
   the ape, little warmth (0479).
 

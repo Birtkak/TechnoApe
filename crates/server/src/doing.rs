@@ -81,6 +81,9 @@ impl Server {
         let share = self.elec.shares_at(k);
         let enough = (keeps_air || luna::is_catcher(m)) && share.is_some_and(|s| s > 0.5) || robots::is_station(m) && self.bots.store(b) >= BATTERY;
         if let Some((why, item)) = self.stands_still(b).filter(|w| !(enough && matches!(w.0, Why::NoPower | Why::Slow) || robots::is_station(m) && w.0 == Why::NoInput)) {
+            if why == Why::NoSun {
+                return engine::power::no_sun(&self.world, b);
+            }
             return why.needs((item != 0).then(|| ITEMS.name(item)));
         }
         match () {

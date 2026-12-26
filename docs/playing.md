@@ -37,7 +37,7 @@ Moved out of CLAUDE.md (principle 15) so a feature's keys do not touch the file 
   sun time and season on Terra, with "polar night" or "polar day" where Sol does not cross the horizon that day, Sol's height, Luna's phase, lit share, elongation and height), World (air, weather, `Felt`:
   the felt temperature at the eye, the air's and the mean radiant temperature; field, seed, sizes), Player; Position's
   `Looking at` the look-at panel's lines; the compass has the ground's name in a tag at its right (the biome, Luna's,
-  Mars's or the icy moon's kind of ground, else the rock province; none on a gas giant), faded in when it changes; the compass line ends with the felt temperature at the eye, `12.4 °C` (the
+  Mars's or the icy moon's kind of ground, else the rock province; none on a gas giant), for 6 s when it changes; the line under the compass says the world and the season for 6 s when they are new, and the felt temperature at the eye only while it gets through your clothes or suit (bare: under 10 or over 30 °C; F3 has them all; the setting `Coordinates in creative` puts those there), `-4 °C` (the
   operative temperature of the air and the heat of lava in sight within 48 m, by 384 rays a few a frame, a set in about half a second;
   a wall blocks it; in lava, the lava's), worked out four times a second; the look-at panel
   under the compass names the block or the fluid (the sea's water, a river, lava, oil) the crosshair meets first, with its
@@ -74,7 +74,9 @@ Moved out of CLAUDE.md (principle 15) so a feature's keys do not touch the file 
   which machines wait for it; and which machines make it and use it, how much each kind: click one to find the nearest. "Too few make it: build more"
   stands there when all that make it work, all of it is used and others still wait. When all your machines together have made and dug 1 000 things a card says so to
   everyone, and again at each ten times that. The watts at its top right open the same page for power: made, used, how long the batteries last, and what takes the most.
-  Off-screen: `acts="1:say:/start compute,6:factory"`, `globe:mode:factory`; `factory:0` clicks the first row,
+  "Plan how many" on an item's page: set how many you want a minute with - and +, and it lists the machines that takes, step by step down to the ore, with how many
+  of each you have. It goes by the machines you already use; fuel and power are not in it.
+  Off-screen: `acts="1:say:/start compute,6:factory"`, `globe:mode:factory`; `factory:plan:9` the open item's plan at 60 a minute; `factory:0` clicks the first row,
   `factory:item:iron ingot` opens an item and `factory:item:power` the power, `factory:span:1` shows its hour, `factory:rows:8` turns the list.
 - Signal lights ([draft]): every machine has a small light on top. Green: it works. Amber, slowly breathing: it waits (nothing to do, or full; a battery or flywheel: nearly empty). Red, blinking twice: it is stuck
   (no power, a missing part, no water). By night they, your lamps, fires and lit windows are seen from the air and from orbit. `glints=0` on the command line leaves all
@@ -396,6 +398,11 @@ Moved out of CLAUDE.md (principle 15) so a feature's keys do not touch the file 
   makes that entry the goal instead; Settings, "Goal on the HUD" hides the card.
 - First-hour hints: one line under the compass for 7 s the first time a flint is in your slots, the core temperature's sign turns cold or hot, the sun is down where you stand (joining at night too), you die, or you open the inventory (lines in `data/hints.toml`; each once per player and install, kept in `settings.txt` as `hints_seen`, a bit a trigger: delete the line to see them again); Settings > Accessibility > First-hour hints turns them off. Off-screen: `run=play settings=out/x.txt acts="3:inventory"` shows the inventory's.
 - A server of another version (other blocks or items) no longer closes the game: a played `connect=` run on screen goes back to the title, which says why under its name; a failed join or world step says so there too. `note=text` starts the title with such a line (off-screen: `run=play title=1 save=0 planet=768 "note=..." capture_ms=3000 sheet=out/x.png`). Scripted and off-screen runs still stop with the reason (bugs/2026-11-30_18-48-24-crash).
+- Dying far from home ([draft], 2026-12-26): one wakes on a bed on another world only while a room, a ship or a station keeps air round it; else at the
+  start, told so, and the bed stays home until its room is whole. Making a bed home where there is no air says so. Awake there, one is told to put on another suit.
+- What only rests says when it goes on ([draft], 2026-12-26): the ground's name by a geyser ("geyser, blows in 40 s") and in a flood valley, a solar panel looked at
+  by night ("Night: sun in 12 min"), and a world's card on the map for the next dust storm or acid rain.
+- What lies loose in a ship lies on its floor and goes along in flight, over a restart too, and lies there still once it has landed ([draft], 2026-12-26).
 - Oxygen on every world ([draft], 2026-12-26): every water ice but `heavy ice` melts into a `water tank` in any fire (`dusty ice`, `old dark ice` and `burnt ice` two blocks a tank; methane, nitrogen and ammonia ice are no water), and the electrolyser splits it.
   Where there is no water it takes an empty tank and 2 of Luna's or Mercury's dust at 1400 C, or 1 `sulfur frost` on Io at 900 C. Check: `cargo test -p server every_world_gives_oxygen`.
 - Luna's water, air and suit ([number at merge, 2026-12-02]): her polar shadow's ice (under 1 m of dust) digs as `ice`; ice dug out or carried into her sun sublimates (a block in a few game hours, at the energy balance), in shade or under a roof it keeps. In a furnace: ice and an `empty tank` (eight iron ingots, workbench) melt into a `water tank` at any fire; the `electrolyser` (iron, glass, copper) splits a water tank and an empty one into a `hydrogen tank` and an `oxygen tank`, and melts 2 regolith with an empty tank into an oxygen tank and silicon (1400 C, charcoal); the bloomery reduces 8 ilmenite rubble with a hydrogen tank into reduced ilmenite and a water tank. A hydrogen and an oxygen tank make `rocket propellant` (no rocket yet). The `space suit` (chest slot; leather, glass, iron, copper) keeps the vacuum off and is breathed from out of air (20 minutes), its battery holding you warm through 20 minutes of her -180 C night or cool through 20 of her 112 C noon; the O2 and BAT bars show right of the core's sign; right click with an oxygen tank in hand fills it. Check: `cargo test -p engine suit` and `polar_ice`; `/give space_suit`, `/give oxygen_tank`.
@@ -724,15 +731,14 @@ Moved out of CLAUDE.md (principle 15) so a feature's keys do not touch the file 
 - Spaceships ([draft]): lay `launch pad` blocks as a floor and build on them, of any blocks: what is joined to the `cockpit` is the ship. It
   needs a `ship engine` (845 kN, lifts about 60 t) under it with nothing right below it but the pad, and a `fuel tank` (1000 kg); `ship hull` and `ship window`
   are the light walls. Use `propellant canister`s on a tank to fill it (250 kg each, the empty canister comes back). The place button on the cockpit sits you down
-  and the ship says which keys do what. Before it leaves the ground a checklist stands at the left (destination, engines, fuel, life support, way up, crew,
-  the map of Luna): GO, CHECK (your own risk) or NO GO. With no NO GO, a tap of jump, or a world picked with the map key, starts the count: 10 s on a ship's first flight, 5 later.
+  and the ship says which keys do what. Before it leaves the ground a checklist stands at the left: READY or NOT READY, and under it only what is wrong (of destination, engines,
+  fuel, life support, way up, crew, the map of Luna): red keeps it down, amber is your own risk. When READY, a tap of jump, or a world picked with the map key, starts the count: 10 s on a ship's first flight, 5 later.
   The engines light at 3 and it climbs to 30 m by itself; sprint (Ctrl), or the same world picked again, stops the count. Everyone on the server is told of a first flight and of a trip to another
   world. A ship that cannot fly shows all that is wrong with it on the same list. Check: `cargo test -p server tests::liftoff`.
-  On another world the list has a line "Way home": enough fuel to fly to Terra, or how many canisters more that takes; the panel shown on landing says it too.
-  The list also says how the ship stands: "Balance" (even, or too heavy on a side) and "Reach" (how many worlds its fuel takes it to, and how many of those one way; the map shows which). Beside it stands
-  a picture of your craft, an airship's too while it stands on the ground: cut open and seen from its side, with a small one from behind, and what flies it framed and named (cockpit,
-  fuel, engines; wheel, burner, propellers). A ship's shows the middle of its weight on the line it belongs on. Too heavy on a side, the large picture is the one from behind, and an arrow and a
-  line of words say which way to move weight. A leak in the cabin is framed red. Check: `cargo test -p client shipcheck`.
+  On another world the list has a line "Way home" when there is not enough fuel to fly to Terra: how many canisters more that takes. The panel shown on landing always has it.
+  "Reach" stands there when the fuel takes it to no other world, or to some but not back; the map shows which. At the right stands a picture of your craft, an airship's too while it
+  stands on the ground: cut open and seen from its side, what flies it framed and named (cockpit, fuel, engines; wheel, burner, propellers). Too heavy on one side, the ship is seen from behind, and the
+  middle of its weight, an arrow and "Move weight left" say what to do (on a screen too small for the picture the list says it). A leak in the cabin is framed red. Check: `cargo test -p client shipcheck`.
   In flight jump climbs, sprint (Ctrl) sinks and lands, crouch (Shift) gets you up from the seat, forward, back and the sides fly it
   the way you look; let go and it hovers. Over 1,500 m the air has ended and it flies free: a push goes on until you brake (back), and with enough
   speed sideways (about 350 m/s, 2 km over Terra) it goes round with the engines off; with less it falls. A line in the sky shows where you go with the engines off: green stays up, amber and red comes down, a cross where. On it stand its highest and lowest point, and a ring where to burn for the world you picked, which is ringed and named in the sky too. With only what coming down takes left in the tanks it says so and lands. **Y turns the ship by hand** (low down it hovers until you first turn it or burn): W and S tip its top
@@ -1073,8 +1079,8 @@ ordinary and `play` builds have no hooks at all.
 - Refill the hotbar (2026-12-26, Settings > Controls, on by default): put down the last block of a stack, eat the last bite or break a tool, and the next stack of the same comes out
   of the pack's rows into that slot. A stack you drop or move yourself is not replaced.
 - What your chests hold (2026-12-26): in the inventory, a click on RECIPES above the item list turns it to STORED: everything in the chests on this world, the most first, with
-  how many; the search works on it too. Left click an item there, or press F over any item in the inventory, and the window closes and its nearest five chests are marked in the
-  world with how many each holds, for two minutes or until you open them. None here: the item says how much lies on other worlds or in ships in flight. Off-screen `stored`, `find`.
+  how many; the search works on it too. Left click an item there, or press F over any item in the inventory, and the window closes and every chest, shelf and machine that holds it
+  (48 at most) gets a pulsing orange frame, seen through walls, the nearest five with how many each holds, for two minutes or until you open them. None here: the item says how much lies on other worlds or in ships in flight. Off-screen `stored`, `find`.
 - Beside the menu (Esc, 2026-12-26): who else is playing, how far off or on which world, and what you did in this world: time, walked on foot, blocks dug and placed, crafted, deaths. The server
   counts and saves it under your name, from this version on.
 - Copy settings (2026-12-26): `I` on a machine or a ghost copies what it is set to, `O` on another gives it that; `O` held does every machine you sweep over. An assembler's recipe goes on any

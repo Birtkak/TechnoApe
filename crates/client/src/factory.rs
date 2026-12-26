@@ -10,6 +10,7 @@ use engine::blocks::BLOCKS;
 use engine::factory::{Overview, Part, Power, Rate, Stuck, Why, PARTS};
 use engine::items::{Stack, ITEMS};
 use engine::net::ToServer;
+use engine::needs::Need;
 use engine::output::{Graph, POINTS, POWER};
 use engine::world::Block;
 
@@ -63,6 +64,10 @@ pub(crate) struct Page {
     rates: usize,
     item: Option<u16>,
     span: usize,
+    /// The item's plan is open: the number a minute wished for (`WISHES`; None: one), and its first row.
+    plan: bool,
+    wish: Option<usize>,
+    needs: usize,
     /// Parts of a row the wheel has turned (a trackpad's small steps).
     wheel: f64,
 }
@@ -76,6 +81,9 @@ pub(crate) enum Key {
     Item(u16),
     Back,
     Span(usize),
+    /// The item's plan opened; fewer (false) or more a minute wished for there.
+    Plan,
+    Wish(bool),
 }
 
 /// Where the panel's parts lie: rows of the overview's lists by their place in them, and an item's page.
@@ -87,12 +95,25 @@ pub(crate) struct Layout {
     power: Option<[f32; 4]>,
     users: Vec<(usize, [f32; 4])>,
     item: Option<ItemPage>,
+    plan: Option<PlanPage>,
+}
+
+/// How many machines so many of an item a minute take (`Overview::needs`).
+struct PlanPage {
+    item: u16,
+    /// How many a minute, by its place in `WISHES`.
+    wish: usize,
+    back: [f32; 4],
+    less: [f32; 4],
+    more: [f32; 4],
+    rows: Vec<(usize, [f32; 4])>,
 }
 
 struct ItemPage {
     item: u16,
     span: usize,
     back: [f32; 4],
+    plan: Option<[f32; 4]>,
     spans: [[f32; 4]; SPANS.len()],
     graph: [f32; 4],
     /// Who makes it and who uses it, side by side: whether it uses, its place in its list, and where.
@@ -103,9 +124,11 @@ impl Layout {
     /// What there is to click, and where.
     pub(crate) fn keys(&self, o: Option<&Overview>) -> Vec<(Key, [f32; 4])> {
         let rates = o.map_or(&[][..], |o| &o.rates);
-        let page = self.item.iter().flat_map(|i| std::iter::once((Key::Back, i.back)).chain(i.spans.iter().enumerate().map(|(k, r)| (Key::Span(k), *r))).chain(i.parts.iter().map(|&(u, k, r)| (Key::Part(u, k), r))));
+        let page = self.item.iter().flat_map(|i| std::iter::once((Key::Back, i.back)).chain(i.plan.map(|r| (Key::Plan, r))).chain(i.spans.iter().enumerate().map(|(k, r)| (Key::Span(k), *r))).chain(i.parts.iter().map(|&(u, k, r)| (Key::Part(u, k), r))));
         let rows = self.stuck.iter().map(|(k, r)| (Key::Stuck(*k), *r)).chain(self.rates.iter().filter_map(|(k, r)| Some((Key::Item(rates.get(*k)?.item), *r))));
-        page.chain(rows).chain(self.power.map(|r| (Key::Item(POWER), r))).collect()
+        let needs = o.map_or(&[][..], |o| &o.needs);
+        let plan = self.plan.iter().flat_map(|p| [(Key::Back, p.back), (Key::Wish(false), p.less), (Key::Wish(true), p.more)].into_iter().chain(p.rows.iter().filter_map(|(k, r)| Some((Key::Item(needs.get(*k)?.item), *r)))));
+        page.chain(plan).chain(rows).chain(self.power.map(|r| (Key::Item(POWER), r))).collect()
     }
 }
 
@@ -119,8 +142,18 @@ pub(crate) fn layout(frame: [f32; 4], o: Option<&Overview>, page: &Page) -> Layo
     let [x, top, w, h] = frame;
     let room = |y: f32| ((top + h - y - 6.0) / ROW).max(0.0) as usize;
     let rows = |y: f32, of: &mut dyn Iterator<Item = usize>| of.enumerate().map(|(n, k)| (k, [x + 8.0, y + ROW * n as f32, w - 16.0, ROW - 4.0])).collect::<Vec<_>>();
-    let Some(o) = o.filter(|o| !o.asleep && (o.machines > 0 || !o.rates.is_empty() || o.grid)) else { return Layout { frame, stuck: Vec::new(), rates: Vec::new(), power: None, users: Vec::new(), item: None } };
+    let Some(o) = o.filter(|o| !o.asleep && (o.machines > 0 || !o.rates.is_empty() || o.grid)) else { return Layout { frame, stuck: Vec::new(), rates: Vec::new(), power: None, users: Vec::new(), item: None, plan: None } };
     let dark = |s: &Stuck| matches!(s.why, Why::NoPower | Why::Slow);
+    if let Some(item) = page.item.filter(|i| page.plan && *i != POWER) {
+        // (what was told of the item before says nothing of this one)
+        let n = if o.needs.first().is_some_and(|n| n.item == item) { o.needs.len() } else { 0 };
+        let wish = page.wish.unwrap_or_else(|| wish_for(0.0)).min(WISHES.len() - 1);
+        let y = top + 96.0;
+        let list = y + KEY + 8.0 + TITLE;
+        let from = page.needs.min(n.saturating_sub(room(list)));
+        let plan = PlanPage { item, wish, back: [x + 8.0, top + 8.0, w - 16.0, KEY], less: [x + 12.0, y, 60.0, KEY], more: [x + w - 72.0, y, 60.0, KEY], rows: rows(list, &mut (from..n.min(from + room(list)))) };
+        return Layout { frame, stuck: Vec::new(), rates: Vec::new(), power: None, users: Vec::new(), item: None, plan: Some(plan) };
+    }
     if let Some(item) = page.item {
         // (the graph has what its rows under it leave)
         // (what was told of the item before says nothing of this one)
@@ -140,9 +173,9 @@ pub(crate) fn layout(frame: [f32; 4], o: Option<&Overview>, page: &Page) -> Layo
         } else {
             (o.stuck.iter().enumerate().filter(|(_, s)| s.item == item).map(|(k, _)| k).take(OF_ITEM.min(room(of))).collect(), 0)
         };
-        let page = ItemPage { item, span: page.span.min(SPANS.len() - 1), back: [x + 8.0, top + 8.0, w - 16.0, KEY], spans: std::array::from_fn(|k| [x + 12.0 + each * k as f32, y, each - 4.0, KEY]), graph, parts };
+        let page = ItemPage { item, span: page.span.min(SPANS.len() - 1), back: [x + 8.0, top + 8.0, if item == POWER { w - 16.0 } else { (w - 20.0) / 2.0 }, KEY], plan: (item != POWER).then_some([x + 12.0 + (w - 20.0) / 2.0, top + 8.0, (w - 20.0) / 2.0, KEY]), spans: std::array::from_fn(|k| [x + 12.0 + each * k as f32, y, each - 4.0, KEY]), graph, parts };
         let under = of + ROW * if item == POWER { users.max(1) } else { 0 } as f32;
-        return Layout { frame, stuck: rows(under, &mut about.into_iter()), rates: Vec::new(), power: None, users: rows(of, &mut (0..users)), item: Some(page) };
+        return Layout { frame, stuck: rows(under, &mut about.into_iter()), rates: Vec::new(), power: None, users: rows(of, &mut (0..users)), item: Some(page), plan: None };
     }
     let list = |n: usize, most: usize, from: usize| {
         let from = from.min(n.saturating_sub(most));
@@ -153,7 +186,31 @@ pub(crate) fn layout(frame: [f32; 4], o: Option<&Overview>, page: &Page) -> Layo
     let y = at + ROW * stuck.len().max(1) as f32 + TITLE;
     let wide = hud::text_width(&hud::watts(o.drawn)) + 20.0;
     let power = (o.grid || o.stuck.iter().any(dark)).then_some([x + w - 8.0 - wide, top + 8.0, wide, KEY]);
-    Layout { frame, stuck, rates: rows(y, &mut list(o.rates.len(), room(y), page.rates)), power, users: Vec::new(), item: None }
+    Layout { frame, stuck, rates: rows(y, &mut list(o.rates.len(), room(y), page.rates)), power, users: Vec::new(), item: None, plan: None }
+}
+
+/// The numbers a minute one can wish for.
+const WISHES: [f32; 19] = [0.1, 0.2, 0.5, 1.0, 2.0, 5.0, 10.0, 20.0, 30.0, 60.0, 120.0, 180.0, 240.0, 480.0, 960.0, 2000.0, 4000.0, 8000.0, 16000.0];
+
+/// The wish a plan opens at where `made` are made a minute: the next number up; with none made, one a minute.
+fn wish_for(made: f32) -> usize {
+    let made = if made > 0.0 { made } else { 1.0 };
+    WISHES.iter().position(|w| *w >= made).unwrap_or(WISHES.len() - 1)
+}
+
+/// What a row of a plan says for `rate` a minute: by how many of which machine, how many of what, how many of the machines there are, and whether that is
+/// enough.
+fn need(n: &Need, rate: f32) -> (String, String, String, bool) {
+    let what = format!("{} {}", count(n.items * rate), ITEMS.name(n.item));
+    match BLOCKS.get(n.machine).filter(|_| n.machine != 0).map(|d| d.name.as_str()) {
+        Some(name) if n.busy > 0.0 => {
+            let wants = n.count(rate);
+            (format!("{wants} x {name}"), what, if n.have == 0 { "none yet".into() } else { format!("have {}", n.have) }, n.have >= wants)
+        }
+        Some(name) if n.comes_along() => (what, format!("comes along from the {name}"), String::new(), true),
+        Some(name) => (what, format!("dug by {} x {name}", n.have), String::new(), true),
+        None => (what, "dug or brought".into(), String::new(), true),
+    }
 }
 
 /// Which of a list's `n` rows are seen, as a bar at the right of them; none when all are.
@@ -363,14 +420,47 @@ pub(crate) fn draw(p: &mut Paint, l: &Layout, name: &str, o: Option<&Overview>, 
         p.text_px(x + 12.0, y + 14.0, &fit(&format!("No machines on {name}"), w - 24.0, px * 1.5), INK, px * 1.5);
         return p.text_px(x + 12.0, y + 44.0, "What you build is counted here.", DIM, px);
     }
+    let key = |p: &mut Paint, k: Key, r: [f32; 4], s: &str, on: bool| {
+        p.rect(r[0], r[1], r[2], r[3], if on { [0.16, 0.34, 0.46, 1.0] } else if lit == Some(k) { [0.20, 0.25, 0.32, 1.0] } else { [0.12, 0.15, 0.20, 1.0] }, 0);
+        p.text_px((r[0] + (r[2] - hud::text_width(s)) / 2.0).round(), r[1] + 7.0, s, INK, px);
+    };
+    if let Some(i) = &l.plan {
+        let rate = WISHES[i.wish];
+        key(p, Key::Back, i.back, &fit(&format!("Back to {}", ITEMS.name(i.item)), i.back[2] - 16.0, px), false);
+        p.rect(x + 12.0, y + 46.0, 40.0, 40.0, [0.0, 0.0, 0.0, 0.35], 0);
+        look(p, i.item, x + 16.0, y + 50.0, 32.0);
+        p.text_px(x + 62.0, y + 56.0, &fit(ITEMS.name(i.item), w - 74.0, px * 1.5), INK, px * 1.5);
+        key(p, Key::Wish(false), i.less, "-", false);
+        key(p, Key::Wish(true), i.more, "+", false);
+        let s = format!("{} a minute", count(rate));
+        p.text_px((x + (w - hud::text_width(&s) * 1.5) / 2.0).round(), i.less[1] + 3.0, &s, GOOD, px * 1.5);
+        let y = i.less[1] + KEY + 8.0;
+        title(p, y, "IT TAKES");
+        if i.rows.is_empty() {
+            return p.text_px(x + 12.0, y + TITLE + 10.0, "Working it out...", DIM, px);
+        }
+        bar(p, &i.rows, o.needs.len());
+        for (k, r) in &i.rows {
+            let n = &o.needs[*k];
+            if lit == Some(Key::Item(n.item)) {
+                p.rect(r[0], r[1], r[2], r[3], [0.16, 0.20, 0.27, 1.0], 0);
+            }
+            slot(p, r);
+            look(p, if n.busy > 0.0 { n.machine } else { n.item }, r[0] + 3.0, r[1] + 3.0, 32.0);
+            let (a, b, have, enough) = need(n, rate);
+            p.text_px(r[0] + 44.0, r[1] + 2.0, &fit(&a, r[2] - 60.0 - hud::text_width(&have), px), INK, px);
+            right(p, r[0] + r[2] - 8.0, r[1] + 2.0, &have, if enough { GOOD } else { USED });
+            p.text_px(r[0] + 44.0, r[1] + 20.0, &fit(&b, r[2] - 52.0, px), DIM, px);
+        }
+        return;
+    }
     if let Some(i) = &l.item {
         let g = o.graph.as_ref().filter(|g| g.item == i.item);
         let r = o.rates.iter().find(|r| r.item == i.item).copied().unwrap_or(Rate { item: i.item, made: 0.0, used: 0.0 });
-        let key = |p: &mut Paint, k: Key, r: [f32; 4], s: &str, on: bool| {
-            p.rect(r[0], r[1], r[2], r[3], if on { [0.16, 0.34, 0.46, 1.0] } else if lit == Some(k) { [0.20, 0.25, 0.32, 1.0] } else { [0.12, 0.15, 0.20, 1.0] }, 0);
-            p.text_px((r[0] + (r[2] - hud::text_width(s)) / 2.0).round(), r[1] + 7.0, s, INK, px);
-        };
-        key(p, Key::Back, i.back, "Back to all items", false);
+        key(p, Key::Back, i.back, "Back to all", false);
+        if let Some(r) = i.plan {
+            key(p, Key::Plan, r, "Plan how many", false);
+        }
         p.rect(x + 12.0, y + 46.0, 40.0, 40.0, [0.0, 0.0, 0.0, 0.35], 0);
         let power = i.item == POWER;
         if power {
@@ -585,8 +675,20 @@ impl App {
                     self.factory_show(m.at, format!("{}: {} {what}", BLOCKS.get(m.machine).map_or("machine", |d| d.name.as_str()), if used { "uses" } else { "makes" }));
                 }
             }
-            Some(Key::Item(i)) => self.factory.page.item = Some(i),
+            Some(Key::Item(i)) => self.factory.page = Page { item: Some(i), plan: false, wish: None, needs: 0, ..self.factory.page },
+            // (out of a plan to its item, from there to all)
+            Some(Key::Back) if self.factory.page.plan => self.factory.page.plan = false,
             Some(Key::Back) => self.factory.page.item = None,
+            Some(Key::Plan) => {
+                // (what is made now, once: it would jump as the line speeds up and slows)
+                let page = self.factory.page;
+                let made = self.factory_told().and_then(|o| o.rates.iter().find(|r| Some(r.item) == page.item)).map_or(0.0, |r| r.made);
+                self.factory.page = Page { plan: true, wish: Some(wish_for(made)), needs: 0, ..page };
+            }
+            Some(Key::Wish(more)) => {
+                let now = self.factory_layout(lw, lh).plan.map_or(0, |p| p.wish);
+                self.factory.page.wish = Some(if more { (now + 1).min(WISHES.len() - 1) } else { now.saturating_sub(1) });
+            }
             Some(Key::Span(k)) => self.factory.page.span = k,
             None => {}
         }
@@ -601,14 +703,16 @@ impl App {
             return false;
         }
         let l = self.factory_layout(lw, lh);
-        let n = self.factory_told().map_or((0, 0), |o| (o.stuck.len(), o.rates.len()));
+        let n = self.factory_told().map_or((0, 0, 0), |o| (o.stuck.len(), o.rates.len(), o.needs.len()));
         let page = &mut self.factory.page;
         page.wheel -= y * 2.0;
         let rows = page.wheel.trunc();
         page.wheel -= rows;
         // (from the row seen first: a list grown shorter meanwhile takes no turns in vain)
         let go = |from: Option<usize>, n: usize, shown: usize| (from.unwrap_or(0) as f64 + rows).clamp(0.0, n.saturating_sub(shown) as f64) as usize;
-        if page.item.is_some() {
+        if let Some(p) = &l.plan {
+            page.needs = go(p.rows.first().map(|r| r.0), n.2, p.rows.len());
+        } else if page.item.is_some() {
         } else if l.stuck.last().is_some_and(|r| py < r.1[1] + ROW) {
             page.stuck = go(l.stuck.first().map(|r| r.0), n.0, l.stuck.len());
         } else {
@@ -624,6 +728,9 @@ impl App {
             Some(("item", "power")) => page.item = Some(POWER),
             Some(("item", name)) => page.item = ITEMS.named(name),
             Some(("span", k)) => page.span = k.parse().unwrap_or(0),
+            // (factory:plan:7: that wish, by its place in `WISHES`)
+            Some(("plan", k)) => (page.plan, page.wish) = (true, k.parse().ok()),
+            Some(("rows", k)) if page.plan => page.needs = k.parse().unwrap_or(0),
             Some(("rows", k)) => page.rates = k.parse().unwrap_or(0),
             _ => self.factory_row(s.parse().unwrap_or(0)),
         }
@@ -709,6 +816,9 @@ impl App {
 
 /// What the overview's rows do when clicked; with no row to click, how the globe turns.
 fn foot(l: &Layout) -> &'static str {
+    if l.plan.is_some() {
+        return "Wheel for the rest, click a row for its item.";
+    }
     match (l.stuck.is_empty(), l.rates.is_empty()) {
         (false, false) => "Click a machine to find it, an item to see its graph.",
         (false, true) => "Click a machine to find it.",
@@ -767,7 +877,7 @@ pub(crate) mod tests {
         let l = layout(frame(1280.0, 720.0), Some(&o), &page);
         assert_eq!(l.stuck.iter().map(|s| s.0).collect::<Vec<_>>(), [2], "the furnaces full of it");
         let keys = l.keys(Some(&o));
-        assert_eq!(keys.iter().map(|k| k.0).collect::<Vec<_>>(), [Key::Back, Key::Span(0), Key::Span(1), Key::Span(2), Key::Part(false, 0), Key::Part(true, 0), Key::Part(true, 1), Key::Stuck(2)]);
+        assert_eq!(keys.iter().map(|k| k.0).collect::<Vec<_>>(), [Key::Back, Key::Plan, Key::Span(0), Key::Span(1), Key::Span(2), Key::Part(false, 0), Key::Part(true, 0), Key::Part(true, 1), Key::Stuck(2)]);
         assert!(keys.iter().enumerate().all(|(n, (_, a))| keys[..n].iter().all(|(_, b)| a[0] + a[2] <= b[0] || b[0] + b[2] <= a[0] || a[1] + a[3] <= b[1] || b[1] + b[3] <= a[1])), "none over another");
         assert!(keys.iter().all(|(_, b)| b[1] + b[3] <= l.frame[1] + l.frame[3]));
         // (a graph of a line that stops and starts, made and used, and of nothing)
@@ -793,6 +903,41 @@ pub(crate) mod tests {
             }
         }
         assert_eq!([0, 999, 1000, 99_999_999, 45_678_901_234].map(all_of), ["0", "999", "1 000", "99 999 999", "45678 M"]);
+    }
+
+    /// An item's plan: its rows and keys in the panel and apart at the smallest page, words cut to it, the wheel's last row; machines rounded up to whole
+    /// ones, and whether there are enough.
+    #[test]
+    fn a_plan_says_how_many_machines() {
+        let (iron, ore) = (ITEMS.named("iron ingot").unwrap(), ITEMS.named("bog iron").unwrap());
+        let (furnace, drill) = (BLOCKS.id("electric furnace"), BLOCKS.id("mining drill"));
+        let row = Need { item: iron, machine: furnace, items: 1.0, busy: 1.0 / 12.0, have: 3 };
+        assert_eq!(need(&row, 30.0), ("3 x electric furnace".into(), "30 iron ingot".into(), "have 3".into(), true));
+        assert_eq!(need(&row, 40.0), ("4 x electric furnace".into(), "40 iron ingot".into(), "have 3".into(), false));
+        assert_eq!(need(&Need { have: 0, ..row }, 0.1).2, "none yet");
+        assert_eq!(need(&Need { item: ore, machine: drill, busy: 0.0, have: 2, ..row }, 30.0), ("30 bog iron".into(), "dug by 2 x mining drill".into(), "".into(), true));
+        assert_eq!(need(&Need { item: ore, machine: 0, busy: 0.0, have: 0, ..row }, 30.0).1, "dug or brought");
+        assert_eq!(need(&Need { busy: 0.0, ..row }, 30.0).1, "comes along from the electric furnace");
+        assert_eq!([0.0, 0.05, 1.0, 100.0, 1e9].map(|m| WISHES[wish_for(m)]), [1.0, 0.1, 1.0, 120.0, 16000.0]);
+        let long = Need { item: ITEMS.named("liquid oxygen canister").unwrap(), machine: BLOCKS.id("industrial assembler"), items: 12_345.0, busy: 9999.0, have: 99_999 };
+        let o = Overview { needs: std::iter::once(row).chain([long; 60]).collect(), ..full() };
+        let page = Page { item: Some(iron), plan: true, ..Page::default() };
+        for (lw, lh) in [(1280.0, 720.0), (2560.0, 1440.0)] {
+            for page in [page, Page { wish: Some(99), needs: 999, ..page }] {
+                let l = layout(frame(lw, lh), Some(&o), &page);
+                let keys = l.keys(Some(&o));
+                assert_eq!(keys[..3].iter().map(|k| k.0).collect::<Vec<_>>(), [Key::Back, Key::Wish(false), Key::Wish(true)]);
+                assert!(keys.iter().enumerate().all(|(n, (_, a))| keys[..n].iter().all(|(_, b)| a[0] + a[2] <= b[0] || b[0] + b[2] <= a[0] || a[1] + a[3] <= b[1] || b[1] + b[3] <= a[1])), "none over another");
+                assert!(page.needs == 0 || l.plan.as_ref().unwrap().rows.last().unwrap().0 == 60, "the wheel ends at the last row");
+                let mut p = Paint::new(lw, lh);
+                draw(&mut p, &l, "Terra", Some(&o), &|_| None, Some(Key::Wish(true)), &mut |_, _, _, _, _| {});
+                let most = p.out.iter().map(|r| (r.xy[2] + 1.0) / 2.0 * lw).fold(0.0, f32::max);
+                assert!(most <= l.frame[0] + l.frame[2] + 0.1 && keys.iter().all(|k| k.1[1] + k.1[3] <= l.frame[1] + l.frame[3]), "out of the panel: {most}");
+            }
+        }
+        // (just clicked, nothing told of it yet)
+        let other = layout(frame(1280.0, 720.0), Some(&o), &Page { item: Some(ore), ..page });
+        assert!(other.plan.unwrap().rows.is_empty());
     }
 
     /// The power's page, by a click on what is drawn: what takes the most, and under it what has none; words and rows in the panel.

@@ -2002,9 +2002,8 @@ pub fn slab(world: &World, b: engine::world::Block, top: f32, colour: [u8; 4]) -
 
 /// One hotbar slot: the block's colour and, in survival, how many are held. Compass (docs/design/navigation.md): a
 /// strip top middle, 60 degrees either side of `heading` (east of north); winds by letter, north in accent, ticks every
-/// 15, numbers every 30, fading at the ends; accent pointer ahead; `marks` are waypoints at their bearings, dim at the
-/// strip's end; under it the heading and `text`. Returns where it ends. `text`: the line under it, in coloured parts
-/// (place, temperature, season).
+/// 15, fading at the ends; accent pointer ahead; `marks` are waypoints at their bearings, dim at the
+/// strip's end; under it `text`, in coloured parts, if there is any. Returns where that line ends.
 pub fn compass(p: &mut Paint, heading: f64, marks: &[(f64, [f32; 3], usize)], text: &[(String, [f32; 3])]) -> f32 {
     let (w, h, y) = (560.0, 40.0, 10.0);
     let (x, mid) = ((p.w - w) / 2.0, p.w / 2.0);
@@ -2019,7 +2018,7 @@ pub fn compass(p: &mut Paint, heading: f64, marks: &[(f64, [f32; 3], usize)], te
             continue;
         }
         let (tx, a) = (mid + d / 60.0 * (w / 2.0), fade(d));
-        // the tick along the strip's floor, longer under a letter or a number
+        // the tick along the strip's floor, longer under a letter
         let tall = if k % 2 == 0 { 7.0 } else { 4.0 };
         p.rect(tx - 1.0, y + h - 3.0 - tall, 2.0, tall, [dim[0], dim[1], dim[2], 0.85 * a], 0);
         match k {
@@ -2030,10 +2029,6 @@ pub fn compass(p: &mut Paint, heading: f64, marks: &[(f64, [f32; 3], usize)], te
             3 | 9 | 15 | 21 => {
                 let px = PX * 0.75; // the winds between stay smaller than the four, so N, E, S and W stand out
                 p.text_px(tx - ADV * px, y + 9.0, ["NE", "SE", "SW", "NW"][k / 6], [dim[0], dim[1], dim[2], a], px);
-            }
-            _ if k % 2 == 0 => {
-                let (px, t) = (PX * 0.5, format!("{}", k * 15));
-                p.text_px(tx - t.len() as f32 * ADV / 2.0 * px, y + 12.0, &t, [dim[0], dim[1], dim[2], 0.8 * a], px);
             }
             _ => {}
         }
@@ -2053,19 +2048,20 @@ pub fn compass(p: &mut Paint, heading: f64, marks: &[(f64, [f32; 3], usize)], te
         p.rect(mid - hw, y - 3.0 + k as f32 * 2.0, 2.0 * hw, 2.0, CYAN, 0);
     }
     p.rect(mid - 0.5, y + 7.0, 1.0, h - 9.0, [CYAN[0], CYAN[1], CYAN[2], 0.35], 0);
-    // under it: the heading in the accent, then where the player is
-    let (px, deg) = (SMALL, format!("{:03.0}", heading.round().rem_euclid(360.0)));
-    let chars = |t: &str| t.chars().count() as f32 * ADV * px;
-    let gap = 2.0 * ADV * px;
-    let tw = chars(&deg) + text.iter().map(|t| 16.0 + chars(&t.0)).sum::<f32>() + text.len().saturating_sub(1) as f32 * (gap - 16.0);
-    let (bx, by, bh) = (mid - tw / 2.0, y + h + 7.0, 10.0 * px + 8.0);
-    glass(p, bx - 10.0, by, tw + 20.0, bh);
-    p.text_px(bx, by + 4.0, &deg, CYAN, px);
-    let mut tx = bx + chars(&deg) + 16.0;
-    for (t, c) in text {
-        p.text_px(tx, by + 4.0, t, [c[0], c[1], c[2], 1.0], px);
-        tx += chars(t) + gap;
+    // under it: what is new or harms, if anything does (`nav::Told`), and who is looked at
+    let (px, gap, bh) = (SMALL, 2.0 * ADV * SMALL, 10.0 * SMALL + 8.0);
+    let by = y + h + 7.0;
+    if !text.is_empty() {
+        let chars = |t: &str| t.chars().count() as f32 * ADV * px;
+        let tw = text.iter().map(|t| chars(&t.0)).sum::<f32>() + (text.len() - 1) as f32 * gap;
+        let mut tx = mid - tw / 2.0;
+        glass(p, tx - 10.0, by, tw + 20.0, bh);
+        for (t, c) in text {
+            p.text_px(tx, by + 4.0, t, [c[0], c[1], c[2], 1.0], px);
+            tx += chars(t) + gap;
+        }
     }
+    // (the same with nothing in it, so what stands under does not jump)
     by + bh
 }
 
@@ -2079,7 +2075,7 @@ pub fn place_tag(p: &mut Paint, line: &str) -> f32 {
 }
 
 /// The ground's name (its biome, or its province or kind of ground; `nav::ground_name`) in a tag of its own right
-/// of the compass's strip (`compass`: 560 px wide, 10 px down, 40 tall), `a` its opacity while it fades in.
+/// of the compass's strip (`compass`: 560 px wide, 10 px down, 40 tall), `a` its opacity while it fades in or out.
 pub fn ground_tag(p: &mut Paint, name: &str, a: f32) {
     let px = SMALL;
     let (x, y, h) = (p.w / 2.0 + 280.0 + 10.0, 10.0, 40.0);
@@ -3250,8 +3246,9 @@ pub(crate) mod tests {
         let mut p = Paint::new(1920.0, 1080.0);
         compass(&mut p, 350.0, &[], &[]);
         assert!((glyph_x(&p, 'N').unwrap() - 280.0 / 6.0).abs() < 2.0, "{:?}", glyph_x(&p, 'N'));
-        // the heading under it, three digits, and a waypoint's beam from the ground up to its tag
-        assert!(p.out.iter().any(|r| r.glyph == '3' as u32) && p.out.iter().any(|r| r.glyph == '5' as u32));
+        // no number on it, and nothing under it with nothing to say; a waypoint's beam from the ground up to its tag
+        assert!(!p.out.iter().any(|r| ('0' as u32..='9' as u32).contains(&r.glyph)));
+        assert!(p.out.iter().all(|r| (1.0 - r.xy[1]) / 2.0 * 1080.0 <= 55.0), "the strip alone");
         let mut p = Paint::new(1920.0, 1080.0);
         marker(&mut p, (960.0, 800.0), (960.0, 500.0), [1.0, 0.0, 1.0], 0, "Home", "120 m");
         let beam: Vec<&Rect> = p.out.iter().filter(|r| r.colour[..3] == [1.0, 0.0, 1.0] && r.glyph == 0).collect();

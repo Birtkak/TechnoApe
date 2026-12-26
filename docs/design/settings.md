@@ -233,7 +233,7 @@ Each is an existing argument or overlay given a row; a tester should not need th
 
 ## Decided by the developer, 2026-11-11
 - **High is the default preset and what ADR 0004 is measured at.**
-- **A compass and coordinates are earned in survival and always shown in creative.**
+- **A compass and coordinates are earned in survival and always shown in creative.** Since 2026-12-26 off until asked for: the setting "Coordinates in creative" ([draft], decisions/player-and-feel.md).
 - **Sound in space is realistic by default:** only what you touch and your suit carry it.
 - **A world's owner may change most world rows at any time, for now.** It is for playtesting and is looked
   at again later; the rows marked "no" stay fixed because the bake or the sky hangs on them.

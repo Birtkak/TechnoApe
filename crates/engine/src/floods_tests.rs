@@ -27,6 +27,21 @@ fn flooded(w: &mut World, k: usize) -> f64 {
     f.high
 }
 
+/// A dry valley says when it floods next: right then it does.
+#[test]
+fn a_valley_says_when_it_floods() {
+    let mut w = world();
+    for t in (0..20_000).step_by(700) {
+        w.time = t as f64;
+        let s = w.flood_in(T, 0).unwrap();
+        assert!(s > 0.0 && s < 2.0 * EVERY_S, "{t}: {s}");
+        w.time = t as f64 + s - 1.0;
+        assert_eq!(w.flood_now(T, 0).unwrap().phase(w.time), Phase::Gathers, "{t}");
+        w.time += 2.0;
+        assert_eq!(w.flood_now(T, 0).unwrap().phase(w.time), Phase::Rises, "{t}");
+    }
+}
+
 /// Directions on straight lines out of `d`, `step` m apart, by line.
 fn round(w: &World, d: DVec3, step: f64, n: usize) -> Vec<Vec<DVec3>> {
     let (a, b) = d.any_orthonormal_pair();
