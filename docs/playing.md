@@ -1054,7 +1054,8 @@ ordinary and `play` builds have no hooks at all.
 - Copy settings (2026-12-26): `I` on a machine or a ghost copies what it is set to, `O` on another gives it that; `O` held does every machine you sweep over. An assembler's recipe goes on any
   assembler; a sorter's filter, a request chest's asks, a sign's or dial's writing and what an automatic switch goes by go on another of the same kind. What it was set to with goes to your pack, what it
   needs comes out of your pack or the robots' chests. Off-screen `sets`, `setput`, `setput-`.
-- The `+` of a recipe (2026-12-26) brings what your pack lacks for it out of the chests within 16 m, the nearest first, and lays it out: all of it, or nothing and a card with what is missing.
+- Look at a chest within reach (2026-12-26) and the panel at the top says what is in it: the four things it has most of, how many kinds more, and its free slots.
+- The `+` of a recipe (2026-12-26) brings what your pack lacks for it out of the chests within 16 m, the nearest first, and lays it out: all of it, or nothing and a card with what is missing. With Shift it lays the recipe out for as many as your pack makes, so Shift and a click on the result makes them all.
 - Stack nearby (2026-12-26): the button beside Sort in the inventory puts what the pack's rows hold into the chests within 16 m that hold the same already, the nearest first;
   a card says what went. The hotbar stays; request chests, machines and chests aboard a flying ship get nothing. Off-screen `stash`.
 - Pick block in survival (2026-12-26): the middle mouse button on a block takes the same block in hand: from the hotbar, else out of the pack into an empty hotbar slot (none empty:

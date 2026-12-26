@@ -60,7 +60,7 @@ impl Server {
     /// The plain chests within `STASH_M` of client i, the nearest first: no request chest, nor a machine's window, whose slots ask for something.
     fn near_chests(&self, i: usize) -> Vec<Block> {
         let feet = self.clients[i].phys.pos;
-        let plain = |m: u16| BLOCKS.get(m).is_some_and(|d| d.name == "chest" || d.name.ends_with(" chest")) && engine::robots::chest(m) != Some(engine::robots::Chest::Request);
+        let plain = |m: u16| engine::stores::is_chest(m) && engine::robots::chest(m) != Some(engine::robots::Chest::Request);
         let mut near: Vec<(f64, Block)> = self.chests_in_world().filter(|c| plain(c.1)).map(|c| (self.world.block_centre(c.0).distance(feet), c.0)).filter(|c| c.0 <= STASH_M && self.avatar_reaches(i, c.1)).collect();
         near.sort_by(|a, b| a.0.total_cmp(&b.0));
         near.into_iter().map(|c| c.1).collect()
