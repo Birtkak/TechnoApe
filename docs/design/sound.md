@@ -136,7 +136,8 @@ voice of its own, so a factory is known by ear:
   propellers (`propeller.turn`) are as loud as they turn (`rigid::rotors_heard`). The pilot hears the own drone softly, louder with its speed, where there is no air too.
 - **What rides:** a boat by the water along its hull and its motor (`boat.run`, in place of the rover's), a cart by its wheels on
   the rails (`cart.roll`, under the clack of each joint), both louder the faster they go; a lift by its winch while it moves with
-  someone in it (`lift.run`; an empty car called to a floor is silent). What you ride yourself is felt through the seat where there is no air.
+  someone in it (`lift.run`; an empty car called to a floor is silent); the space elevator's climbers
+  and its cabin by their wheels on the tower (`climber.run`), heard 200 m off. What you ride yourself is felt through the seat where there is no air.
 - **Small things in a room** have a quiet voice of their own on their state `placed`, heard from 6 to 9 m and softer than any machine at
   work: a torch or wall sconce (`torch.burn`), the desk fan (`fan.desk`), a server rack (`rack.hum`), turning gears and the orrery
   (`gears.turn`), the small beam engine (`engine.toy`), puffing pipes (`pipe.hiss`), the tesla coil (`coil.zap`). Candles, lamps and
@@ -164,7 +165,8 @@ Besides digging, placing, striking and eating, each a recording of its own:
 
 Recordings since 2026-12-26: a ship's engines (`ship.engine`, a jet brought low), their catching fire (`ship.ignite`), coming in
 through air (`ship.entry`), a wreck (`ship.crash`), a balloon's burner (`airship.burner`), the rover (`rover.drive`, `rover.knock`), the
-grapple, a mass driver's shot, a burst boiler and a hull under pressure (`hull.groan`). The blows (`BLASTS` in
+grapple, a mass driver's shot, a burst boiler and a hull under pressure (`hull.groan`). What comes down from above has its own weight: a cargo pod or
+rocket on its pad (`pod.land`), a mass driver's pack in its catcher (`pack.catch`). The blows (`BLASTS` in
 `tools/machine-sounds.py`) are bent a little, as a blow too loud for the ear is.
 
 ## Animals
