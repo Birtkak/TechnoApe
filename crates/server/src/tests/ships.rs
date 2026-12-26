@@ -2329,6 +2329,39 @@ fn a_flight_and_a_crash_are_staged() {
     }
 }
 
+/// `/stage dock` leaves the last way to a station: it docks in half a minute and fills its tanks there.
+#[test]
+fn a_docking_is_staged() {
+    let (mut s, l) = server_with(1);
+    let l = &l[0];
+    s.data = concat!(env!("CARGO_MANIFEST_DIR"), "/../../data").into();
+    let (_, air) = on_land(&s);
+    s.clients[0].phys.pos = s.world.block_centre(air);
+    l.send(ToServer::Chat("/playmode creative".into()));
+    run(&mut s, 0.2);
+    l.send(ToServer::Chat("/stage dock".into()));
+    run(&mut s, 0.3);
+    assert!(s.ships.len() == 1 && s.port().is_some(), "{:?}", chat(l));
+    // (in survival it is filled from the station's)
+    s.clients[0].creative = false;
+    let had = s.space.kept.fuel["chemical"];
+    let mut t = 0.0;
+    while s.ships[0].dock == Dock::Away && t < 90.0 {
+        run(&mut s, 1.0);
+        t += 1.0;
+    }
+    let fuel = s.ships[0].flight.fuel;
+    run(&mut s, 5.0);
+    println!("docked after {t} s: {:?}", chat(l));
+    assert!((5.0..60.0).contains(&t) && s.ships[0].flight.fuel > fuel && s.space.kept.fuel["chemical"] < had, "{t} s, {fuel} kg");
+    // a second one finds the door taken
+    s.clients[0].creative = true;
+    l.send(ToServer::Touch { id: s.ships[0].body, at: s.ships[0].helm.to_array() });
+    run(&mut s, 0.5);
+    s.clients[0].phys.pos = s.world.block_centre(air);
+    assert!(s.stage(0, "dock", None, &mut Vec::new()).starts_with("a ship has the station") && s.ships.len() == 1);
+}
+
 /// Who gets up from a cockpit open to space finds the ship beside them (playtest film, 2026-12-24): it drifts with its engines off as they do, on an orbit or
 /// on a path that comes down, and lands when it reaches the air. Nobody near, it lands after a minute; matching speed it holds its place.
 #[test]
@@ -2744,7 +2777,7 @@ fn a_ship_on_another_world_says_whether_it_gets_home() {
         // (and its autopilot, asked to go, agrees)
         l.send(ToServer::Bound(Some(0)));
         s.tick();
-        assert_eq!(s.ships[0].to.is_some(), home(&list).unwrap().go == Go::Go, "{list:?}");
+        assert_eq!(s.ships[0].to.is_some(), home(&list).unwrap().say.starts_with("enough fuel"), "{list:?}");
         let (id, seat) = (s.ships[0].body, s.ships[0].helm);
         l.send(ToServer::Touch { id, at: seat.to_array() });
         run(&mut s, 5.0);
@@ -2758,7 +2791,9 @@ fn a_ship_on_another_world_says_whether_it_gets_home() {
     let n: f64 = short.say.split(' ').nth(1).unwrap().parse().expect("a number of canisters");
     assert!(short.say.contains("more propellant canisters to fly to Terra") && (2.0..296.0).contains(&n), "{short:?}");
     let list = sit(250.0 + n * 250.0);
-    assert_eq!(home(&list).unwrap().go, Go::Go, "so many are enough");
+    // (just enough for home itself, and it is said that a place picked there may ask more: nobody reads a line that is all right)
+    let enough = home(&list).unwrap();
+    assert!(enough.say.starts_with("enough fuel to fly to Terra") && (enough.go == Go::Care) == enough.say.contains("but not to a place"), "{enough:?}");
     assert!(!list.iter().any(|c| c.say.contains("not back")), "home is no way out without a way back: {list:?}");
     assert_eq!(home(&sit(250.0 + (n - 1.0) * 250.0)).unwrap().say, "needs 1 more propellant canister to fly to Terra");
 }

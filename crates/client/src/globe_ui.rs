@@ -825,7 +825,11 @@ impl App {
             }
             Some(Pick::Mark(k)) => {
                 let m = self.marks.iter().find(|m| m.colour == k)?;
-                let what = if m.colour == nav::DEATH_K { "What you dropped lies here" } else { "You wake up here" };
+                let what = match m.colour {
+                    nav::DEATH_K => "What you dropped lies here",
+                    nav::FIND_K => self.find.map_or("", |f| f.kind.holds()),
+                    _ => "You wake up here",
+                };
                 Some(Card { title: m.name.clone(), lines: vec![line(Sign::Spot, what, WHITE), line(Sign::Do, far(m.body, m.rel), GREY)], acts: land(m.body), pic: None })
             }
             Some(Pick::Waypoint(k)) => {
@@ -1435,7 +1439,7 @@ impl App {
                 y += h + 8.0;
             }
         }
-        // the coordinates under the pointer are creative's, like the compass's read-out (ADR 0077)
+        // the coordinates under the pointer are creative's, like those under the compass (ADR 0077)
         let under = g.pick(b, &v, self.pointer.0 as f64, self.pointer.1 as f64).filter(|_| self.creative && !sys).map(|d| format!("{} {}", body.name, nav::geo_text(nav::geo(d, zero))));
         let hint = if sys {
             "Drag to turn, click a world to go to it, wheel to come nearer."

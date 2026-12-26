@@ -18,7 +18,8 @@ grid's own numbers (face, column, layer) stay in F3 for finding bugs.
 - **Height** is over the body's mean radius. Over the sea follows when the sea level has a clean number.
 
 ## 1. Where you are (built)
-"Terra 12.4 N 48.1 E 37 m up", under the compass. F3's Position group has it always, as a debug number.
+"Terra 12.4 N 48.1 E 37 m up" stands in F3's Position group, and in creative under the compass with the setting "Coordinates in creative" on
+(off by default since 2026-12-26, [draft]: that line otherwise says only what is new or harms, decisions/player-and-feel.md).
 
 ## 2. The compass and waypoints (built)
 - **The compass** is a strip top middle: 60° either side of where you look, a tick every 15°, the four
@@ -38,8 +39,7 @@ grid's own numbers (face, column, layer) stay in F3 for finding bugs.
   setting "Waypoints shown" on Accessibility holds it.
 - **Survival has the waypoints and the compass; the coordinates are earned** (the developer, 2026-11-13,
   replacing 2026-11-11's "all three earned"): survival drops, sees and uses waypoints (the globe map, ADR 0077,
-  the compass strip); where you are in numbers comes with the first tool that gives it, creative has it
-  always.
+  the compass strip); where you are in numbers comes with the first tool that gives it (and F3 has it; creative by a setting).
 
 Still to do here: a "Home" mark set by the first bed or base, sharing a waypoint in chat, and the tool itself
 (crafting: a lodestone needle in the stone age is the obvious first).

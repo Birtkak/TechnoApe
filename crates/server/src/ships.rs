@@ -1543,8 +1543,9 @@ impl Server {
         let not = match self.to_body(s, body, 0, None, false) {
             // (from another world every place there is as far, `throw_cost`: any of them stands for one's base)
             Ok(p) if p.to == Some(0) => {
-                let but = if self.to_body(s, body, 0, Some(DVec3::Z), false).is_ok() { "" } else { ", but not to a place you pick there" };
-                return Some(Check::new("Way home", Go::Go, format!("enough fuel to fly to {home}{but}")));
+                // (a pilot reads only what is not all right)
+                let (go, but) = if self.to_body(s, body, 0, Some(DVec3::Z), false).is_ok() { (Go::Go, "") } else { (Go::Care, ", but not to a place you pick there") };
+                return Some(Check::new("Way home", go, format!("enough fuel to fly to {home}{but}")));
             }
             Ok(_) => return Some(Check::new("Way home", Go::Go, format!("enough fuel to fly to {home}, with a stop at the station"))),
             Err(not) => not,

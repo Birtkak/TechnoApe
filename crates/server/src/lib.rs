@@ -112,6 +112,7 @@ mod cranes;
 mod starts;
 mod lightning;
 mod vents;
+mod finds;
 mod floods;
 mod voyage;
 mod tide;
@@ -1029,6 +1030,8 @@ pub struct Server {
     away: away::Away,
     /// What each player did here, by name (`tally`).
     tallies: BTreeMap<String, engine::tally::Tally>,
+    /// The rare find that lies somewhere, or the wait for the next (`finds`).
+    finds: finds::Finds,
 }
 
 #[cfg(test)]

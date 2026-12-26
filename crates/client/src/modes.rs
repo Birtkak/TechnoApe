@@ -8,7 +8,7 @@ use engine::edit::Kind;
 
 const LEFT: f32 = 12.0;
 /// Its top: under the minimap, there or not, so it does not jump.
-const TOP: f32 = 202.0;
+pub(crate) const TOP: f32 = 202.0;
 const AMBER: [f32; 4] = [1.0, 0.78, 0.35, 1.0];
 
 /// What one is at the controls of.
@@ -127,12 +127,10 @@ fn size(rows: &[Row]) -> (f32, f32) {
     (w, rows.iter().map(|r| (1 + r.keys.len()) as f32 * LINE + 6.0).sum::<f32>() + 8.0)
 }
 
-/// Where a list of `(w, h)` begins on a `screen`: under the minimap's place; clear of the ship's checklist, which ends at `foot` (0: none),
+/// Where a list of `(w, h)` begins on a `screen`: under the minimap's place; clear of the ship's checklist, which goes from `list.0` to `list.1` (0: none),
 /// in the corner the minimap leaves (`map`: it shows) or else under it. (The overlays' pane stands under this one.)
-fn place((w, h): (f32, f32), (sw, sh): (f32, f32), foot: f32, map: bool) -> (f32, f32) {
+fn place((w, h): (f32, f32), (sw, _): (f32, f32), (list, foot): (f32, f32), map: bool) -> (f32, f32) {
     if foot > 0.0 {
-        // (the checklist stands with 0.45 of the room left over it, `liftoff::list`)
-        let list = foot - (foot - 0.45 * sh) / 0.55;
         return (LEFT, if !map && LEFT + w < sw / 2.0 - crate::minimap::COMPASS && 12.0 + h <= list { 12.0 } else { foot + 8.0 });
     }
     (LEFT, TOP)
@@ -222,7 +220,7 @@ impl App {
         };
         let mut rows = named(&On { craft, hammer, warp, ahead: self.strides.ahead, low: self.strides.low }, &self.settings);
         let screen = (p.w, p.h);
-        let at = |rows: &[Row]| place(size(rows), screen, self.liftoff.foot.get(), self.minimap().is_some());
+        let at = |rows: &[Row]| place(size(rows), screen, (self.liftoff.top.get(), self.liftoff.foot.get()), self.minimap().is_some());
         let mut stands = None;
         if craft.is_some() {
             let mut rest = vec![[p.w / 2.0 - 24.0, p.h / 2.0 - 24.0, p.w / 2.0 + 24.0, p.h / 2.0 + 24.0]];
@@ -300,7 +298,7 @@ mod tests {
             for ship in [Craft::ShipByHand, Craft::Ship { beside: false, high: false }, Craft::Airship { turns: true }, Craft::Rover, Craft::Diver, Craft::Camera, Craft::Drone, Craft::Telescope, Craft::Spectator { creative: true }] {
                 let rows = named(&On { craft: Some(ship), hammer: None, warp: 100, ahead: false, low: false }, &Settings::default());
                 let (wide, tall) = size(&rows);
-                let (x, y) = place((wide, tall), (w, h), 0.0, false);
+                let (x, y) = place((wide, tall), (w, h), (0.0, 0.0), false);
                 assert!(y >= crate::ways::UNDER_STRIP, "{w} x {h}: on the strip");
                 // (nothing told there is room for all of it, beside the crosshair and what the craft has there itself)
                 let mut rest = vec![[w / 2.0 - 24.0, h / 2.0 - 24.0, w / 2.0 + 24.0, h / 2.0 + 24.0]];
@@ -335,10 +333,9 @@ mod tests {
         for (.., w, h) in crate::ui_fit::ui_sizes() {
             for rows in [&rows[..], &rows[1..]] {
                 let all = size(rows);
-                // (the checklist as eight checks have it)
-                let list = ((h - 328.0) * 0.45).max(16.0);
-                for (foot, map) in [(0.0, true), (list + 328.0, false), (list + 328.0, true)] {
-                    let (x, y) = place(all, (w, h), foot, map);
+                // (a pilot's checklist, short and long, and that of a craft that cannot fly, under the minimap)
+                for (list, foot, map) in [(0.0, 0.0, true), (176.0, 250.0, false), (((h - 328.0) * 0.45).clamp(16.0, 176.0), 328.0 + ((h - 328.0) * 0.45).clamp(16.0, 176.0), false), (TOP, TOP + 200.0, true)] {
+                    let (x, y) = place(all, (w, h), (list, foot), map);
                     let mut p = Paint::new(w, h);
                     draw(&mut p, (x, y), rows);
                     assert!(p.out.iter().filter(|r| r.glyph != 0).all(|r| r.xy.iter().all(|v| (-1.0..=1.0).contains(v))), "{w} x {h}");

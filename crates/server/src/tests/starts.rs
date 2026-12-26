@@ -143,6 +143,12 @@ fn the_factory_flies_robots_and_launches_a_rocket() {
     let loose = s.world.rigid.list.iter().filter(|b| b.loose.is_some()).count();
     println!("{most} robots at the most, {} launched", s.space.kept.launched);
     assert!(unformed == 0 && loose == 0 && most > 20 && s.space.kept.launched >= 1, "{unformed} unformed, {loose} loose, {most} robots, {} launched", s.space.kept.launched);
+    // its quarries dig at full speed: something takes their heat
+    let quarries = cells(&s, "quarry 2");
+    wait(&mut s, 180.0);
+    let hot: Vec<f64> = quarries.iter().map(|b| s.cool.heat.get(&key(*b)).copied().unwrap_or(0.0)).collect();
+    println!("the quarries' casings after 3 minutes more: {hot:.0?} C");
+    assert!(!hot.is_empty() && hot.iter().all(|t| *t > 30.0 && *t < engine::cooling::HOT), "{hot:?}");
 }
 
 /// Every multiblock of a camp forms, and machines from each of its rows given work get their power from its generators, which light themselves.

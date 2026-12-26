@@ -44,6 +44,18 @@ fn solar(on: bool, ship: bool, secs: u32) -> Notice {
 }
 
 impl Server {
+    /// The sleep is over: everybody on a bed gets up beside it, as with the jump key (one walled in stays lying, and one who asked for more hours
+    /// meanwhile).
+    fn get_up(&mut self) {
+        for c in self.clients.iter_mut().filter(|c| !self.sleep_vote.iter().any(|v| v.2 && v.0 == c.player.id)) {
+            let Some(s) = c.seat.filter(|s| BLOCKS.get(self.world.block(self.world.block_at(s.0))).is_some_and(|d| d.lie)) else { continue };
+            if phys::sit(&self.world, &mut c.phys, s, &Input { down: true, ..Default::default() }) {
+                c.seat = None;
+                c.player.pos = c.phys.pos.to_array();
+            }
+        }
+    }
+
     /// Player i's radiation dose rate now, mSv a second (`radiation::rate`; 0 while creative, spectator or dead).
     pub fn dose_rate(&self, i: usize) -> f64 {
         self.clients.get(i).map_or(0.0, |c| c.rad_rate)
@@ -68,6 +80,7 @@ impl Server {
             } else if left == 0 {
                 (self.sleeping, self.warp) = (None, back);
                 self.say(format!("slept {h} hours"));
+                self.get_up();
             } else {
                 self.warp = self.warp.min(left);
             }
@@ -535,7 +548,7 @@ impl Server {
                     }
                     // (creative too: it would change the mode it leaves to. Kept: Move, for F10 and a teleport; Hand, the
                     // hotbar slot only)
-                    Recv::Msg(ToServer::Dig(_) | ToServer::Strike(_) | ToServer::Seek(..) | ToServer::Craft { .. } | ToServer::Cut { .. } | ToServer::Use(_) | ToServer::Choose { .. } | ToServer::Eat | ToServer::Hit(_) | ToServer::Talk(_) | ToServer::Stash | ToServer::Rows { .. } | ToServer::Cart { .. } | ToServer::Creative(_)) if self.clients[i].spectator => {}
+                    Recv::Msg(ToServer::Dig(_) | ToServer::Strike(_) | ToServer::Seek(..) | ToServer::Craft { .. } | ToServer::Cut { .. } | ToServer::Use(_) | ToServer::Choose { .. } | ToServer::Eat | ToServer::Hit(_) | ToServer::Talk(_) | ToServer::Stash(_) | ToServer::Rows { .. } | ToServer::Cart { .. } | ToServer::Creative(_)) if self.clients[i].spectator => {}
                     Recv::Msg(ToServer::Edit { seq, shape, material, put }) => {
                         // Steps taken before this edit go first, so the edit falls between the same steps as predicted
                         // (ADR 0015, 0019). Ahead of the credit (below 0, to EDIT_FLOOR) steps are held back; a client
@@ -665,7 +678,7 @@ impl Server {
                     Recv::Msg(ToServer::Talk(id)) => self.talk(i, id),
                     Recv::Msg(ToServer::Tally) => self.tell_tally(i),
                     Recv::Msg(ToServer::Stores(item)) => self.tell_stores(i, item),
-                    Recv::Msg(ToServer::Stash) => self.stash(i),
+                    Recv::Msg(ToServer::Stash(locked)) => self.stash(i, locked),
                     Recv::Msg(ToServer::Rows { back }) => self.turn_rows(i, back),
                     Recv::Msg(ToServer::Body { seq, id, at, material }) => {
                         let ok = self.body_edit(i, id, glam::IVec3::from_array(at), material);
@@ -869,14 +882,16 @@ impl Server {
         });
         for (hit, prev, m, foreseen) in struck {
             // (somebody landed or built where a shower's comes down while it flew: it goes by)
-            if self.spared(foreseen.map_or(hit, |f| f.0)) {
+            let aimed = foreseen.map_or(hit, |f| f.0);
+            if self.spared(aimed) || self.find_spared(aimed) {
                 continue;
             }
             self.meteor_contact(hit, prev, m, foreseen, None, &mut changed);
             // a fall that came by itself: told to who saw it, where (`tell_fall`)
             let at = foreseen.map_or(hit, |f| f.0);
             // (a shower's was told as it came)
-            if at.body == 0 && self.quiet_at(at) {
+            // (a find has its own card)
+            if at.body == 0 && self.quiet_at(at) && !self.is_find(at) {
                 self.tell_fall(at, m.p - m.v * engine::meteorites::STREAK_S);
             }
         }
@@ -890,6 +905,7 @@ impl Server {
         self.run_melts();
         self.run_vents();
         self.run_floods(&mut changed);
+        self.run_finds(&mut changed);
         self.thin_crust(&mut changed);
         self.pour_scars();
         lap.mark("b_pour");
