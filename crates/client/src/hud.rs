@@ -1073,24 +1073,114 @@ pub const ACTION: u8 = 255;
 /// `HEAD + t` marks a group's heading drawn in `TINTS[t]`.
 pub const HEAD: u8 = 200;
 
-/// A world being made or fetched: the screen dimmed, the game's name, what is done (`what`), the stage and a
-/// bar with its share, centred, and one button under it to quit: its box (the review of bugs/2026-11-25_19-56-13).
-pub fn loading(p: &mut Paint, what: &str, stage: &str, f: f32) -> [f32; 4] {
-    p.rect(0.0, 0.0, p.w, p.h, [0.0, 0.02, 0.05, 0.55], 0);
-    let (bw, bh) = ((p.w * 0.5).min(720.0), 14.0);
-    let (x, y) = ((p.w - bw) / 2.0, p.h * 0.55);
-    logo(p, (p.w - 9.0 * 7.0 * 12.0) / 2.0, y - 200.0, 12.0);
-    let title = what.to_uppercase();
-    p.text_px((p.w - title.len() as f32 * ADV * PX * 1.5) / 2.0, y - 60.0, &title, CYAN, PX * 1.5);
-    let s = format!("{stage}  {:.0}%", f * 100.0);
-    p.text_px((p.w - s.len() as f32 * ADV * PX) / 2.0, y - LINE - 6.0, &s, [0.85, 0.9, 0.95, 1.0], PX);
-    cut(p, x - 3.0, y - 3.0, bw + 6.0, bh + 6.0, PANEL);
-    p.rect(x, y, bw * f.clamp(0.0, 1.0), bh, [0.42, 0.86, 0.45, 0.95], 0);
-    let (qw, qh) = (160.0, 40.0);
-    let q = [(p.w - qw) / 2.0, y + bh + 48.0, qw, qh];
-    cut(p, q[0], q[1], qw, qh, PANEL);
-    p.text_px((p.w - 4.0 * ADV * PX) / 2.0, q[1] + (qh - LINE) / 2.0 + 4.0, "Quit", [0.85, 0.9, 0.95, 1.0], PX);
+/// Night over a planet's edge, the ground under every start-up and loading screen: stars, and the curve of a world with
+/// the light of its air along it. `secs` moves the stars' twinkle.
+pub fn night(p: &mut Paint, secs: f32) {
+    p.rect(0.0, 0.0, p.w, p.h, [0.015, 0.02, 0.035, 1.0], 0);
+    let mut seed = 0x9e37_79b9u32;
+    let mut next = || {
+        seed ^= seed << 13;
+        seed ^= seed >> 17;
+        seed ^= seed << 5;
+        (seed >> 8) as f32 / (1u32 << 24) as f32
+    };
+    for k in 0..140 {
+        let (x, y, bright, warm) = (next() * p.w, next() * p.h * 0.9, next(), next());
+        // (whole pixels: a star between two would swell and shrink as the window is dragged)
+        let size = if k % 9 == 0 { 3.0 } else { 2.0 };
+        let a = (0.12 + 0.6 * bright * bright) * (0.8 + 0.2 * (secs * (0.6 + bright) + k as f32).sin());
+        p.rect(x.floor(), y.floor(), size, size, if warm > 0.75 { [1.0, 0.86, 0.66, a] } else { [0.78, 0.88, 1.0, a] }, 0);
+    }
+    // the planet, in columns of 4: its top at `EDGE` of the height, its light strongest right of the middle, where the sun comes up
+    const STEP: f32 = 4.0;
+    let (r, top) = (p.w * 1.5, p.h * EDGE);
+    for k in 0..(p.w / STEP).ceil() as usize {
+        let x = k as f32 * STEP;
+        let off = x + STEP / 2.0 - p.w / 2.0;
+        let y = ((top + r - (r * r - off * off).sqrt()) / STEP).round() * STEP;
+        let sun = (-((x / p.w - 0.64) / 0.26).powi(2)).exp();
+        for (over, tall, a) in [(44.0, 20.0, 0.05), (24.0, 12.0, 0.12), (12.0, 8.0, 0.26), (4.0, 4.0, 0.6)] {
+            p.rect(x, y - over, STEP, tall, [0.3, 0.68, 1.0, a * (0.15 + 0.85 * sun)], 0);
+        }
+        p.rect(x, y, STEP, 4.0, [0.55 + 0.4 * sun, 0.8 + 0.15 * sun, 1.0, 0.25 + 0.75 * sun], 0);
+        let mut at = y + 4.0;
+        for (tall, c) in [(12.0, [0.05, 0.2, 0.34]), (24.0, [0.035, 0.13, 0.24]), (p.h, [0.02, 0.07, 0.14])] {
+            let tall = f32::min(tall, p.h - at);
+            if tall <= 0.0 {
+                break;
+            }
+            let lit = 0.35 + 0.65 * sun;
+            p.rect(x, at, STEP, tall, [0.012 + c[0] * lit, 0.016 + c[1] * lit, 0.03 + c[2] * lit, 1.0], 0);
+            at += tall;
+        }
+    }
+}
+
+/// Where `night`'s planet begins, of the height.
+const EDGE: f32 = 0.86;
+
+/// The icon's ape in its helmet, `size` across, round (x, y).
+fn ape(p: &mut Paint, x: f32, y: f32, size: f32) {
+    let dot = size / crate::icon::DOTS as f32;
+    for &(rx, ry, w, c) in crate::icon::runs() {
+        p.rect(x - size / 2.0 + rx * dot, y - size / 2.0 + ry * dot, w * dot, dot, c, 0);
+    }
+}
+
+/// Text centred on the screen.
+fn centred(p: &mut Paint, y: f32, s: &str, colour: [f32; 4], px: f32) {
+    p.text_px(((p.w - s.chars().count() as f32 * ADV * px) / 2.0).floor(), y, s, colour, px);
+}
+
+/// The size of the name on the loading screens, pixels a dot, and its width.
+const LOGO: f32 = 12.0;
+const LOGO_W: f32 = 9.0 * 7.0 * LOGO - 2.0 * LOGO;
+
+/// A start or a world loading: the game's name, what is done (`what`), the stage and a bar with its share that the ape
+/// rides, a line on how the game works, and what it is built with; `quit` a button under the bar: its box (the review of
+/// bugs/2026-11-25_19-56-13). Over whatever is drawn before it (`night`, or the title's world). 
+pub fn loading(p: &mut Paint, what: &str, stage: &str, f: f32, quit: bool) -> [f32; 4] {
+    let (bw, bh) = ((p.w * 0.5).min(720.0).floor(), 14.0);
+    let (x, y) = (((p.w - bw) / 2.0).floor(), (p.h * 0.53).floor());
+    logo(p, ((p.w - LOGO_W) / 2.0).floor(), y - 212.0, LOGO);
+    centred(p, y - 86.0, &what.to_uppercase(), CYAN, PX * 1.5);
+    let share = format!("{:.0}%", f * 100.0);
+    centred(p, y - 56.0, &if stage.is_empty() { share } else { format!("{stage}  {share}") }, [0.85, 0.9, 0.95, 1.0], PX);
+    cut(p, x - 3.0, y - 3.0, bw + 6.0, bh + 6.0, [0.03, 0.06, 0.1, 0.9]);
+    let done = (bw * f.clamp(0.0, 1.0)).floor();
+    p.rect(x, y, done, bh, [0.42, 0.86, 0.45, 0.95], 0);
+    p.rect(x, y, done, 4.0, [0.72, 1.0, 0.72, 0.5], 0);
+    ape(p, x + done, y + bh / 2.0, 48.0);
+    let q = [((p.w - 160.0) / 2.0).floor(), y + bh + 36.0, 160.0, 40.0];
+    if quit {
+        cut(p, q[0], q[1], q[2], q[3], [0.05, 0.09, 0.14, 0.9]);
+        centred(p, q[1] + (q[3] - LINE) / 2.0 + 4.0, "Quit", [0.85, 0.9, 0.95, 1.0], PX);
+    }
+    centred(p, q[1] + q[3] + 42.0, TIPS[(crate::boot::clock() / TIP_S) as usize % TIPS.len()], [0.62, 0.74, 0.86, 1.0], PX);
+    built_with(p, crate::upscale::DLSS_BUILT);
     q
+}
+
+/// What the loading screens tell, one after another: true in every world and from the first day, no key named (they may
+/// have been changed).
+const TIPS: [&str; 8] = [
+    "The journal shows what you can make next, and what it leads to.",
+    "Cold? Wear clothes, get out of the wind or stand by a fire.",
+    "Your things stay where you died. A waypoint shows the place.",
+    "Sleep in a bed to pass the night and to make it your home.",
+    "Fire needs air. In space, a rocket brings its own.",
+    "A chest needs a funnel to fill a belt or to empty one.",
+    "The recipe list shows how each thing is made and what it is for.",
+    "The map shows the whole planet. Turn it, and look at other worlds too.",
+];
+/// How long each stands, s.
+const TIP_S: f64 = 7.0;
+
+#[test]
+fn every_tip_fits_the_narrowest_screen() {
+    for t in TIPS {
+        assert!(text_width(t) < 1024.0 - 32.0, "{t}");
+    }
 }
 
 /// The loading screen while the graphics card's programs are made (`boot::Making`), `done` of `parts` after `secs`; the Quit button's box. After
@@ -1098,14 +1188,19 @@ pub fn loading(p: &mut Paint, what: &str, stage: &str, f: f32) -> [f32; 4] {
 /// after 5 s it says why.
 pub fn preparing(p: &mut Paint, done: u32, parts: u32, secs: f32) -> [f32; 4] {
     let s = secs as u32;
-    let q = loading(p, "Preparing the graphics", &format!("{}:{:02}  {done} of {parts} parts", s / 60, s % 60), prepared(secs));
-    let (bw, y) = ((p.w * 0.5).min(720.0), p.h * 0.55);
-    let (x, w) = ((p.w - bw) / 2.0, bw * 0.12);
-    p.rect(x + (bw - w) * (0.5 - 0.5 * (secs * 1.6).cos()), y, w, 14.0, [1.0, 1.0, 1.0, 0.28], 0);
+    let f = prepared(secs);
+    // (how many there are is known a moment later)
+    let count = if parts > 0 { format!("  {done} of {parts} parts") } else { String::new() };
+    let q = loading(p, "Preparing the graphics", &format!("{}:{:02}{count}", s / 60, s % 60), f, true);
+    // (along the done part, short of the ape)
+    let bw = (p.w * 0.5).min(720.0).floor();
+    let (x, y, room) = (((p.w - bw) / 2.0).floor(), (p.h * 0.53).floor(), bw * f - 24.0);
+    let w = (bw * 0.08).min(room);
+    if w > 0.0 {
+        p.rect(x + (room - w) * (secs * 0.7).fract(), y, w, 14.0, [1.0, 1.0, 1.0, 0.28], 0);
+    }
     if secs >= 5.0 {
-        for (k, l) in PREPARING.iter().enumerate() {
-            p.text_px((p.w - l.len() as f32 * ADV * PX) / 2.0, q[1] + q[3] + 28.0 + k as f32 * (LINE + 6.0), l, [0.85, 0.9, 0.95, 1.0], PX);
-        }
+        centred(p, q[1] + q[3] + 16.0, PREPARING, [0.95, 0.97, 1.0, 1.0], PX);
     }
     q
 }
@@ -1126,38 +1221,101 @@ fn the_bar_of_the_graphics_never_stands_still() {
 }
 
 /// Why `preparing` takes long, said once it does.
-const PREPARING: [&str; 2] = ["The first start after an update can take a few minutes.", "After that, the game starts in seconds."];
+const PREPARING: &str = "The first start after an update takes a few minutes, the next ones seconds.";
 
-/// The start-up splash's lines under the logo: the technology the game is built with. NVIDIA's licence wants DLSS named on
+/// The technology the game is built with, at the foot of the loading screens and the splash. NVIDIA's licence wants DLSS named on
 /// a game's splash screen; its logo needs NVIDIA's written approval first, so words only, and only in a build with DLSS.
-pub fn splash_lines(dlss: bool) -> Vec<&'static str> {
-    let mut l = vec!["POWERED BY"];
-    if dlss {
-        l.push("NVIDIA DLSS");
-    }
-    l.extend(["AMD FidelityFX Super Resolution 3", "Pillars of Simulation Engine"]);
-    l
+pub fn built_with_lines(dlss: bool) -> [&'static str; 2] {
+    [if dlss { "NVIDIA DLSS     AMD FidelityFX Super Resolution 3" } else { "AMD FidelityFX Super Resolution 3" }, "Pillars of Simulation Engine"]
 }
 
-/// How long the splash stands before the title, unless a key or click ends it.
-pub const SPLASH_SECONDS: f32 = 2.5;
-
-/// The start-up splash (a double-clicked game only, lib.rs): the logo, `splash_lines` centred under it, and NVIDIA's
-/// trademark notice at the foot in a DLSS build.
-pub fn splash(p: &mut Paint, dlss: bool) {
-    p.rect(0.0, 0.0, p.w, p.h, [0.0, 0.02, 0.05, 1.0], 0);
-    // (high enough that the lines stay clear of the notice on the lowest UI, 600)
-    let y = p.h * 0.28;
-    logo(p, (p.w - 9.0 * 7.0 * 12.0) / 2.0, y, 12.0);
-    let mut at = y + 190.0;
-    for (k, l) in splash_lines(dlss).into_iter().enumerate() {
-        let (px, colour) = if k == 0 { (PX, CYAN) } else { (PX * 1.5, [0.92, 0.95, 1.0, 1.0]) };
-        p.text_px((p.w - l.len() as f32 * ADV * px) / 2.0, at, l, colour, px);
-        at += if k == 0 { 40.0 } else { 44.0 };
+/// `built_with_lines`, and under them NVIDIA's trademark notice in a DLSS build.
+fn built_with(p: &mut Paint, dlss: bool) {
+    let y = p.h - if dlss { 92.0 } else { 56.0 };
+    for (k, l) in built_with_lines(dlss).into_iter().enumerate() {
+        centred(p, y + k as f32 * LINE, l, [0.8, 0.88, 0.96, 1.0], PX);
     }
     if dlss {
         for (k, l) in ["NVIDIA and the NVIDIA logo are trademarks and/or registered trademarks of", "NVIDIA Corporation in the U.S. and other countries."].into_iter().enumerate() {
-            p.text_px((p.w - l.len() as f32 * ADV * PX * 0.75) / 2.0, p.h - 70.0 + k as f32 * 20.0, l, [0.6, 0.68, 0.78, 1.0], PX * 0.75);
+            centred(p, y + 50.0 + k as f32 * 18.0, l, [0.6, 0.68, 0.78, 1.0], PX * 0.75);
+        }
+    }
+}
+
+/// How long what the game is built with stands on the screen at the least before the title, the loading screens before it
+/// counted (`boot::shown`), unless a key or click ends it.
+pub const SPLASH_SECONDS: f32 = 2.5;
+
+/// What is left of `SPLASH_SECONDS` once the game is ready (a double-clicked game only, lib.rs): the loading screen, its bar gone.
+pub fn splash(p: &mut Paint, dlss: bool, secs: f32) {
+    night(p, secs);
+    let y = (p.h * 0.53).floor();
+    logo(p, ((p.w - LOGO_W) / 2.0).floor(), y - 212.0, LOGO);
+    built_with(p, dlss);
+}
+
+/// The build's name in the title's lower right corner, for whoever asks a friend which one they have.
+pub fn version(p: &mut Paint, build: &str) {
+    let s = format!("Version {build}");
+    p.text_px(p.w - text_width(&s) - 20.0, p.h - 32.0, &s, [0.7, 0.8, 0.9, 0.8], PX);
+}
+
+/// The title page's rows and the world list's: a name with a line under it (after the label's `:`), or a plain low one.
+/// Their boxes on a UI `w` x `h`, all as wide as the widest needs, `high` for the rows with a line.
+pub fn card_boxes(w: f32, h: f32, items: &[String]) -> Vec<[f32; 4]> {
+    let mut y = (h * 0.36).max(200.0).floor();
+    let wide = items.iter().map(|l| {
+        let (name, line) = card(l);
+        (name.chars().count() as f32 * ADV * MENU_PX).max(line.chars().count() as f32 * ADV * SMALL) + 48.0
+    });
+    let wide = wide.fold(440.0, f32::max).min(w - 32.0);
+    let x = 96f32.min(w - 16.0 - wide).max(16.0).floor();
+    items
+        .iter()
+        .map(|l| {
+            let b = [x, y, wide, if card(l).1.is_empty() { CARD_LOW } else { CARD }];
+            y += b[3] + CARD_GAP;
+            b
+        })
+        .collect()
+}
+
+/// A card's height with and without a line under its name, and the room between two.
+pub const CARD: f32 = 62.0;
+pub const CARD_LOW: f32 = 42.0;
+pub const CARD_GAP: f32 = 8.0;
+
+/// A label's name and the line under it.
+fn card(label: &str) -> (&str, &str) {
+    label.split_once(':').map_or((label, ""), |(n, l)| (n, l.trim()))
+}
+
+/// The cards of `card_boxes`: `tones` as `menu`'s (the line in the tone's colour), `ACTION` the one to press first, filled.
+fn cards(p: &mut Paint, boxes: &[[f32; 4]], items: &[String], tones: &[u8], hover: Option<usize>, slid: impl Fn(usize) -> f32) {
+    for (k, (b, label)) in boxes.iter().zip(items).enumerate() {
+        let (lit, tone, (name, line)) = (hover == Some(k), tones.get(k).copied().unwrap_or(0), card(label));
+        let [x, y, w, h] = [b[0] + slid(k), b[1], b[2], b[3]];
+        let tint = (tone as usize).checked_sub(3).and_then(|t| TINTS.get(t)).map_or([0.66, 0.75, 0.85, 1.0], |c| [c[0], c[1], c[2], 1.0]);
+        let mark = if tone == ACTION { [0.42, 0.86, 0.45, 1.0] } else { CYAN };
+        if lit {
+            for (grow, a) in [(8.0, 0.07), (5.0, 0.12), (3.0, 0.2)] {
+                cut(p, x - grow, y - grow, w + 2.0 * grow, h + 2.0 * grow, [mark[0], mark[1], mark[2], a]);
+            }
+            cut(p, x, y, w, h, mark);
+        } else {
+            cut(p, x, y, w, h, if tone == ACTION { [0.06, 0.2, 0.12, 0.8] } else { [PANEL[0], PANEL[1], PANEL[2], 0.6] });
+            p.rect(x, y + 2.0, 4.0, h - 4.0, [mark[0], mark[1], mark[2], if tone == ACTION { 1.0 } else { 0.5 }], 0);
+        }
+        // (the capitals 7 dots high; the two lines as one block in the middle)
+        let tall = 7.0 * MENU_PX + if line.is_empty() { 0.0 } else { 9.0 + 7.0 * SMALL };
+        let ty = y + ((h - tall) / 2.0).floor();
+        let ink = [0.01, 0.06, 0.12, 1.0];
+        if lit {
+            p.text_flat(x + 22.0, ty, name, ink, MENU_PX);
+            p.text_flat(x + 22.0, ty + 7.0 * MENU_PX + 9.0, line, [0.02, 0.12, 0.2, 1.0], SMALL);
+        } else {
+            p.text_px(x + 22.0, ty, name, [0.96, 0.98, 1.0, 1.0], MENU_PX);
+            p.text_px(x + 22.0, ty + 7.0 * MENU_PX + 9.0, line, tint, SMALL);
         }
     }
 }
@@ -1173,8 +1331,8 @@ fn numbers(tones: &[u8], n: usize, first: usize) -> Vec<Option<usize>> {
     (0..n).map(|k| (!is_head(tones.get(k).copied().unwrap_or(0))).then(|| { at += 1; at })).collect()
 }
 
-/// `pics` are the rows' pictures; `first`: how many numbered rows are scrolled past.
-pub fn menu(p: &mut Paint, title: &str, items: &[String], sliders: &[Slider], tones: &[u8], pics: &[Pic], hint: &str, hover: Option<usize>, marks: Option<Marks>, first: usize, ease: (f32, f32)) {
+/// `pics` are the rows' pictures; `first`: how many numbered rows are scrolled past. `as_cards`: the rows as `cards` (the title, the world list).
+pub fn menu(p: &mut Paint, title: &str, items: &[String], sliders: &[Slider], tones: &[u8], pics: &[Pic], hint: &str, hover: Option<usize>, marks: Option<Marks>, first: usize, ease: (f32, f32), as_cards: bool) {
     // the world a little darker under any menu but the title's, whose backdrop is the picture
     if title != GAME_NAME {
         p.rect(0.0, 0.0, p.w, p.h, [0.0, 0.01, 0.03, 0.35], 0);
@@ -1183,9 +1341,11 @@ pub fn menu(p: &mut Paint, title: &str, items: &[String], sliders: &[Slider], to
         let t = t.clamp(0.0, 1.0);
         t * t * (3.0 - 2.0 * t)
     };
+    // the rows come in from the left one after another; the lit one stands out a little to the right
+    let slid = |k: usize, lit: bool| -36.0 * (1.0 - smooth(ease.0 * (1.0 + 0.12 * items.len() as f32) - 0.12 * k as f32)) + if lit { 8.0 * smooth(ease.1) } else { 0.0 };
     let contrast = CONTRAST.load(std::sync::atomic::Ordering::Relaxed);
     let dark = if contrast { 0.94 } else { 0.45 };
-    let boxes = menu_boxes(p.w, p.h, items, sliders);
+    let boxes = if as_cards { card_boxes(p.w, p.h, items) } else { menu_boxes(p.w, p.h, items, sliders) };
     let (x, top) = boxes.first().map_or((96.0, p.h * 0.36), |b| (b[0], b[1]));
     // the hint in as many lines as the UI's width needs, three at the most: the elevator's desk lists what it still takes
     let hint_lines = wrap(hint, ((p.w - x - 38.0) / (ADV * PX * 1.25)).max(10.0) as usize);
@@ -1195,10 +1355,11 @@ pub fn menu(p: &mut Paint, title: &str, items: &[String], sliders: &[Slider], to
         }
     };
     // (as far as the widest row reaches, where the rows came nearer the edge on a narrow UI)
-    let shade = (x + 900.0).max(boxes.iter().map(|b| b[0] + b[2] + 40.0).fold(0.0, f32::max));
+    // (the cards' is no wider than they are: the title's planet stands beside them)
+    let shade = (if as_cards { x } else { x + 900.0 }).max(boxes.iter().map(|b| b[0] + b[2] + 40.0).fold(0.0, f32::max));
     p.rect(0.0, 0.0, shade, p.h, [0.0, 0.02, 0.05, dark], 0);
-    for k in 0..16 {
-        p.rect(shade + k as f32 * 16.0, 0.0, 16.0, p.h, [0.0, 0.02, 0.05, dark * (1.0 - (k as f32 + 1.0) / 17.0)], 0);
+    for k in 0..64 {
+        p.rect(shade + k as f32 * 4.0, 0.0, 4.0, p.h, [0.0, 0.02, 0.05, dark * (1.0 - (k as f32 + 1.0) / 65.0)], 0);
     }
     if title == GAME_NAME {
         logo(p, x, top - 190.0, 12.0);
@@ -1208,12 +1369,14 @@ pub fn menu(p: &mut Paint, title: &str, items: &[String], sliders: &[Slider], to
         p.text_px(x + 22.0, top - 150.0, &title.to_uppercase(), [1.0, 1.0, 1.0, 1.0], PX * 3.0);
         hint_at(p, top - 92.0);
     }
+    if as_cards {
+        return cards(p, &boxes, items, tones, hover, |k| slid(k, hover == Some(k)));
+    }
     let lp = MENU_PX;
     let numbers = numbers(tones, boxes.len(), first);
     for (k, (b, label)) in boxes.iter().zip(items).enumerate() {
         let lit = hover == Some(k);
-        // the rows come in from the left one after another; the lit one stands out a little to the right
-        let dx = -36.0 * (1.0 - smooth(ease.0 * (1.0 + 0.12 * items.len() as f32) - 0.12 * k as f32)) + if lit { 8.0 * smooth(ease.1) } else { 0.0 };
+        let dx = slid(k, lit);
         let b = &[b[0] + dx, b[1], b[2], b[3]];
         let ty = b[1] + (b[3] - 7.0 * lp) / 2.0;
         let tone = tones.get(k).copied().unwrap_or(0);
