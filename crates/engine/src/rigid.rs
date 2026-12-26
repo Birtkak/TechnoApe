@@ -174,6 +174,15 @@ pub struct Shape {
 }
 
 impl Rigid {
+    /// A body of `cells` (x fastest) with its centre of mass at `pos`, turned by `rot`, in no world yet (`Bodies::spawn` puts one there).
+    pub fn new(id: u32, dims: IVec3, cells: Vec<u16>, pos: DVec3, rot: DQuat) -> Rigid {
+        assert_eq!(cells.len(), (dims.x * dims.y * dims.z) as usize);
+        assert!(cells.len() <= MAX_CELLS);
+        let mut b = Rigid { id, dims, cells, pos, rot, v: DVec3::ZERO, w: DVec3::ZERO, debris: false, asleep: false, idle: 0.0, shape: None, rest: (pos, rot), loose: None, wet: false };
+        b.shape();
+        b
+    }
+
     pub fn cell(&self, c: IVec3) -> u16 {
         if c.cmplt(IVec3::ZERO).any() || c.cmpge(self.dims).any() {
             return AIR;
@@ -791,13 +800,9 @@ fn roughly(points: Vec<DVec3>) -> Vec<DVec3> {
 impl Bodies {
     /// A new body of `cells` (x fastest) with its centre of mass at `pos`, turned by `rot`; its id.
     pub fn spawn(&mut self, dims: IVec3, cells: Vec<u16>, pos: DVec3, rot: DQuat, debris: bool) -> u32 {
-        assert_eq!(cells.len(), (dims.x * dims.y * dims.z) as usize);
-        assert!(cells.len() <= MAX_CELLS);
         let id = self.next;
         self.next += 1;
-        let mut b = Rigid { id, dims, cells, pos, rot, v: DVec3::ZERO, w: DVec3::ZERO, debris, asleep: false, idle: 0.0, shape: None, rest: (pos, rot), loose: None, wet: false };
-        b.shape();
-        self.list.push(b);
+        self.list.push(Rigid { debris, ..Rigid::new(id, dims, cells, pos, rot) });
         self.born.push(id);
         id
     }

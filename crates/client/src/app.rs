@@ -444,7 +444,8 @@ pub(crate) struct App {
     pub(crate) inv_lit: Option<[f32; 4]>,
     /// When the heartbeat's loop began (hurt from whole), the red edge's beat timed from it; None while well.
     pub(crate) heart_from: Option<Instant>,
-    pub(crate) lack: Vec<usize>,
+    /// The cells of the grid the last Fill found nothing for, and what goes there.
+    pub(crate) lack: Vec<(usize, Option<u16>)>,
     /// Why the machine there took nothing at the last click, and when it was (`Game::refused`): its window's line for `REFUSED_S`.
     pub(crate) refused: Option<(Block, String, Instant)>,
     /// Units of water in the bucket (ADR 0020).

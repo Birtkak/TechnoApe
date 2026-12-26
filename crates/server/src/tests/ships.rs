@@ -66,7 +66,7 @@ fn faults(l: &Link<ToServer, ToClient>) -> Vec<String> {
     lists.flatten().filter(|c| c.go == engine::liftoff::Go::No).map(|c| c.say).collect()
 }
 
-fn chat(l: &Link<ToServer, ToClient>) -> Vec<String> {
+pub(super) fn chat(l: &Link<ToServer, ToClient>) -> Vec<String> {
     drain(l).into_iter().filter_map(|m| m.told()).collect()
 }
 
@@ -1349,7 +1349,7 @@ fn cost_of_ships() {
 
 /// A world of the standard size with one player in creative beside the ready-made ship `kind`, and a station of one module over a gantry near
 /// it: the server, the player's link, its cockpit and the gantry.
-fn by_station(kind: &str) -> (Server, Link<ToServer, ToClient>, Block, Block) {
+pub(super) fn by_station(kind: &str) -> (Server, Link<ToServer, ToClient>, Block, Block) {
     let (tx, rx) = channel();
     let mut s = Server::with_world(World::with_grid(12288, 256, 1, None, None, 0.0, engine::world::GENERATION), 1, rx);
     let (l, sv) = local();
