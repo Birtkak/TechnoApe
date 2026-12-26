@@ -1,4 +1,4 @@
-"""Paints Terra's wild flowers, mushrooms, berries and fruit trees: the models and paintings of data/models and the leaves
+"""Paints Terra's wild flowers, berry bushes and fruit trees: the models and paintings of data/models and the leaves
 of data/textures/hd, palette colours only.
 
     python tools/paint_plants.py [name ...]      # paints them, adds them to data/drafts.txt; no name: every one ("apple leaves": a tree's)
@@ -396,7 +396,7 @@ FLOWERS = {
 }
 
 
-# --- mushrooms, berries and fruit -------------------------------------------------------------------------------------
+# --- berries and fruit -------------------------------------------------------------------------------------
 
 def skin(tones, rnd, spot=None, share=0.0):
     """A box's paint: lit from above, grained, `spot` on a share of its pixels."""
@@ -408,51 +408,7 @@ def skin(tones, rnd, spot=None, share=0.0):
     return paint
 
 
-def ball(k, x, y, z, r, tones, squash=1.0, spot=None, share=0.0, turn=None):
-    """A round thing of three boxes, its foot's middle at (x, y, z)."""
-    p, h, c = skin(tones, k.rnd, spot, share), max(2, round(2 * r * squash)), max(1, round(r * 0.5))
-    k.box((x - r, y + c / 2, z - r + c), (2 * r, max(1, h - c), 2 * r - 2 * c), p, turn)
-    # (a fifth of a pixel off each other, so that no two faces lie in one plane)
-    k.box((x - r + c, y + c / 2 + 0.2, z - r), (2 * r - 2 * c, max(1, h - c), 2 * r), p, turn)
-    k.box((x - r + c + 0.2, y, z - r + c + 0.2), (2 * r - 2 * c, h, 2 * r - 2 * c), p, turn)
-
-
-CREAM, BROWN = ramp("#dccfae"), ramp("#7a4f2c")
-
-
-def shroom(k, x, z, stem, cap, high, wide, thick, pale=CREAM, spot=None, share=0.0):
-    """A stem and its cap, `wide` across; the cap's underside pale."""
-    p = skin(cap, k.rnd, spot, share)
-    k.box((x - stem / 2, 0, z - stem / 2), (stem, high, stem), skin(pale, k.rnd))
-    k.box((x - wide / 2, high, z - wide / 2), (wide, thick, wide), lambda f, u, v, w, h: pale[1 + (u + v) % 2] if f == "-y" else p(f, u, v, w, h))
-    k.box((x - wide / 2 + 2, high + thick, z - wide / 2 + 2), (wide - 4, max(1, thick - 1), wide - 4), p)
-
-
-def chanterelle(k):
-    gold = ramp("#e8a02c")
-    for x, z, h, w in ((12, 14, 5, 9), (20, 18, 4, 8), (14, 21, 3, 6)):
-        k.box((x - 1.5, 0, z - 1.5), (3, h, 3), skin(gold[1:] + gold[-1:], k.rnd))
-        k.box((x - w / 2 + 1, h - 1, z - w / 2 + 1), (w - 2, 2, w - 2), skin(gold, k.rnd))
-        k.box((x - w / 2, h + 1, z - w / 2), (w, 1, w), lambda f, u, v, a, b: gold[1 if 2 < u < a - 3 and 2 < v < b - 3 else 3 + (u * v) % 2])
-
-
-def porcini(k):
-    shroom(k, 14, 15, 5, BROWN, 6, 13, 3)
-    shroom(k, 23, 21, 3, BROWN, 4, 8, 2)
-
-
-def morel(k):
-    dark, tan = ramp("#4a3420"), ramp("#a98552")
-    for x, z, h in ((13, 15, 8), (20, 19, 6)):
-        k.box((x - 1.5, 0, z - 1.5), (3, 4, 3), skin(CREAM, k.rnd))
-        comb = lambda f, u, v, a, b: dark[1] if u % 3 == 1 and v % 3 == 1 else tan[2 + (u + v) % 2]
-        k.box((x - 3, 3, z - 3), (6, h, 6), comb)
-        k.box((x - 2, 3 + h, z - 2), (4, 2, 4), comb)
-
-
-def puffball(k):
-    ball(k, 16, 0, 16, 7, ramp("#e2ddd0"), 0.85, ramp("#c5b99c")[2], 0.05)
-    ball(k, 25, 0, 22, 3, ramp("#e2ddd0"), 0.9)
+CREAM = ramp("#dccfae")
 
 
 def berries(tones, size=1):
@@ -524,10 +480,6 @@ ITEMS = {
     "pineapple": ("a pineapple", 0.6, lambda k: pine(k, 0, 1)),
 }
 GROUND = {
-    "chanterelle": ("golden funnels", 0.75, chanterelle),
-    "porcini": ("brown caps on fat stems", 0.75, porcini),
-    "morel": ("honeycombed caps", 0.75, morel),
-    "puffball": ("a white ball", 0.75, puffball),
     "raspberry bush": ("a bush hung with raspberries", None, berry_bush(GREEN, RASP, 32, 28, 1.5)),
     "blueberry bush": ("a low bush of blueberries", None, berry_bush(DEEP, BLUE, 30, 17, 1.2)),
     "cranberry bush": ("a creeping mat with red berries", None, berry_bush(ramp("#56702f"), CRAN, 28, 9, 1.2)),

@@ -24,7 +24,10 @@ def spire(k, x, z, parts, ramp, i):
     """Dripstone: one length on another, each narrower and turned a little; `parts`: (length, width) from the foot."""
     y = 0
     for n, (h, w) in enumerate(parts):
-        k.box((x - w / 2, y, z - w / 2), (w, h, w), ramp, i - (n == 0) + (n % 2), turn=(0.0, k.rnd.uniform(0, 90), 0.0))
+        turn = k.rnd.uniform(0, 90)
+        # (round: two blocks across each other, one a hair higher, as two tops in one plane flicker)
+        for a, b in ((w, round(w * 0.62)), (round(w * 0.62), w)) if w > 3 else ((w, w),):
+            k.box((x - a / 2, y + 0.017 * (a < b), z - b / 2), (a, h, b), ramp, i - (n == 0) + (n % 2), turn=(0.0, turn, 0.0))
         y += h - 1
 
 

@@ -57,6 +57,8 @@ impl View {
 pub enum Pick {
     World(usize),
     You,
+    /// Another player, by its id (`friends`).
+    Friend(u32),
     /// The game's own marks (`App::marks`) by their colour: home, or the last death (`nav::DEATH_K`).
     Mark(usize),
     Waypoint(usize),

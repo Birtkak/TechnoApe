@@ -1979,7 +1979,9 @@ pub fn compass(p: &mut Paint, heading: f64, marks: &[(f64, [f32; 3], usize)], te
         let a = if d.abs() > 60.0 { 0.5 } else { 1.0 };
         // a hairline up the strip and its icon on its floor
         p.rect(tx - 0.5, y + 4.0, 1.0, h - 8.0, [c[0], c[1], c[2], 0.35 * a], 0);
-        icon(p, tx, y + h - 2.0, 5.0, *kind, [c[0], c[1], c[2], a]);
+        // (a player's stands on the strip, its shoulders clear of the edge)
+        let (up, r) = if *kind == PERSON { (9.0, 6.0) } else { (2.0, 5.0) };
+        icon(p, tx, y + h - up, r, *kind, [c[0], c[1], c[2], a]);
     }
     // straight ahead: a pointer down from the top edge and a faint line under it
     for (k, hw) in [5.0, 4.0, 3.0, 2.0, 1.0].into_iter().enumerate() {
@@ -2092,10 +2094,14 @@ pub fn marker(p: &mut Paint, base: (f32, f32), top: (f32, f32), colour: [f32; 3]
     p.text_px(x + 26.0 + chars(name) + 12.0, y + 5.0, far, [0.62, 0.72, 0.82, 1.0], px);
 }
 
+/// The icon of another player (`friends`), a head over shoulders: no waypoint can have it.
+pub const PERSON: usize = usize::MAX;
+
 /// A waypoint's icon `r` pixels from its middle (cx, cy) to its edge: a diamond, a square, a plus or a ring
-/// (`nav::ICONS`), as bars: each its middle's offset and its half width and height, in shares of `r`.
+/// (`nav::ICONS`), or a player's, as bars: each its middle's offset and its half width and height, in shares of `r`.
 pub fn icon(p: &mut Paint, cx: f32, cy: f32, r: f32, kind: usize, c: [f32; 4]) {
     let bars: &[(f32, f32, f32, f32)] = match kind % 4 {
+        _ if kind == PERSON => &[(0.0, -0.5, 0.45, 0.45), (0.0, 0.55, 0.85, 0.4)],
         1 => &[(0.0, 0.0, 0.8, 0.8)],
         2 => &[(0.0, 0.0, 1.0, 1.0 / 3.0), (0.0, 0.0, 1.0 / 3.0, 1.0)],
         3 => &[(0.0, -2.0 / 3.0, 0.9, 0.25), (0.0, 2.0 / 3.0, 0.9, 0.25), (-2.0 / 3.0, 0.0, 0.25, 0.9), (2.0 / 3.0, 0.0, 0.25, 0.9)],

@@ -505,7 +505,7 @@ Replaces: 0084's 16 px for blocks that are not flora, and its shapes per materia
   Single flowers, mushrooms, sticks, stones: rich but simple, no far version [0084].
 - **Clutter models** (ADR 0082): painted by `tools/paint_clutter.py`, which imports `MEADOW`, `rich_rgb` and the palette from
   `paint_textures.py` and adds its twelve ramps; stones, sticks and flint have the top lit and the sides shaded from the
-  ground up with soft noise, glints and pits; the mushroom a red cap with pale spots and gills. Model boxes unchanged,
+  ground up with soft noise, glints and pits. The mushrooms are drawn by `tools/item-models.py` (2026-12-26). Model boxes unchanged,
   only paintings [0084].
 - **Mining paintings** at 16 px in the calm style, made by `paint_textures.py` always with a want list of block names (a full
   run would repaint the flora): the six halo blocks (iron-stained rock, copper-stained rock, quartz-veined rock, greisen,
