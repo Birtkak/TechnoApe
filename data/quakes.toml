@@ -7,7 +7,7 @@
 # rock rings on and on (the Moon's, 10 minutes and more), wet and warm rock swallows it.
 # `slips` and `cracks`: how many places a map has where the ground drops along a fault, or the ice tears open, and `slip_m` and `crack_m` how
 # deep the ground goes each time. They are marked on the map from the start, only in worlds from generation 40 on
-# (`world::LIVELY`), and nothing outside their marks is ever harmed.
+# (`world::LIVELY`); `more` are the further slips and cracks of worlds from generation 43 on (`world::HARSH`); and nothing outside their marks is ever harmed.
 
 # plates that push and slide: its quakes come mostly near its volcanoes, where one plate dives under another. No marks: nothing built at home is harmed
 [[quake]]
@@ -28,6 +28,7 @@ reach_m = 3600.0
 lasts_s = 45.0
 slips = 5
 slip_m = 2.0
+more = [9, 0]
 
 # InSight's: most from the young cracks beside the great volcanoes
 [[quake]]
@@ -39,6 +40,7 @@ reach_m = 4500.0
 lasts_s = 25.0
 slips = 6
 slip_m = 2.5
+more = [14, 0]
 
 [[quake]]
 body = "Venus"
@@ -58,6 +60,7 @@ reach_m = 4000.0
 lasts_s = 35.0
 slips = 7
 slip_m = 3.0
+more = [13, 0]
 
 # Jupiter kneads it: never quiet for long
 [[quake]]
@@ -88,6 +91,7 @@ reach_m = 3500.0
 lasts_s = 18.0
 slips = 4
 slip_m = 2.0
+more = [10, 0]
 
 # the four stripes at its south pole open and close with Saturn's tide
 [[quake]]
@@ -99,6 +103,7 @@ reach_m = 1000.0
 lasts_s = 10.0
 cracks = 5
 crack_m = 6.0
+more = [0, 3]
 
 [[quake]]
 body = "Dione"
@@ -109,6 +114,7 @@ reach_m = 1500.0
 lasts_s = 18.0
 cracks = 3
 crack_m = 5.0
+more = [0, 6]
 
 [[quake]]
 body = "Titan"
@@ -127,6 +133,7 @@ reach_m = 1400.0
 lasts_s = 18.0
 slips = 3
 slip_m = 3.0
+more = [5, 0]
 
 [[quake]]
 body = "Ariel"
@@ -137,6 +144,7 @@ reach_m = 1700.0
 lasts_s = 18.0
 cracks = 3
 crack_m = 5.0
+more = [0, 6]
 
 # Neptune pulls it slowly in, and warms it by it
 [[quake]]
@@ -148,6 +156,7 @@ reach_m = 2300.0
 lasts_s = 14.0
 cracks = 5
 crack_m = 5.0
+more = [0, 7]
 
 # the ice of its heart turns over like slow soup
 [[quake]]
@@ -159,6 +168,7 @@ reach_m = 2000.0
 lasts_s = 16.0
 cracks = 4
 crack_m = 5.0
+more = [0, 8]
 
 # Mars's tide stretches it, a little more each year, until it breaks: its grooves are the first cracks
 [[quake]]

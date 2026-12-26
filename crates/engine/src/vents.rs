@@ -87,7 +87,8 @@ const LEAST: usize = 6;
 
 /// The vents of a body that stands on `map`, the largest first: over its live volcanoes where the map keeps some
 /// (`Map::volcanoes`), else over the landforms its bake makes above rising heat (Venus's shields and coronae). Not for the home (`World::erupt`).
-pub fn of(map: &Map) -> Vec<Vent> {
+/// In a world of generation `gen`: from `world::HARSH` on Venus has more of them.
+pub fn of(map: &Map, gen: u8) -> Vec<Vent> {
     if !map.volcanoes.is_empty() {
         let g = Grid::bare(map.m as usize, 1.0);
         let at = |c: usize| {
@@ -101,7 +102,8 @@ pub fn of(map: &Map) -> Vec<Vent> {
         let (m, r) = (map.m as usize, radius(map));
         // (the sinking ones first: the bake shaped the land there)
         let mut v = sinks(&map.biome, m, r);
-        for (kind, share, most) in [(FLOW, 0.16, 9), (CORONA, 0.5, 6)] {
+        let [flows, coronae] = if gen >= crate::world::HARSH { [30, 18] } else { [9, 6] };
+        for (kind, share, most) in [(FLOW, 0.16, flows), (CORONA, 0.5, coronae)] {
             v.extend(patches(&map.biome, m, r, kind).into_iter().take(most).map(|(dir, size)| Vent { dir, reach: (size * share).clamp(REACH.0, REACH.1), kind: Kind::Lava }));
         }
         return apart(v, r);
@@ -117,9 +119,9 @@ pub fn of(map: &Map) -> Vec<Vent> {
 
 /// The marked areas of the world `name` in a world of generation `gen`: its vents (`of`), then its faults, clear of them.
 pub fn on(name: &str, map: &Map, gen: u8) -> Vec<Vent> {
-    let mut v = of(map);
+    let mut v = of(map, gen);
     if let Some(r) = crate::quakes::row(name).filter(|_| gen >= crate::world::LIVELY) {
-        v.extend(faults(map, r));
+        v.extend(faults(map, r, gen));
         v = apart(v, radius(map));
     }
     v
@@ -132,7 +134,8 @@ const TRIES: u64 = 1500;
 
 /// Where the crust of a world with no lava moves (`quakes::Row::slips` and `cracks`): faults under the steepest steps of the land, for a cliff is
 /// where the ground slipped before, and cracks in even ice. Read off the map's heights; the same for all who have the map.
-fn faults(map: &Map, row: &crate::quakes::Row) -> Vec<Vent> {
+fn faults(map: &Map, row: &crate::quakes::Row, gen: u8) -> Vec<Vent> {
+    let more = if gen >= crate::world::HARSH { row.more } else { [0, 0] };
     let (m, r) = (map.m as usize, radius(map));
     if m == 0 || map.h.len() != 6 * m * m {
         return Vec::new();
@@ -170,8 +173,8 @@ fn faults(map: &Map, row: &crate::quakes::Row) -> Vec<Vent> {
             }
         }
     };
-    take(&mut tried.iter(), row.slips, FAULT_M.0, Kind::Slips(row.slip_m));
-    take(&mut tried.iter().rev(), row.cracks, FAULT_M.1, Kind::Cracks(row.crack_m));
+    take(&mut tried.iter(), row.slips + more[0], FAULT_M.0, Kind::Slips(row.slip_m));
+    take(&mut tried.iter().rev(), row.cracks + more[1], FAULT_M.1, Kind::Cracks(row.crack_m));
     out
 }
 
@@ -563,7 +566,7 @@ mod tests {
         let cell = |f: u32, i: u32, j: u32| (f * m + j) * m + i;
         let v = |cell, alive| Volcano { cell, radius: 80.0, summit: 30.0, crater: 20.0, depth: 10.0, chamber: -50.0, chamber_r: 10.0, conduit: 2.0, alive };
         let io = Map { n: 6000, m, volcanoes: vec![v(cell(1, 10, 10), true), v(cell(2, 40, 40), false)], ..Map::empty() };
-        let found = of(&io);
+        let found = of(&io, 40);
         assert_eq!(found.len(), 1);
         assert_eq!(Grid::bare(m as usize, 1.0).locate(found[0].dir), cell(1, 10, 10));
         assert_eq!(found[0].reach, 50.0);
@@ -577,7 +580,7 @@ mod tests {
             }
         }
         let map = Map { version: venus::VERSION, n: 6000, m, biome, ..Map::empty() };
-        let found = of(&map);
+        let found = of(&map, 40);
         assert_eq!(found.len(), 3);
         assert!(found[0].reach > found[1].reach);
         assert!(found[0].dir.distance(Grid::bare(m as usize, 1.0).dir_at(0, 40.5, 40.5)) < 0.03);
@@ -589,11 +592,11 @@ mod tests {
                 biome[cell(5, a, b) as usize] = if d < 20 { venus::FROST } else { venus::TESSERA };
             }
         }
-        let high = of(&Map { version: venus::VERSION, n: 6000, m, biome, ..Map::empty() });
+        let high = of(&Map { version: venus::VERSION, n: 6000, m, biome, ..Map::empty() }, 40);
         assert!(high.len() == 4 && high[0].kind == Kind::Sinks && high[1..].iter().all(|v| v.kind == Kind::Lava));
         let off = high[0].far(Grid::bare(m as usize, 1.0).dir_at(5, 40.5, 40.5), radius(&map)) / radius(&map);
         assert!((0.24..0.34).contains(&off), "{off}");
-        assert!(of(&Map { version: venus::VERSION, n: 6000, m, biome: vec![venus::PLAIN; (6 * m * m) as usize], ..Map::empty() }).is_empty());
+        assert!(of(&Map { version: venus::VERSION, n: 6000, m, biome: vec![venus::PLAIN; (6 * m * m) as usize], ..Map::empty() }, 40).is_empty());
     }
 
     /// Every world with faults has them on its map, all on land and clear of each other; the ground they take lies inside their marks; none in an
@@ -605,19 +608,22 @@ mod tests {
             let i = crate::bodies::find(&r.body).unwrap();
             let map = BODIES[i].bake.as_ref().unwrap().get_at(1, crate::bodies::columns(i, 6144), crate::world::GENERATION);
             let rad = radius(&map);
-            let v = on(&r.body, &map, crate::world::LIVELY);
-            println!("{}: {:?}", r.body, v.iter().map(|v| (v.kind, v.reach, (v.dir * 1000.0).round())).collect::<Vec<_>>());
-            let kinds = |f: fn(&Vent) -> bool| v.iter().filter(|v| f(v)).count();
-            let (slips, cracks) = (kinds(|v| matches!(v.kind, Kind::Slips(_))), kinds(|v| matches!(v.kind, Kind::Cracks(_))));
-            assert!(slips <= r.slips && cracks <= r.cracks && slips + cracks > (r.slips + r.cracks) / 2, "{}: {slips} and {cracks}", r.body);
-            assert_eq!(v, on(&r.body, &map, crate::world::LIVELY));
-            assert_eq!(on(&r.body, &map, crate::world::LIVELY - 1), of(&map), "an older world has its vents alone");
-            for (k, a) in v.iter().enumerate() {
-                assert!(v[..k].iter().all(|b| b.far(a.dir, rad) > a.reach + b.reach));
-                let e = a.eruption(1, k, 3.5 * a.every());
-                assert!(a.kind == Kind::Lava || !e.collapse && e.sheet(a, SPREADS).is_none(), "no lava comes of it");
-                let pits: Vec<Scar> = (0..a.pits()).map(|n| a.pit(1, k, n, rad)).collect();
-                assert!(pits.iter().enumerate().all(|(n, p)| a.far(p.dir, rad) + p.radius < a.reach && !pits[..n].contains(p)), "{:?}", a);
+            for (gen, more) in [(crate::world::LIVELY, [0, 0]), (crate::world::HARSH, r.more)] {
+                let most = [r.slips + more[0], r.cracks + more[1]];
+                let v = on(&r.body, &map, gen);
+                println!("{}: {:?}", r.body, v.iter().map(|v| (v.kind, v.reach, (v.dir * 1000.0).round())).collect::<Vec<_>>());
+                let kinds = |f: fn(&Vent) -> bool| v.iter().filter(|v| f(v)).count();
+                let (slips, cracks) = (kinds(|v| matches!(v.kind, Kind::Slips(_))), kinds(|v| matches!(v.kind, Kind::Cracks(_))));
+                assert!(slips <= most[0] && cracks <= most[1] && slips + cracks > (most[0] + most[1]) / 2, "{}: {slips} and {cracks}", r.body);
+                assert_eq!(v, on(&r.body, &map, gen));
+                assert_eq!(on(&r.body, &map, crate::world::LIVELY - 1), of(&map, 40), "an older world has its vents alone");
+                for (k, a) in v.iter().enumerate() {
+                    assert!(v[..k].iter().all(|b| b.far(a.dir, rad) > a.reach + b.reach));
+                    let e = a.eruption(1, k, 3.5 * a.every());
+                    assert!(a.kind == Kind::Lava || !e.collapse && e.sheet(a, SPREADS).is_none(), "no lava comes of it");
+                    let pits: Vec<Scar> = (0..a.pits()).map(|n| a.pit(1, k, n, rad)).collect();
+                    assert!(pits.iter().enumerate().all(|(n, p)| a.far(p.dir, rad) + p.radius < a.reach && !pits[..n].contains(p)), "{:?}", a);
+                }
             }
         }
         assert!(crate::quakes::row("Terra").is_some_and(|r| r.slips + r.cracks == 0), "nothing at home is ever harmed");

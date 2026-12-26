@@ -1783,6 +1783,17 @@ group = "space"
 at = [0, 0]
 
 [[entry]]
+name = "falling-rocks"
+icon = "meteoric iron"
+age = "Luna"
+title = "Rocks from the sky"
+question = "Every crater here was made by something. Has it stopped?"
+text = "Where there is no air, nothing burns up on its way down. Out in the open you are told 25 seconds before a meteorite strikes, and red rings on the ground show where. Walk out of the ring, or stand under a roof. None comes down within 50 m of what you built, dug or parked. Callisto and Ceres have the most of them."
+known_by = ["at:Luna"]
+group = "space"
+at = [1, 0]
+
+[[entry]]
 name = "lunar-armour"
 age = "Luna"
 title = "Lunar armour"
@@ -1863,7 +1874,7 @@ name = "mercury-landing"
 age = "Mercury"
 title = "Land on Mercury"
 question = "The planet nearest the sun has no air to carry the heat. How bad can noon be?"
-text = "By day it is hot enough to melt lead, by night colder than any winter of home. Land just behind the line where night ends, and dig in before the sun is high. Take a solar furnace: fire does not burn here, and what you came for melts in nothing less."
+text = "By day it is hot enough to melt lead, by night colder than any winter of home. Land just behind the line where night ends, and dig in before the sun is high. A solar storm strikes up to four times as hard this near the sun: be under rock when one is told. Take a solar furnace: fire does not burn here, and what you came for melts in nothing less."
 known_by = ["at:Mercury"]
 points_at = ["solar-furnace"]
 icon = "mercury regolith"

@@ -437,6 +437,8 @@ impl Server {
                 let seed = (self.seed as u64).wrapping_mul(0x9E37_79B9_7F4A_7C15) ^ self.tick;
                 match block {
                     Some(k) => engine::impact::dig_with(&self.world, hit, s, dir, seed, k, 0),
+                    // (a shower's, on a world without air: nothing thrown, which would fly far there and come down on somebody's base)
+                    None if hit.body != 0 && self.quiet_at(hit) => engine::impact::dig_with(&self.world, hit, s, dir, seed, BLOCKS.id(engine::impact::IMPACTOR), 0),
                     None => engine::impact::dig(&self.world, hit, s, dir, seed),
                 }
             }
@@ -454,6 +456,10 @@ impl Server {
             if let engine::herds::Struck::Killed { kind, at, fwd } = self.herds.strike(&self.world, id, u8::MAX, mid, self.herds.clock) {
                 self.killed(id, kind, at, fwd);
             }
+        }
+        if block.is_none() && self.world.rows.get(hit.body as usize).is_some_and(|r| engine::strikes::row(&r.name).is_some()) {
+            let told = self.warned.iter().find(|w| w.0 == hit).map(|w| w.2.clone()).or_else(|| self.quiet_at(hit).then(Vec::new));
+            self.struck_near(hit.body as usize, mid, c.radius, told.as_deref());
         }
         self.events.push(Event::Impact { at: hit, radius: c.radius as f32, joules: engine::impact::energy(s) as f32 });
         // its dust goes up as it strikes, not once its crater has formed (ADR 0339)
@@ -1358,6 +1364,15 @@ usage: /timewarp <1 to {MAX_WARP}|up|down>"),
                 if !c.creative && !c.spectator {
                     return "/fall is a playtest's: /playmode creative or spectator first".into();
                 }
+                // on a world without air: a shower round the asker, now (`showers`)
+                let on = self.world.frame_at(c.phys.pos);
+                if on != 0 {
+                    if self.world.rows.get(on).is_none_or(|r| engine::strikes::row(&r.name).is_none()) {
+                        return "no meteorites fall here (data/strikes.toml)".into();
+                    }
+                    self.shower_asker = Some(self.clients[i].player.id);
+                    return "a shower comes to where you stand".into();
+                }
                 let Some(per) = engine::meteorites::slot_s(self.world.rows[0].falls, self.world.bodies[0].year) else {
                     return "no meteorites fall here (data/bodies.toml falls)".into();
                 };
@@ -1427,7 +1442,7 @@ usage: /timewarp <1 to {MAX_WARP}|up|down>"),
                 if !c.creative && !c.spectator {
                     return "/meteor is a playtest's: /playmode creative or spectator first".into();
                 }
-                if self.meteors.len() >= 4 {
+                if self.home_meteors() >= 4 {
                     return "already 4 meteorites on their way".into();
                 }
                 let ahead = w.get(1).is_some_and(|s| s.eq_ignore_ascii_case("ahead"));

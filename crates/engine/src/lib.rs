@@ -59,6 +59,8 @@ pub mod entry;
 pub mod events;
 pub mod factory;
 pub mod farm;
+#[cfg(test)]
+mod harsh_tests;
 pub mod herds;
 pub mod hydro;
 pub mod fall;
@@ -122,6 +124,7 @@ pub mod sky;
 pub mod telescope;
 pub mod snow;
 pub mod stream;
+pub mod strikes;
 pub mod structures;
 pub mod tether;
 pub mod swell;

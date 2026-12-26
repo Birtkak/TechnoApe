@@ -783,3 +783,147 @@ fn a_cell_a_crater_lays_and_the_same_tick_empties_is_told_empty() {
     let told = drain(l).into_iter().filter_map(|m| if let ToClient::Edits(v) = m { Some(v) } else { None }).flatten().filter(|e| e.0 == over).last();
     assert_eq!(told, Some((over, AIR)), "the last the player is told of it");
 }
+
+/// A server of the worlds at their true size, with no maps, and one survival walker in a space suit on the ground of `body`; its ground was made flat by nobody.
+fn walker_on(body: &str) -> (Server, Link<ToServer, ToClient>, usize) {
+    use engine::bodies::{moon_columns, NEW_TERRA};
+    let (tx, rx) = channel();
+    let mut s = Server::with_world(World::with_grid(NEW_TERRA, moon_columns(NEW_TERRA), 3, None, None, 0.0, engine::world::GENERATION), 1, rx);
+    let (l, sv) = local();
+    tx.send(sv).unwrap();
+    l.send(ToServer::hello("ape".into()));
+    s.tick();
+    let b = s.world.find(body).unwrap();
+    stand(&mut s, b, DVec3::new(0.3, 0.8, 0.52).normalize());
+    let suit = ITEMS.named("space suit").unwrap();
+    s.clients[0].slots[engine::items::wear_slot(1)] = Some(Stack::new(suit, 1));
+    (0..TICK_HZ as usize * 2).for_each(|_| s.tick());
+    assert!(s.clients[0].shade[1] > 0.2 && s.clients[0].vitals.dead.is_none(), "out under the sky");
+    drain(&l);
+    (s, l, b)
+}
+
+fn stand(s: &mut Server, b: usize, d: DVec3) {
+    let at = s.world.air_over_ground(b, d);
+    s.clients[0].phys.pos = s.world.block_centre(at);
+    s.clients[0].phys.vel = DVec3::ZERO;
+}
+
+/// Runs a shower round the walker to its end: its cards and the craters it left.
+fn shower(s: &mut Server, l: &Link<ToServer, ToClient>) -> (Vec<String>, Vec<(Block, f64)>) {
+    s.shower_asker = Some(s.clients[0].player.id);
+    let mut got = Vec::new();
+    for _ in 0..((engine::strikes::STRIKES.warn_s + 25.0) * TICK_HZ) as usize {
+        s.tick();
+        got.extend(drain(l));
+    }
+    let hits = events(&got).into_iter().filter_map(|e| if let Event::Impact { at, radius, .. } = e { Some((at, radius as f64)) } else { None }).collect();
+    (got.into_iter().filter_map(|m| m.told()).collect(), hits)
+}
+
+/// A shower on a world without air: told ahead with where it lands, who stands in a crater dies, who left lives, and nothing is thrown past its reach.
+#[test]
+fn a_shower_is_told_ahead_and_kills_who_stays() {
+    let (mut s, l, b) = walker_on("Callisto");
+    let before = s.world.rigid.list.len();
+    let (said, hits) = shower(&mut s, &l);
+    assert!(!hits.is_empty() && said.iter().any(|t| t.contains("in 25 s")), "{said:?}");
+    assert!(s.meteors.is_empty() && s.world.rigid.list.len() == before, "no block flies off");
+    for (at, r) in &hits {
+        assert!(at.body as usize == b && (2.7..7.2).contains(r), "{r}");
+    }
+    // standing where one comes down, and well out of it
+    for (off, dies) in [(1.0, true), (40.0, false)] {
+        let (mut s, _l, b) = walker_on("Callisto");
+        let hit = s.world.air_over_ground(b, DVec3::new(0.3, 0.8, 0.52).normalize());
+        let mid = s.world.block_centre(hit) - phys::up(&s.world, s.world.block_centre(hit)) * off;
+        let me = s.clients[0].player.id;
+        s.struck_near(b, mid, 5.0, Some(&[me + 1]));
+        assert!(s.clients[0].vitals.dead.is_none(), "nobody told them");
+        s.struck_near(b, mid, 5.0, Some(&[me]));
+        assert_eq!(s.clients[0].vitals.dead.is_some(), dies, "{off} m off");
+    }
+}
+
+/// On every world that has showers, north and south, each meteorite flies as long as was told: a small moon's sphere ends a few km out, within its flight.
+#[test]
+fn every_shower_keeps_its_warning() {
+    let (mut s, _l, _) = walker_on("Callisto");
+    let id = s.clients[0].player.id;
+    for b in 1..s.world.bodies.len() {
+        let name = s.world.bodies[b].name.clone();
+        let Some(row) = engine::strikes::row(&name) else { continue };
+        for d in [DVec3::new(0.3, 0.8, 0.52), DVec3::new(0.3, -0.2, -0.9), DVec3::new(-0.5, 0.1, 0.9)] {
+            stand(&mut s, b, d.normalize());
+            (s.meteors.clear(), s.quiet.clear(), s.world.rigid.list.clear());
+            let (feet, rocks) = (s.clients[0].phys.pos, (0..3).flat_map(|k| row.shower(5, id, k)).collect::<Vec<_>>());
+            let mut n = 0;
+            for r in &rocks {
+                let sh = skyfall::Shower::at(id, b, feet, s.tick);
+                let Some((hit, _)) = s.drop_rock(&sh, r) else { continue };
+                let (_, _, due) = s.meteors.pop().unwrap();
+                let secs = (due - s.tick) as f64 / TICK_HZ;
+                assert!((secs - engine::strikes::STRIKES.warn_s - r.after).abs() < 1.5, "{name} {hit:?}: {secs} s");
+                n += 1;
+            }
+            assert!(n * 2 >= rocks.len(), "{name} {d}: {n} of {} come down", rocks.len());
+        }
+    }
+}
+
+/// One flying is called off when a wall is put where it lands; by whoever did.
+#[test]
+fn a_shower_goes_by_what_was_put_there_since() {
+    let (mut s, _l, b) = walker_on("Callisto");
+    let id = s.clients[0].player.id;
+    let row = engine::strikes::row("Callisto").unwrap();
+    let sh = skyfall::Shower::at(id, b, s.clients[0].phys.pos, s.tick);
+    let (hit, _) = (0..9).flat_map(|k| row.shower(5, id, k)).find_map(|r| s.drop_rock(&sh, &r)).unwrap();
+    assert!(!s.spared(hit));
+    s.world.set_block(Block { pos: hit.pos + glam::IVec3::new(9, 0, 1), ..hit }, BLOCKS.id("workbench"));
+    assert!(s.spared(hit));
+}
+
+/// None comes near what somebody built, dug or parked, however often it is asked for; and none to who is under a roof or on a world with air.
+#[test]
+fn a_shower_spares_what_is_built() {
+    let (mut s, l, b) = walker_on("Ceres");
+    let at = s.world.block_at(s.clients[0].phys.pos);
+    let wall = Block { pos: at.pos + glam::IVec3::new(4, 0, 0), ..at };
+    s.world.set_block(wall, BLOCKS.id("steel"));
+    let p = s.world.block_centre(wall);
+    let mut n = 0;
+    for _ in 0..4 {
+        let (_, hits) = shower(&mut s, &l);
+        for (hit, r) in hits {
+            let far = s.world.block_centre(hit).distance(p);
+            assert!(far > 45.0 && far - 3.0 * r > 20.0, "{far} m off");
+            n += 1;
+        }
+        s.clients[0].vitals = Default::default();
+    }
+    assert!(n > 0, "and still they fall out in the open");
+    assert_eq!(s.world.block(wall), BLOCKS.id("steel"));
+    // by itself, once in its window, and none under a roof
+    let every = engine::strikes::row("Ceres").unwrap().every_s;
+    let id = s.clients[0].player.id;
+    let t = (0..every as usize * 2).map(|k| s.world.time + k as f64).find(|t| engine::strikes::row("Ceres").unwrap().due(s.seed, id, *t, t + 1.0).is_some()).unwrap();
+    for (shade, falls) in [([0.0; 2], false), ([1.0; 2], true)] {
+        s.shower_t = Some(t);
+        s.world.time = t + 1.0;
+        s.clients[0].shade = shade;
+        stand(&mut s, b, DVec3::new(-0.6, 0.2, 0.77).normalize());
+        s.showers();
+        s.showers();
+        assert_eq!(!s.meteors.is_empty(), falls, "under the sky: {falls}");
+    }
+}
+
+/// A solar storm bites some times as hard near the sun, and nowhere softer than at home's distance.
+#[test]
+fn a_solar_storm_is_worse_near_the_sun() {
+    let (s, ..) = walker_on("Luna");
+    let at = |n: &str| engine::radiation::near_sun(&s.world, s.world.find(n).unwrap());
+    println!("Mercury {:.2} Venus {:.2} Luna {:.2} Mars {:.2}", at("Mercury"), at("Venus"), at("Luna"), at("Mars"));
+    assert!(at("Mercury") > 2.0 && at("Mercury") <= 4.0 && (at("Luna") - 1.0).abs() < 0.1 && at("Pluto") == 1.0);
+}

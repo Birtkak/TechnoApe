@@ -809,6 +809,7 @@ impl Server {
         // ejecta its bodies. Within `NEAR_FORESEEN` of the foreseen cell its worker's dig is used (ADR 0338), else dug
         // now; later ones fly off.
         self.sky_falls();
+        self.showers();
         let dt = 1.0 / TICK_HZ;
         let mut struck = Vec::new();
         let world = &self.world;
@@ -822,10 +823,15 @@ impl Server {
             None => tick < *due + 60 * TICK_HZ as u64,
         });
         for (hit, prev, m, foreseen) in struck {
+            // (somebody landed or built where a shower's comes down while it flew: it goes by)
+            if self.spared(foreseen.map_or(hit, |f| f.0)) {
+                continue;
+            }
             self.meteor_contact(hit, prev, m, foreseen, None, &mut changed);
             // a fall that came by itself: told to who saw it, where (`tell_fall`)
             let at = foreseen.map_or(hit, |f| f.0);
-            if self.quiet_at(at) {
+            // (a shower's was told as it came)
+            if at.body == 0 && self.quiet_at(at) {
                 self.tell_fall(at, m.p - m.v * engine::meteorites::STREAK_S);
             }
         }
@@ -1462,7 +1468,10 @@ impl Server {
                     c.shade = radiation::shade(&self.world, eye, up);
                     c.glow = reactors.iter().map(|b| radiation::reactor(&self.world, eye, *b)).sum();
                     let was = c.sky[1] > 0.01;
-                    c.sky = radiation::sky(air, self.world.field(self.world.near(eye)));
+                    let on = self.world.near(eye);
+                    c.sky = radiation::sky(air, self.world.field(on));
+                    // (a storm bites harder on a world near the sun)
+                    c.sky[1] *= radiation::near_sun(&self.world, on);
                     c.belt = radiation::belts(&self.world, eye);
                     // (in a ship in flight what it weighs shields, and out between bodies nothing else does: `dangers`)
                     let hull = crate::dangers::aboard(&self.ships, &self.world, eye);

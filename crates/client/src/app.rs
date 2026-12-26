@@ -27,6 +27,9 @@ pub(crate) const BOB: fx::Track<[f32; 2]> =
     fx::Track { tween: fx::Tween { start: 0.0, len: STEP_M, curve: fx::Curve::Pulse, repeat: true }, from: [0.0, 0.0], to: [-4.0, 9.0] };
 /// Two presses of space this close (seconds) take off or land.
 
+/// A meteorite on its way (`App::meteors`).
+pub(crate) type Meteor = (std::time::Instant, Block, Vec<DVec3>, f64, Option<crate::fx::Handle>, f64, Option<crate::strikes::Rings>);
+
 pub(crate) struct App {
     pub(crate) args: Args,
     pub(crate) gpu: Option<Gpu>,
@@ -317,8 +320,8 @@ pub(crate) struct App {
     /// Puffs of the fire front laid so far (`fire_front`): where the next one goes.
     pub(crate) front_n: u32,
     /// Meteorites on their way (ADR 0230): when told, the cell each strikes, direction, speed (m/s), seconds to go,
-    /// glow (a lasting effect casting light), and size in m.
-    pub(crate) meteors: Vec<(std::time::Instant, Block, Vec<DVec3>, f64, Option<crate::fx::Handle>, f64)>,
+    /// glow (a lasting effect casting light), size in m, and the rings on the ground where it will land (`strikes`).
+    pub(crate) meteors: Vec<Meteor>,
     /// Compass ground label: column (body, face, i, j), its name (`nav::ground_name`), shown-since time (fade).
     pub(crate) ground_label: ((usize, u8, i32, i32), Option<&'static str>, Instant),
     /// The looks drawn in slots, kept (`look_of`).

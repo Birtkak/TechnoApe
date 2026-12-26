@@ -1249,6 +1249,20 @@ The developer: "make rings and dust rings look better". Looks alone, in every wo
 - Rejected: a picture painted once and laid over them (it blurs from near); rocks out to where the sheet ends (hundreds of thousands).
 - Open: a moon behind the rings is drawn over them, for they are part of the sky; how strong the spokes and the glow of the dust are is a taste call.
 
+### Meteorites fall on the worlds without air, and more of the ground moves [draft, 2026-12-26]
+The developer asked whether the alien worlds are harsh enough. By numbers (`harsh_tests::how_harsh_is_each_world`) cold, heat, pressure and radiation were,
+but on nineteen worlds nothing ever happened. The rest is Claude's pick, every number a taste default:
+- `data/strikes.toml`: a shower of 1 to 5 meteorites, once in 10 to 25 minutes for each walker out under the open sky on a world without air (not Io,
+  Europa, Enceladus or Triton). Told 25 s ahead, a red ring on the ground round what each harms. In the crater nobody lives; past its rim up to 14 of 20
+  health, less farther off and through armour, none at three radii. None within 50 m of anything built, dug, parked or dropped, asked
+  again as it strikes; nothing is thrown. Told to all within 160 m of the walker, and nobody it was not told to is hurt. Never for who is
+  away, aboard, under a roof or in creative (`/fall` asks for one).
+- From generation `world::HARSH` (43): Venus up to 30 eruptions and 18 coronae (9 and 6 before), and more slips or cracks on Luna, Mars, Mercury, Ganymede,
+  Miranda, Enceladus, Dione, Ariel, Triton and Pluto (`more` in `data/quakes.toml`). Marked from the start, as before; older worlds keep theirs.
+- A solar storm's dose on the open ground grows by the square of the nearness to the sun, at most four times (Mercury); never less than at home's distance.
+Rejected: strikes on bases (a player away or asleep would lose work), and blast ejecta (it flies far without air and would come down on somebody's base).
+Open: how often and how hard, once played.
+
 ## No longer holds
 
 - (2026-12-24) A crossing as a smooth path straight up from one world and straight down on the other (0572), but for worlds too small to go round.

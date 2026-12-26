@@ -2331,7 +2331,10 @@ impl App {
             // (its head where it is: drawn 300 m before the eye on its line of sight, it went along with whoever moved and
             // hung before the clouds, bugs/2026-12-08_21-04-14)
             self.fx.play_scaled("meteor fireball", &here, head_scale(m.5, (c + p).distance(self.cam.0)));
-            self.fx.play_scaled("meteor smoke", &here, (m.5 / 1.9).clamp(1.0, 60.0) as f32);
+            // (no smoke hangs where there is no air: it glows from what it was, a light to see it by)
+            if self.world.rows.get(at.body as usize).is_none_or(|r| r.air) {
+                self.fx.play_scaled("meteor smoke", &here, (m.5 / 1.9).clamp(1.0, 60.0) as f32);
+            }
             // its light on what it passes over, where it really is
             match m.4 {
                 Some(h) => self.fx.moved(h, &here),
@@ -4109,6 +4112,7 @@ impl App {
             crate::drone::draw(self, &mut paint, lw, lh);
             crate::avatar::draw(self, &mut paint, lw, lh);
             crate::rovers::draw(self, &mut paint);
+            crate::strikes::draw(self, &mut under.marks, &vp, eye);
             crate::signals::draw(self, &mut under.marks, &vp, eye);
             self.signs(&mut under.world, &vp, eye);
             // 4. the nearest sixteen are drawn: more would crowd the view and the HUD's room for rectangles

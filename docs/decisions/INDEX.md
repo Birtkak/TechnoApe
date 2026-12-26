@@ -717,3 +717,6 @@ States: `in force`; `amended by NNNN` (the topic document states the current for
 | 0705 | Words over marks, marks over the world | [player-and-feel.md](player-and-feel.md) - Words over marks, marks over the world | in force |
 | 0706 | An item over time, behind a click in the Factory view | [player-and-feel.md](player-and-feel.md) - An item over time, behind a click in the Factory view | in force |
 | [draft] | One sea under all of Europa's ice: a hollow worked out by place, held at its level, a lid of ice after 25 s | [caves.md](caves.md) - One sea under all of Europa's ice | in force |
+| draft | Meteorites fall on the worlds without air, and more of the ground moves | [bodies-and-orbits.md](bodies-and-orbits.md) - Meteorites fall on the worlds without air, and more of the ground moves | in force |
+| [draft] | Shift gets out of every seat, the place button of none; sprint sinks a craft | [player-and-feel.md](player-and-feel.md) - Shift gets out of every seat | in force |
+| [draft, 2026-12-25] | The elevator's ribbon costs 43,000 steel again, a water bucket fills a tank, Jupiter takes a ship of 500 blocks, aluminium takes half the time and a fusion engine half the parts | [items-and-crafting.md](items-and-crafting.md) - A shorter way from the elevator to fusion | in force |

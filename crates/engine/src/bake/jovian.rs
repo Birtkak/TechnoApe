@@ -319,7 +319,7 @@ mod tests {
         eprintln!("Io: {held} lakes of {n}");
         // (a pit whose rim dips to its floor holds none, `Body::craters_of`' shortcut: 1 of 15 here, 8 of 58 under the 8 km Terra)
         assert!(lakes[0] && 5 * held >= 4 * n, "the greatest pit has its lake, and four in five of them all: {held} of {n}");
-        assert_eq!(crate::vents::of(io.map().unwrap()).len(), io.map().unwrap().volcanoes.len(), "and each of them erupts");
+        assert_eq!(crate::vents::of(io.map().unwrap(), io.gen).len(), io.map().unwrap().volcanoes.len(), "and each of them erupts");
         // Europa's sea: under the thin ice, full of water that is no ice though the ground is at -160 C, warm on its floor
         let eu = &w.bodies[at[1]];
         // (the dry cracks of her shell are caves too, with tests of their own)
