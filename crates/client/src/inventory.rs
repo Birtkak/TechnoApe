@@ -2785,7 +2785,7 @@ impl App {
         let seq = self.pred.fresh();
         self.items_pending.push(seq);
         self.link.send(ToServer::Items { seq, from, to, n });
-        self.audio.play("ui.tick", None, 1.0, 1.0, false);
+        self.audio.play(if to.0 == Holder::Ground { "drop.toss" } else { "ui.tick" }, None, 1.0, 1.0, false);
         let mut s = self.inv.clone();
         let (fi, ti) = (from.1 as usize, to.1 as usize);
         let ok = match (from.0, to.0) {

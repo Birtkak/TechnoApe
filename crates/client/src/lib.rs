@@ -1304,6 +1304,7 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, mut window: O
         dig_on: None,
         repeat: None,
         scoop: None,
+        bucket_asked: Vec::new(),
         eating: false,
         inv_told: false,
         window_moved: false,

@@ -180,6 +180,8 @@ pub(crate) struct App {
     pub(crate) repeat: Option<(bool, f64)>,
     /// The place button held with a bucket: when it scoops again (`scoop_repeat`).
     pub(crate) scoop: Option<f64>,
+    /// The bucket presses the server has not answered yet: `seq`, cell, and the sound row and pitch when it allows it.
+    pub(crate) bucket_asked: Vec<(u32, Block, (&'static str, f32))>,
     /// The server has told the slots once: a gain from then on is a pick-up's (`inventory::gained`).
     pub(crate) inv_told: bool,
     /// A move was sent from an open window since the slots last came: what they then lack was put away, not used up.

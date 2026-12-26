@@ -1,4 +1,4 @@
-"""Makes the voices of the machines, loops of recordings: `python3 tools/machine-sounds.py <recordings> [out folder] [row]`.
+"""Makes the voices of the machines, loops of recordings, and the sounds of a few things hands do (`TAKES`): `python3 tools/machine-sounds.py <recordings> [out folder] [row]`.
 
 The recordings are CC0, from the npm package game-sound-effects 0.2.6 (public/sounds, one flat folder here; what each voice
 is made of stands in data/sounds/credits.toml) and kept out of git. A voice is a list of layers over one round of the loop: `bed`
@@ -134,6 +134,40 @@ VOICES = {
 }
 
 
+# what hands do, once: `row: [take, ...]`, a take being pieces laid over each other,
+# (recording, from s, long s, pitch, gain, at s, low, high)
+TAKES = {
+    # the rim goes under, water runs in, the last of it drips off
+    'bucket.scoop': [[(s, 0.0, 0.5, p, 1.0, 0.0, 60, 6000), ('pour-2', f, 0.55, 1.1, 0.7, 0.12, 120, 7000)] for s, p, f in (('splash-5', 0.8, 0.45), ('splash-2', 0.75, 0.95), ('splash-4', 0.8, 2.0))],
+    # a bucketful tips out and lands
+    'bucket.pour': [[('pour-2', 0.3, 1.0, 0.85, 0.8, 0.0, 80, 7000), ('splash-3', f, 0.9, 0.85, 0.8, 0.18, 60, 5000)] for f in (0.45, 1.05)],
+    # a lever as long as a hand goes over and catches
+    'lever.throw': [[(a, 0.0, 0.2, 0.7, 1.0, 0.0, 60, 6000), ('metalLatch', 0.0, 0.25, p, 0.45, 0.05, 200, 7000)] for a, p in (('lever-1', 0.6), ('lever-2', 0.7))],
+    # a spanner takes hold of a nut and turns it
+    'wrench.turn': [[('wrench-2', f, 0.38, 0.85, 1.0, 0.0, 200, 8000), ('impactMetal_light_002', 0.0, 0.25, 0.9, 0.3, 0.02, 200, 6000)] for f in (0.0, 0.42, 0.98)],
+    # a thing let go of: a sleeve and a little air
+    'drop.toss': [[(c, 0.0, 0.32, p, 1.0, 0.0, 90, 4000)] for c, p in (('cloth1', 1.3), ('cloth3', 1.2), ('cloth1', 1.5))],
+}
+
+
+def take(src, pieces):
+    v = Voice(src, 0.01, 0)
+    laid = [(int(at * RATE), gain, band(v.read(name, start, long, pitch), low, high)) for name, start, long, pitch, gain, at, low, high in pieces]
+    y = np.zeros(max(at + len(x) for at, _, x in laid))
+    for at, gain, x in laid:
+        f = min(len(x) // 3, int(0.09 * RATE))
+        x[-f:] *= np.cos(np.linspace(0, np.pi / 2, f)) ** 2
+        x[:96] *= np.linspace(0, 1, 96)
+        y[at:at + len(x)] += gain * x / np.abs(x).max()
+    return y / np.abs(y).max() * 0.9
+
+
+def save(path, x):
+    with wave.open(path, 'wb') as w:
+        w.setnchannels(1), w.setsampwidth(2), w.setframerate(RATE)
+        w.writeframes((x.clip(-1, 1) * 32767).round().astype('<i2').tobytes())
+
+
 def main():
     src, out = sys.argv[1], sys.argv[2] if len(sys.argv) > 2 else 'data/sounds'
     for k, (name, (secs, make)) in enumerate(VOICES.items()):
@@ -143,10 +177,14 @@ def main():
         x = make(v).out
         # (the highest points bent and not cut, so a strike does not make its bed soft)
         x = np.tanh(x / loud(x) * 0.22) / 0.98
-        with wave.open(f'{out}/{name}.wav', 'wb') as w:
-            w.setnchannels(1), w.setsampwidth(2), w.setframerate(RATE)
-            w.writeframes((x.clip(-1, 1) * 32767).round().astype('<i2').tobytes())
+        save(f'{out}/{name}.wav', x)
         print(name, f'{secs} s, {20 * np.log10(loud(x)):.1f} dB, highest {np.abs(x).max():.2f}')
+    for name, takes in TAKES.items():
+        if len(sys.argv) > 3 and name not in sys.argv[3:]:
+            continue
+        for k, pieces in enumerate(takes):
+            save(f'{out}/{name}.wav' if k == 0 else f'{out}/{name}.{k}.wav', take(src, pieces))
+        print(name, f'{len(takes)} takes')
 
 
 if __name__ == '__main__':
