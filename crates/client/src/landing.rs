@@ -58,8 +58,8 @@ struct View {
     tops: Vec<Option<Top>>,
     foot: Vec<bool>,
     spot: Option<Spot>,
-    /// How high the ship's foot is over the highest ground under it, m. Not layers: those grow with the height, and over Luna 277 of them were
-    /// 1,235 m.
+    /// How high the ship's foot is over the highest ground under it, m. Not layers: those grow with the height, and on a small
+    /// test world 277 of them were 1,235 m.
     high: f64,
 }
 
@@ -182,7 +182,27 @@ fn panel(p: &mut Paint, v: &View, slide: f32, foot: f32) {
     p.text(x + 12.0, y0 + wide + 8.0 + LINE, &say, colour);
 }
 
+/// The widest the radiation readout gets, px: a dose of thousands.
+const READOUT: f32 = 320.0;
+
+/// Whether the readout, begun at `left`, reaches a panel `wide` px wide at the right of a screen `w` px wide.
+fn reached(w: f32, wide: f32, left: f32) -> bool {
+    w - 16.0 - wide < left + READOUT
+}
+
 impl App {
+    /// The top of the radiation readout on a screen `h` high; None: this player has none (creative, a spectator, who works through a drone).
+    pub(crate) fn radiation_top(&self, h: f32) -> Option<f32> {
+        let panes = engine::items::suit_worn(&self.inv).is_some() as usize + engine::items::steam_worn(&self.inv).is_some() as usize;
+        (!self.creative && !self.spectator && self.avatar.is_none()).then(|| hud::radiation_y(h, self.rad.2.is_some(), panes))
+    }
+
+    /// Where a panel `wide` px wide at the right of a screen of `w` x `h` ends at the lowest: over the radiation readout where that reaches it.
+    pub(crate) fn foot_right(&self, w: f32, h: f32, wide: f32) -> f32 {
+        let told = hud::radiates(self.rad.0, self.rad.1, self.rad.2) && reached(w, wide, self.ball_right(w).max(w / 2.0 + 26.0));
+        self.radiation_top(h).filter(|_| told).map_or(h, |y| y - 10.0)
+    }
+
     pub(crate) fn landing_draw(&self, p: &mut Paint) {
         let Some(h) = self.helm.as_ref().filter(|h| h.pad == Pad::Off && h.dock == Dock::Away && h.eta <= 0.0 && !self.liftoff.leaving(h.body, std::time::Instant::now())) else { return };
         let Some(b) = self.world.rigid.get(h.body) else { return };
@@ -191,11 +211,7 @@ impl App {
             return;
         }
         if let Some(v) = self.landing.0.borrow_mut().view(&self.world, b, self.me.fwd, BUDGET) {
-            // (the radiation readout lay across its last line)
-            let (dose, rate, storm) = (self.rad.0, self.rad.1, self.rad.2);
-            let panes = engine::items::suit_worn(&self.inv).is_some() as usize + engine::items::steam_worn(&self.inv).is_some() as usize;
-            let foot = if hud::radiates(dose, rate, storm) { hud::radiation_y(p.h, storm.is_some(), panes) - 10.0 } else { p.h };
-            panel(p, &v, (h.speed * h.speed - h.climb * h.climb).max(0.0).sqrt(), foot);
+            panel(p, &v, (h.speed * h.speed - h.climb * h.climb).max(0.0).sqrt(), self.foot_right(p.w, p.h, WIDE));
         }
     }
 }
@@ -254,6 +270,7 @@ mod tests {
                 let rad = hud::radiation_y(h, storm, panes);
                 panel(&mut p, &v, 5.0, rad - 10.0);
                 let (top, foot) = p.out.iter().fold((h, 0.0f32), |(a, b), r| (a.min((1.0 - r.xy[3]) / 2.0 * h), b.max((1.0 - r.xy[1]) / 2.0 * h)));
+                assert!(!p.out.is_empty() || h < 600.0, "{w} x {h}: no view");
                 assert!(top >= 15.0 && foot <= rad - 3.0, "{w} x {h}: {top} to {foot}, the readout at {rad}");
             }
         }
