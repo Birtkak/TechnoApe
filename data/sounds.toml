@@ -1968,6 +1968,32 @@ mix = -6
 from = [{ base = "base.hum", gain = 0.4 }, { base = "base.whoosh", gain = 0.5, delay = 0.2 }, { base = "base.click", delay = 0.8 }, { base = "base.click", delay = 1.0 }, { base = "base.whoosh", gain = 0.4, delay = 1.3 }]
 chain = [{ pitch = 5 }, { lowpass = 4000 }]
 
+# What flies by itself, heard from where it is (`robots::heard`, `drone::drones_heard`): a robot's four rotors
+[[sound]]
+name = "robot.fly"
+bus = "world"
+reach = 26
+gain = 0.25
+loop = 2.0
+mix = -10
+layer = [
+  { wave = "square", freq = [190, 190], gain = 0.3 },
+  { wave = "square", freq = [197, 197], gain = 0.3 },
+  { wave = "noise", freq = [1200, 1200], q = 0.7, gain = 0.5 },
+]
+chain = [{ lowpass = 3000 }]
+
+# and a drone's jets of cold gas
+[[sound]]
+name = "drone.fly"
+bus = "world"
+reach = 26
+gain = 0.25
+loop = 2.0
+mix = -6
+layer = [{ wave = "noise", freq = [1800, 1800], q = 0.6, gain = 0.7 }, { wave = "noise", freq = [500, 500], q = 0.7, gain = 0.4 }]
+chain = [{ lowpass = 5000 }]
+
 # a water wheel: the race's rush, drops off its paddles and the axle's creak
 [[sound]]
 name = "wheel.churn"
