@@ -222,7 +222,7 @@ impl App {
         };
         let mut rows = named(&On { craft, hammer, warp, ahead: self.strides.ahead, low: self.strides.low }, &self.settings);
         let screen = (p.w, p.h);
-        let at = |rows: &[Row]| place(size(rows), screen, (self.liftoff.top.get(), self.liftoff.foot.get()), self.minimap().is_some());
+        let at = |rows: &[Row]| place(size(rows), screen, (self.liftoff.top.get(), self.liftoff.foot.get()), self.corner_taken());
         let mut stands = None;
         if craft.is_some() {
             let mut rest = vec![[p.w / 2.0 - 24.0, p.h / 2.0 - 24.0, p.w / 2.0 + 24.0, p.h / 2.0 + 24.0]];
