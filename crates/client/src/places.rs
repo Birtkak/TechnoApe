@@ -85,6 +85,9 @@ pub enum Act {
     Stop,
     /// The ship flown lands at the thing.
     Land,
+    /// A blueprint laid out there (`lay`), or enough of that.
+    Lay,
+    Done,
     Edit,
     /// A waypoint given to everyone playing.
     Share,

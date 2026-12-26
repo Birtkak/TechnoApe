@@ -900,6 +900,7 @@ pub fn fits(world: &crate::world::World, m: &ToClient) -> bool {
         ToClient::Site(t) => match t {
             crate::site::Told::Aim(a) => a.is_none_or(|(b, d)| (b as usize) < world.bodies.len() && glam::DVec3::from_array(d).is_normalized()),
             crate::site::Told::Way(..) => true,
+            crate::site::Told::Scanned(d) => d.iter().all(|x| x.is_finite()),
         },
         ToClient::Places(v) => v.iter().all(|p| (p.body as usize) < world.bodies.len()),
         // a body's grid as `Rigid::cell` reads it: its cells fill its box, each a known block, the box bounded

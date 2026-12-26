@@ -350,6 +350,8 @@ impl Server {
                 mirror: None,
                 site_told: None,
                 site_asked: 0,
+                scan: None,
+                scanned: Vec::new(),
                 busy_to: 0,
                 trod: None,
                 stash_to: 0,
@@ -929,6 +931,7 @@ impl Server {
         self.balloons(&mut changed);
         // nor the spaceships ([draft])
         self.sites();
+        self.scan_ahead();
         self.ships(&mut changed);
         self.cool_airships();
         // the rovers, after the ships some of them are in (ADR 0627)

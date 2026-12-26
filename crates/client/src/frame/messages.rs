@@ -576,7 +576,10 @@ impl App {
                 Recv::Msg(ToClient::Avatar(t)) => self.told_avatar(t),
                 Recv::Msg(ToClient::Rovers { seen, gone }) => self.told_rovers(seen, gone),
                 // the flying robots ([draft])
-                Recv::Msg(ToClient::Robots { seen, gone, plans }) => self.robots.told(&self.world, seen, gone, plans),
+                Recv::Msg(ToClient::Robots { seen, gone, plans }) => {
+                    plans.iter().for_each(|(b, m)| self.globe.laid(*b, *m));
+                    self.robots.told(&self.world, seen, gone, plans);
+                }
                 Recv::Msg(ToClient::Turning(v)) => {
                     for (b, pace) in v {
                         if pace > 0 {

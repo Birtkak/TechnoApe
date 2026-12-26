@@ -136,9 +136,10 @@ fn advice(h: &Helm, [map, jump, out, turn, use_]: [&str; 5]) -> (String, [f32; 4
         return (if h.steer.is_some() { format!("Falling fast: press {turn}") } else { format!("Falling fast: hold {jump}") }, RED);
     }
     if h.eta > 0.0 && h.leg.is_none() {
-        // (between two bodies nothing can be asked of it: time for the factories, `drone::View` and `avatar`)
+        // (between two bodies nothing can be asked of it: time to get the landing ready on the map, `site`, or for the factories, `drone::View` and `avatar`)
+        let land = if h.to.is_some_and(|t| Goal::of(t).docks()) { String::new() } else { format!("{map}: landing   ") };
         let far = if use_.is_empty() || h.eta as f64 <= engine::drone::LEAST_S { String::new() } else { format!("{use_}: factories   ") };
-        return (format!("{far}{out}: get up"), GREY);
+        return (format!("{land}{far}{out}: get up"), GREY);
     }
     match h.leg {
         // (only a wait needs its why; the state above says the rest)
@@ -420,9 +421,11 @@ pub(crate) mod tests {
         assert_eq!(say(Helm { climb: -30.0, high: 200.0, landing: true, ..helm() }), "M: pick a world   Shift: get out", "the computer lands it");
         assert_eq!(say(Helm { fuel: 10.0, ..helm() }), "Low fuel: land");
         assert_eq!(say(Helm { fuel: 10.0, pad: Pad::Stands, ..helm() }), "Low fuel: fill up");
-        assert_eq!(say(Helm { to: Some(1), eta: 90.0, fuel: 10.0, ..helm() }), "Shift: get up");
-        assert_eq!(advice(&Helm { to: Some(1), eta: 90.0, ..helm() }, ["M", "Space", "X", "Shift", "V", "Right click"]).0, "Right click: factories   Shift: get up");
-        assert_eq!(advice(&Helm { to: Some(1), eta: 39.0, ..helm() }, ["M", "Space", "X", "Shift", "V", "Right click"]).0, "Shift: get up", "too late to go");
+        assert_eq!(say(Helm { to: Some(1), eta: 90.0, fuel: 10.0, ..helm() }), "M: landing   Shift: get up");
+        assert_eq!(say(Helm { to: Some(STATION), eta: 90.0, ..helm() }), "Shift: get up");
+        let there = |eta: f32| advice(&Helm { to: Some(1), eta, ..helm() }, ["M", "Space", "Shift", "V", "Right click"]).0;
+        assert_eq!(there(90.0), "M: landing   Right click: factories   Shift: get up");
+        assert_eq!(there(39.0), "M: landing   Shift: get up", "too late to go");
         assert_eq!(say(Helm { dock: Dock::Full, fuel: 10.0, ..helm() }), "M: fly on, enter station   Shift: get out");
         // (on its last metres to the station's tanks it said "land now", in red: seen 2026-12-26)
         for to in [STATION, Goal::Via(2).code()] {
