@@ -1468,7 +1468,7 @@ impl App {
     /// picture is kept only once the player says so (docs/design/settings.md): it goes back after 10 s.
     pub(crate) fn apply_settings(&mut self, before: &Settings) {
         self.streamer.set_detail(self.settings.get(S::Detail));
-        hud::set_contrast(self.settings.on(S::Contrast));
+        hud::set_look(&self.settings);
         if [S::Vsync, S::LowLatency].iter().any(|s| self.settings.get(*s) != before.get(*s)) {
             self.apply_present();
         }

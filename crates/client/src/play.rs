@@ -4229,7 +4229,7 @@ impl App {
             let lift = if under { lift.max(hud::chat_over(SOUGHT_UP + 8.0)) } else { lift };
             let lift = self.ball_lift(lw).map_or(lift, |l| lift.max(l));
             // (where the cards begin, or the chat with a few lines while it says something: the pilot's keys end over that)
-            let says = lines.iter().any(|l| l.0 < hud::CHAT_SECS);
+            let says = lines.iter().any(|l| l.0 < hud::chat_secs());
             let under = lh - hud::CHAT_FOOT - if says { lift + 4.0 * hud::LINE } else { cards };
             let foot = self.liftoff.foot.get().max(self.modes_draw(&mut paint, under, ails));
             // (what ails a ship reaches over the left on a narrow screen: the overlays' pane goes under it)

@@ -178,7 +178,7 @@ impl App {
         self.last_frame = Instant::now();
         // (the mouse moved over the loading screen turns no head)
         self.mouse = Default::default();
-        hud::set_contrast(self.settings.on(S::Contrast));
+        hud::set_look(&self.settings);
         if play && (self.settings.on(S::Vsync) || self.settings.on(S::LowLatency)) {
             self.apply_present();
         }

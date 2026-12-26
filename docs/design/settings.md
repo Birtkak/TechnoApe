@@ -133,9 +133,9 @@ sound in space. The other rows arrive with their sounds.
 |---|---|---|---|
 | UI scale | 75 to 200 % | by the screen's height | *now*; ADR 0023 lists it as a shortcut to pay |
 | Hide the interface | a key | – | *now*, for screenshots |
-| Crosshair | shape, size, colour | small cyan cross | *now* |
+| Crosshair | shape, size, colour | white cross and dot | built, 2026-12-26 (Accessibility) |
 | Hotbar | always / fades when idle | always | *now* |
-| Chat | lines shown, seconds they stay, width, opacity | 10, 10 s | *now* (ADR 0023) |
+| Chat | lines shown, seconds they stay, width, opacity | 10, 10 s | the seconds built, 2026-12-26 (Accessibility); the rest *now* (ADR 0023) |
 | Block outline and the hammer's ghost | colour, thickness | cyan | *now* |
 | Names over players | always / when aimed at / never | always | with player models |
 | Units | metric; a 24 hour or 12 hour clock | 24 hour | *now* for the clock |

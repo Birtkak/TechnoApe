@@ -1071,6 +1071,7 @@ ordinary and `play` builds have no hooks at all.
 - Copy settings (2026-12-26): `I` on a machine or a ghost copies what it is set to, `O` on another gives it that; `O` held does every machine you sweep over. An assembler's recipe goes on any
   assembler; a sorter's filter, a request chest's asks, a sign's or dial's writing and what an automatic switch goes by go on another of the same kind. What it was set to with goes to your pack, what it
   needs comes out of your pack or the robots' chests. Off-screen `sets`, `setput`, `setput-`.
+- Settings, Accessibility (2026-12-26): the crosshair (cross and dot, cross, dot, circle, off), its colour and its size; how long a new chat line stays (2 to 60 s, 10 at first).
 - A tool in your hotbar that comes down to a tenth of its uses (20 at the most) says so once on a card.
 - Come back to a server after ten minutes or more and a card says what its factories made meanwhile, less what other machines used of it.
 - Auto-run (2026-12-26): `R` and you walk on by yourself, also with a window or the map open, at a run if sprint is held as you press it; R, back or forward ends it, a seat too (act `autorun`). Settings, Controls: Crouch "press once" stays down until the next press or a jump; Invert scroll wheel.
