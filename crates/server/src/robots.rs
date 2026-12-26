@@ -897,7 +897,7 @@ impl Server {
         let mut lost = Vec::new();
         for e in &self.events {
             let Event::Edit { at, was, now, by: None } = e else { continue };
-            let made = |m: u16| robots::holds(m) && RECIPES.making(robots::made_of(m)).is_some();
+            let made = |m: u16| robots::holds(m) && RECIPES.makes(robots::made_of(m));
             // (what hung on a wall someone took, and a lift's car on its way, are no losses)
             if made(*was) && !made(*now) && *now != *was && !BLOCKS.get(*was).is_some_and(|d| d.hangs || d.hung) && !crate::lifts::is_lift(*was) && !self.bots.took.contains(at) {
                 lost.push((*at, robots::planned(*was)));
