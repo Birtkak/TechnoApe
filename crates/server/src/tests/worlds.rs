@@ -125,10 +125,10 @@ fn every_world_can_be_lived_and_worked_on() {
         // (at noon Luna's and Mercury's heat stops a machine in the open: set up by night)
         let at = place(&s, i, false);
         let up = |b: Block, z: i32| Block { pos: b.pos + glam::IVec3::Z * z, ..b };
-        // a furnace and a lamp on a charged flywheel, over the ground
+        // a furnace and a lamp on a charged flywheel, over the ground, under a roof: Mars's dust storms and Venus's rain stop them without
         let base = up(at, 6);
         s.put(0, s.world.block_centre(up(base, 6)), DVec3::X);
-        let on = set_up(&mut s, base, &[(0, 0, 0, "electric flywheel"), (0, 1, 0, "electric furnace"), (0, -1, 0, "electric lamp"), (1, 0, 0, "chest"), (0, 1, 2, "glass")]);
+        let on = set_up(&mut s, base, &[(0, 0, 0, "electric flywheel"), (0, 1, 0, "electric furnace"), (0, -1, 0, "electric lamp"), (1, 0, 0, "chest"), (0, 0, 2, "glass"), (0, 1, 2, "glass"), (0, -1, 2, "glass")]);
         let mut f = engine::furnace::Furnace::default();
         f.slots[engine::furnace::IN] = Some(Stack::new(ITEMS.named("hematite rubble").unwrap(), 4));
         s.furnaces.insert(key(on[1]), f);

@@ -3797,6 +3797,7 @@ impl App {
         self.globe_frame();
         self.factory_frame();
         self.stores_frame();
+        self.tally_frame();
         self.alarms_frame();
         self.launches_frame();
         // lines=stdin: each line as if typed and sent; a line being typed, the place in lines sent before, and those
@@ -4460,6 +4461,7 @@ impl App {
                 }
                 _ => "Screen".to_string(),
             };
+            let rest = if m == Menu::Sleep { self.sleep_hint() } else { String::new() };
             let (title, hint) = match m {
                 Menu::Inventory | Menu::Book | Menu::Prints | Menu::Guide | Menu::Console => unreachable!(),
                 Menu::Dead => ("You died", cause.as_str()),
@@ -4482,7 +4484,7 @@ impl App {
                 Menu::Drill => ("Prospecting drill", drilled.as_str()),
                 Menu::Screen => (screen_title.as_str(), screened.as_str()),
                 Menu::Sign => ("Sign", crate::signs::HINT),
-                Menu::Sleep => ("Sleep", "How long to sleep. Esc stays lying awake; then crouch or jump gets up."),
+                Menu::Sleep => ("Sleep", rest.as_str()),
             };
             let (items, sliders, tones, pics) = (self.menu_items(), self.menu_sliders(), self.menu_tones(), self.menu_pics());
             // as many rows as fit, from `scroll` on
@@ -4535,6 +4537,15 @@ impl App {
             if let (Menu::Screen, Some((_, Ok(r)))) = (m, &self.screen) {
                 let left = boxes.iter().map(|b| b[0] + b[2]).fold(0.0, f32::max) + 24.0;
                 self.dock_scroll = self.dock_scroll.min(hud::screen(&mut paint, &hud::screen_sections(r), left, self.dock_scroll));
+            }
+            if m == Menu::Pause {
+                let left = boxes.iter().map(|b| b[0] + b[2]).fold(0.0, f32::max) + 24.0;
+                // (beside the rows, clear of the line over them)
+                let top = boxes.first().map_or(0.0, |b| b[1]);
+                let list = self.tally_sections(lh, top);
+                if !list.is_empty() {
+                    hud::screen_from(&mut paint, &list, left, top, 0);
+                }
             }
             self.waypoint_buttons(&mut paint, &boxes, hover);
             self.menu_boxes = boxes;
