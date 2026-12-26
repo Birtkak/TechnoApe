@@ -136,6 +136,15 @@ pub fn sky(air_gcm2: f64, field: f64) -> [f64; 2] {
     [(-air_gcm2 / p.gcr_gcm2).exp_same() * (1.0 - p.field_gcr * f), (-air_gcm2 / p.storm_gcm2).exp_same() * (1.0 - f)]
 }
 
+/// How many times as hard as at home's distance a solar storm strikes the open sky of body `b`: by the square of how much nearer the sun it stands, at
+/// most `NEAR_SUN` times, and nowhere weaker (taste defaults: far from the sun its storms would otherwise be nothing to fear).
+pub fn near_sun(world: &World, b: usize) -> f64 {
+    let sun = world.sky.sun(world.time);
+    let far = |i: usize| (world.pose(i, world.time).centre - sun).length();
+    if b < world.bodies.len() { (far(0) / far(b)).powi_same(2).clamp(1.0, NEAR_SUN) } else { 1.0 }
+}
+const NEAR_SUN: f64 = 4.0;
+
 /// The dose rate, mSv a second of the world's clock, at shares `through` (`shade` times `sky`) with a storm on or
 /// not and a giant's belts giving `belt` in the open (`belts`); `worn` g/cm2 is what the player wears (`items::Suit::shield`).
 pub fn rate(through: [f64; 2], storm: bool, belt: f64, worn: f64) -> f64 {

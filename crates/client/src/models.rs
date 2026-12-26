@@ -1594,9 +1594,9 @@ const LOOPS: usize = 8;
 /// The machines heard this frame, by their looping sound: each one's voice is held once, as loud as all that make it are
 /// together and from where they are.
 #[derive(Default)]
-struct Hall(Vec<Heard>);
+pub(crate) struct Hall(Vec<Heard>);
 
-struct Heard {
+pub(crate) struct Heard {
     row: String,
     /// The nearest one's loudness, the sum of all their squares, and the ways to them by those squares.
     top: f32,
@@ -1606,9 +1606,14 @@ struct Heard {
 
 impl Hall {
     /// A machine at `to` from the ear, its sound gone at `reach` metres.
-    fn add(&mut self, row: &str, to: DVec3, reach: f32) {
+    pub(crate) fn add(&mut self, row: &str, to: DVec3, reach: f32) {
+        self.add_at(row, to, reach, 1.0);
+    }
+
+    /// `add` for one running at `share` of its full loudness.
+    pub(crate) fn add_at(&mut self, row: &str, to: DVec3, reach: f32, share: f32) {
         let d = to.length();
-        let g = (1.0 - d as f32 / reach).max(0.0).powi(2);
+        let g = (1.0 - d as f32 / reach).max(0.0).powi(2) * share;
         if g <= 0.0 {
             return;
         }
@@ -1622,7 +1627,7 @@ impl Hall {
 
     /// Each kind's row, loudness and way, the loudest `LOOPS` of them. Many of a kind are louder than one, up to twice (6 dB,
     /// from four side by side). `was`: those heard last frame stay before others about as loud, so none flutters.
-    fn heard(self, was: &[String]) -> Vec<(String, f32, DVec3)> {
+    pub(crate) fn heard(self, was: &[String]) -> Vec<(String, f32, DVec3)> {
         let mut all: Vec<_> = self.0.into_iter().map(|h| (h.sum.sqrt().min(2.0 * h.top), h.way / h.sum as f64, h.row)).collect();
         if all.len() > LOOPS {
             let rank = |g: f32, row: &String| g * if was.contains(row) { 1.25 } else { 1.0 };
@@ -4147,15 +4152,17 @@ fn blade_look(world: &World, b: Block, id: u16) -> Option<(&'static str, Mat4)> 
 }
 
 /// A windmill blade's piece of one joined blade (`engine::links::blade`, the developer 2026-12-18): its model's name and its turn in the
-/// cell, the model's y (its length) rolled about its thin z onto the way from the hub; None for any other block or a blade alone.
+/// cell, the model's y (its length) rolled about its thin z onto the way from the hub, the farther out the slimmer; None for any other
+/// block or a blade alone.
 pub(crate) fn blade_piece(id: u16, next: impl Fn(glam::IVec3) -> u16) -> Option<(&'static str, Mat4)> {
-    let (piece, d) = engine::links::blade(id, next)?;
+    let (piece, d, wide) = engine::links::blade(id, next)?;
+    let slim = Vec3::new(wide as f32, 1.0, wide as f32);
     let turn = turned(BLOCKS.get(id)?.turn);
     // (the cell's frame: x the grid's j, y up, z its i)
     let want = Vec3::new(d.y as f32, d.z as f32, d.x as f32);
     let mid = FLOOR + Vec3::Y * 0.5;
     (0..4)
-        .map(|k| turn * Mat4::from_translation(mid) * Mat4::from_rotation_z(k as f32 * std::f32::consts::FRAC_PI_2) * Mat4::from_translation(-mid))
+        .map(|k| turn * Mat4::from_translation(mid) * Mat4::from_rotation_z(k as f32 * std::f32::consts::FRAC_PI_2) * Mat4::from_scale(slim) * Mat4::from_translation(-mid))
         .find(|m| m.transform_vector3(Vec3::Y).distance(want) < 1e-3)
         .map(|m| (piece.model(), m))
 }
@@ -4230,6 +4237,13 @@ fn forget_changed(stands: &mut engine::world::FxMap<Block, Stand>, seen: &mut (u
         Some(cells) => cells.for_each(|b| {
             for d in LINKS.iter().map(|l| glam::IVec3::from(l.1)).chain([glam::IVec3::ZERO]) {
                 stands.remove(&Block { pos: b.pos + d, ..b });
+            }
+            // (a windmill's blade is as wide as its place in its row makes it)
+            let row = engine::links::blades_by(|s| world.edit(Block { pos: b.pos + s, ..b }).unwrap_or(engine::blocks::AIR));
+            for k in 2..=row {
+                for d in LINKS.iter().map(|l| glam::IVec3::from(l.1)) {
+                    stands.remove(&Block { pos: b.pos + d * k, ..b });
+                }
             }
         }),
         None => stands.clear(),
@@ -5173,6 +5187,12 @@ voxels = \"a\"
                 let b = Block { pos: from.pos + glam::IVec3::new(roll(4) as i32, roll(4) as i32, roll(3) as i32), ..from };
                 if roll(8) == 0 { w.put_edit(b, None) } else { w.set_block(b, kinds[roll(kinds.len())]) }
             }
+            // (a row of blades and its hub, now and then: what is done at one end is seen at the other)
+            if step % 3 == 0 {
+                let j = roll(9) as i32;
+                let b = Block { pos: from.pos + glam::IVec3::new(6, j, 1), ..from };
+                w.set_block(b, if j == 0 && roll(2) == 0 { id("windmill hub") } else if roll(6) == 0 { engine::blocks::AIR } else { id("windmill blade") });
+            }
             if step % 70 == 30 {
                 w.refresh_defs();
             }
@@ -5258,9 +5278,8 @@ want {want:?}");
     /// No machine that draws or makes 200 W or more works in silence: its `working` state has a sound, or its clip's strikes have.
     #[test]
     fn every_machine_at_work_is_heard() {
-        // (no noise of their own: lamps, rods that glow, rails and aerials, what moves as a whole with its own sounds; and the
-        // electrolyser and the air filter, cubes with no model yet)
-        let still = ["floodlight", "electric heater", "electric rail", "station rail", "rectenna", "radioisotope generator", "drone dock", "lift", "space elevator", "dev generator", "electrolyser", "air filter"];
+        // (no noise of their own: lamps, rods that glow, rails and aerials, what moves as a whole with its own sounds)
+        let still = ["floodlight", "electric heater", "electric rail", "station rail", "rectenna", "radioisotope generator", "drone dock", "lift", "space elevator", "dev generator"];
         let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data/models");
         let p = engine::palette::Palette::parse(include_str!("../../../data/palette.toml")).unwrap();
         let heard = |name: &str| {

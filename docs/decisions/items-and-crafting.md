@@ -1198,8 +1198,8 @@ enthalpies, 52.5 kWh/kg H2 for electrolysis (IEA 2021): 24 MJ/kg O2 from ice, 36
 **Suit**: `space suit` (chest; `suit = { air_s, air_kg, battery_j, heater, warm }`), its payload the shares of air and
 charge used. Where the head cannot breathe or the air harms, it breathes from the tank, and only while the tank has
 air does the air outside harm nothing (an empty suit is no gas mask); its heater draws `heater` W/K under `warm`
-(`vitals::suit_power_draw`) and while charged the core feels at least `warm`. It does not cool: over `warm` the heat
-comes through (shortcut: a real suit's water sublimator, when Luna's day or lava asks for it).
+(`vitals::suit_power_draw`) and while charged the core feels at least `warm`. Its `cooler` holds the body under 28 C
+in the same way (ADR 0709, 2026-12-26: Luna's noon killed a player in it within five minutes, and no text said so): 2.4 W/K, some 20 minutes of that noon.
 An oxygen tank in hand, the place button, fills it while the suit lacks air (`items::refill`, the tank's grams drawn; dry, its empty tank).
 The charging bench fills it (`items::charge`, 2026-12-24). No suit: the 30-second breath rule stays. HUD: O2 and BAT
 bars right of the core's sign, from the worn stack's payload (no wire change).
@@ -1256,7 +1256,7 @@ developer's absence, all `[draft]`:
 - Silicon panels lose 0.45 % a degree over 60 C: nothing changes at home, on Luna or on Mars; at Mercury a panel gives about what it gives at home. The
   `solar dish` (4 m2, a quarter made current, needs the ceramic) does not lose: 9 kW there, 1.4 kW at home.
 - Her danger is her day. The `mirror suit` (a space suit in aluminium with a cooler) lasts a quarter of an hour at noon and most of an hour by night, on its
-  battery; the space suit still lets heat through.
+  battery; the space suit cools for five minutes there (ADR 0709, 2026-12-26).
 Nothing new is saved or sent. Block ids 2900 to 2999 are Mercury's. Alternatives rejected: a rule that names the body (no fakes); a boiler run by mirrors
 (no water there to spare). Open: every number, once played.
 
@@ -2020,7 +2020,7 @@ is wired at one place. Replaces 0402's belts turned by a shaft line.
 - The model: a deep riveted casing to the floor, a motor's and a breaker's case at the sides and one cable end to end.
 An existing world's shaft-driven belts stand until a cable or a dynamo reaches them.
 Alternatives rejected: a motor block a line needs (one more thing to place, what the developer asked to be rid of); belts that draw only
-when loaded (a line's draw would jump about). Open: belts up a slope, underground belts.
+when loaded (a line's draw would jump about). Open: belts up a slope (underground belts: the belt tunnel, draft, 2026-12-26).
 
 ### A funnel joins a chest and a belt (ADR 0613, 2026-12-23)
 The developer's call: a chest beside a belt must not empty itself; some hopper or funnel pulls things out or puts them in. All else here is
@@ -2055,7 +2055,7 @@ conveyor's load of 8 every 2 seconds (0402) and the sorter's look at bodies that
 - Clients step the same code and are told only what is put on, taken off or let past, and all within 80 m every two seconds.
   Saves keep the items by cell (a tail of its own; older saves load, their stacks still loose).
 Alternatives rejected: one list a run (`networks.md`: cheaper for a full line, but every edit splits or joins lists); a shaft of bigger
-stacks (more items a body, still bodies). Open: belts up a slope, underground belts (faster belts: the fast conveyor, draft, 2026-12-24).
+stacks (more items a body, still bodies). Open: belts up a slope (underground belts: the belt tunnel, draft, 2026-12-26; faster belts: the fast conveyor, draft, 2026-12-24).
 
 ### Assemblers are slow and big parts dear (ADR 0692, 2026-12-25)
 The developer, asked whether assemblers should be much slower and big parts cost more: yes to both. One industrial assembler made 69 carrier
@@ -2091,7 +2091,7 @@ windmill. What holds for a new machine's model:
 - A front has a dial, lamps and a plate; the back a cable's gland. Fire and lit lamps are in `glow fire`, dark while it stands.
 - What moves is what would, and nothing that turns cuts what stands still. A shaft lies on its cell's middle line along its axle.
 - A model may stand out of its block, and a formed multiblock's heart may dress the whole (the cooling tower's stack and fan).
-Left as they were: the chute, the water wheel and the driven rail (an earlier age's), and the windmill's blades. No recipe, power or shape changed.
+Left as they were: the chute, the water wheel and the driven rail (an earlier age's), and the windmill's blades (redrawn 2026-12-26, see 0518). No recipe, power or shape changed.
 The developer liked them all but the gearbox and the step gear, open cages of cogs both, so these were drawn anew the same day: the
 gearbox a closed casing of six bevel gears, cut away along the six edges where the teeth truly mesh; the step gear a wide drum
 at its slow end, its gears in sight, and a narrow one at its fast end, with an arrow and x2 on it.
@@ -2795,6 +2795,9 @@ Decision:
   next to the hub or frame (round, flaring to its widest chord), middles, a tip at the free end; a blade alone is drawn whole. The
   player still builds any pattern; `/windmill` builds what a player could: a white steel tower with an iron ladder up its side, the
   nacelle 18 m up, a hub and two straight blades of 9, so nothing staircases; it refuses where anything stands in its place.
+- 2026-12-26, Claude's choice, to judge: the blade has a real one's shape (a round neck, a wide shoulder, a thick nose and a thin
+  trailing edge, a drawn-in tip; `tools/box-models.py`) and narrows evenly from hub to tip, each cell 8 % slimmer than the one before
+  it by its place in the row (`links::blade`). An arm straight across a bearing with no hub narrows both ways from its middle.
 - Used, the bearing gathers its rotor from the end of its axle with more blades: only cells 1 to 3 layers out along the axle and within
   12 m of it, the blades and the frame (hub, steel, iron, planks, logs) on the path to them that crosses the fewest frame cells (so a
   tower, a wall or a tree beside the blades stays), at most 256 cells, folded over face seams. Used again, the body turns on to its
@@ -2959,6 +2962,15 @@ The developer said yes to "a small buggy, so you don't have to walk across Mars 
 Rejected: a rover built of blocks like a ship (no multiblocks for now, and a ship's body has no wheels); the server driving it by the keys (a tenth of a
 second late at the wheel); wheels with a rigid body's contacts (they catch on every block's edge).
 Open: rovers, players and animals pass through one another; no harm from a crash; its boxes cast no traced shadow.
+
+### Glass takes any lime: limestone, marble or shells (ADR 0715, 2026-12-26)
+A bot played three new worlds and stopped at glass in all three: no limestone showed at the ground within 400 m, and the first circuit needs
+glass. Limestone lies 14 to 470 m from ten starts, but under soil, and nothing tells a player where.
+- **Marble rubble** does what limestone does: 4 sand and 1 of it give 3 glass.
+- **Shells** lie on banks and beaches within 2 blocks of water (24 to 38 within 150 m of three starts) and wash up again in about two days: 4 sand and
+  1 of them give 2 glass, as they are little lime. Rolled apart from the older things (`wild`), so none of those changes its place.
+- With them the same three worlds reached the first circuit.
+Rejected: limestone drawn to the start (it would move the ground, and lead with it); a prospecting tool set to limestone (a rock, not an ore).
 
 ## No longer holds
 - The place button puts a thing that is no block, tool, food or seed down as a pile [0308]: dropped by 0699, The place button
@@ -3183,7 +3195,20 @@ Not the developer's call but Claude's, to be judged: the sweep that upgrades had
 - An item moves up to 0.2 m a tick there, near the gap between two items, so ends and gates act a tick ahead and a loader sets its item
   close behind the last one; else a fast belt brings 20 a second, not 32.
 Alternatives rejected: a faster conveyor for all (nothing to work towards); a fast sorter and funnel of their own (12 ids, one more thing to
-swap). Open: belts up a slope, underground belts.
+swap). Open: belts up a slope (underground belts: the belt tunnel, draft, 2026-12-26).
+
+### A belt tunnel, so that lines cross (ADR 0714, 2026-12-26)
+Not the developer's call but Claude's, to be judged. Two lines could not cross, nor one go under a wall, a pipe or a machine: a big factory's belts went a long way round.
+- **One thing, two ends.** `belt tunnel` goes down as a way in along the look; the next one set within reach of a way in that still lacks its way out is that way out, whichever
+  way one looks. Two block ids of four turns (439 to 446); both give the one item back.
+- **Seven blocks between the ends at most** (`belt::REACH` 8; taste default), in a line, at one level, whatever stands between. A pair takes only the nearest: two tunnels in a line don't mix.
+- **What is under the ground lies in the way in's own lanes**, which are as long as the tunnel: order, spacing, pace and room are those of as many belts in the open. So nothing is hidden from
+  a save, a dug up end (its things wait for another, or fall out with the way in), or the hand that empties a belt. An item's told place holds whole cells for it; the save's layout is as it was.
+- The ends touch for power (a span of no metres), so a line needs no second cable. 10 W an end, as a conveyor's, and the pace of the belt that feeds it, so no fast tunnel is needed.
+- An end with no other end says so when looked at (`Why::NoEnd`), with what to do.
+- Planned as a ghost it pairs with ghosts too, and a drawn row of it is a pair, as far apart as it was drawn (seven blocks between at most).
+- It takes from behind alone: a belt from the side stops at it, and no funnel works through its lid.
+Alternatives rejected: a bridge over the line (it blocks the way of who walks there, and a machine is higher than it); a ladder of tunnels by reach (ids, one more thing to swap).
 
 ### Blueprints: copy, books, ghosts of any block, upgrades (ADR 0678, 2026-12-24)
 - The developer, 2026-12-24: "a super nice robust blueprint system like factorio so it's actually useable"; "add the blueprint book"; a
@@ -3370,7 +3395,19 @@ The developer's calls, from a list of what felt slow or double in the game ("Do 
 - The ore washer is off the main path. `alumina` is made in the chemical reactor as well (2 crushed bauxite to 3 at 160 C, 15 s); the washer's own row stays for
   worlds that leach in one. The battery's page points on to aluminium.
 
-### A shorter way from the elevator to fusion [draft, 2026-12-25]
+### Decoration by age (ADR 0712, 2026-12-26)
+The developer's call: "more deocration depending on tech level". Five sets of 12 to 16 blocks (ids 1800 to 2299 set aside, 100 an age): camp, steam, electric, compute and space. Each
+set has walls or floors, a seat, a light and things that stand or move, listed in `docs/playing.md`.
+- **The age is in the recipe, not in a lock**: each takes something its age makes (red bricks and the checkered floor alone go by their look), so a base shows how far its players are. Nothing is hidden before.
+- **Looks only**: `decor = true`, so no journal page (0419). No power, no wire, no upkeep; a light burns as a lamp does with nothing connected. A decoration that needs a wire is one
+  nobody hangs, and the lamps that do take power stay the better ones for a hall.
+- **Drawn by one tool**, `tools/decor-models.py`: 49 models and 16 wall textures, from numbers. A model or texture belongs to that tool; change it there.
+- Left out, as they tell the story and the developer keeps that: paintings, trophies, anything of the Monolith or the Indigenti.
+- The compute and space sets weigh 150 kg a cubic metre as a ship's hull does, so they can furnish a ship; `metal` stays under 0.5, so none is a lightning conductor or a radiation shield.
+Rejected: power for the electric and later lamps (above); one set in five colours (it would not show the age).
+Open: whether the sets are the right size, and their prices, judged in play.
+
+### A shorter way from the elevator to fusion (ADR 0703, 2026-12-25)
 The developer's calls, on a list of what a played and calculated run to the fusion engine showed (`crates/engine/examples/pace.rs`):
 - **The elevator's ribbon costs the planned 43,000 steel ingots** on a new world's Terra. The sum of 0577 is of real physics, so an 8 km Terra had made it 99,000. The wire
   is stronger now (2.8 GPa, `strength`) and `safety` is the number that sets the price; `tether::the_whole_ribbon_takes_the_steel_of_the_plan` holds it.

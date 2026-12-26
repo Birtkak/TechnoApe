@@ -375,20 +375,89 @@ fn a_world_s_age_is_told_in_the_largest_unit_that_fits() {
     assert!(world_note("no/such/file.sav").starts_with(OLD_WORLD));
 }
 
-/// The row of the "remove world k?" page that removes: never row k itself, where the pointer still is from
-/// the click that asked, so a second click by habit keeps the world.
-pub(crate) fn remove_row(k: usize) -> usize {
-    (k != 1) as usize
+/// What the title says of each world on the disk, newest first (`App::worlds`, `App::world_notes`).
+pub(crate) fn read_worlds() -> (Vec<String>, Vec<String>) {
+    let worlds = list_worlds();
+    let notes = worlds.iter().map(|p| world_note(p)).collect();
+    (worlds, notes)
+}
+
+/// A save's path as its world's name.
+fn world_name(save: &str) -> &str {
+    save.trim_start_matches("saves/").trim_end_matches(".sav")
+}
+
+/// The title's rows, top to bottom.
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub(crate) enum TitleRow {
+    /// The world played last, at once: world k of the list, none while they are still read. Not there before the first world.
+    Continue(Option<usize>),
+    Worlds,
+    Online,
+    Settings,
+    Credits,
+    Quit,
+}
+
+/// Those rows for worlds of these `notes`: an older game's world is not one to go on with. While they are read (`reading`) Continue
+/// already stands there, so no row moves from under a click when they are.
+pub(crate) fn title_rows(notes: &[String], reading: bool) -> Vec<TitleRow> {
+    let last = notes.iter().position(|n| !n.starts_with(OLD_WORLD));
+    let last = (reading || last.is_some()).then_some(TitleRow::Continue(last));
+    last.into_iter().chain([TitleRow::Worlds, TitleRow::Online, TitleRow::Settings, TitleRow::Credits, TitleRow::Quit]).collect()
+}
+
+/// The row that goes on with the last world: its name and when it was played, from its note.
+fn continue_row(name: &str, note: &str) -> String {
+    format!("Continue:   {name}, {}", note.rsplit(", ").next().unwrap_or(note))
+}
+
+#[test]
+fn the_title_goes_on_with_the_last_world_that_can_be_played() {
+    let notes = |v: &[&str]| v.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+    assert_eq!(title_rows(&[], false)[0], TitleRow::Worlds, "no world yet");
+    assert_eq!(title_rows(&[], true)[0], TitleRow::Continue(None), "not read yet");
+    let old = format!("{OLD_WORLD}, played just now");
+    assert_eq!(title_rows(&notes(&[&old, "seed 5, 8 km, played 2 h ago"]), false)[0], TitleRow::Continue(Some(1)));
+    assert_eq!(title_rows(&notes(&[&old]), false)[0], TitleRow::Worlds, "only one no longer played");
+    assert_eq!(continue_row("my world", "seed 5, 8 km, played 2 h ago"), "Continue:   my world, played 2 h ago");
+    assert_eq!(world_name("saves/my world.sav"), "my world");
+}
+
+/// The row of the "remove a world?" page that removes: never row `v`, where the pointer still is from the click that
+/// asked (both pages have their rows at the same places), so a second click by habit keeps the world.
+pub(crate) fn remove_row(v: usize) -> usize {
+    (v != 1) as usize
 }
 
 #[test]
 fn the_removing_row_is_not_under_the_click_that_asked() {
-    for k in 0..WORLDS_SHOWN {
-        assert!(remove_row(k) != k && remove_row(k) < 2, "world {k}");
+    let list: Vec<String> = [NEW_ROW.to_string()].into_iter().chain((0..6).map(|k| format!("world {k}:   seed 1"))).collect();
+    let (from, to) = (hud::card_boxes(1920.0, 1080.0, &list), hud::card_boxes(1920.0, 1080.0, &remove_rows("world", 1)));
+    for (v, b) in from.iter().enumerate() {
+        let r = to[remove_row(v)];
+        assert!(b[1] + b[3] <= r[1] || r[1] + r[3] <= b[1], "row {v}");
     }
 }
 
-/// A row of the waypoint list: make one where you stand, open waypoint `k`, or go back.
+/// The world list's first row.
+const NEW_ROW: &str = "New universe:   choose its seed, its size and its rules";
+
+/// The rows of the "remove a world?" page asked for from row `v` of the list.
+fn remove_rows(name: &str, v: usize) -> Vec<String> {
+    let mut rows = vec!["Keep it:   back to the list".to_string(), format!("Remove {name}:   it moves to saves/removed/")];
+    if remove_row(v) == 0 {
+        rows.swap(0, 1);
+    }
+    rows
+}
+
+/// Whether a page's rows are cards (`hud::card_boxes`).
+pub(crate) fn as_cards(m: Menu) -> bool {
+    matches!(m, Menu::Title | Menu::Worlds | Menu::Remove(..))
+}
+
+/// A row of the waypoint list, and of the world list: make one (a waypoint where you stand), open number `k`, or go back.
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub(crate) enum WayRow {
     New,
@@ -419,8 +488,8 @@ pub(crate) enum Menu {
     Worlds,
     /// A new world's name, seed, planet and mode, before it is made.
     NewWorld,
-    /// The question before world k of the list is removed.
-    Remove(usize),
+    /// The question before world `.0` of the list is removed, asked from the list's visible row `.1`.
+    Remove(usize, usize),
     Pause,
     /// All the waypoints, nearest first: make one, open one, hide or show it, go back to where the list was opened.
     Waypoints,
@@ -570,6 +639,56 @@ pub(crate) fn menu_fit(h: f32) -> usize {
     (((h - (h * 0.36).max(200.0) - 76.0) / 60.0) as usize).max(3) // clear of the hotbar
 }
 
+/// The title's field of view, degrees: narrow, so the small planet stands large beside the menu.
+pub(crate) const TITLE_FOV: f64 = 40.0;
+
+/// The title's view of the planet at `c` of radius `r`: from just out of its air (it fades by 1.5 km up), whole and mostly lit
+/// from the upper right, right of the middle so the menu does not cover it (2026-12-26: it stood behind the rows). `s` the way
+/// to the sun, `q` one square to it, `aspect` the screen's.
+fn title_pose(c: DVec3, r: f64, s: DVec3, q: DVec3, aspect: f64) -> Pose {
+    // the sun this far from the view into the planet: at 180 the whole disc would be lit, and flat; at 120 the air round it
+    // shone so blue that no star was left
+    let b = 106f64.to_radians();
+    let (ahead, d) = (s * b.cos() + q * b.sin(), r + 1700.0);
+    // the sun's way on the screen, 35 degrees over the right
+    let e = (s - ahead * ahead.dot(s)).normalize();
+    let n = e.cross(ahead);
+    let (sin, cos) = 35f64.to_radians().sin_cos();
+    let (right, up) = (e * cos - n * sin, e * sin + n * cos);
+    // where the planet's middle stands, of half the screen's height: its whole disc on a wide screen, a little low
+    let half = (TITLE_FOV / 2.0).to_radians().tan();
+    let disc = (r / d).asin().tan() / half;
+    let x = (aspect * 0.46).min(aspect - disc - 0.06).max(0.0);
+    let fwd = (ahead - right * x * half + up * 0.1 * half).normalize();
+    Pose { pos: c - ahead * d, fwd, up: (up - fwd * fwd.dot(up)).normalize() }
+}
+
+#[test]
+fn the_title_s_planet_stands_whole_and_lit_beside_the_menu() {
+    let (c, r) = (DVec3::new(10.0, -4.0, 7.0), 489.0);
+    for (s, aspect) in [(DVec3::X, 16.0 / 9.0), (DVec3::new(0.3, -0.8, 0.5).normalize(), 4.0 / 3.0), (DVec3::NEG_Y, 21.0 / 9.0)] {
+        let p = title_pose(c, r, s, s.any_orthonormal_vector(), aspect);
+        let right = p.fwd.cross(p.up);
+        let half = (TITLE_FOV / 2.0).to_radians().tan();
+        // a point's place on the screen: 1 its right and upper edge
+        let at = |v: DVec3| { let v = v - p.pos; (v.dot(right) / v.dot(p.fwd) / half / aspect, v.dot(p.up) / v.dot(p.fwd) / half) };
+        let (x, y) = at(c);
+        assert!(x > 0.2 && y < 0.0 && y > -0.2, "{aspect}: the middle at {x} {y}");
+        for w in [right, -right, p.up, -p.up] {
+            let (x, y) = at(c + w * r);
+            assert!(x.abs() < 1.0 && y.abs() < 1.0, "{aspect}: off the screen at {x} {y}");
+        }
+        // lit from the upper right, and mostly
+        assert!(s.dot(right) > 0.4 && s.dot(p.up) > 0.2 && s.dot(p.pos - c) > 0.0, "{aspect}");
+        assert!((p.up.dot(p.fwd)).abs() < 1e-9 && (p.pos - c).length() > r + 1500.0);
+    }
+}
+
+/// How many cards with a line (`hud::card_boxes`) fit there, room under them for the line that says there are more.
+pub(crate) fn cards_fit(h: f32) -> usize {
+    (((h - (h * 0.36).max(200.0) - 36.0) / (hud::CARD + hud::CARD_GAP)) as usize).max(3)
+}
+
 /// A mouse button as a binding.
 pub(crate) fn mouse_bind(b: MouseButton) -> Option<Bind> {
     Some(Bind::Mouse(match b {
@@ -616,7 +735,13 @@ impl App {
     /// The open page's rows' tones for `hud::menu`: a key another action shares red, a heading plain.
     pub(crate) fn menu_tones(&self) -> Vec<u8> {
         if self.menu == Some(Menu::Title) {
-            return vec![0, self.tower.row().1, 0, 0, 0];
+            let rows = title_rows(&self.world_notes, self.reading.is_some());
+            let first = |k| if k == 0 { hud::ACTION } else { 0 };
+            return rows.iter().enumerate().map(|(k, r)| if *r == TitleRow::Online { self.tower.row().1 } else { first(k) }).collect();
+        }
+        if self.menu == Some(Menu::Worlds) {
+            // (a world of an older game with its line in red)
+            return [hud::ACTION].into_iter().chain(self.world_notes.iter().map(|n| if n.starts_with(OLD_WORLD) { 3 + 7 } else { 0 })).collect();
         }
         if self.menu == Some(Menu::NewWorld) {
             // a colour per kind of value: the name white, a typed seed yellow, the size by how large, the mode
@@ -662,11 +787,23 @@ impl App {
         let s = &self.settings;
         match self.menu {
             None | Some(Menu::Inventory) | Some(Menu::Book) | Some(Menu::Guide) | Some(Menu::Prints) | Some(Menu::Console) => Vec::new(),
-            Some(Menu::Title) => vec!["Singleplayer".into(), self.tower.row().0, "Settings".into(), "Credits".into(), "Quit game".into()],
+            Some(Menu::Title) => {
+                let rows = title_rows(&self.world_notes, self.reading.is_some()).into_iter().map(|r| match r {
+                    TitleRow::Continue(Some(k)) => continue_row(world_name(&self.worlds[k]), &self.world_notes[k]),
+                    TitleRow::Continue(None) => "Continue:   looking for your worlds".into(),
+                    TitleRow::Worlds if self.worlds.is_empty() && self.reading.is_none() => "Singleplayer:   make your first world".into(),
+                    TitleRow::Worlds => "Singleplayer:   your worlds, or a new one".into(),
+                    TitleRow::Online => self.tower.row().0,
+                    TitleRow::Settings => "Settings".into(),
+                    TitleRow::Credits => "Credits".into(),
+                    TitleRow::Quit => "Quit game".into(),
+                });
+                rows.collect()
+            }
             Some(Menu::Credits) => credits(crate::upscale::DLSS_BUILT).into_iter().map(|r| r.0.to_string()).chain(["Back".into()]).collect(),
             Some(Menu::Worlds) => {
-                let names = self.worlds.iter().zip(&self.world_notes).map(|(p, n)| format!("{}   {n}", p.trim_start_matches("saves/").trim_end_matches(".sav")));
-                names.chain(["New universe".into(), "Back".into()]).collect()
+                let names = self.worlds.iter().zip(&self.world_notes).map(|(p, n)| format!("{}:   {n}", world_name(p)));
+                [NEW_ROW.to_string()].into_iter().chain(names).chain(["Back".into()]).collect()
             }
             Some(Menu::NewWorld) => {
                 let n = &self.new_world;
@@ -697,14 +834,7 @@ impl App {
                     "Back".into(),
                 ]
             }
-            Some(Menu::Remove(k)) => {
-                let name = self.worlds.get(k).map_or("", |p| p.trim_start_matches("saves/").trim_end_matches(".sav"));
-                let mut rows = vec!["Keep it".to_string(), format!("Remove {name}")];
-                if remove_row(k) == 0 {
-                    rows.swap(0, 1);
-                }
-                rows
-            }
+            Some(Menu::Remove(k, v)) => remove_rows(self.worlds.get(k).map_or("", |p| world_name(p)), v),
             Some(Menu::Dead) => vec!["Respawn".into(), "Main menu".into()],
             Some(Menu::Sleep) => vec![s.row_text(S::SleepHours), "Sleep".into(), "Back".into()],
             Some(Menu::Lost) => vec!["Main menu".into()],
@@ -798,7 +928,8 @@ impl App {
     /// How many rows fit under the page's title (a picker's tiles all do).
     pub(crate) fn menu_fit(&self) -> usize {
         match self.menu {
-            Some(Menu::Pick(..)) => usize::MAX,
+            Some(Menu::Pick(..) | Menu::Title) => usize::MAX,
+            Some(Menu::Worlds) => cards_fit(self.ui_size().1),
             Some(Menu::Page(_)) => crate::settings_ui::layout(self.ui_size().0, self.ui_size().1).fit,
             _ => menu_fit(self.ui_size().1),
         }
@@ -1014,6 +1145,22 @@ impl App {
         }
     }
 
+    /// The new world's page, a free name filled in.
+    fn new_world_page(&mut self) {
+        if self.new_world.name.is_empty() {
+            let n = (1..).find(|n| !std::path::Path::new(&format!("saves/world-{n}.sav")).exists()).unwrap();
+            self.new_world.name = format!("world-{n}");
+        }
+        self.set_menu(Some(Menu::NewWorld));
+    }
+
+    /// Asks whether to remove the world on row `k` of the list, if one is there.
+    pub(crate) fn ask_remove(&mut self, k: usize) {
+        if let Some(WayRow::One(w)) = waypoint_row(k, self.worlds.len()) {
+            self.set_menu(Some(Menu::Remove(w, k.saturating_sub(self.scroll))));
+        }
+    }
+
     /// Button `k` of the open page pressed (`back`: with the right button, a value goes the other way).
     pub(crate) fn menu_press(&mut self, k: usize, back: bool) {
         // while a world is made only the loading screen's Quit answers (`menu_click`)
@@ -1023,18 +1170,26 @@ impl App {
         self.audio.play("ui.click", None, 1.0, 1.0, false);
         match (self.menu, k) {
             (Some(Menu::Globe), k) => self.globe_button(k),
-            (Some(Menu::Title), 0) => self.set_menu(Some(Menu::Worlds)),
-            // a connect= run: the title downloads the server's map first when it is not kept (`join_args`)
-            (Some(Menu::Title), 1) => {
-                let name = self.args.0.get("name").cloned().or_else(|| std::env::var("USERNAME").ok()).unwrap_or("player".into());
-                self.start_again(vec![format!("connect={TOWER}"), format!("name={name}")]);
-            }
+            (Some(Menu::Title), k) => match title_rows(&self.world_notes, self.reading.is_some()).get(k) {
+                Some(TitleRow::Continue(None)) => {}
+                Some(TitleRow::Continue(Some(w))) => self.start_again(vec![format!("save={}", self.worlds[*w])]),
+                Some(TitleRow::Worlds) => if self.worlds.is_empty() && self.reading.is_none() { self.new_world_page() } else { self.set_menu(Some(Menu::Worlds)) },
+                // a connect= run: the title downloads the server's map first when it is not kept (`join_args`)
+                Some(TitleRow::Online) => {
+                    let name = self.args.0.get("name").cloned().or_else(|| std::env::var("USERNAME").ok()).unwrap_or("player".into());
+                    self.start_again(vec![format!("connect={TOWER}"), format!("name={name}")]);
+                }
+                Some(TitleRow::Settings) => self.set_menu(Some(Menu::Page(0))),
+                Some(TitleRow::Credits) => self.set_menu(Some(Menu::Credits)),
+                Some(TitleRow::Quit) => self.finish(),
+                None => {}
+            },
             // the settings open straight on their first page (2026-12-18)
-            (Some(Menu::Title), 2) | (Some(Menu::Pause), 1) => self.set_menu(Some(Menu::Page(0))),
-            (Some(Menu::Title), 3) | (Some(Menu::Pause), 3) => self.set_menu(Some(Menu::Credits)),
+            (Some(Menu::Pause), 1) => self.set_menu(Some(Menu::Page(0))),
+            (Some(Menu::Pause), 3) => self.set_menu(Some(Menu::Credits)),
             (Some(Menu::Credits), k) if k == credits(crate::upscale::DLSS_BUILT).len() => self.set_menu(Some(self.home())),
             (Some(Menu::Credits), _) => {}
-            (Some(Menu::Title), 4) | (Some(Menu::Pause), 5) => self.finish(),
+            (Some(Menu::Pause), 5) => self.finish(),
             (Some(Menu::Pause), 2) => {
                 self.waypoints_back = Menu::Pause;
                 self.set_menu(Some(Menu::Waypoints));
@@ -1109,30 +1264,31 @@ impl App {
                 }
             }
             // the right button on a world asks whether to remove it
-            (Some(Menu::Worlds), k) if k < self.worlds.len() && back => self.set_menu(Some(Menu::Remove(k))),
-            (Some(Menu::Remove(k)), row) if row == remove_row(k) && !back => {
+            (Some(Menu::Worlds), k) if back => self.ask_remove(k),
+            (Some(Menu::Remove(k, v)), row) if row == remove_row(v) && !back => {
                 if let Some(save) = self.worlds.get(k).cloned() {
                     match remove_world(&save) {
-                        Ok(to) => self.note(format!("{save} moved to {}", to.display().to_string().replace('\\', "/"))),
+                        Ok(to) => {
+                            self.worlds.remove(k);
+                            self.world_notes.remove(k);
+                            self.note(format!("{save} moved to {}", to.display().to_string().replace('\\', "/")));
+                        }
                         Err(e) => self.note(format!("{save} could not be removed: {e}")),
                     }
                 }
                 self.set_menu(Some(Menu::Worlds));
             }
-            (Some(Menu::Remove(_)), _) => self.set_menu(Some(Menu::Worlds)),
-            (Some(Menu::Worlds), k) if self.world_notes.get(k).is_some_and(|n| n.starts_with(OLD_WORLD)) => {
-                if let Err(e) = server::save::Save::read(std::path::Path::new(&self.worlds[k])) {
-                    self.note(e);
+            (Some(Menu::Remove(..)), _) => self.set_menu(Some(Menu::Worlds)),
+            (Some(Menu::Worlds), k) => match waypoint_row(k, self.worlds.len()) {
+                Some(WayRow::New) => self.new_world_page(),
+                Some(WayRow::One(w)) if self.world_notes.get(w).is_some_and(|n| n.starts_with(OLD_WORLD)) => {
+                    if let Err(e) = server::save::Save::read(std::path::Path::new(&self.worlds[w])) {
+                        self.note(e);
+                    }
                 }
-            }
-            (Some(Menu::Worlds), k) if k < self.worlds.len() => self.start_again(vec![format!("save={}", self.worlds[k])]),
-            (Some(Menu::Worlds), k) if k == self.worlds.len() => {
-                if self.new_world.name.is_empty() {
-                    let n = (1..).find(|n| !std::path::Path::new(&format!("saves/world-{n}.sav")).exists()).unwrap();
-                    self.new_world.name = format!("world-{n}");
-                }
-                self.set_menu(Some(Menu::NewWorld));
-            }
+                Some(WayRow::One(w)) => self.start_again(vec![format!("save={}", self.worlds[w])]),
+                Some(WayRow::Back) | None => self.set_menu(Some(Menu::Title)),
+            },
             (Some(Menu::NewWorld), row) => {
                 self.submit(); // a row still typed into is kept, Enter or not
                 let n = &mut self.new_world;
@@ -1155,7 +1311,6 @@ impl App {
                     _ => self.set_menu(Some(Menu::Worlds)),
                 }
             }
-            (Some(Menu::Worlds), _) => self.set_menu(Some(Menu::Title)),
             (Some(Menu::Pause), 0) => self.set_menu(None),
             // the server answers a respawn with full health, which closes this page (`vitals_in`)
             (Some(Menu::Dead), 0) => self.link.send(ToServer::Respawn),
@@ -1424,26 +1579,12 @@ impl App {
         crate::settings::gfx_bits(&self.settings)
     }
 
-    /// The title menu's view: in orbit over the planet's sunlit limb, the planet filling the left half and the
-    /// sun to the right, drifting slowly around the line to the sun while the planet turns under it.
+    /// The title menu's view (`title_pose`), drifting slowly around the line to the sun while the planet turns under it.
     pub(crate) fn title_view(&self, t: f64) -> Pose {
         let w = &self.world;
         let (c, r) = (w.bodies[0].centre, w.bodies[0].radius);
         let s = (w.from_inertial(0, w.sky.sun(w.time)) - c).normalize();
-        // just out of air (fades by 1.5 km up); sun 100 degrees from the planet's centre, so over half the disc is lit.
-        let q = DQuat::from_axis_angle(s, t * 0.01) * s.any_orthonormal_vector();
-        let (d, b) = (r + 1700.0, 100f64.to_radians());
-        let o = -(s * b.cos() + q * b.sin());
-        // the limb lies asin(r / d) off the centre's direction; the look a third of the way from it to the sun
-        let l = (r / d).asin();
-        // (a small planet's disc is small from out of the air: the look nearer it, so it stands beside the menu; the
-        // 8 km planet's look is as before, 2026-11-28)
-        let a = (l + (b - l) * 0.35).min(l * 1.1);
-        let e = (s + o * s.dot(o)).normalize(); // the sun's way, square to the centre's
-        let fwd = -o * a.cos() + e * a.sin();
-        // rolled 35 degrees: the planet low on the left, the sun high on the right
-        let up = DQuat::from_axis_angle(fwd, 35f64.to_radians()) * s.cross(fwd).normalize();
-        Pose { pos: c + o * d, fwd, up }
+        title_pose(c, r, s, DQuat::from_axis_angle(s, t * 0.01) * s.any_orthonormal_vector(), crate::w() as f64 / crate::h().max(1) as f64)
     }
 
     /// The page the settings go back to: the title's in the title menu, else the pause menu.
@@ -1491,6 +1632,12 @@ impl App {
     /// Each frame: a finished bake or download restarts the game; a failed one says why. On the title's pages (or
     /// `prebake=1`; `prebake=0` never) with nothing loading, the New World seed is baked meanwhile (`Prebake`).
     pub(crate) fn poll_loading(&mut self) {
+        // the worlds read since the start (`read_worlds`): the title's Continue
+        if self.reading.as_ref().is_some_and(|r| r.is_finished()) {
+            if let Some(Ok(w)) = self.reading.take().map(|r| r.join()) {
+                (self.worlds, self.world_notes) = w;
+            }
+        }
         let title = matches!(self.menu, Some(Menu::Title | Menu::Worlds | Menu::NewWorld)) && self.next.is_none() && !self.done;
         // stopped by a seed typed (or being typed), another size, or its child failing; another size gets its own
         let typed = !self.new_world.seed.trim().is_empty() || matches!(self.edit, Some((NW_SEED, _)));
@@ -1523,10 +1670,6 @@ impl App {
     /// Opens a menu page or closes the menu: the pointer is free while it is open.
     pub(crate) fn set_menu(&mut self, m: Option<Menu>) {
         let m = kept_page(self.dead.is_some(), self.reconnect.is_some(), m);
-        if m == Some(Menu::Worlds) {
-            self.worlds = list_worlds();
-            self.world_notes = self.worlds.iter().map(|p| world_note(p)).collect();
-        }
         if m == Some(Menu::Waypoints) && m != self.menu {
             // sorted as the page opens, not while it is open: a row does not move from under the pointer
             let far: Vec<f64> = self.waypoints.iter().map(|p| self.waypoint_far(p).unwrap_or(f64::INFINITY)).collect();

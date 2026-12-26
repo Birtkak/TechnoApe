@@ -56,6 +56,9 @@ building = [
     "stone wall", "copper railing", "iron railing", "wooden gate", "wattle gate", "chimney", "chimney cap", "awning",
     "hazard plate", "lightning rod", "sintered regolith", "titanium plating",
     "balloon cloth", "red balloon cloth", "black balloon cloth", "green balloon cloth", "orange balloon cloth",
+    "thatch", "daub wall", "cobblestone", "hide screen", "red bricks", "checkered floor", "bronze wall",
+    "bronze railing", "iron window", "concrete", "tread plate", "white tiles", "chain-link fence", "circuit wall",
+    "data floor", "glass railing", "padded wall", "gold foil wall", "deck plate", "regolith bricks", "porthole",
 ]
 decoration = [
     "chair", "stool", "bench", "armchair", "table", "side table", "bookshelf", "rug", "bed", "fibre bedroll",
@@ -64,13 +67,18 @@ decoration = [
     "glowing ice", "gypsum crystals", "sulfur crystals", "frost crystals", "spinel crystals", "soda crystals", "tholin crystals", "galena crystals",
     "wooden sign", "wall sign", "hanging sign", "banner", "flag", "curtain", "bunting", "weathervane", "wind chimes",
     "pendulum clock",
+    "log seat", "stone table", "clay jar", "hide rug", "drying rack", "cairn", "turning gears", "puffing pipes",
+    "bronze stool", "riveted table", "globe", "small beam engine", "tesla coil", "desk fan", "radio", "swivel chair",
+    "steel desk", "traffic cone", "cable reel table", "server rack", "hologram globe", "wall screen", "console desk",
+    "operator chair", "cable tray", "office plant", "orrery", "flight chair", "cabin table", "plant tube",
+    "moon flag", "dish antenna",
 ]
 lights = ["electric lamp"]
 machines = [
     "launch pad", "fuel loader", "cockpit", "ship engine", "side thruster", "gauge", "height dial", "speed dial", "air dial", "horizon ball", "nav table", "fuel tank", "rover charger", "ship hull", "ship hull slope", "ship hull overhang", "ship hull edge", "ship hull corner", "nacre hull", "dark ship hull", "dark ship hull edge", "landing leg", "landing foot", "ship nose", "large ship nose", "ship window", "sleeping pod", "garden bed", "large ship engine interface", "fusion ship engine interface", "engine frame", "ship life support", "meteor shield", "airlock hatch",
     "workbench", "blockcutter", "campfire", "crucible", "bloomery", "bellows", "blast furnace", "water wheel",
     "wooden shaft", "gearbox", "clutch", "step gear", "flywheel", "crusher", "sawmill", "trip hammer", "wire drawer",
-    "chute", "funnel", "conveyor", "fast conveyor", "portable boiler", "boiler casing", "steel boiler interface", "safety valve", "boiler intake", "shaft outlet", "generator", "steam turbine", "vent fan", "windmill bearing", "windmill blade", "windmill hub", "white steel",
+    "chute", "funnel", "conveyor", "fast conveyor", "belt tunnel", "portable boiler", "boiler casing", "steel boiler interface", "safety valve", "boiler intake", "shaft outlet", "generator", "steam turbine", "vent fan", "windmill bearing", "windmill blade", "windmill hub", "white steel",
     "pump", "electric pump", "vacuum pump", "copper pipe", "lagged pipe", "pressure tank", "prospecting drill", "rail", "driven rail", "gravity rail", "dynamo",
     "bare wire", "copper cable", "thick cable", "refined cable", "bus bar", "solar panel", "solar tracker", "electric flywheel", "electrolyser", "dev generator",
     "electric furnace", "electric motor", "sorter", "mining drill", "iridium mining drill", "magnet motor", "switch", "circuit breaker", "pole transformer", "wooden power pole", "steel power pole", "electric heater", "lift", "gravimeter", "balloon", "airship wheel", "balloon burner", "airship engine", "airship propeller", "hydrogen valve",
@@ -1074,15 +1082,16 @@ tip = ["Perchlorate and aluminium bound in rubber", "yellow: In a launch gantry 
 
 # The pressure suit: a tank of air for out of air (20 minutes; taste default) and a battery for its heater (one
 # Luna hour of her night, 1200 s at -180 C felt; taste default). `heater`: W a kelvin under `warm`; its insulation
-# is its `warmth`.
+# is its `warmth`. `cooler`: W a kelvin over 28 C: Luna's noon (112 C) empties the battery in the same 20 minutes, Mercury's
+# (346 C) in five. The lunar armour's is dear, since its battery is its flight: 100 minutes at Luna's noon, 26 at Mercury's.
 [[item]]
 name = "space suit"
 stack = 1
 look = "snow"
 wear = "chest"
 warmth = 10.0
-suit = { air_s = 1200.0, air_kg = 0.5, battery_j = 240000.0, heater = 1.0, warm = 20.0, holds = 2.0e6 }
-tip = ["blue: Air for 20 minutes, a heater for a Luna night hour", "yellow: Fill it from an oxygen tank in hand", "The charging bench fills its battery"]
+suit = { air_s = 1200.0, air_kg = 0.5, battery_j = 240000.0, heater = 1.0, warm = 20.0, holds = 2.0e6, cooler = 2.4 }
+tip = ["blue: Air for 20 minutes, and warm or cool as long in Luna's night or noon", "yellow: Fill it from an oxygen tank in hand", "The charging bench fills its battery"]
 
 # The storm suit (Mars): the pressure suit with a screened fan over its filters, a second tank and a second battery.
 [[item]]
@@ -1091,8 +1100,8 @@ stack = 1
 look = "amber glass"
 wear = "chest"
 warmth = 14.0
-suit = { air_s = 2400.0, air_kg = 1.0, battery_j = 480000.0, heater = 1.0, warm = 20.0, sealed = true }
-tip = ["blue: Air for 40 minutes, a heater for two Luna night hours", "yellow: Dust storms do not clog it", "Fill it from an oxygen tank in hand", "The charging bench fills its battery"]
+suit = { air_s = 2400.0, air_kg = 1.0, battery_j = 480000.0, heater = 1.0, warm = 20.0, sealed = true, cooler = 2.4 }
+tip = ["blue: Air for 40 minutes, and warm or cool as long in Luna's night or noon", "yellow: Dust storms do not clog it", "Fill it from an oxygen tank in hand", "The charging bench fills its battery"]
 
 # Crushed ore (the first machines, ADR 0374, 0415): a crusher breaks three rubble blocks into
 # four sacks of it, each giving the ingot a whole rubble gave by hand.
@@ -2243,7 +2252,7 @@ look = "titanium plating"
 wear = "chest"
 warmth = 12.0
 armour = 0.25
-suit = { air_s = 1800.0, air_kg = 0.75, battery_j = 30000000.0, heater = 1.0, warm = 20.0, sealed = true, drive = { helium = 64, speed = 10.0, watts = 50000.0, ceiling = 400.0 } }
+suit = { air_s = 1800.0, air_kg = 0.75, battery_j = 30000000.0, heater = 1.0, warm = 20.0, sealed = true, cooler = 60.0, drive = { helium = 64, speed = 10.0, watts = 50000.0, ceiling = 400.0 } }
 tip = ["blue: A space suit with air for 30 minutes", "gold: Jump twice to fly: 10 minutes on 64 helium-3, up to 400 m high", "yellow: Fill it from helium-3 or an oxygen tank in hand"]
 
 # Venus ([draft]). The hard suit: a titanium shell on sealed joints, as the divers' one-atmosphere suits, with a heat pump:
@@ -2576,7 +2585,7 @@ stack = 1
 look = "lead"
 wear = "chest"
 warmth = 10.0
-suit = { air_s = 1800.0, air_kg = 0.75, battery_j = 480000.0, heater = 1.0, warm = 20.0, holds = 2.0e6, shield = 40.0 }
+suit = { air_s = 1800.0, air_kg = 0.75, battery_j = 480000.0, heater = 1.0, warm = 20.0, holds = 2.0e6, shield = 40.0, cooler = 2.4 }
 tip = ["blue: Lead and europium: keeps Jupiter's radiation out", "yellow: Wear it to walk on Europa and Io", "yellow: Air for 30 minutes, filled from an oxygen tank in hand", "The charging bench fills its battery"]
 
 # The rover (ADR 0627, `engine::rover`): put down with the place button, taken up with its battery as it was.
@@ -2777,3 +2786,11 @@ name = "empty methane rocket"
 stack = 1
 look = "steel"
 tip = ["Fill it in a chemical reactor: a methane tank and an oxygen tank"]
+
+# Shells: lime for glass where no limestone lies near (data/recipes.toml `glass with shells`; data/clutter.toml).
+[[item]]
+name = "shells"
+mass = 2.0
+stack = 16
+look = "clay"
+tip = ["Lie on beaches and river banks", "yellow: One with four sand makes two glass in a bloomery"]

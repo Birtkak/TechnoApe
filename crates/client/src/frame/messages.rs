@@ -62,6 +62,7 @@ impl App {
                 }
                 Recv::Msg(ToClient::Done { seq, ok }) => {
                     self.items_pending.retain(|s| *s != seq);
+                    self.bucket_done(seq, ok);
                     // a take refused may be tried again (ADR 0144); one taken lies there no more
                     if !ok && self.taking.is_some_and(|k| k.1 == seq) {
                         self.taking = None;
@@ -311,7 +312,8 @@ impl App {
                             let d = |a: &[f32; 3]| DVec3::from_array(a.map(|x| x as f64));
                             let ticks = (*secs as f64 * engine::net::TICK_HZ).round() as usize;
                             let path = engine::impact::flight(&self.world, self.world.block_centre(*at) + d(from), d(v), *size as f64, 1.0 / engine::net::TICK_HZ, ticks);
-                            self.meteors.push((Instant::now(), *at, path, *secs as f64, None, *size as f64));
+                            let rings = crate::strikes::rings(&self.world, *at, &path, *size as f64);
+                            self.meteors.push((Instant::now(), *at, path, *secs as f64, None, *size as f64, rings));
                         }
                         if let engine::events::Event::Impact { at, radius, joules } = e {
                             let far = self.world.block_centre(*at).distance(self.me.pos);
@@ -474,7 +476,7 @@ impl App {
                 }
                 // the ship a yard's cranes build (ADR 0626)
                 Recv::Msg(ToClient::Slipway { body, lo, dims, cells }) => self.slips.told(body, lo, dims, cells),
-                Recv::Msg(ToClient::Voyage { to, eta, pace, pods }) => self.voyage = Some((to, eta, Instant::now(), pace, pods)),
+                Recv::Msg(ToClient::Voyage { to, eta, pace, pods, way, gone }) => (self.voyage, self.crossed) = (Some((to, eta, Instant::now(), pace, pods)), (way, gone)),
                 Recv::Msg(ToClient::Berth(b)) => self.berthed(b),
                 // a yard's store (ADR 0616): its chest's window, which stands in no cell here
                 Recv::Msg(ToClient::Opened { at, by, aboard }) => {
@@ -491,12 +493,14 @@ impl App {
                         self.set_menu(Some(crate::menu::Menu::Inventory));
                     }
                 }
+                Recv::Msg(ToClient::Stores(t)) => self.stores_told(t),
                 Recv::Msg(ToClient::Factory(o)) => self.factory.told = Some(o),
                 Recv::Msg(ToClient::Signs(v)) => {
                     v.iter().for_each(|(b, s)| self.models.set_at_work(*b, *s == Some(engine::factory::Sign::Works)));
                     self.glints.told(v);
                 }
                 Recv::Msg(ToClient::Alarms(v)) => self.alarms.list = v,
+                Recv::Msg(ToClient::Ping { id, name, at }) => self.pinged(id, name, at),
                 Recv::Msg(ToClient::Tethers(v)) => {
                     self.world.set_frames(&v);
                     self.models.tethers.told(v, std::time::Instant::now());

@@ -105,6 +105,13 @@ fn own_point(b: u32, rel: vec3f) -> vec3f {
     return far_point(f, g.bodies[b].ctr.xyz, normalize(rel), px, false, 0.0, 0.0);
 }
 
+// what body `b`, molten (`Globals::far` w), glows over its whole disc from far off: its cracks and seas are smaller than a pixel
+// there and its crust read as a black hole in its own shine; none within 4 radii, where they are seen themselves
+fn molten_disc(b: u32) -> vec3f {
+    let c = g.bodies[b].ctr;
+    return vec3f(0.75, 0.2, 0.03) * g.far[b].w * smoothstep(4.0, 20.0, length(c.xyz) / max(c.w, 1.0));
+}
+
 // the moon's aureole at night in the air: its light scattered forward round its disc, as the sun's, by its lit
 // share (to the 0.5th power, as the eye sees it: a crescent's glow is not a tenth of a full moon's) and the sunlight
 // left at its centre (none in a lunar eclipse), so a crescent a few pixels wide is still found (bug
@@ -125,7 +132,9 @@ fn moon_aureole(d: vec3f) -> vec3f {
     for (var i = 0u; i < u32(g.gas2.y); i++) {
         if (i != mi) { sun *= left_by(i, mc.xyz, g.sun_pos.xyz, g.sun_pos.w); }
     }
-    return vec3f(0.85, 0.9, 1.0) * MOON_HALO * sqrt(max(lit, 0.0)) * sun * air * night * exp(-max(am - rm, 0.0) / (rm * 2.5));
+    // (a molten moon's own light, orange and whatever its phase: gpu.rs `MOLTEN_LIGHT`)
+    let shine = vec3f(0.85, 0.9, 1.0) * sqrt(max(lit, 0.0)) * sun + vec3f(1.3, 0.36, 0.05) * sqrt(g.far[mi].w);
+    return shine * MOON_HALO * air * night * exp(-max(am - rm, 0.0) / (rm * 2.5));
 }
 
 // the air the sun's light passes on its way down: white in space, yellow by day, orange to red low down

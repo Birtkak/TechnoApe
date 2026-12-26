@@ -1,0 +1,168 @@
+# electrolyser (a draft of Claude's, listed in data/drafts.txt; drawn by tools/box-models.py), painted boxes at 32 px a metre:
+# two glass baths of bubbling water between iron frames, a red and a white gas dome and a copper bar on top
+colours = []
+
+[[part]]
+name = "body"
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [0.0, 0.0, 0.0]
+size = [32, 4, 32]
+uv = [100, 48]
+
+[[part.boxes]]
+at = [3.0, 4.0, 4.0]
+size = [26, 17, 24]
+uv = [0, 48]
+
+[[part.boxes]]
+at = [0.3, 3.6, 2.0]
+size = [4, 20, 28]
+uv = [0, 0]
+
+[[part.boxes]]
+at = [14.0, 3.6, 2.0]
+size = [4, 20, 28]
+uv = [64, 0]
+
+[[part.boxes]]
+at = [27.7, 3.6, 2.0]
+size = [4, 20, 28]
+uv = [128, 0]
+
+[[part.boxes]]
+at = [0.8, 20.8, 2.6]
+size = [30, 3, 27]
+uv = [0, 89]
+
+[[part.boxes]]
+at = [3.4, 23.4, 15.5]
+size = [11, 5, 5]
+uv = [132, 89]
+
+[[part.boxes]]
+at = [3.4, 23.415, 15.5]
+size = [11, 5, 5]
+turn = [0.0, 45.0, 0.0]
+uv = [164, 89]
+
+[[part.boxes]]
+at = [3.4, 23.43, 15.5]
+size = [11, 5, 5]
+turn = [0.0, 90.0, 0.0]
+uv = [196, 89]
+
+[[part.boxes]]
+at = [3.4, 23.445, 15.5]
+size = [11, 5, 5]
+turn = [0.0, 135.0, 0.0]
+uv = [0, 119]
+
+[[part.boxes]]
+at = [5.4, 28.2, 16.0]
+size = [7, 2, 4]
+uv = [190, 119]
+
+[[part.boxes]]
+at = [5.4, 28.215, 16.0]
+size = [7, 2, 4]
+turn = [0.0, 60.0, 0.0]
+uv = [212, 119]
+
+[[part.boxes]]
+at = [5.4, 28.23, 16.0]
+size = [7, 2, 4]
+turn = [0.0, 120.0, 0.0]
+uv = [234, 119]
+
+[[part.boxes]]
+at = [7.9, 23.3, 24.4]
+size = [2, 7, 2]
+uv = [160, 119]
+
+[[part.boxes]]
+at = [17.6, 23.4, 15.5]
+size = [11, 5, 5]
+uv = [32, 119]
+
+[[part.boxes]]
+at = [17.6, 23.415, 15.5]
+size = [11, 5, 5]
+turn = [0.0, 45.0, 0.0]
+uv = [64, 119]
+
+[[part.boxes]]
+at = [17.6, 23.43, 15.5]
+size = [11, 5, 5]
+turn = [0.0, 90.0, 0.0]
+uv = [96, 119]
+
+[[part.boxes]]
+at = [17.6, 23.445, 15.5]
+size = [11, 5, 5]
+turn = [0.0, 135.0, 0.0]
+uv = [128, 119]
+
+[[part.boxes]]
+at = [19.6, 28.2, 16.0]
+size = [7, 2, 4]
+uv = [0, 129]
+
+[[part.boxes]]
+at = [19.6, 28.215, 16.0]
+size = [7, 2, 4]
+turn = [0.0, 60.0, 0.0]
+uv = [22, 129]
+
+[[part.boxes]]
+at = [19.6, 28.23, 16.0]
+size = [7, 2, 4]
+turn = [0.0, 120.0, 0.0]
+uv = [44, 129]
+
+[[part.boxes]]
+at = [22.1, 23.3, 24.4]
+size = [2, 7, 2]
+uv = [168, 119]
+
+[[part.boxes]]
+at = [6.0, 23.2, 4.4]
+size = [3, 3, 3]
+uv = [66, 129]
+
+[[part.boxes]]
+at = [23.0, 23.2, 4.4]
+size = [3, 3, 3]
+uv = [78, 129]
+
+[[part.boxes]]
+at = [3.0, 26.0, 4.0]
+size = [26, 2, 4]
+uv = [90, 129]
+
+[[part.boxes]]
+at = [12.6, 5.4, 0.6]
+size = [7, 9, 2]
+uv = [114, 89]
+
+[[part.boxes]]
+at = [13.4, 8.0, -0.6]
+size = [5, 5, 2]
+uv = [176, 119]
+
+[[part.boxes]]
+at = [14.4, 9.0, -1.0]
+size = [3, 3, 1]
+uv = [150, 129]
+
+[[point]]
+name = "glass"
+part = "body"
+at = [4.0, 3.5, 0.25]
+
+[[state]]
+name = "working"
+light = { point = "glass", colour = "blue lamp", strength = 0.5 }
+sound = "vat.bubble"

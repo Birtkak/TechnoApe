@@ -50,6 +50,8 @@ pub(super) struct Launch {
     /// Whether everyone was told of a count since it was gathered (once is enough), and is still to hear if it stops.
     said: bool,
     loud: bool,
+    /// How many blocks of what looks like the ship stay behind, off its launch pad (`Server::left_behind`).
+    pub(super) left: usize,
 }
 
 impl Launch {
@@ -127,7 +129,7 @@ pub(super) fn reach((back, there): (usize, usize)) -> Check {
 }
 
 /// "Anna", "Anna and Ben", "Anna, Ben and Cas".
-fn names(v: &[&str]) -> String {
+pub(super) fn names(v: &[&str]) -> String {
     match v {
         [] => "An empty ship".into(),
         [a] => a.to_string(),
@@ -157,7 +159,7 @@ impl Server {
     }
 
     /// Those in ship `s`, its pilot too.
-    fn crew(&self, s: &Ship) -> Vec<&Client> {
+    pub(super) fn crew(&self, s: &Ship) -> Vec<&Client> {
         self.clients.iter().filter(|c| !c.spectator && c.vitals.dead.is_none() && (s.pilot == Some(c.player.id) || s.riders.contains_key(&c.player.name))).collect()
     }
 
@@ -189,6 +191,14 @@ impl Server {
             balance(&s.craft.trim, s.nose()),
             reach(self.reaches(s, body, here)),
         ];
+        if s.launch.left > 0 {
+            let n = match s.launch.left {
+                1 => "1 block next to it stands".to_string(),
+                n if n >= ships::LEFT_MOST => format!("{n} blocks or more next to it stand"),
+                n => format!("{n} blocks next to it stand"),
+            };
+            list.insert(1, Check::new("Whole ship", Go::Care, format!("{n} off the launch pad and will stay here. To take them along, get up, lay pads under them and sit down again")));
+        }
         // (a trip with someone aboard who would not live through it is off)
         let bare = crew.iter().any(|c| !c.creative && !items::suit_worn(&c.slots).is_some_and(|(k, w)| c.slots[k].is_some_and(|st| items::suit_left(&w, st.payload).0 > 0.0)));
         let bad = if bare && self.leaves(s, here) { Go::No } else { Go::Care };

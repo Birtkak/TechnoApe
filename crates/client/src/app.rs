@@ -27,6 +27,9 @@ pub(crate) const BOB: fx::Track<[f32; 2]> =
     fx::Track { tween: fx::Tween { start: 0.0, len: STEP_M, curve: fx::Curve::Pulse, repeat: true }, from: [0.0, 0.0], to: [-4.0, 9.0] };
 /// Two presses of space this close (seconds) take off or land.
 
+/// A meteorite on its way (`App::meteors`).
+pub(crate) type Meteor = (std::time::Instant, Block, Vec<DVec3>, f64, Option<crate::fx::Handle>, f64, Option<crate::strikes::Rings>);
+
 pub(crate) struct App {
     pub(crate) args: Args,
     pub(crate) gpu: Option<Gpu>,
@@ -180,6 +183,8 @@ pub(crate) struct App {
     pub(crate) repeat: Option<(bool, f64)>,
     /// The place button held with a bucket: when it scoops again (`scoop_repeat`).
     pub(crate) scoop: Option<f64>,
+    /// The bucket presses the server has not answered yet: `seq`, cell, and the sound row and pitch when it allows it.
+    pub(crate) bucket_asked: Vec<(u32, Block, (&'static str, f32))>,
     /// The server has told the slots once: a gain from then on is a pick-up's (`inventory::gained`).
     pub(crate) inv_told: bool,
     /// A move was sent from an open window since the slots last came: what they then lack was put away, not used up.
@@ -197,6 +202,9 @@ pub(crate) struct App {
     pub(crate) erupt: Option<f64>,
     /// What each world of the Singleplayer list is (seed, size, last played), beside `worlds`.
     pub(crate) world_notes: Vec<String>,
+    /// Both being read since the start, for the title (`menu::read_worlds`): every save is opened, too long for a frame. Once a title: only
+    /// removing a world changes them there.
+    pub(crate) reading: Option<std::thread::JoinHandle<(Vec<String>, Vec<String>)>>,
     /// The title's Multiplayer row: what the Tower last said.
     pub(crate) tower: menu::TowerProbe,
     pub(crate) new_world: menu::NewWorld,
@@ -314,8 +322,8 @@ pub(crate) struct App {
     /// Puffs of the fire front laid so far (`fire_front`): where the next one goes.
     pub(crate) front_n: u32,
     /// Meteorites on their way (ADR 0230): when told, the cell each strikes, direction, speed (m/s), seconds to go,
-    /// glow (a lasting effect casting light), and size in m.
-    pub(crate) meteors: Vec<(std::time::Instant, Block, Vec<DVec3>, f64, Option<crate::fx::Handle>, f64)>,
+    /// glow (a lasting effect casting light), size in m, and the rings on the ground where it will land (`strikes`).
+    pub(crate) meteors: Vec<Meteor>,
     /// Compass ground label: column (body, face, i, j), its name (`nav::ground_name`), shown-since time (fade).
     pub(crate) ground_label: ((usize, u8, i32, i32), Option<&'static str>, Instant),
     /// The looks drawn in slots, kept (`look_of`).
@@ -370,6 +378,8 @@ pub(crate) struct App {
     /// Where the ship this player walks about in goes, the seconds left, and when that was told (`ToClient::Voyage`).
     /// How fast the ship's time runs, and how many of those aboard lie in pods, follow it (`ToClient::Voyage`).
     pub(crate) voyage: Option<(u16, f32, Instant, f32, [u8; 2])>,
+    /// The bodies that ship crosses between, and how much of the distance was behind it then, 0 to 1.
+    pub(crate) crossed: ([u16; 2], f32),
     /// The seat or bed of a ship in flight this player is in (`ToClient::Berth`), and how dark a sleeper's view is, 0 to 1.
     pub(crate) berth: Option<engine::voyage::Berth>,
     pub(crate) dozed: f32,
@@ -549,6 +559,10 @@ pub(crate) struct App {
     pub(crate) home: Option<(usize, glam::DVec3)>,
     /// The game's own mark for this player (Death), as the server last sent it (`nav::game_marks`).
     pub(crate) marks: Vec<nav::Waypoint>,
+    /// The players' pings (pings.rs), whether the key was pressed since the last frame, and whether another's was explained.
+    pub(crate) pings: Vec<crate::pings::Ping>,
+    pub(crate) ping_due: bool,
+    pub(crate) ping_told: bool,
     /// The book's own state (book.rs): every entry, whatever the server says (draft ADR journal-open).
     pub(crate) book: crate::book::Book,
     /// The guides and the one open (ADR 0239, guide.rs).
@@ -557,6 +571,8 @@ pub(crate) struct App {
     pub(crate) globe: crate::globe::State,
     /// The map's Factory view (ADR 0592, factory.rs).
     pub(crate) factory: crate::factory::State,
+    /// What the chests hold and where an item lies (`stores`).
+    pub(crate) stores: crate::stores::State,
     /// The alarms from the factories ([draft], alarms.rs).
     pub(crate) alarms: crate::alarms::State,
     /// What the keys page's search holds (bugs/2026-11-11_13-13-42); a new page starts it empty.

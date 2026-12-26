@@ -1,0 +1,121 @@
+# swivel chair (a draft of Claude's, listed in data/drafts.txt; drawn by tools/decor-models.py), painted boxes at 32 px a metre:
+# a red chair on five castors
+colours = []
+
+[[part]]
+name = "body"
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [15.0, 2.0, 16.4]
+size = [2, 2, 10]
+turn = [0, 0, 0]
+uv = [32, 24]
+
+[[part.boxes]]
+at = [15.0, 0.0, 25.0]
+size = [2, 2, 2]
+uv = [216, 24]
+
+[[part.boxes]]
+at = [20.136, 2.0, 12.669]
+size = [2, 2, 10]
+turn = [0, 72, 0]
+uv = [56, 24]
+
+[[part.boxes]]
+at = [24.511, 0.0, 18.09]
+size = [2, 2, 2]
+uv = [224, 24]
+
+[[part.boxes]]
+at = [18.174, 2.0, 6.631]
+size = [2, 2, 10]
+turn = [0, 144, 0]
+uv = [80, 24]
+
+[[part.boxes]]
+at = [20.878, 0.0, 6.91]
+size = [2, 2, 2]
+uv = [232, 24]
+
+[[part.boxes]]
+at = [11.826, 2.0, 6.631]
+size = [2, 2, 10]
+turn = [0, 216, 0]
+uv = [104, 24]
+
+[[part.boxes]]
+at = [9.122, 0.0, 6.91]
+size = [2, 2, 2]
+uv = [240, 24]
+
+[[part.boxes]]
+at = [9.864, 2.0, 12.669]
+size = [2, 2, 10]
+turn = [0, 288, 0]
+uv = [128, 24]
+
+[[part.boxes]]
+at = [5.489, 0.0, 18.09]
+size = [2, 2, 2]
+uv = [248, 24]
+
+[[part.boxes]]
+at = [14.0, 3.6, 15.0]
+size = [4, 9, 2]
+uv = [152, 24]
+
+[[part.boxes]]
+at = [14.0, 3.615, 15.0]
+size = [4, 9, 2]
+turn = [0.0, 60.0, 0.0]
+uv = [164, 24]
+
+[[part.boxes]]
+at = [14.0, 3.63, 15.0]
+size = [4, 9, 2]
+turn = [0.0, 120.0, 0.0]
+uv = [176, 24]
+
+[[part.boxes]]
+at = [5.0, 12.0, 5.0]
+size = [22, 3, 21]
+uv = [0, 0]
+
+[[part.boxes]]
+at = [6.0, 14.4, 6.0]
+size = [20, 1, 19]
+uv = [86, 0]
+
+[[part.boxes]]
+at = [14.0, 12.0, 26.0]
+size = [4, 9, 2]
+uv = [188, 24]
+
+[[part.boxes]]
+at = [6.0, 18.0, 24.4]
+size = [20, 15, 3]
+turn = [6, 0, 0]
+uv = [164, 0]
+
+[[part.boxes]]
+at = [3.0, 20.0, 9.0]
+size = [3, 2, 13]
+uv = [210, 0]
+
+[[part.boxes]]
+at = [3.5, 13.4, 18.0]
+size = [2, 7, 2]
+uv = [200, 24]
+
+[[part.boxes]]
+at = [26.0, 20.0, 9.0]
+size = [3, 2, 13]
+uv = [0, 24]
+
+[[part.boxes]]
+at = [26.5, 13.4, 18.0]
+size = [2, 7, 2]
+uv = [208, 24]

@@ -384,6 +384,35 @@ fn gestures_are_sent_to_the_others_while_they_can_be_so() {
     assert_eq!(seen(&mut s, [0.0; 2]), Some(0), "the dead point at nothing");
 }
 
+/// A ping goes to everyone with who pinged and where, the one who did too; not one too far off, too soon after the last, of no place there
+/// is, or of the dead.
+#[test]
+fn a_ping_is_shown_to_everyone_from_where_one_can_see() {
+    let (mut s, links) = server_with(3);
+    let (pole, _) = on_land(&s);
+    links[1].send(ToServer::Move { pos: pole.to_array(), fwd: [1.0, 0.0, 0.0], pitch: 0.0 });
+    s.tick();
+    let id = s.clients[1].player.id;
+    let mut ping = |s: &mut Server, at: Block, wait: usize| -> Vec<Option<(u32, Block)>> {
+        (0..wait).for_each(|_| s.tick());
+        links.iter().for_each(|l| drop(drain(l)));
+        links[1].send(ToServer::Ping(at));
+        s.tick();
+        links.iter().map(|l| drain(l).into_iter().find_map(|m| if let ToClient::Ping { id, at, .. } = m { Some((id, at)) } else { None })).collect()
+    };
+    let feet = s.world.block_at(s.clients[1].phys.pos);
+    let near = Block { pos: feet.pos + glam::IVec3::new(20, 0, 0), ..feet };
+    assert_eq!(ping(&mut s, near, 0), vec![Some((id, near)); 3]);
+    assert_eq!(ping(&mut s, near, 0), vec![None; 3], "too soon");
+    assert_eq!(ping(&mut s, near, 20), vec![Some((id, near)); 3]);
+    let far = Block { body: 1, face: 0, pos: glam::IVec3::new(4, 4, 4) };
+    assert!(s.exists(far));
+    assert_eq!(ping(&mut s, far, 20), vec![None; 3], "on Luna");
+    assert_eq!(ping(&mut s, Block { face: 9, ..near }, 20), vec![None; 3], "nowhere");
+    s.clients[1].vitals.dead = Some("a test".into());
+    assert_eq!(ping(&mut s, near, 20), vec![None; 3], "the dead");
+}
+
 /// A move whose pitch is no number is dropped whole, as one whose place is: the pitch goes to every other client.
 #[test]
 fn a_move_with_a_pitch_that_is_no_number_is_dropped() {

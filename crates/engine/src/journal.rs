@@ -432,6 +432,11 @@ impl Journal {
         }
     }
 
+    /// Whether an ape with these states has been at this place; false where no entry sends there.
+    pub fn knows(&self, s: &[State], p: Place) -> bool {
+        self.at.get(&p).into_iter().flatten().any(|&k| s.get(k) == Some(&State::Known))
+    }
+
     /// What a save keeps: the done entries by name, in the journal's order.
     pub fn saved(&self, s: &[State]) -> Vec<(String, State)> {
         self.entries.iter().zip(s).filter(|(_, t)| **t == State::Known).map(|(e, t)| (e.name.clone(), *t)).collect()

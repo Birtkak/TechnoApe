@@ -141,7 +141,7 @@ fn quad_id(mat: u32) -> u32 { return (mat & 255u) | ((mat >> 8u) & 0xf00u); }
 fn id_bits(id: u32) -> u32 { return (id & 255u) | ((id >> 8u) << 16u); }
 // four rows a block (ADR 0061): its own look, summer's, at [m]; spring's, autumn's and winter's IDS, 2 IDS and
 // 3 IDS on. `size` holds, over the size's 8 bits, bit 8 for a block with seasons and its stagger from bit 16
-// (1/1024 quarter turn)
+// (1/1024 quarter turn); `side` over its id's 16 bits, bit 16 for hot ground (`seen`)
 @group(0) @binding(3) var<storage, read> looks: array<Look, 16384>;
 // the painted faces' 16 x 16 layers, RGBA8 a u32, rows from the top, read with no filter and no mips: one texel
 // as the patterns hash one (a buffer, not a texture array: an image took a new 256 MB block of VRAM, ADR 0045)

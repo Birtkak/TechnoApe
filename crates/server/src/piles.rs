@@ -1325,6 +1325,11 @@ impl Server {
     /// Client `i` moves `n` of the stack in `from` to `to` (`ToServer::Items`, ADR 0074): all of it or nothing.
     /// A pile must lie within `PILE_REACH`; creative's grid is creative's; every holder keeps its rules after it.
     pub(super) fn items(&mut self, i: usize, from: (Holder, u16), to: (Holder, u16), n: u16) -> bool {
+        self.items_to(i, from, to, n, false)
+    }
+
+    /// `items`, into a chest however `far` where the server itself chose it (`stash`).
+    pub(super) fn items_to(&mut self, i: usize, from: (Holder, u16), to: (Holder, u16), n: u16, far: bool) -> bool {
         // a held thing put down where no pile lies yet (bugs/2026-11-26_14-45-48)
         if let (Holder::Ape, Holder::Pile(at)) = (from.0, to.0) {
             if !self.piles.contains_key(&key(at)) {
@@ -1337,7 +1342,7 @@ impl Server {
         let reach = |h: Holder| match h {
             Holder::Pile(b) => self.piles.contains_key(&key(b)) && self.world.block_centre(b).distance(feet) <= PILE_REACH,
             Holder::Furnace(b) => self.reaches_furnace(b, feet),
-            Holder::Chest(b) => self.reaches_chest(b, feet),
+            Holder::Chest(b) => far || self.reaches_chest(b, feet),
             _ => true,
         };
         if c.vitals.dead.is_some() || (grid && !creative) || from.0 == Holder::Ground || !reach(from.0) || !reach(to.0) {

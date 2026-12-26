@@ -31,6 +31,8 @@ const TANKER: usize = 4;
 const LOW: f64 = 0.17;
 /// How far round a probe it surveys, m, and the most ore bodies it tells of.
 const PROBE_M: f64 = 800.0;
+/// How uneven the ground 24 m round a first probe may be, m, for the ores by it to count.
+const LEVEL: f64 = 4.0;
 const PROBE_ORES: usize = 8;
 /// How far mission control looks for its gantries, m.
 pub(super) const CONTROL_M: f64 = 96.0;
@@ -350,6 +352,7 @@ impl Server {
         self.climb();
         self.ride_up();
         self.air_crew();
+        self.survey_pass();
         if !self.tick.is_multiple_of(TICK_HZ as u64) {
             return;
         }
@@ -372,7 +375,6 @@ impl Server {
             self.tell_satellites(None);
         }
         self.land_flights(changed);
-        self.survey_pass();
         self.beam_down();
         self.hatch();
     }
@@ -1100,7 +1102,8 @@ impl Server {
         }
     }
 
-    /// Where a first probe comes down on body `i`: the levellest of some places on the side that faces what it circles.
+    /// Where a first probe comes down on body `i`: of some places on the side that faces what it circles, that are dry and level, the levellest of those with
+    /// the most kinds of the body's ores within its look (`PROBE_M`): what it maps is what its players came for. Where none is level, the levellest.
     pub(super) fn landing_site(&self, i: usize) -> DVec3 {
         let b = &self.world.bodies[i];
         let rough = |d: DVec3| {
@@ -1108,13 +1111,22 @@ impl Server {
             let h: Vec<f64> = [(0.0, 0.0), (8.0, 0.0), (-8.0, 0.0), (0.0, 8.0), (0.0, -8.0), (24.0, 0.0), (-24.0, 0.0), (0.0, 24.0), (0.0, -24.0)].iter().map(|(x, y)| b.height((d * b.radius + e * *x + f * *y).normalize())).collect();
             h.iter().copied().fold(f64::MIN, f64::max) - h.iter().copied().fold(f64::MAX, f64::min)
         };
-        // (a moon's -x looks at its parent: a tenth of the ball round there)
+        // (a moon's -x looks at its parent: a fifth of the ball round there)
         let k0 = self.space.kept.launched as f64;
-        let best = (0..64).map(|k| {
-            let (r, a) = (0.45 * ((k as f64 + 0.5) / 64.0).sqrt(), (k as f64 + k0) * 2.399_963);
+        let places = (0..256).map(|k| {
+            let (r, a) = (0.8 * ((k as f64 + 0.5) / 256.0).sqrt(), (k as f64 + k0) * 2.399_963);
             DVec3::new(-1.0, r * a.cos(), r * a.sin()).normalize()
         });
-        let d = best.min_by(|a, b| rough(*a).total_cmp(&rough(*b))).unwrap_or(DVec3::NEG_X);
+        let ores: Vec<(u16, DVec3)> = b.ores.iter().map(|o| (o.kind, o.middle(b).normalize())).collect();
+        let kinds = |d: DVec3| {
+            // (well within its look)
+            let near = (PROBE_M * 0.75 / b.radius).cos();
+            ores.iter().filter(|o| o.1.dot(d) > near).map(|o| o.0).collect::<BTreeSet<u16>>().len()
+        };
+        let dry = |d: DVec3| self.world.fluid_surface(b.centre + d * (b.height(d) + 0.5)).is_none();
+        // (none, or its ground too rough, counts as no ore)
+        let best = places.filter(|d| dry(*d)).map(|d| (d, rough(d))).map(|(d, r)| (if r <= LEVEL { kinds(d) } else { 0 }, r, d));
+        let d = best.min_by(|a, b| (a.1 > LEVEL).cmp(&(b.1 > LEVEL)).then(b.0.cmp(&a.0)).then(a.1.total_cmp(&b.1))).map_or(DVec3::NEG_X, |x| x.2);
         b.stand_point(d)
     }
 
@@ -1147,6 +1159,10 @@ impl Server {
         let d = (self.world.block_centre(at) - b.centre).normalize();
         let mut near: Vec<(f64, u32, u16)> = b.ores.iter().enumerate().map(|(k, o)| (o.middle(b).normalize().angle_between(d) * b.radius, k as u32, b.ore_of(o))).filter(|o| o.0 < PROBE_M).collect();
         near.sort_by(|a, b| a.0.total_cmp(&b.0));
+        // (the nearest of each ore before a second of any)
+        let mut seen = BTreeSet::new();
+        let (mut near, more): (Vec<_>, Vec<_>) = near.into_iter().partition(|o| seen.insert(o.2));
+        near.extend(more);
         let ground = crate::drills::mined(self.world.block(over(at, -1))).0;
         let mut cargo = vec![Stack::new(ground, 16)];
         let mut n = 0;
@@ -1182,7 +1198,8 @@ impl Server {
         true
     }
 
-    /// The survey satellites a second on: the big ore bodies within their swath are put on the map.
+    /// The survey satellites a tick on: the big ore bodies within their swath are put on the map, each body of ore looked for
+    /// once a second, a twentieth of them a tick (all at once was up to 25 ms of the tick on a full-size world).
     pub(super) fn survey_pass(&mut self) {
         let t = self.world.time;
         let p = orbit::of(Does::Survey);
@@ -1193,9 +1210,11 @@ impl Server {
             let rel = s.orbit.at(&self.world, t) - b.centre;
             let (d, high) = (rel.normalize(), rel.length() - b.radius);
             let (far, least) = (p.sees(high, b.radius).cos(), p.makes_out(high, SEEN_BLOCKS));
-            for (k, o) in b.ores.iter().enumerate() {
+            let turn = (self.tick % TICK_HZ as u64) as usize;
+            for (k, o) in b.ores.iter().enumerate().skip(turn).step_by(TICK_HZ as usize) {
                 let big = engine::ore::MINERALS.kinds[o.kind as usize].blocks >= least;
-                if big && o.middle(b).normalize().dot(d) > far && !self.space.kept.told.contains(&(i as u16, k as u32)) {
+                // (straight over its middle: how high the ground stands there, the dear part, changes nothing)
+                if big && b.dir(o.face as usize, o.at.x, o.at.y).dot(d) > far && !self.space.kept.told.contains(&(i as u16, k as u32)) {
                     found.push((i as u16, k as u32));
                 }
             }

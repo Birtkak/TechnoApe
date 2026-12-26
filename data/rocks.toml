@@ -350,7 +350,7 @@ caves = "none"
 # Europa's (bake/europa.rs `province`): a shell of ice over a sea, on a floor of rock the sea water has turned to serpentinite.
 [[province]]
 name = "ice shell"
-about = "Europa's shell: ice as cold and hard as rock. Under it lies a sea, too deep to dig to here."
+about = "Europa's shell: ice as cold and hard as rock, some 20 m of it. Under it lies a deep, dark sea."
 body = "Europa"
 layers = [["hard ice", 84.0], ["serpentinite", 40.0], ["gabbro", 0.0]]
 fold = [3.0, 300.0]
@@ -359,7 +359,7 @@ caves = "none"
 
 [[province]]
 name = "thin ice"
-about = "Broken ground where Europa's ice is thin. The sea lies under it, and warm vents build chimneys on its floor."
+about = "Broken ground where Europa's ice is thin. The sea under it is shallow, and warm vents build chimneys on its floor."
 body = "Europa"
 layers = [["hard ice", 54.0], ["serpentinite", 48.0], ["gabbro", 0.0]]
 fold = [2.0, 120.0]

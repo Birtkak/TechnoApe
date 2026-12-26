@@ -1,0 +1,113 @@
+use super::*;
+use engine::stores::{Found, Told};
+
+fn told(l: &Link<ToServer, ToClient>) -> Told {
+    drain(l).into_iter().filter_map(|m| if let ToClient::Stores(t) = m { Some(t) } else { None }).last().expect("an answer")
+}
+
+/// The chests of the player's world counted together, and one item's chests, the nearest first; a sign's text, what a request chest asks for
+/// and what lies on another world are none of them.
+#[test]
+fn the_stores_are_counted_and_an_item_is_found_the_nearest_first() {
+    let (mut s, links) = server_with(1);
+    let l = &links[0];
+    let (pole, _) = on_land(&s);
+    l.send(ToServer::Move { pos: pole.to_array(), fwd: [1.0, 0.0, 0.0], pitch: 0.0 });
+    s.tick();
+    let feet = s.world.block_at(pole);
+    let at = |d: i32| Block { pos: feet.pos + glam::IVec3::new(d, 0, 6), ..feet };
+    let (stick, flint) = (ITEMS.named("stick").unwrap(), ITEMS.named("flint").unwrap());
+    let full = |v: &[Stack]| -> Vec<Slot> { v.iter().copied().map(Some).chain(std::iter::repeat(None)).take(items::CHEST_SLOTS).collect() };
+    for (d, block, v) in [(9, "chest", vec![Stack::new(stick, 5), Stack::new(stick, 2)]), (3, "chest", vec![Stack::new(flint, 9), Stack::new(stick, 4)]), (5, "request chest", vec![Stack::new(stick, 1)])] {
+        s.world.set_block(at(d), BLOCKS.id(block));
+        s.chests.insert(key(at(d)), full(&v));
+    }
+    s.world.set_block(at(7), BLOCKS.id("wooden sign"));
+    s.chests.insert(key(at(7)), full(&engine::signs::slots(BLOCKS.id("wooden sign"), &engine::signs::lines("no|thing")).into_iter().flatten().collect::<Vec<_>>()));
+    // one on another world
+    let far = Block { body: 1, face: 0, pos: glam::IVec3::new(4, 4, 40) };
+    s.world.set_block(far, BLOCKS.id("chest"));
+    s.chests.insert(key(far), full(&[Stack::new(stick, 30)]));
+    l.send(ToServer::Stores(None));
+    (0..5).for_each(|_| s.tick());
+    let all = told(l);
+    assert_eq!(all, Told::All { body: feet.body, items: vec![(stick, 11), (flint, 9)] });
+    assert!(engine::net::fits(&s.world, &ToClient::Stores(all)));
+    l.send(ToServer::Stores(Some(stick)));
+    (0..5).for_each(|_| s.tick());
+    let found = told(l);
+    assert_eq!(found, Told::Found(Found { item: stick, spots: vec![(at(3), 4), (at(9), 7)], chests: 2, n: 11, away: vec![(1, 30)], aboard: 0 }));
+    assert!(engine::net::fits(&s.world, &ToClient::Stores(found)));
+    // an item there is not: no answer, and no harm
+    drain(l);
+    l.send(ToServer::Stores(Some(u16::MAX)));
+    (0..5).for_each(|_| s.tick());
+    assert!(!drain(l).iter().any(|m| matches!(m, ToClient::Stores(_))));
+}
+
+/// What signs, switches and request chests keep in their slots is no thing to be found, in the world or aboard a ship.
+#[test]
+fn what_blocks_note_in_their_slots_is_no_thing() {
+    let iron = ITEMS.named("iron plate").unwrap();
+    let n = |block: &str, v: &[Slot]| crate::stores::things(BLOCKS.id(block), v).filter(|s| s.item == iron).map(|s| s.n).sum::<u16>();
+    let mut v = vec![Some(Stack::new(iron, 7)); 1];
+    v.resize(items::CHEST_SLOTS, None);
+    assert_eq!((n("chest", &v), n("request chest", &v)), (7, 0));
+    v[engine::robots::ASKS] = Some(Stack::new(iron, 20));
+    assert_eq!(n("request chest", &v), 20);
+    let set = engine::signal::Signal { goods: vec![(iron, 5)], ..Default::default() }.slots();
+    assert!(set.iter().flatten().any(|s| s.item == iron), "the switch keeps the good as a slot");
+    assert_eq!(n("automatic switch", &set), 0);
+}
+
+/// The pack's rows go into the chests round about that hold the same, the nearest first, as far as they have room; what is in no chest, the
+/// hotbar, a request chest and a chest too far stay as they were, and nothing is lost.
+#[test]
+fn the_pack_is_put_away_into_the_chests_that_hold_the_same() {
+    let (mut s, links) = server_with(1);
+    let l = &links[0];
+    let (pole, _) = on_land(&s);
+    l.send(ToServer::Move { pos: pole.to_array(), fwd: [1.0, 0.0, 0.0], pitch: 0.0 });
+    s.tick();
+    let feet = s.world.block_at(s.clients[0].phys.pos);
+    let at = |d: i32| Block { pos: feet.pos + glam::IVec3::new(d, 0, 6), ..feet };
+    let [stick, flint, twig] = ["stick", "flint", "twig"].map(|n| ITEMS.named(n).unwrap());
+    let most = ITEMS.stack(stick);
+    let chest = |v: &[Stack], n: usize| -> Vec<Slot> { v.iter().copied().map(Some).chain(std::iter::repeat(None)).take(n).collect() };
+    // the nearest has room for one stick more
+    let mut full = vec![Some(Stack::new(flint, 1)); items::CHEST_SLOTS];
+    full[0] = Some(Stack::new(stick, most - 1));
+    for (d, block, v) in [(2, "chest", full), (5, "iron chest", chest(&[Stack::new(stick, 4)], items::CHEST_SLOTS)), (3, "request chest", chest(&[Stack::new(stick, 1)], items::CHEST_SLOTS)), (30, "chest", chest(&[Stack::new(twig, 1)], items::CHEST_SLOTS))] {
+        s.world.set_block(at(d), BLOCKS.id(block));
+        s.chests.insert(key(at(d)), v);
+    }
+    let c = &mut s.clients[0].slots;
+    c[0] = Some(Stack::new(stick, 7));
+    c[items::ROWS_AT] = Some(Stack::new(stick, 10));
+    c[items::ROWS_AT + 3] = Some(Stack::new(twig, 6));
+    let n = |s: &Server, d: i32| s.chests[&key(at(d))].iter().flatten().filter(|s| s.item == stick).map(|s| s.n).sum::<u16>();
+    drain(l);
+    l.send(ToServer::Stash);
+    s.tick();
+    assert_eq!((n(&s, 2), n(&s, 5), n(&s, 3)), (most, 4 + 9, 1));
+    let c = &s.clients[0].slots;
+    assert_eq!((c[0].map(|s| s.n), c[items::ROWS_AT], c[items::ROWS_AT + 3].map(|s| s.n)), (Some(7), None, Some(6)));
+    let card = drain(l).into_iter().find_map(|m| if let ToClient::Notice(n) = m { Some(n) } else { None }).expect("a card");
+    assert_eq!((card.title.as_str(), card.todo.as_str()), ("Put into 2 chests", "10 stick"));
+    // nothing more to put away; the item list, asked for in the same tick, does not swallow the press
+    (0..5).for_each(|_| s.tick());
+    l.send(ToServer::Stores(None));
+    l.send(ToServer::Stash);
+    s.tick();
+    assert!(drain(l).into_iter().any(|m| matches!(m, ToClient::Notice(n) if n.title == "Nothing put away" && n.todo.chars().count() <= engine::notice::TODO)));
+    // chests that hold the same, but full
+    for d in [2, 5] {
+        s.chests.insert(key(at(d)), vec![Some(Stack::new(stick, most)); items::CHEST_SLOTS]);
+    }
+    s.clients[0].slots[items::ROWS_AT] = Some(Stack::new(stick, 3));
+    (0..5).for_each(|_| s.tick());
+    l.send(ToServer::Stash);
+    s.tick();
+    assert!(drain(l).into_iter().any(|m| matches!(m, ToClient::Notice(n) if n.todo.contains("are full"))));
+    assert_eq!(s.clients[0].slots[items::ROWS_AT].map(|s| s.n), Some(3));
+}

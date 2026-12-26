@@ -1,0 +1,132 @@
+# desk fan (a draft of Claude's, listed in data/drafts.txt; drawn by tools/decor-models.py), painted boxes at 32 px a metre:
+# a blue fan behind a round grille
+colours = []
+
+[[part]]
+name = "body"
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [9.0, 0.0, 13.0]
+size = [14, 2, 6]
+uv = [174, 0]
+
+[[part.boxes]]
+at = [9.0, 0.015, 13.0]
+size = [14, 2, 6]
+turn = [0.0, 45.0, 0.0]
+uv = [214, 0]
+
+[[part.boxes]]
+at = [9.0, 0.03, 13.0]
+size = [14, 2, 6]
+turn = [0.0, 90.0, 0.0]
+uv = [0, 21]
+
+[[part.boxes]]
+at = [9.0, 0.045, 13.0]
+size = [14, 2, 6]
+turn = [0.0, 135.0, 0.0]
+uv = [40, 21]
+
+[[part.boxes]]
+at = [14.5, 2.0, 15.0]
+size = [3, 9, 3]
+uv = [42, 0]
+
+[[part.boxes]]
+at = [12.5, 13.5, 15.0]
+size = [7, 3, 8]
+uv = [54, 0]
+
+[[part.boxes]]
+at = [12.5, 13.5, 15.015]
+size = [7, 3, 8]
+turn = [0.0, 0.0, 45.0]
+uv = [84, 0]
+
+[[part.boxes]]
+at = [12.5, 13.5, 15.03]
+size = [7, 3, 8]
+turn = [0.0, 0.0, 90.0]
+uv = [114, 0]
+
+[[part.boxes]]
+at = [12.5, 13.5, 15.045]
+size = [7, 3, 8]
+turn = [0.0, 0.0, 135.0]
+uv = [144, 0]
+
+[[part.boxes]]
+at = [6.0, 5.0, 8.0]
+size = [20, 20, 1]
+uv = [0, 0]
+
+[[part.boxes]]
+at = [6.0, 5.0, 14.0]
+size = [20, 20, 1]
+uv = [0, 0]
+
+[[part]]
+name = "blades"
+pivot = [4.0, 3.75, 2.875]
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [16.6, 12.5, 11.0]
+size = [8, 5, 1]
+turn = [20, 0, 0]
+uv = [134, 21]
+
+[[part.boxes]]
+at = [12.0, 17.1, 11.0]
+size = [8, 5, 1]
+turn = [20, 0, 90]
+uv = [152, 21]
+
+[[part.boxes]]
+at = [7.4, 12.5, 11.0]
+size = [8, 5, 1]
+turn = [20, 0, 180]
+uv = [170, 21]
+
+[[part.boxes]]
+at = [12.0, 7.9, 11.0]
+size = [8, 5, 1]
+turn = [20, 0, 270]
+uv = [188, 21]
+
+[[part.boxes]]
+at = [13.5, 13.5, 9.6]
+size = [5, 3, 4]
+uv = [80, 21]
+
+[[part.boxes]]
+at = [13.5, 13.5, 9.615]
+size = [5, 3, 4]
+turn = [0.0, 0.0, 60.0]
+uv = [98, 21]
+
+[[part.boxes]]
+at = [13.5, 13.5, 9.63]
+size = [5, 3, 4]
+turn = [0.0, 0.0, 120.0]
+uv = [116, 21]
+
+[[clip]]
+name = "spin"
+length = 0.5
+loop = true
+key = [
+  { part = "blades", t = 0.000, turn = [0.0, 0.0, 0.0] },
+  { part = "blades", t = 0.125, turn = [0.0, 0.0, 90.0] },
+  { part = "blades", t = 0.250, turn = [0.0, 0.0, 180.0] },
+  { part = "blades", t = 0.375, turn = [0.0, 0.0, 270.0] },
+  { part = "blades", t = 0.500, turn = [0.0, 0.0, 360.0] },
+]
+
+[[state]]
+name = "placed"
+clip = "spin"

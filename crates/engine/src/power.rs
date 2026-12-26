@@ -77,7 +77,7 @@ pub fn spannable(d: f64, ra: f64, rb: f64) -> bool {
 /// Each cell's spans ([draft]), by index into the cells: the other pole and the metres.
 fn spans_by(n: usize, spans: &[(usize, usize, f64)]) -> Vec<Vec<(usize, f64)>> {
     let mut by = vec![Vec::new(); n];
-    for &(a, b, m) in spans {
+    for &(a, b, m) in spans.iter().filter(|s| s.2 > 0.0) {
         by[a].push((b, m));
         by[b].push((a, m));
     }
@@ -483,7 +483,7 @@ pub fn networks(cells: &[Block]) -> Vec<Vec<usize>> {
 /// `networks`, a high wire and a low cell touching apart ([draft], `joins`; `kinds` as long as `cells`, or empty for all low) and the
 /// pole line's `spans` (`spans`, by index into `cells`) joining.
 pub fn networks_of(cells: &[Block], kinds: &[Kind], spans: &[(usize, usize, f64)]) -> Vec<Vec<usize>> {
-    let near = touching(cells, kinds);
+    let near = touching(cells, kinds, spans);
     let by = spans_by(cells.len(), spans);
     let mut seen = vec![false; cells.len()];
     let mut out = Vec::new();
@@ -509,11 +509,20 @@ pub fn networks_of(cells: &[Block], kinds: &[Kind], spans: &[(usize, usize, f64)
 }
 
 /// Each cell's neighbours face to face that it `joins`, in the order of the six sides (`kinds` empty: all of them).
-fn touching(cells: &[Block], kinds: &[Kind]) -> Vec<Vec<usize>> {
+/// Two of `spans` with no metres between them touch though they lie apart: a belt tunnel's ends.
+fn touching(cells: &[Block], kinds: &[Kind], spans: &[(usize, usize, f64)]) -> Vec<Vec<usize>> {
     let at: HashMap<Block, usize> = cells.iter().enumerate().map(|(k, &b)| (b, k)).collect();
     let sides = [IVec3::X, IVec3::NEG_X, IVec3::Y, IVec3::NEG_Y, IVec3::Z, IVec3::NEG_Z];
     let ok = |i: usize, j: usize| kinds.is_empty() || joins(kinds[i], kinds[j]);
-    cells.iter().enumerate().map(|(i, c)| sides.iter().filter_map(|d| at.get(&Block { pos: c.pos + *d, ..*c }).copied()).filter(|&j| ok(i, j)).collect()).collect()
+    let mut near: Vec<Vec<usize>> = cells.iter().enumerate().map(|(i, c)| sides.iter().filter_map(|d| at.get(&Block { pos: c.pos + *d, ..*c }).copied()).filter(|&j| ok(i, j)).collect()).collect();
+    for &(a, b, _) in spans.iter().filter(|s| s.2 == 0.0) {
+        // (one beside the other touches already)
+        if !near[a].contains(&b) {
+            near[a].push(b);
+            near[b].push(a);
+        }
+    }
+    near
 }
 
 /// The most rings a network solves (`Graph`), in their fixed order; a ring's cable past them carries nothing.
@@ -584,7 +593,7 @@ impl Graph {
     /// its metres of the two poles' line, each pole a node; a high cell and a low one touching are apart (`joins`).
     pub fn tapped(cells: &[Block], kinds: &[Kind], taps: &[bool], spans: &[(usize, usize, f64)]) -> Graph {
         let n = cells.len();
-        let near = touching(cells, kinds);
+        let near = touching(cells, kinds, spans);
         let wire = |i: usize| match kinds[i] {
             Kind::Wire { ohm, carries, body: false, .. } => Some((ohm, carries)),
             _ => None,
@@ -656,7 +665,7 @@ impl Graph {
             }
         }
         // the pole line's spans: its metres of the two poles' line (each pole's ohm a metre, their mean), and their halves
-        for &(i, j, m) in spans {
+        for &(i, j, m) in spans.iter().filter(|s| s.2 > 0.0) {
             let carries = limit(i).min(limit(j));
             let line = m * 0.5 * (wire(i).map_or(0.0, |w| w.0) + wire(j).map_or(0.0, |w| w.0));
             edges.push(Edge { a: node[i], b: node[j], ohm: half(i) + line + half(j), carries, cells: Vec::new(), weak: weak(&[i, j], carries) });

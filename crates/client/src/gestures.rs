@@ -45,6 +45,11 @@ impl Gestures {
         }
     }
 
+    /// The arm points, from now, whatever it did (a ping).
+    pub(crate) fn point(&mut self) {
+        (self.on, self.arm_s) = (self.on & SIT | POINT, 0.0);
+    }
+
     /// The hands do something else: no wave, no point.
     pub(crate) fn hands(&mut self) {
         self.on &= SIT;
