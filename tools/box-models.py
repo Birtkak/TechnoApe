@@ -1466,20 +1466,6 @@ def comb_jelly(k):
         k.drum((16, 16, z + 1), (2, 6), "z", "heavy ice", 5, 3)
 
 
-def nacre(k):
-    """Three thin shards of mother-of-pearl."""
-    k.item = 0.4
-    shine = lambda f: [f.rect(k.rnd.randrange(max(1, f.w - 3)), k.rnd.randrange(f.h), 4, 1, c, 6) for c in ("heavy ice", "red petal rich", "glaze green rich", "glint rich")]
-    for q, (x, z, w, d) in enumerate(((8, 9, 13, 10), (13.4, 13.2, 11, 9), (7.4, 17, 9, 7))):
-        k.box((x, 0.4 + 2.1 * q, z), (w, 2, d), "glint rich", 5, turn=[4.0 * q - 3.0, 31.0 * q, 5.0 - 5.0 * q], every=shine)
-
-
-def black_ice(k):
-    """Three black shards, each with an edge that still glows."""
-    for x, z, h, a in ((9, 14, 17, -14), (17, 17, 23, 8), (22, 11, 13, 21)):
-        k.box((x - 3, 0, z - 3), (7, h, 6), "coal lump rich", 2, 0.3, turn=[0.0, float(a * 2), float(a)], side=lambda f: (f.frame("coal lump rich", 4, 1), f.rect(1, 1, 1, f.h - 2, "ember rich", 6)), front=lambda f: (f.frame("coal lump rich", 4, 1), f.rect(f.w - 2, 1, 1, f.h - 2, "ember rich", 6)))
-
-
 def nacre_plate(k):
     """A plate of titanium under a sheet of nacre."""
     k.item = 0.4
@@ -2112,7 +2098,6 @@ MODELS = {
     "deep one head": ("a black head with two small eyes", deep_one("head")),
     "deep one body": ("a black length of body, a dim lamp on each flank", deep_one("body")),
     "deep one tail": ("a black tail", deep_one("tail")),
-    "nacre": ("three shards of mother-of-pearl", nacre),
     "nacre plate": ("a titanium plate under a sheet of nacre", nacre_plate),
     "vent turbine": ("a white dome on four feet, a throat under it and bronze blades behind louvres", vent_turbine),
     "diving craft": ("a round yellow diving craft with two seats under a cage of ribs, a fan on each side, facing +z", diver("yellow petal rich", 4, "coal lump rich", 2, IRON, 4)),
