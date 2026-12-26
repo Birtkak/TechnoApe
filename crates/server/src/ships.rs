@@ -2972,9 +2972,11 @@ impl Server {
             self.flown.insert(key(helm));
         }
         self.moor_airship(s.body, helm, &to);
-        // (the cabin's air stays in it)
+        // (the cabin's air stays in it, for who breathes it in this tick too: `habitats` looks once a second)
         if let Some(unit) = cells.iter().zip(&to).find(|c| ship::is_air(c.0 .1)).map(|c| *c.1) {
-            self.rooms.insert(key(unit), s.cabin.iter().filter_map(|c| step(&self.world, helm, across(*c - s.helm))).collect());
+            let room: HashSet<Block> = s.cabin.iter().filter_map(|c| step(&self.world, helm, across(*c - s.helm))).collect();
+            self.world.rooms.extend(&room);
+            self.rooms.insert(key(unit), room);
         }
         for (i, l) in riders {
             let d = l - (s.helm.as_dvec3() + 0.5);

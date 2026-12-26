@@ -2614,6 +2614,13 @@ pub fn hole_tag(p: &mut Paint, at: (f32, f32), far: f32, aimed: bool, mark: Mark
     p.text((x - w / 2.0).round(), y + 20.0, &s, c);
 }
 
+/// The top of the radiation readout on a view `h` high, over the held thing's name and over the panes of a suit and a steam pack: what stands in the middle
+/// ends over it.
+pub fn radiation_y(h: f32, storm: bool, panes: usize) -> f32 {
+    let over = (core_y(h) - 12.0 - LINE).min(core_y(h) + 38.0 - panes as f32 * (VITALS_H + 8.0));
+    over - 6.0 - LINE * if storm { 2.0 } else { 1.0 }
+}
+
 /// The radiation readout, up right of the core's sign (`ToClient::Radiation`): the dose, mSv, and the rate, mSv a game
 /// hour, yellow, orange from half the sick dose, red past it; under it a solar storm coming or on, its seconds
 /// counted down from `ago` s since it was told. `panes`: how many of a suit's and a steam pack's panes lie there. Nothing while there is no dose, rate or storm to show.
@@ -2623,9 +2630,7 @@ pub fn radiation(p: &mut Paint, dose: f32, rate: f32, storm: Option<(bool, u32)>
     }
     let sick = engine::radiation::RAD.sick_msv as f32;
     let colour = if dose >= sick { [1.0, 0.3, 0.25, 1.0] } else if dose >= sick / 2.0 { [1.0, 0.6, 0.2, 1.0] } else { [0.95, 0.9, 0.35, 1.0] };
-    // over the held thing's name and over the panes of a suit and a steam pack
-    let over = (core_y(p.h) - 12.0 - LINE).min(core_y(p.h) + 38.0 - panes as f32 * (VITALS_H + 8.0));
-    let (x, y) = (p.w / 2.0 + 16.0 + 10.0, over - 6.0 - LINE * if storm.is_some() { 2.0 } else { 1.0 });
+    let (x, y) = (p.w / 2.0 + 16.0 + 10.0, radiation_y(p.h, storm.is_some(), panes));
     let mut row = |k: usize, s: &str, c: [f32; 4]| {
         let y = y + k as f32 * LINE;
         p.rect(x, y - 3.0, text_width(s) + 12.0, LINE, PANEL, 0);
