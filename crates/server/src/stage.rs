@@ -17,6 +17,10 @@ const DROP: f64 = 60.0;
 /// How far behind them it is built, m.
 const BEHIND: f64 = 40.0;
 const HARD: f64 = 45.0;
+/// The way to the station it still has to go, m (from further off a trip of a minute begins first, `ships::NEAR`), how full its tanks are, and what the station's hold for it when there was none yet, kg.
+const TO_PORT: f64 = 40.0;
+const LOW: f64 = 0.3;
+const DEPOT: f64 = 60_000.0;
 /// How far before an asteroid one is that drifts at it, m.
 const ROCK: f64 = 400.0;
 /// How far on its trip one is that is on its way to another world, s.
@@ -34,9 +38,10 @@ const HUGE: (f64, f64, f64) = (330.0, 1280.0, 130.0);
 impl Server {
     /// `/stage pad` puts client i (in creative) in the ready-made ship's seat on its pad, `orbit`, `fall` or `hand` in it up there, `entry` as it comes in through the air, `burn`
     /// going round just before the place to burn for the next world, by hand, `auto` the same with the autopilot; `trip` [a world] in one with pods, a garden and a
-    /// telescope aboard, on its way there, `arrive` [a world] the same at the end of its trip; `rock` [m/s] in one that drifts at an asteroid; `crash` [m/s] lets one fall ahead of it, `streak` [m/s] burn across its sky, `huge` one too big to land break up there.
+    /// telescope aboard, on its way there, `arrive` [a world] the same at the end of its trip; `dock` in one that
+    /// flies the last way to the space station, its tanks low; `rock` [m/s] in one that drifts at an asteroid; `crash` [m/s] lets one fall ahead of it, `streak` [m/s] burn across its sky, `huge` one too big to land break up there.
     pub(super) fn stage(&mut self, i: usize, what: &str, speed: Option<&str>, changed: &mut Vec<(Block, u16)>) -> String {
-        const USAGE: &str = "usage: /stage pad   in a ship ready to lift off; /stage orbit, fall, hand, burn, auto or entry   in a ship high up; /stage rock [m/s]   on its way into an asteroid; /stage trip or arrive [Mars]   on its way there, or almost there; /stage crash or streak [m/s], or huge   one that comes down ahead of you";
+        const USAGE: &str = "usage: /stage pad   in a ship ready to lift off; /stage orbit, fall, hand, burn, auto or entry   in a ship high up; /stage dock   just before the space station; /stage rock [m/s]   on its way into an asteroid; /stage trip or arrive [Mars]   on its way there, or almost there; /stage crash or streak [m/s], or huge   one that comes down ahead of you";
         // (the world it goes to: Mars, a trip long enough for all there is to do on it)
         let to = ["trip", "arrive"].contains(&what).then(|| self.world.rows.iter().position(|r| r.name.eq_ignore_ascii_case(speed.unwrap_or("Mars"))));
         if to == Some(None) {
@@ -48,7 +53,7 @@ impl Server {
             Some(Ok(v)) if (1.0..=300.0).contains(&v) => v,
             _ => return USAGE.into(),
         };
-        if !["pad", "orbit", "fall", "hand", "burn", "auto", "trip", "arrive", "entry", "rock", "crash", "streak", "huge"].contains(&what) {
+        if !["pad", "orbit", "fall", "hand", "burn", "auto", "trip", "arrive", "entry", "rock", "crash", "streak", "huge", "dock"].contains(&what) {
             return USAGE.into();
         }
         let c = &self.clients[i];
@@ -114,6 +119,22 @@ impl Server {
             }
             self.sit_helm(i, k);
             return format!("{WAITS:.0} s before the burn for {}", self.world.rows[to].name);
+        }
+        if what == "dock" {
+            if self.port().is_none() {
+                let said = self.dock(self.world.block_at(feet));
+                if self.port().is_none() {
+                    return said;
+                }
+                self.space.kept.fuel.insert("chemical".into(), DEPOT);
+            }
+            let port = self.world.rigid.get(body).and_then(|b| self.berth(&self.ships[k], b));
+            let Some((b, m)) = self.world.rigid.get_mut(body).zip(port) else { return "the ship did not fly".into() };
+            (b.pos, b.rot) = (m.off + (m.off - m.at).normalize() * TO_PORT, m.rot);
+            let s = &mut self.ships[k];
+            (s.flight.v, s.flight.fuel, s.to) = (DVec3::ZERO, s.craft.tank * LOW, Some(ship::STATION));
+            self.sit_helm(i, k);
+            return "almost at the space station: it docks by itself".into();
         }
         let Some(b) = self.world.rigid.get_mut(body) else { return "the ship did not fly".into() };
         let ahead = phys::tangent(look, up, DVec3::X);

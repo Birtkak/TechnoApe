@@ -2291,6 +2291,30 @@ fn a_flight_and_a_crash_are_staged() {
     }
 }
 
+/// `/stage dock` leaves the last way to a station: it docks in half a minute and fills its tanks there.
+#[test]
+fn a_docking_is_staged() {
+    let (mut s, l) = server_with(1);
+    let l = &l[0];
+    s.data = concat!(env!("CARGO_MANIFEST_DIR"), "/../../data").into();
+    let (_, air) = on_land(&s);
+    s.clients[0].phys.pos = s.world.block_centre(air);
+    l.send(ToServer::Chat("/playmode creative".into()));
+    run(&mut s, 0.2);
+    l.send(ToServer::Chat("/stage dock".into()));
+    run(&mut s, 0.3);
+    assert!(s.ships.len() == 1 && s.port().is_some(), "{:?}", chat(l));
+    let mut t = 0.0;
+    while s.ships[0].dock == Dock::Away && t < 90.0 {
+        run(&mut s, 1.0);
+        t += 1.0;
+    }
+    let fuel = s.ships[0].flight.fuel;
+    run(&mut s, 5.0);
+    println!("docked after {t} s: {:?}", chat(l));
+    assert!((5.0..60.0).contains(&t) && s.ships[0].flight.fuel > fuel, "{t} s, {fuel} kg");
+}
+
 /// Who gets up from a cockpit open to space finds the ship beside them (playtest film, 2026-12-24): it drifts with its engines off as they do, on an orbit or
 /// on a path that comes down, and lands when it reaches the air. Nobody near, it lands after a minute; matching speed it holds its place.
 #[test]

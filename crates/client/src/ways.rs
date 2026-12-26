@@ -144,6 +144,10 @@ fn advice(h: &Helm, [map, jump, still, out, turn]: [&str; 5]) -> (String, [f32; 
         Some(Leg::Down) => return ("Next it comes down".into(), GREY),
         None => {}
     }
+    // (the computer brings it to where its tanks are filled: to land now would be wrong)
+    if let Some(goal) = h.to.map(Goal::of).filter(|g| g.docks() && h.dock == Dock::Away && h.pad == Pad::Off) {
+        return (if matches!(goal, Goal::Host(_)) { "Next it docks" } else { "Next it docks and fills up" }.into(), GREY);
+    }
     // (while it can still be done)
     if h.last {
         return ("Just enough fuel to land: land now".into(), RED);
@@ -175,7 +179,7 @@ fn advice(h: &Helm, [map, jump, still, out, turn]: [&str; 5]) -> (String, [f32; 
     if by_hand(h) {
         return (String::new(), GREY);
     }
-    (format!("{map}: {}   {out}: get out", match h.dock { Dock::Away => "pick a world", _ if matches!(h.to.map(Goal::of), Some(Goal::Host(_))) => "fly on, or jump to cast off", _ if h.yard => "fly on, or set it down", _ => "fly on, or step inside" }), GREY)
+    (format!("{map}: {}   {out}: get out", match h.dock { Dock::Away => "pick a world", _ if matches!(h.to.map(Goal::of), Some(Goal::Host(_))) => "fly on, or jump to cast off", _ if h.yard => "fly on, or set it down", _ => "fly on, or enter the station" }), GREY)
 }
 
 /// The pilot's strip, top middle: what the ship is doing and how long yet, its fuel as a bar, and one line of advice. Height and speed are shown
@@ -429,7 +433,11 @@ pub(crate) mod tests {
         assert_eq!(say(Helm { fuel: 10.0, ..helm() }), "Low fuel: land");
         assert_eq!(say(Helm { fuel: 10.0, pad: Pad::Stands, ..helm() }), "Low fuel: fill up");
         assert_eq!(say(Helm { to: Some(1), eta: 90.0, fuel: 10.0, ..helm() }), "Shift: get up and walk about");
-        assert_eq!(say(Helm { dock: Dock::Full, fuel: 10.0, ..helm() }), "M: fly on, or step inside   Shift: get out");
+        assert_eq!(say(Helm { dock: Dock::Full, fuel: 10.0, ..helm() }), "M: fly on, or enter the station   Shift: get out");
+        // (on its last metres to the station's tanks it said "land now", in red: seen 2026-12-26)
+        for to in [STATION, Goal::Via(2).code()] {
+            assert_eq!(say(Helm { to: Some(to), last: true, fuel: 10.0, ..helm() }), "Next it docks and fills up");
+        }
         let path = |lacks: f32, high: f32| Some(engine::ship::Path { low: 2000.0, high, round: 300.0, lacks });
         assert_eq!(say(Helm { path: path(40.0, 9000.0), ..helm() }), "40 m/s more sideways to stay up");
         assert_eq!(say(Helm { path: path(0.3, 9000.0), ..helm() }), "1 m/s more sideways to stay up");
