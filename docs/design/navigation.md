@@ -36,7 +36,7 @@ grid's own numbers (face, column, layer) stay in F3 for finding bugs.
 - **A waypoint's page** (ADR 0036): Edit on the map or a click in the list opens it, to type its name, pick its colour (twenty), its icon
   (diamond, square, plus, ring) and where it shows: on its own body (the default), always (from Luna or
   space too), or within 0.5 to 100 km of it. K (rebindable) switches the marks off and on, all but the Death mark and a machine picked in the factory view; the
-  setting "Waypoints shown" on Accessibility holds it.
+  row "Waypoints shown" at the top of the waypoint menu holds it.
 - **Survival has the waypoints and the compass; the coordinates are earned** (the developer, 2026-11-13,
   replacing 2026-11-11's "all three earned"): survival drops, sees and uses waypoints (the globe map, ADR 0077,
   the compass strip); where you are in numbers comes with the first tool that gives it (and F3 has it; creative by a setting).

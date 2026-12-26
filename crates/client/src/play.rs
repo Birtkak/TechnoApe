@@ -1778,7 +1778,7 @@ impl App {
                 let under = self.menu_boxes.iter().position(|b| x >= b[0] && x < b[0] + b[2] && y >= b[1] && y < b[1] + b[3]).map(|v| v + self.scroll);
                 match (self.menu, self.sel.or(under)) {
                     (Some(Menu::Worlds), Some(k)) => self.ask_remove(k),
-                    (Some(Menu::Waypoints), Some(k)) if k > 0 => self.remove_waypoint(k - 1),
+                    (Some(Menu::Waypoints), Some(k)) if crate::menu::way_at(k, self.waypoints.len()).is_some() => self.remove_waypoint(k - crate::menu::WAY_TOP),
                     (Some(Menu::Notes), Some(k)) if k > 0 && self.edit.is_none() => self.notes_remove(k - 1),
                     _ => {}
                 }
@@ -1886,9 +1886,8 @@ impl App {
             "match" if self.flies() && self.menu.is_none() && !self.texting() => self.link.send(ToServer::Match),
             "ping" => self.ping_due = self.menu.is_none() && !self.texting(),
             "waypoints" => {
-                let on = !self.settings.on(S::Marks);
-                self.settings.set(S::Marks, on as u8 as f64);
-                self.save_settings();
+                self.show_marks();
+                let on = self.settings.on(S::Marks);
                 self.notice(engine::notice::Notice::new(engine::notice::Tone::Info, "waypoints", if on { "Waypoints shown" } else { "Waypoints hidden" }, crate::guide::keyed(if on { "" } else { "{waypoint_overlay}: show them again" }, &self.settings)));
             }
             // F10: the playtest menu, opened or closed (bugs/2026-11-11_13-12-42)
@@ -2113,8 +2112,7 @@ impl App {
                 Some(Menu::Inventory) | Some(Menu::Book) | Some(Menu::Prints) | Some(Menu::Guide) | Some(Menu::Sleep) | Some(Menu::Drill) | Some(Menu::Signal) | Some(Menu::Overlays) | Some(Menu::Screen) | Some(Menu::Sign) => None,
                 Some(Menu::Console) => (self.home() == Menu::Title).then_some(Menu::Title),
                 Some(Menu::Pause) | Some(Menu::Confirm) => None,
-                Some(Menu::Credits) => Some(Menu::News),
-                Some(Menu::Page(_) | Menu::News | Menu::Ape | Menu::Notes | Menu::Rules) => Some(self.home()),
+                Some(Menu::Page(_) | Menu::Credits | Menu::Ape | Menu::Notes | Menu::Rules) => Some(self.home()),
                 Some(Menu::Title | Menu::Worlds) => Some(Menu::Title),
                 Some(Menu::World(_) | Menu::Remove(..) | Menu::NewWorld) => Some(Menu::Worlds),
                 Some(Menu::Waypoints) => Some(self.waypoints_back),
@@ -4333,6 +4331,7 @@ impl App {
             // the journal's goal, always in sight (ADR 0410)
             self.goal_draw(&mut paint, season);
             self.pickups_draw(&mut paint, season);
+            self.captions_draw(&mut paint);
             // each waypoint where it is now in the camera's frame (it may be on another body, or this one in
             // space), and its up there; those its view lets show from here, unless the marks are switched off
             // (the death's stays: its card and hint send the player after it)
@@ -4681,7 +4680,6 @@ impl App {
                 Menu::Page(_) => unreachable!(),
                 Menu::Confirm => ("Display", "Can you see this? It goes back by itself if you do nothing."),
                 Menu::Lost => ("Connection lost", lost.as_str()),
-                Menu::News => ("What's new", crate::news::HINT),
                 Menu::Credits => ("Credits", "The wheel or the arrow keys scroll. Esc goes back."),
                 Menu::Signal => ("Automatic switch", switched.as_str()),
                 Menu::Overlays => ("Overlays", overlaid.as_str()),

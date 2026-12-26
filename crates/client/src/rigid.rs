@@ -612,7 +612,7 @@ impl App {
                             // its lift-off, quieter the further off
                             let far = pos.distance(self.me.pos);
                             self.audio.play("eruption", None, (1.4 - far / 600.0).clamp(0.0, 1.2) as f32, 0.8, false);
-                            self.audio.play("thunder", None, (1.2 - far / 800.0).clamp(0.0, 1.0) as f32, 0.6, false);
+                            self.audio.play_untold("thunder", None, (1.2 - far / 800.0).clamp(0.0, 1.0) as f32, 0.6, false);
                         }
                     }
                 }
@@ -629,7 +629,7 @@ impl App {
     /// What ails the ship this player is aboard, as told: a strike heard and seen where it came through.
     pub(crate) fn endangered(&mut self, d: Option<engine::dangers::Told>) {
         if let Some((d, c)) = d.as_ref().and_then(|d| Some((d, d.struck?))) {
-            self.audio.play("boiler.burst", None, 1.0, 0.8, true);
+            self.audio.play_untold("boiler.burst", None, 1.0, 0.8, true);
             self.audio.play("dig.metal", None, 1.0, 0.6, true);
             self.hull_struck = Some((IVec3::from_array(c), Instant::now()));
         }

@@ -1128,7 +1128,7 @@ out in space there is none.
 - Built pages: Display (resolution, monitor, mode, max FPS, background max FPS, VSync, field of
   view, brightness), Graphics (preset, detail, sun shadows, bounce light, reflections, lamp light, block textures,
   stars), Controls (sensitivity, zoomed sensitivity, invert look, zoom held or pressed once, the double tap's time), Keys,
-  Accessibility (interface scale, high contrast, `waypoints_shown`, and rows shared with other pages). Window resolution
+  Accessibility (interface scale, high contrast, and rows shared with other pages). Window resolution
   choices are those that fit the screen; display modes: windowed, windowed fullscreen (borderless at the screen's size),
   fullscreen (exclusive at the chosen size). Field of view 60-110, sensitivity 0.25-3x, detail distance (`Opts::k`
   3-8) [0023, 0028].
@@ -1157,7 +1157,7 @@ out in space there is none.
   tone per row: red for a shared key, plain text for a heading [0036].
 - The search is the first row of every settings page and finds on all of them (`Settings::rows`, 2026-12-26): settings by name or option, keys by
   action or key, by the help's words only where those find none.
-- Waypoint marks hidden by the action `waypoint_overlay`, default K (setting `waypoints_shown`, Accessibility, on; an older
+- Waypoint marks hidden by the action `waypoint_overlay`, default K (setting `waypoints_shown`, on, a row of the waypoint menu since the developer's call of 2026-12-26; an older
   file that had it off gets it on once, 2026-12-23) [0036].
 - Wheel: a cylinder's or cone's height while the hammer holds one, else the flight speed while flying, else the hotbar,
   round its ends [0036].

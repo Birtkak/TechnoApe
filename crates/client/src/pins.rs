@@ -290,7 +290,7 @@ impl App {
         }
         let held = |i: u16| self.inv.iter().flatten().filter(|s| s.item == i).map(|s| s.n as u32).sum();
         let gather = self.pins.gather(self.inv.iter().flatten().map(|s| (s.item, s.n as u32)).collect());
-        draw(&self.pins, &gather, p, under, foot(p.h), !self.world.airless(self.world.block_at(self.me.pos)), &held, &mut |p, item, x, y, size| self.look_of(p, Stack::new(item, 1), x, y, size, season))
+        draw(&self.pins, &gather, p, under, self.right_foot(p.w, p.h), !self.world.airless(self.world.block_at(self.me.pos)), &held, &mut |p, item, x, y, size| self.look_of(p, Stack::new(item, 1), x, y, size, season))
             .map_or(under, |r| r[1] + r[3] + 8.0)
     }
 }
