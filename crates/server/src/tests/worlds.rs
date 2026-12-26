@@ -955,8 +955,8 @@ fn a_rover_gets_about_on_every_world() {
                 let _ = drain(&c);
                 let r = &s.rovers.list[k];
                 if r.put != put {
-                    if off < 3 {
-                        println!("  {name} put back at {t}: {:.2} m off, {:.2} m up, on {}", at.pos.distance(r.at.pos), (at.pos - r.at.pos).dot(phys::up(&s.world, r.at.pos)), at.on);
+                    if off < 6 {
+                        println!("  {name} put back at {t}: {:.2} m off, {:.3} m up, on {}, over ground {}, way clear {}", at.pos.distance(r.at.pos), (at.pos - r.at.pos).dot(phys::up(&s.world, r.at.pos)), at.on, rover::over_ground(&s.world, &at), rover::clear(&s.world, r.at.pos, at.pos));
                     }
                     (put, off, at) = (r.put, off + 1, r.at);
                 }

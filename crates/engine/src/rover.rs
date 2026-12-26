@@ -491,8 +491,9 @@ pub fn step(w: &World, r: &mut Drive, s: Stick, dt: f64) -> (f64, f64) {
         h = on.0.min(h.max(0.0) + (went.length() * 1.2 + 4.0) * dt);
         rise = (h / dt).clamp(0.0, (2.0 * g * HOP).sqrt());
     }
-    // (no higher than there is room over its middle)
-    if h > 0.0 && !inside && !clear(w, pos, pos + up * h) {
+    // (no higher than there is room over its middle, and no deeper than a ridge between its wheels lets it: on that it lies)
+    if !inside && !clear(w, pos, pos + up * h) {
+        r.on |= h < 0.0;
         (h, rise) = (0.0, 0.0);
     }
     r.pos = pos + up * h;
