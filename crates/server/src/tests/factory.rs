@@ -73,7 +73,7 @@ fn a_shaft_with_too_much_on_it_says_so() {
     let (mut s, l) = server_with(1);
     let mut on = vec![(0, 0, 0, "portable boiler")];
     on.extend((1..7).map(|i| (i, 0, 0, "trip hammer")));
-    on.extend([(0, 4, 0, "electric motor"), (1, 4, 0, "pump"), (5, 4, 0, "windmill bearing"), (6, 4, 0, "pump")]);
+    on.extend([(0, 4, 0, "electric motor"), (1, 4, 0, "bellows"), (5, 4, 0, "windmill bearing"), (6, 4, 0, "bellows")]);
     let b = machines_at(&mut s, &l[0], &on);
     turn_with(&mut s, &b);
     for k in 1..7 {
@@ -83,7 +83,7 @@ fn a_shaft_with_too_much_on_it_says_so() {
     wait(&mut s, 3.0);
     let why: Vec<_> = b[1..].iter().map(|b| s.stands_still(*b).map(|w| w.0)).collect();
     assert_eq!(why[..6], [Some(Why::Heavy); 6]);
-    assert!(s.shafts.led(&s.world, b[8]), "the pump is on the motor's line");
+    assert!(s.shafts.led(&s.world, b[8]), "the bellows are on the motor's line");
     assert_eq!([why[7], why[9]], [None, None], "at rest");
 }
 
@@ -96,7 +96,8 @@ fn only_what_a_shaft_turns_asks_for_turning() {
     turn_with(&mut s, &b);
     wait(&mut s, 1.0);
     let why: Vec<_> = b[..5].iter().map(|b| s.stands_still(*b).map(|w| w.0)).collect();
-    assert_eq!(why, [None, None, None, Some(Why::NoTurn), Some(Why::NoTurn)]);
+    // (the pump stands on dry land, where no engine would help it)
+    assert_eq!(why, [None, None, None, Some(Why::NoTurn), Some(Why::NoIntake)]);
     assert!(s.shafts.led(&s.world, b[7]) && !s.shafts.led(&s.world, b[3]), "a boiler leads its own line, bellows alone none");
 }
 
