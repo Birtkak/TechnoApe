@@ -1,6 +1,6 @@
 //! The lift-off ([draft], `server::liftoff`): the checklist, the count and what stops it, and who hears of it.
 use super::*;
-use engine::liftoff::{Check, Go, Told, AGAIN_S, FIRST_S};
+use engine::liftoff::{Check, Go, Told, Unfit, AGAIN_S, FIRST_S};
 use glam::IVec3;
 
 fn told(l: &Link<ToServer, ToClient>) -> (Vec<Told>, Vec<String>) {
@@ -181,7 +181,58 @@ fn the_list_names_every_fault_at_once() {
     s.tick();
     let list = last_list(&told(&l[0]).0);
     assert!(s.ships.is_empty());
+    assert!(list.iter().all(|c| c.name != "Ship"), "the line of the engines says it: {list:?}");
     assert_eq!([line(&list, "Engines").go, line(&list, "Fuel").go, line(&list, "Life support").go], [Go::No, Go::No, Go::Care], "{list:?}");
+}
+
+/// With the list of a ship that cannot fly goes what it looks like, as it would be with its pilot in it, and which blocks are at fault: empty tanks, a second
+/// seat, or what stands where the launch pad is missing; nothing where a part is not there.
+#[test]
+fn a_ship_that_cannot_fly_is_shown_with_its_fault() {
+    let (mut s, l) = server_with(1);
+    let helm = super::ships::built(&mut s);
+    s.clients[0].creative = false;
+    let list = std::cell::RefCell::new(Vec::new());
+    let look = |s: &mut Server| {
+        run(s, 0.6);
+        told(&l[0]);
+        l[0].send(ToServer::Use(helm));
+        s.tick();
+        let t = told(&l[0]).0;
+        *list.borrow_mut() = last_list(&t);
+        t.into_iter().find_map(|t| if let Told::Unfit(u) = t { Some(*u) } else { None })
+    };
+    let names = |u: &Unfit| -> Vec<String> {
+        let at = |c: &[u8; 3]| u.cells.iter().find(|x| x.0 == *c).map(|x| BLOCKS.get(x.1).unwrap().name.clone()).expect("a block of the ship");
+        u.at.iter().map(at).collect()
+    };
+    let dry = look(&mut s).expect("its look");
+    assert!(dry.wrong == "No fuel" && !dry.floats && names(&dry).iter().all(|n| n == "fuel tank") && !dry.at.is_empty(), "{} {:?}", dry.wrong, names(&dry));
+    assert!(line(&list.borrow(), "Fuel").say.contains("propellant canisters") && list.borrow().iter().all(|c| c.name != "Ship"), "{list:?}");
+    let beside = Block { pos: helm.pos + IVec3::Z, ..helm };
+    let was = s.world.block(beside);
+    s.world.set_block(beside, s.world.block(helm));
+    let two = look(&mut s).unwrap();
+    assert!(two.wrong == "Two seats" && two.at.len() == 2, "{} {:?}", two.wrong, names(&two));
+    s.world.set_block(beside, was);
+    let engine = Block { pos: helm.pos + IVec3::new(-1, 0, -2), ..helm };
+    let had = s.world.block(engine);
+    s.world.set_block(engine, AIR);
+    let none = look(&mut s).unwrap();
+    assert!(none.at.is_empty() && none.wrong.is_empty() && none.cells.len() + 1 == dry.cells.len(), "what is not there is nowhere");
+    s.world.set_block(engine, had);
+    // off its pad: what touches the ground
+    let pads: Vec<Block> = s.snapshot().edits.iter().filter(|e| e.1 == *engine::ship::PAD_ID).map(|e| e.0).collect();
+    pads.iter().for_each(|b| s.world.set_block(*b, AIR));
+    let bare = look(&mut s).unwrap();
+    assert!(bare.wrong == "No pad" && !bare.at.is_empty() && bare.at.iter().all(|c| c[2] == 0), "{} {:?}", bare.wrong, names(&bare));
+    // in creative its tanks are full: it flies, and is a body with the same blocks the same way round
+    pads.iter().for_each(|b| s.world.set_block(*b, *engine::ship::PAD_ID));
+    s.clients[0].creative = true;
+    assert!(look(&mut s).is_none());
+    let b = s.world.rigid.get(s.ships[0].body).unwrap();
+    assert!(b.dims.to_array().map(|v| v as u8) == dry.dims && dry.cells.iter().all(|(c, m)| b.cell(IVec3::new(c[0] as i32, c[1] as i32, c[2] as i32)) == *m));
+    assert_eq!([dry.nose[0] as f64, dry.nose[1] as f64], [s.ships[0].nose.x, s.ships[0].nose.y]);
 }
 
 /// One with no suit and no life support is not flown to where nobody breathes.

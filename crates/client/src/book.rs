@@ -1109,15 +1109,19 @@ impl App {
         p.out.append(&mut q.out);
     }
 
-    /// Goal card (ADR 0410) and the pinned recipes under it: survival only, unless off; age-over pop-up mid-screen in any mode ([draft]).
+    /// Goal card (ADR 0410) and the pinned recipes under it: survival only, unless off; under them the player's own notes; age-over pop-up mid-screen in any mode ([draft]).
     pub(crate) fn goal_draw(&self, p: &mut hud::Paint, season: (f64, f64)) {
-        age_over(&self.book, p);
+        let over = age_over(&self.book, p);
         let mut foot = 124.0;
         if !self.side_taken && self.spawned && self.dead.is_none() && !self.creative && !self.spectator && self.settings.on(crate::settings::S::Goal) {
             let held = |i: u16| self.inv.iter().flatten().filter(|s| s.item == i).map(|s| s.n as u32).sum();
             foot = card(&self.book, p, &self.journal_key().unwrap_or_default(), &held, &mut |p, item, x, y, size| self.look_of(p, Stack::new(item, 1), x, y, size, season)).map_or(foot, |r| r[1] + r[3] + 8.0);
         }
-        self.pins_draw(p, foot, season);
+        let foot = self.pins_draw(p, foot, season);
+        // (the pop-up reaches under them on a narrow window)
+        if !over {
+            self.notes_draw(p, foot);
+        }
     }
 
     /// The journal's key as its label.
@@ -1430,12 +1434,12 @@ pub(crate) fn draw(b: &Book, l: &Layout, p: &mut hud::Paint, guides: &Guides, po
 /// Seconds the age-over pop-up shows, its last fading.
 const OVER_S: f32 = 6.0;
 
-/// Age-over pop-up ([draft]): mid-screen, the age ended large, next below, gold rim; `OVER_S`, fading last second.
-pub(crate) fn age_over(b: &Book, p: &mut hud::Paint) {
-    let Some((k, t)) = b.over else { return };
-    let (Some((ended, next)), s) = (&JOURNAL.entries[k].age_over, t.elapsed().as_secs_f32()) else { return };
+/// Age-over pop-up ([draft]): mid-screen, the age ended large, next below, gold rim; `OVER_S`, fading last second. True while it shows.
+pub(crate) fn age_over(b: &Book, p: &mut hud::Paint) -> bool {
+    let Some((k, t)) = b.over else { return false };
+    let (Some((ended, next)), s) = (&JOURNAL.entries[k].age_over, t.elapsed().as_secs_f32()) else { return false };
     if s >= OVER_S {
-        return;
+        return false;
     }
     let a = (OVER_S - s).min(1.0);
     let (big, small) = (3.0 * TEXT, 1.5 * TEXT);
@@ -1453,6 +1457,7 @@ pub(crate) fn age_over(b: &Book, p: &mut hud::Paint) {
     p.rect(x, y + h - 3.0, w, 3.0, gold, 0);
     p.text_px(x + (w - width(&top, big)) / 2.0, y + 18.0, &top, gold, big);
     p.text_px(x + (w - width(&under, small)) / 2.0, y + 18.0 + 10.0 * big + 12.0, &under, [0.95, 0.95, 0.95, a], small);
+    true
 }
 
 /// Whether the goal card's `line` only names again what its `title` does: "Find: flint" under "Flint", "Make: workbench" under "Workbench".

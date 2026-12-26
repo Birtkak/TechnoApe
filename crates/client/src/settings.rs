@@ -141,6 +141,11 @@ settings! {
     // the aimed-at outline's rainbow wave (ADR 0073); still holds its colours where they are
     // or plain black (bugs/2026-11-30_19-45-27)
     Outline "outline_colours" "Outline colours" Kind::Choice(&["moving", "still", "black"]), 0.0;
+    // how the crosshair looks (`hud::crosshair`), as other first-person games let one choose
+    Crosshair "crosshair" "Crosshair" Kind::Choice(&["cross and dot", "cross", "dot", "circle", "off"]), 0.0;
+    CrossColour "crosshair_colour" "Crosshair colour" Kind::Choice(&["white", "green", "yellow", "cyan", "pink", "red"]), 0.0;
+    CrossSize "crosshair_size" "Crosshair size" Kind::Slider { lo: 50.0, hi: 200.0, step: 10.0, max: 200.0, unit: Unit::Pct }, 100.0;
+    ChatStays "chat_stays" "Chat stays for" Kind::Slider { lo: 2.0, hi: 60.0, step: 1.0, max: 60.0, unit: Unit::Secs }, 10.0;
     Volume "volume" "Master volume" VOLUME, 100.0;
     SoundDevice "sound_device" "Sound device" Kind::Steps { list: &[], lo: 0.0, hi: 16.0 }, 0.0; // 0: the system's default
     VolWorld "volume_world" "World" VOLUME, 100.0;
@@ -405,7 +410,7 @@ pub fn page_rows(page: usize) -> Vec<Row> {
             Row::Group("Volume"), Set(S::Volume), Set(S::VolWorld), Set(S::VolSteps), Set(S::VolUi), Set(S::VolMusic),
             Row::Group("Output"), Set(S::SoundDevice), Set(S::MuteBack), Set(S::SpaceSound), Set(S::WeatherSound),
         ],
-        _ => vec![Set(S::UiScale), Set(S::ViewerCols), Set(S::Contrast), Set(S::Minimap), Set(S::Marks), Set(S::Goal), Set(S::Coords), Set(S::Hints), Set(S::Outline), Set(S::ZoomMode), Set(S::SprintMode), Set(S::CrouchMode), Set(S::AutoJump), Set(S::Textures), Set(S::Brightness), Set(S::HeadBob)],
+        _ => vec![Set(S::UiScale), Set(S::ViewerCols), Set(S::Contrast), Set(S::Minimap), Set(S::Marks), Set(S::Goal), Set(S::Coords), Set(S::Hints), Set(S::ChatStays), Set(S::Crosshair), Set(S::CrossColour), Set(S::CrossSize), Set(S::Outline), Set(S::ZoomMode), Set(S::SprintMode), Set(S::CrouchMode), Set(S::AutoJump), Set(S::Textures), Set(S::Brightness), Set(S::HeadBob)],
     }
 }
 
@@ -422,6 +427,7 @@ pub fn shown(s: S, v: f64) -> String {
         Kind::Slider { unit, .. } => match unit {
             Unit::Deg => format!("{v:.0}"),
             Unit::Times => format!("{v:.2}x"),
+            Unit::Secs if v >= 1.0 => format!("{v:.0}s"),
             Unit::Secs => format!("{v:.2}s"),
             Unit::Pct => format!("{v:.0}%"),
             Unit::Hours => format!("{v:.0} h"),
@@ -516,6 +522,10 @@ pub fn help(row: Row) -> &'static str {
         S::HintsSeen => "Which first-hour hints have been shown already. Kept by the game itself.",
         S::SeekOre => "The ore your hammer or flint pick looks for. Changed with Shift and the wheel while you hold one.",
         S::Outline => "The outline round the block you aim at: a moving rainbow, a still one, or plain black.",
+        S::Crosshair => "The mark in the middle of the screen: a cross with a dot, a cross, a dot, a circle, or none.",
+        S::CrossColour => "The crosshair's colour. It always has a dark edge, so it shows on snow and in caves.",
+        S::CrossSize => "How large the crosshair is.",
+        S::ChatStays => "How long a new chat line stays on the screen. The open chat always shows the older ones.",
         S::Volume => "How loud the whole game is. The rows under it are shares of this one.",
         S::SoundDevice => "Which speakers or headphones the sound plays on. System default follows what Windows uses.",
         S::VolWorld => "The world's sounds: blocks, machines, animals and the weather.",

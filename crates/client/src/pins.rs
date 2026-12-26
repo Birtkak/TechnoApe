@@ -237,7 +237,7 @@ pub(crate) fn draw(pins: &Pins, gather: &Gather, p: &mut hud::Paint, y: f32, foo
 }
 
 /// Where the room for the pins ends: over the screen's foot, or over the hotbar and its bars on a screen too narrow for both.
-fn foot(w: f32, h: f32) -> f32 {
+pub(crate) fn foot(w: f32, h: f32) -> f32 {
     if w >= 2.0 * (HOTBAR_HALF + CARD.0 + 12.0) { h - 24.0 } else { h - 160.0 }
 }
 
@@ -283,13 +283,15 @@ impl App {
 
     /// The pinned recipes under the goal's card, whose foot is `under`; survival's, as creative takes nothing, and not at a helm,
     /// where the ship's own drawings stand there.
-    pub(crate) fn pins_draw(&self, p: &mut hud::Paint, under: f32, season: (f64, f64)) {
+    /// Returns where they end.
+    pub(crate) fn pins_draw(&self, p: &mut hud::Paint, under: f32, season: (f64, f64)) -> f32 {
         if !self.spawned || self.dead.is_some() || self.creative || self.spectator || self.helm.is_some() || self.pins.list.is_empty() {
-            return;
+            return under;
         }
         let held = |i: u16| self.inv.iter().flatten().filter(|s| s.item == i).map(|s| s.n as u32).sum();
         let gather = self.pins.gather(self.inv.iter().flatten().map(|s| (s.item, s.n as u32)).collect());
-        draw(&self.pins, &gather, p, under, foot(p.w, p.h), !self.world.airless(self.world.block_at(self.me.pos)), &held, &mut |p, item, x, y, size| self.look_of(p, Stack::new(item, 1), x, y, size, season));
+        draw(&self.pins, &gather, p, under, foot(p.w, p.h), !self.world.airless(self.world.block_at(self.me.pos)), &held, &mut |p, item, x, y, size| self.look_of(p, Stack::new(item, 1), x, y, size, season))
+            .map_or(under, |r| r[1] + r[3] + 8.0)
     }
 }
 
