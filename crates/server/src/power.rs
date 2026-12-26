@@ -1210,7 +1210,7 @@ impl Server {
     }
 
     /// Client i's looked-at cable reading, sent when it changes and the cell is within `net::REACH` of the feet (the
-    /// client aims up to `AIM_REACH`, 8 m, from the eye). Out of range or with no reading, nothing is sent.
+    /// client aims 8 m from the eye, 12 with the longest reach). Out of range or with no reading, nothing is sent.
     fn tell_cable(&mut self, i: usize) {
         let Some(at) = self.clients[i].look else { return };
         // (a pole line, [draft]: its own reading, in range of the line, not of its pole)
@@ -1443,7 +1443,7 @@ impl Server {
         let coil = held.is_some_and(|s| ITEMS.named(power::COIL) == Some(s.item));
         let pick = items::tool(held).is_some_and(|t| t.kind.as_deref() == Some("pick"));
         let pair = (key(a).min(key(b)), key(a).max(key(b)));
-        if c.vitals.dead.is_some() || c.spectator || !(coil || pick) || !self.elec.spans.contains(&pair) || self.span_distance(a, b, c.phys.pos) > SPAN_REACH {
+        if c.vitals.dead.is_some() || c.spectator || !(coil || pick) || !self.elec.spans.contains(&pair) || self.span_distance(a, b, c.phys.pos) > SPAN_REACH + c.own().reach() - Boosts::default().reach() {
             return;
         }
         self.elec.spans.remove(&pair);

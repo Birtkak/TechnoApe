@@ -509,6 +509,12 @@ impl App {
                     }
                 }
                 Recv::Msg(ToClient::Stores(t)) => self.stores_told(t),
+                // (one made is heard; the first word since the join is no news)
+                Recv::Msg(ToClient::Boosts(b)) => {
+                    if self.book.boosts.replace(b).is_some_and(|had| b.count().0 > had.count().0) {
+                        self.audio.play("ui.done", None, 1.0, 1.0, false);
+                    }
+                }
                 Recv::Msg(ToClient::Tally(t)) => self.tally = Some(t),
                 Recv::Msg(ToClient::Factory(o)) => self.factory.told = Some(o),
                 Recv::Msg(ToClient::Signs(v)) => {

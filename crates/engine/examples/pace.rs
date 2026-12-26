@@ -2,11 +2,12 @@
 //! (`PLAN`), made from the recipes with the machines the steps before it gave.
 //!   cargo run -p engine --example pace                a line a step: hands, machines, the clock so far
 //!   cargo run -p engine --example pace -- machine-works     one step in full: what is dug, made and waited for
+//!   cargo run -p engine --example pace -- upgrades          the small upgrades (`boosts`) as they open: when, and the minutes their things take
 //! The recipes, dig times and machine times are the game's. The seconds a click, a placed block and a walk take are `HANDS`'s
 //! guesses, and the ores' distances are `FAR`'s, from the bot's `survey=1` of a few worlds. It knows every recipe and place at once: it does not
 //! read, search, plan, get lost, build a belt or die, and leaves
 //! out the fuel its fires burn. An ore is walked to anew at every step that wants more of it.
-use engine::{blocks::BLOCKS, bodies::BODIES, costs, costs::COSTS, items::ITEMS, items::Stack, journal::JOURNAL, recipes::RECIPES};
+use engine::{blocks::BLOCKS, boosts::BOOSTS, bodies::BODIES, costs, costs::COSTS, items::ITEMS, items::Stack, journal::JOURNAL, recipes::RECIPES};
 use std::collections::{BTreeMap, HashMap, HashSet};
 
 /// Seconds: a block dug beside its dig (turning, stepping on), a recipe laid out or picked, a block placed, a machine seen to (a
@@ -376,6 +377,16 @@ fn main() {
         s.at.iter().for_each(|(k, v)| *machines.entry(*k).or_default() += v);
         let top = s.at.iter().max_by(|a, b| a.1.total_cmp(b.1)).map_or(String::new(), |(a, v)| format!("{} {:.0} min", at(a), v / 60.0));
         println!("{step:<20} {:>7.1} {:>8.1} {:>8.1} {:>7.0} {:>7} {:>6.0}  {:>5.1} to {:>4.1}  {top}", h / 60.0, long / 60.0, all / 60.0, s.dug.values().sum::<f64>(), s.crafts, s.loads, best / 3600.0, slow / 3600.0);
+        if ask.as_deref() == Some("upgrades") {
+            for (b, n, s) in BOOSTS.iter().flat_map(|b| b.steps.iter().enumerate().map(move |(n, s)| (b, n + 1, s))).filter(|x| JOURNAL.entries[x.2.after].name == *step) {
+                let list: Vec<(&str, f64)> = s.cost.iter().map(|&(i, k)| (name(i), k as f64)).collect();
+                let t = r.go(&list);
+                let (h, long) = (t.hands.values().sum::<f64>(), t.at.values().copied().fold(0.0, f64::max));
+                best += h.max(long);
+                slow += h + long;
+                println!("    + {} {n}: {}; {:.1} min of hands, {:.1} at a machine", b.title, b.says(n as u8), h / 60.0, long / 60.0);
+            }
+        }
         if ask.as_deref() == Some(step) {
             for (t, m) in [("dug", &s.dug), ("made", &s.made)] {
                 let mut v: Vec<_> = m.iter().collect();

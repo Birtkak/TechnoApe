@@ -706,8 +706,8 @@ nothing (`hrr` 0) is no flame to the rays.
 ### The look-at panel: one word a value, live readings only, coloured by kind [0501, 2026-12-18]
 The developer: the panel under the compass was cluttered (a berry bush told its drops, how it is cut and its item's tip).
 Decision: the panel shows the name and only live readings, each one word and its value (`Shaft +3000 W`, `Wire -180 W`,
-`Flow 2100/1800 W`, `Steam 12 bar`, `Water 60%`, `Heat 422 °C`, `Needs 26 boiler casing`, `Blocked 1`, `Stage 2/4`, `Grows
-0..32 °C`, `Best spring/autumn`), each kind its own colour (`hud::note_colour`). A block's heat only from 50 °C or at
+`Flow 2100/1800 W`, `Steam 12 bar`, `Water 60%`, `Heat 422 °C`, `Needs 26 boiler casing`, `Blocked 1`, `Stage 2/4`,
+`Best spring/autumn`), each kind its own colour (`hud::note_colour`). A block's heat only from 50 °C or at
 freezing; no hardness, tool, metal, light or item tip (the item's tooltip carries them); a plant or a pick-up is its name
 alone. The boiler's window keeps its long wording.
 
@@ -936,6 +936,18 @@ and the client takes it as no news (`Book::news`); that also ends the goal card'
 Alternatives rejected: an item row naming the age it ends (the journal already keeps what each ape has done, saved);
 a new message (the empty first word tells the same with no change on the wire).
 
+### Small upgrades for the ape's own body (ADR 0733, 2026-12-26)
+The developer chose "a small win every 20 to 30 minutes" (2026-12-26); which upgrades, and their prices, are a proposal. Nine
+kinds, 37 steps (`data/boosts.toml`, `engine::boosts`): dig, walk, reach, pick-up, landing, hunger, breath, healing and how long
+tools last. A step opens with a main entry of the journal and is made once in the journal's Upgrades tab from up to four kinds of thing in the pack,
+a few minutes' worth (`cargo run -p engine --example pace -- upgrades`); no item, no slot, no recipe. It is the player's for good, a death included, kept by name
+(save part `boosts`). A strip under the goal card names the next one and what it takes. The drone worked through has none of them; `/start` gives those of the way there but the last three.
+- The server keeps and applies them; the client is told its own (`ToClient::Boosts`) and steps, digs and aims by the same numbers (`Input::haste` is set on both sides, as `jet` is).
+- What a player threw down itself comes back only from 1.5 m, however wide its pick-up (until the world is loaded again, which forgets whose it was).
+- Paid with whole things only (no oxygen tank breathed from), and a press names the step it buys, so a double click buys one.
+Rejected: a bigger pack (the worn packs are that) and an earlier grapple gun (it comes soon after steel as it is).
+Open: whether the strip is welcome on the HUD; how the numbers feel in play.
+
 ## Guides
 
 ### Guides: how-to dioramas from data, drawn on the CPU [0239, 2026-11-26]
@@ -1137,7 +1149,10 @@ heading in degrees are gone. The line under it names the world and the season fo
 it gets to the body (`vitals::COMFORT`, less the clothes' warmth, past a suit's heater and cooler; a degree of play); with nothing to say it
 is not drawn, and what stands under it stays where it was. The ground's name goes after 6 s too; a vent's or a flood's warning stays.
 Coordinates and height in creative are a setting, "Coordinates in creative", off by default (Claude's pick: the developer had asked for them
-always, 2026-11-11). The goal card says where a thing lies in place of naming it twice ("Flint", "Find: flint").
+always, 2026-11-11). The goal card says where a thing lies or is made in place of naming it twice ("Flint", "Find: flint").
+The same day, the same words: the core's sign over the hotbar shows while one is cold or warm, and flashes grey as one is well again (Claude's
+pick; the inventory has the number). A pipe says what it holds, its pressure over the air's, and its heat, steam and burst (from `overlay::TIGHT`) only while they
+matter; a crop no longer lists the air it grows in, and says when that holds it back. A saved picture's card names the folder, not the file.
 
 ### Waypoints: choices drawn, a click away keeps the name [0458, 2026-12-12]
 

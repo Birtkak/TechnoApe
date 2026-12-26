@@ -47,7 +47,7 @@ fn list_room(l: &Layout) -> usize {
 /// A found entry's row (`Book::found_rows`).
 const FOUND_H: f32 = 26.0;
 const HINT: &str = "Click: open   Drag: move   Wheel: scroll";
-const HINT_ITEM: &str = "Click: recipes   Right click: uses";
+pub(crate) const HINT_ITEM: &str = "Click: recipes   Right click: uses";
 const HINT_PONDER: &str = "Click: open this guide";
 const HINT_TRACK: &str = "Click: keep this goal on the HUD";
 /// How long the goal's card on the HUD shows an entry just done before it names the next goal.
@@ -132,7 +132,7 @@ impl Layout {
     }
 }
 
-fn inside(b: [f32; 4], (x, y): (f32, f32)) -> bool {
+pub(crate) fn inside(b: [f32; 4], (x, y): (f32, f32)) -> bool {
     x >= b[0] && x < b[0] + b[2] && y >= b[1] && y < b[1] + b[3]
 }
 
@@ -201,6 +201,7 @@ fn age_head(age: &str) -> String {
     match age {
         "recipes" => "RECIPES".into(),
         "worlds" => "WORLDS".into(),
+        "upgrades" => "UPGRADES".into(),
         w if world(w).is_some() => w.to_uppercase(),
         a => format!("THE {} AGE", a.to_uppercase()),
     }
@@ -511,7 +512,7 @@ impl Part {
 }
 
 /// The i-th frame of `size` in a row of the page.
-fn cell(row: [f32; 4], i: usize, size: f32) -> [f32; 4] {
+pub(crate) fn cell(row: [f32; 4], i: usize, size: f32) -> [f32; 4] {
     [row[0] + i as f32 * (size + 6.0), row[1] + 3.0, size, size]
 }
 
@@ -534,6 +535,8 @@ pub(crate) enum Target {
     Ponder(String),
     /// The page's button that tracks its entry.
     Track(usize),
+    /// An upgrade's button: its next step.
+    Boost(engine::boosts::Kind),
 }
 
 /// Entry state (ADR 0410): done, next (nothing leads to it left), later, or open on a no-lead tab (recipes).
@@ -592,6 +595,10 @@ pub(crate) struct Book {
     pub joined: bool,
     /// The entry done in play that ended an age, and when: the age-over pop-up shows for `OVER_S` ([draft]).
     pub over: Option<(usize, std::time::Instant)>,
+    /// The upgrades the player made for itself, as last told; None: not yet (what counts now is `App::own`).
+    pub boosts: Option<engine::boosts::Boosts>,
+    /// The first row of upgrades shown, where they are more than the tab's room (`boosts`).
+    pub boosts_from: usize,
 }
 
 impl Book {
@@ -708,15 +715,30 @@ impl Book {
         self.tab_words(tab, 0)
     }
 
-    /// Tab words by length: 0 heading and count, 1 name and count, 2 name only (the bar says how far).
+    /// Tab words by length: 0 heading and count, 1 name and count, 2 name only (the bar says how far), 3 the longest names cut short.
     fn tab_words(&self, tab: usize, short: usize) -> String {
-        let ((n, of), age) = (self.tab_count(tab), ages().get(tab).copied().unwrap_or(""));
+        let ((n, of), age) = (self.tab_count(tab), ages().get(tab).copied().unwrap_or("upgrades"));
         let age = if world(age).is_some() { "worlds" } else { age };
         match short {
             0 => format!("{}  {n}/{of}", age_head(age)),
             1 => format!("{}  {n}/{of}", age.to_uppercase()),
-            _ => age.to_uppercase(),
+            2 => age.to_uppercase(),
+            _ => match age {
+                "electric" => "ELEC".into(),
+                "compute" => "COMP".into(),
+                a => a.to_uppercase(),
+            },
         }
+    }
+
+    /// The tab of the upgrades ([draft], `boosts`), after the ages'.
+    pub fn upgrades() -> usize {
+        ages().len()
+    }
+
+    /// Whether the upgrades are shown: a search shows what it finds in their place.
+    pub fn on_upgrades(&self) -> bool {
+        self.tab == Book::upgrades() && self.find.trim().is_empty()
     }
 
     /// Whether the map shown is a world's part.
@@ -725,14 +747,14 @@ impl Book {
     }
 
     /// The tabs in their row: an age each, and one for all worlds (where the first stands), which opens the world shown, else the
-    /// goal's, else the first in the journal.
+    /// goal's, else the first in the journal; the upgrades' last.
     fn row(&self) -> Vec<usize> {
         let ages = ages();
         let is = |k: &usize| world(ages[*k]).is_some();
         let goal = self.goal().and_then(|g| ages.iter().position(|a| *a == JOURNAL.entries[g].age)).filter(is);
         let open = Some(self.tab).filter(|_| self.on_world()).or(goal);
         let first = (0..ages.len()).find(is);
-        (0..ages.len()).filter(|k| !is(k) || Some(*k) == first).map(|k| if is(&k) { open.unwrap_or(k) } else { k }).collect()
+        (0..ages.len()).filter(|k| !is(k) || Some(*k) == first).map(|k| if is(&k) { open.unwrap_or(k) } else { k }).chain([Book::upgrades()]).collect()
     }
 
     /// The worlds' list's first row shown: where the wheel or a click left it, else round the world open.
@@ -756,11 +778,16 @@ impl Book {
     pub fn tab_labels(&self, l: &Layout) -> Vec<String> {
         let words = |short| self.row().into_iter().map(|k| self.tab_words(k, short)).collect::<Vec<_>>();
         let fits = |v: &Vec<String>| v.iter().map(|s| s.chars().count() as f32 * hud::ADV * TEXT + 30.0).sum::<f32>() <= l.tabs[2];
-        (0..2).map(words).find(fits).unwrap_or_else(|| words(2))
+        // (round each word at least `tabs`' four, and six between two)
+        let least = |v: &Vec<String>| v.iter().map(|s| s.chars().count() as f32 * hud::ADV * TEXT + 10.0).sum::<f32>() <= l.tabs[2];
+        (0..2).map(words).find(fits).unwrap_or_else(|| words(if least(&words(2)) { 2 } else { 3 }))
     }
 
     /// A tab's entries done, and how many it has; the worlds' tab counts them all.
     pub fn tab_count(&self, tab: usize) -> (usize, usize) {
+        if tab == Book::upgrades() {
+            return self.boosts.unwrap_or_default().count();
+        }
         let age = ages().get(tab).copied().unwrap_or("");
         let on = world(age).is_some();
         let of = |k: &usize| if on { world(&JOURNAL.entries[*k].age).is_some() } else { JOURNAL.entries[*k].age == age };
@@ -933,6 +960,10 @@ impl Book {
     /// Everything clickable with its rect: tabs, field nodes, page slots, leads and guides in view.
     pub fn targets(&self, l: &Layout, guides: &Guides) -> Vec<([f32; 4], Target)> {
         let mut v: Vec<_> = self.tabs(l).into_iter().map(|(r, k)| (r, Target::Tab(k))).collect();
+        if self.on_upgrades() {
+            v.extend(crate::boosts::targets(self, l));
+            return v;
+        }
         v.extend(self.world_rows(l).into_iter().map(|(r, k, _)| (r, Target::Tab(k))));
         if self.find.trim().is_empty() {
             v.extend(self.nodes(l).into_iter().filter(|n| within(n.0, l.field)).map(|(r, k)| (r, Target::Entry(k))));
@@ -981,7 +1012,9 @@ impl Book {
 
     /// Wheel `d` rows: map if `at` is over it (cell a row), else page (line a row), only as far as it overruns.
     pub fn scroll(&mut self, l: &Layout, guides: &Guides, at: (f32, f32), d: i32) {
-        if inside(l.worlds, at) {
+        if self.on_upgrades() {
+            self.boosts_from = crate::boosts::rows(l, self.boosts_from.saturating_add_signed(d as isize)).0;
+        } else if inside(l.worlds, at) {
             self.list = Some(self.list_from(l).saturating_add_signed(3 * d as isize));
             self.list = Some(self.list_from(l));
         } else if inside(l.map, at) && !self.find.trim().is_empty() {
@@ -1063,7 +1096,8 @@ impl App {
     pub(crate) fn book_click(&mut self, right: bool) {
         let (l, at) = (self.book_layout(), self.book_point(self.pointer));
         self.search_on = inside(l.find, at);
-        match self.book.hit(&l, &self.guide.guides, at) {
+        let thing = if self.book.on_upgrades() { self.boost_thing(&l, at).map(Target::Item) } else { None };
+        match thing.or_else(|| self.book.hit(&l, &self.guide.guides, at)) {
             Some(Target::Tab(t)) => {
                 // a click in the worlds' list leaves its rows where they are
                 let list = inside(l.worlds, at).then(|| self.book.list_from(&l));
@@ -1083,6 +1117,8 @@ impl App {
             }
             Some(Target::Ponder(g)) => self.guide_open(&g),
             Some(Target::Track(k)) => self.book.track(k),
+            Some(Target::Boost(k)) => self.boost_press(k),
+            None if self.book.on_upgrades() => {}
             None if !right && inside(l.map, at) && !inside(l.worlds, at) && self.book.find.is_empty() => self.book.drag = Some(at),
             None => {}
         }
@@ -1105,6 +1141,9 @@ impl App {
         let k = self.book_zoom();
         let mut q = hud::Paint::new(p.w / k, p.h / k);
         draw(&self.book, &self.book_layout(), &mut q, &self.guide.guides, self.book_point(self.pointer), self.start.elapsed().as_secs_f32(), &mut |p, item, x, y, size| self.look_of(p, Stack::new(item, 1), x, y, size, season));
+        if self.book.on_upgrades() {
+            self.boosts_draw(&mut q, &self.book_layout(), self.book_point(self.pointer), season);
+        }
         crate::inventory::search_field(&mut q, self.book_layout().find, &self.book.find, self.search_marks(&self.book.find));
         p.out.append(&mut q.out);
     }
@@ -1116,6 +1155,7 @@ impl App {
         if !self.side_taken && self.spawned && self.dead.is_none() && !self.creative && !self.spectator && self.settings.on(crate::settings::S::Goal) {
             let held = |i: u16| self.inv.iter().flatten().filter(|s| s.item == i).map(|s| s.n as u32).sum();
             foot = card(&self.book, p, &self.journal_key().unwrap_or_default(), &held, &mut |p, item, x, y, size| self.look_of(p, Stack::new(item, 1), x, y, size, season)).map_or(foot, |r| r[1] + r[3] + 8.0);
+            foot = self.boost_strip(p, foot, season);
         }
         let foot = self.pins_draw(p, foot, season);
         // (the pop-up reaches under them on a narrow window)
@@ -1125,7 +1165,7 @@ impl App {
     }
 
     /// The journal's key as its label.
-    fn journal_key(&self) -> Option<String> {
+    pub(crate) fn journal_key(&self) -> Option<String> {
         crate::settings::ACTS.iter().position(|d| d.key == "journal").and_then(|k| self.settings.binds[k].iter().flatten().next().map(|b| b.label()))
     }
 
@@ -1140,7 +1180,7 @@ impl App {
 }
 
 /// Node: item as `look` draws it, in a `c` cut-corner frame; lit under the pointer, bracketed if chosen.
-fn node(p: &mut hud::Paint, r: [f32; 4], c: [f32; 4], tint: [f32; 4], icon: Option<u16>, lit: bool, on: bool, look: &mut dyn FnMut(&mut hud::Paint, u16, f32, f32, f32)) {
+pub(crate) fn node(p: &mut hud::Paint, r: [f32; 4], c: [f32; 4], tint: [f32; 4], icon: Option<u16>, lit: bool, on: bool, look: &mut dyn FnMut(&mut hud::Paint, u16, f32, f32, f32)) {
     let [x, y, s, _] = r;
     hud::cut(p, x + 2.0, y + 3.0, s, s, [0.0, 0.0, 0.0, 0.3]);
     hud::cut(p, x, y, s, s, [c[0], c[1], c[2], if on || lit { 1.0 } else { 0.78 }]);
@@ -1213,6 +1253,10 @@ pub(crate) fn draw(b: &Book, l: &Layout, p: &mut hud::Paint, guides: &Guides, po
     }
     p.rect(l.tabs[0], l.tabs[1] + l.tabs[3], l.tabs[2], 1.0, faint(cyan, 0.28), 0);
 
+    // (the upgrades in place of map and page: `boosts::draw`)
+    if b.on_upgrades() {
+        return;
+    }
     // the map: a sunk field with a dot at every cell's corner, so a drag is seen to move it
     p.rect(l.map[0], l.map[1], l.map[2], l.map[3], [0.0, 0.0, 0.0, 0.3], 0);
     edge(p, l.map, faint(cyan, 0.16));
@@ -1421,13 +1465,18 @@ pub(crate) fn draw(b: &Book, l: &Layout, p: &mut hud::Paint, guides: &Guides, po
         }
         _ => (HINT, String::new()),
     };
-    p.text_px(l.hint[0], ty(l.hint, TEXT), hint, dim, TEXT);
+    hint_draw(p, l, hint, &name, pointer);
+}
+
+/// The hint at the book's foot, and the name of what is under the pointer beside it.
+pub(crate) fn hint_draw(p: &mut hud::Paint, l: &Layout, hint: &str, name: &str, pointer: (f32, f32)) {
+    p.text_px(l.hint[0], l.hint[1] + ((l.hint[3] - 8.0 * TEXT) / 2.0).floor(), hint, [0.76, 0.81, 0.88, 1.0], TEXT);
     if !name.is_empty() {
         let tw = name.chars().count() as f32 * hud::ADV * TEXT + 20.0;
         let (tx, ty) = ((pointer.0 + 14.0).min(p.w - tw - 4.0), if pointer.1 + 46.0 > p.h { pointer.1 - 30.0 } else { pointer.1 + 20.0 });
         hud::glass(p, tx, ty, tw, 26.0);
-        p.rect(tx, ty, 2.0, 26.0, cyan, 0);
-        p.text_px(tx + 10.0, ty + 5.0, &name, [0.97, 0.97, 0.97, 1.0], TEXT);
+        p.rect(tx, ty, 2.0, 26.0, hud::CYAN, 0);
+        p.text_px(tx + 10.0, ty + 5.0, name, [0.97, 0.97, 0.97, 1.0], TEXT);
     }
 }
 
@@ -1460,9 +1509,9 @@ pub(crate) fn age_over(b: &Book, p: &mut hud::Paint) -> bool {
     true
 }
 
-/// Whether the goal card's `line` only names again what its `title` does: "Find: flint" under "Flint".
+/// Whether the goal card's `line` only names again what its `title` does: "Find: flint" under "Flint", "Make: workbench" under "Workbench".
 fn said_twice(line: &str, title: &str) -> bool {
-    line.strip_prefix("Find: ").is_some_and(|l| l.eq_ignore_ascii_case(title))
+    ["Find: ", "Make: ", "Ready: "].iter().find_map(|v| line.strip_prefix(v)).is_some_and(|l| l.eq_ignore_ascii_case(title))
 }
 
 /// Goal card (ADR 0410) on the HUD at right edge below the top rows (below fps, compass, ground name, hint, looked-at
@@ -1489,13 +1538,14 @@ pub(crate) fn card(b: &Book, p: &mut hud::Paint, key: &str, held: &dyn Fn(u16) -
     }
     let (w, tx) = (CARD.0, 14.0 + NODE + 12.0);
     let cols = ((w - 10.0 - tx) / (hud::ADV * TEXT)).floor() as usize;
-    // (what is found and named already in the title: where it lies stands in that line's place)
-    let at = match at {
-        Some(at) if said_twice(&line, &title) && at.chars().count() <= cols => {
-            line = at;
+    // (what is named already in the title: where it lies or is made stands in that line's place)
+    let there = at.as_ref().filter(|_| said_twice(&line, &title)).map(|at| if ready { format!("Ready: {}{}", at[..1].to_lowercase(), &at[1..]) } else { at.clone() });
+    let at = match there.filter(|t| t.chars().count() <= cols) {
+        Some(there) => {
+            line = there;
             None
         }
-        at => at,
+        None => at,
     };
     let h = CARD.1 + if need.is_empty() { 0.0 } else { 30.0 } + if at.is_some() { LINE_H } else { 0.0 };
     let (x, y) = (p.w - w - 12.0, 124.0);
@@ -1638,13 +1688,13 @@ mod tests {
             let plain = layout(w, h);
             b.turn(0);
             assert!(b.world_rows(&plain).is_empty(), "no list on an age");
-            assert_eq!(of(&b, &plain), 6, "four ages, the worlds, the recipes");
+            assert_eq!(of(&b, &plain), 7, "four ages, the worlds, the recipes, the upgrades");
             for t in (0..ages().len()).filter(|t| world(ages()[*t]).is_some()) {
                 b.turn(t);
                 let l = plain.clone().with_worlds();
                 let rows = b.world_rows(&l);
                 assert!(rows.iter().any(|r| r.1 == t) && rows.iter().all(|r| within(r.0, l.map) && clip(r.0, l.field).is_none()), "{w}: {}", ages()[t]);
-                assert_eq!(of(&b, &plain), 6);
+                assert_eq!(of(&b, &plain), 7);
                 assert!(b.tabs(&l).iter().any(|x| x.1 == t), "its tab is lit");
                 for r in &rows {
                     assert_eq!(b.hit(&l, &gs, mid(r.0)), Some(Target::Tab(r.1)));
@@ -2083,7 +2133,7 @@ mod tests {
         let mut b = Book::default();
         // (its title names it: its place stands where "Find: flint" would, on no line of its own)
         let (at, _, title, line) = b.card().unwrap();
-        assert!(at == k("flint") && said_twice(&line, &title) && !said_twice("Find: flint", "First tools") && !said_twice("Make: flint", "Flint"));
+        assert!(at == k("flint") && said_twice(&line, &title) && !said_twice("Find: flint", "First tools") && said_twice("Make: workbench", "Workbench") && !said_twice("Next: flint", "Flint"));
         assert_eq!(h(&b), CARD.1);
         b.done.insert(k("flint"));
         b.fresh = Some((k("flint"), std::time::Instant::now()));
@@ -2091,7 +2141,7 @@ mod tests {
     }
 
     /// What making a thing takes: its recipe's things with counts and held; found-only takes nothing. A made goal's
-    /// card is taller by that row, says "Make", and "Ready" once all are held.
+    /// card is taller by that row, and says "Ready" once all are held.
     #[test]
     fn the_card_says_what_the_goal_takes_and_what_is_held() {
         let bench = item("workbench");
@@ -2144,7 +2194,8 @@ mod tests {
         }
         assert_eq!(needs(item("tin ingot"), &|i| (i == item("tin pebble")) as u32), vec![(item("cassiterite rubble"), 1, 0)]);
         assert_eq!(station(item("flint"), "steam"), None);
-        assert_eq!(draw(&b, 0), (CARD.1 + 30.0 + LINE_H, none.len()), "where it is made, and a row of what it takes");
+        assert_eq!(draw(&b, 0), (CARD.1 + 30.0, none.len()), "where it is made beside the picture, and a row of what it takes");
+        assert_eq!(draw(&b, 9), (CARD.1 + 30.0, none.len()), "\"Ready: \" and where, in the same line");
         b.pin = None;
         assert_eq!(draw(&b, 0), (CARD.1, 0), "flint is found: where it lies, and no row");
     }

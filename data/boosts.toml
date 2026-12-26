@@ -1,0 +1,139 @@
+# Small upgrades an ape makes for itself, in the journal's Upgrades tab (crates/engine/src/boosts.rs; the developer, 2026-12-26: a small win every
+# 20 to 30 minutes between the big machines). Made once from what is in the pack, kept for good, a death included.
+#
+# [[boost]]: `name` is what saves keep it by (never rename one), `title` the player's, `icon` an item or block.
+# `each` is what a step adds, `says` what they come to: {} is every step so far times `each` times `show`, on top of `from`.
+# `step`: its steps in order. `after`: the main entry of the journal that has to be done first; `cost`: what it takes, all of which can be had by then
+# (a test), at most four kinds and a stack of each.
+# When each comes and how many minutes its things take: cargo run -p engine --example pace -- upgrades
+
+[[boost]]
+name = "hands"
+title = "Quicker hands"
+icon = "iron pick"
+says = "Dig {} % faster"
+each = 0.15
+show = 100
+step = [
+    { after = "copper-tools", cost = [["copper ingot", 2], ["plant fibre", 8]] },
+    { after = "iron-tools", cost = [["iron ingot", 4], ["hide", 2]] },
+    { after = "steel-boiler", cost = [["steel plate", 4], ["leather", 4]] },
+    { after = "refinery-column", cost = [["steel plate", 8], ["lubricant", 2], ["ball bearing", 2]] },
+    { after = "chip-fab", cost = [["aluminium plate", 8], ["chip", 2], ["electric motor", 2]] },
+    { after = "titanium", cost = [["titanium plate", 8], ["actuator", 2]] },
+]
+
+[[boost]]
+name = "legs"
+title = "Quicker legs"
+icon = "leather pants"
+says = "Walk {} % faster"
+each = 0.06
+show = 100
+step = [
+    { after = "bronze", cost = [["bronze ingot", 2], ["hide", 3]] },
+    { after = "electric-lamp", cost = [["steel ingot", 4], ["leather", 4]] },
+    { after = "turbopump", cost = [["composite panel", 2], ["rubber", 8]] },
+    { after = "superconductors", cost = [["titanium plate", 6], ["superconducting tape", 4]] },
+]
+
+[[boost]]
+name = "reach"
+title = "Longer reach"
+icon = "stick"
+says = "Reach {} blocks"
+from = 8
+each = 1.0
+show = 1
+step = [
+    { after = "portable-boiler", cost = [["iron ingot", 2], ["bronze ingot", 2], ["stick", 4]] },
+    { after = "chemical-reactor", cost = [["steel plate", 4], ["rubber", 4], ["circuit", 1]] },
+    { after = "assembler", cost = [["aluminium plate", 6], ["electric motor", 2], ["circuit", 4]] },
+    { after = "rocket-works", cost = [["duralumin tube", 4], ["control unit", 1]] },
+]
+
+[[boost]]
+name = "pickup"
+title = "Wider pick-up"
+icon = "basket"
+says = "Pick-up {} blocks"
+from = 1.5
+each = 0.5
+show = 1
+step = [
+    { after = "planks", cost = [["stick", 4], ["plant fibre", 12]] },
+    { after = "circuit", cost = [["circuit", 1], ["copper wire", 8], ["iron ingot", 4]] },
+    { after = "arc-furnace", cost = [["electric motor", 2], ["copper wire", 16], ["steel plate", 4]] },
+    { after = "first-launch", cost = [["electric motor", 4], ["duralumin plate", 4]] },
+]
+
+[[boost]]
+name = "landing"
+title = "Softer landing"
+icon = "leather boots"
+says = "Fall {} blocks unhurt"
+from = 3
+each = 1.5
+show = 1
+step = [
+    { after = "leather", cost = [["leather", 6], ["plant fibre", 8]] },
+    { after = "lead-acid-battery", cost = [["rubber", 8], ["steel ingot", 4]] },
+    { after = "duralumin", cost = [["duralumin plate", 4], ["rubber", 8]] },
+    { after = "space-station", cost = [["composite panel", 4], ["actuator", 2]] },
+]
+
+[[boost]]
+name = "belly"
+title = "Slower hunger"
+icon = "bread"
+says = "Hunger {} % slower"
+each = 0.1
+show = 100
+step = [
+    { after = "crusher", cost = [["cooked meat", 6], ["hide", 2]] },
+    { after = "oil-derrick", cost = [["cooked meat", 12], ["copper plate", 4], ["glass", 4]] },
+    { after = "induction-furnace", cost = [["cooked meat", 16], ["aluminium plate", 4], ["glass", 8]] },
+    { after = "engine-core", cost = [["cooked meat", 24], ["plastic", 8]] },
+]
+
+[[boost]]
+name = "breath"
+title = "Longer breath"
+icon = "glass"
+says = "Hold breath {} s"
+from = 30
+each = 15.0
+show = 1
+step = [
+    { after = "dynamo", cost = [["glass", 2], ["leather", 4], ["copper pipe", 2]] },
+    { after = "diesel-generator", cost = [["rubber", 8], ["glass", 4], ["steel plate", 4]] },
+    { after = "space-suit", cost = [["oxygen tank", 1], ["plastic", 8]] },
+]
+
+[[boost]]
+name = "healing"
+title = "Faster healing"
+icon = "cooked meat"
+says = "Heal {} % faster"
+each = 0.25
+show = 100
+step = [
+    { after = "bellows", cost = [["leather", 4], ["charcoal", 8]] },
+    { after = "mining-drill", cost = [["glass", 4], ["copper wire", 8], ["sulfuric acid", 1]] },
+    { after = "compute-box", cost = [["chip", 2], ["plastic", 8]] },
+    { after = "first-flight", cost = [["chip", 4], ["plastic", 16]] },
+]
+
+[[boost]]
+name = "care"
+title = "Tools that last"
+icon = "iron hammer"
+says = "Last {} % longer"
+each = 0.25
+show = 100
+step = [
+    { after = "wire-drawer", cost = [["iron plate", 4], ["hide", 2]] },
+    { after = "copper-cable", cost = [["steel ingot", 6], ["rubber", 2]] },
+    { after = "machine-works", cost = [["lubricant", 4], ["steel plate", 12]] },
+    { after = "luna-probe", cost = [["industrial diamond", 2], ["duralumin plate", 8]] },
+]
