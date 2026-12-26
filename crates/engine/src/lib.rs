@@ -35,6 +35,7 @@ pub mod belts;
 pub mod ringrocks;
 pub mod rocks;
 pub mod boiler;
+pub mod boosts;
 pub mod caves;
 pub mod clutter;
 pub mod comets;

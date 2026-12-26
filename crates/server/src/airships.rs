@@ -335,11 +335,11 @@ impl Server {
 
     /// The airship of `steps` round the wheel at `at` allowed off the ground, client i at its wheel: what its pilot is told, if
     /// anything is not as it should be, and what its bag still holds; or why not.
-    pub(super) fn airship_ready(&self, i: usize, at: Block, steps: &[IVec3]) -> Result<(Option<String>, Kept), String> {
+    pub(super) fn airship_ready(&self, i: usize, at: Block, steps: &[IVec3]) -> Result<(Option<String>, Kept), Check> {
         let (a, list, fire) = self.fitted(at, steps);
         // (in creative every fire has fuel)
         if let Some(no) = list.iter().find(|c| c.go == Go::No && !(self.clients[i].creative && c.name == "Fuel")) {
-            return Err(no.say.clone());
+            return Err(no.clone());
         }
         // (the worst alone: it is a card, of four lines; the list at the wheel has them all)
         let care = fire.or_else(|| list.iter().find(|c| c.go == Go::Care).map(|c| format!(" {}: {}.", c.name, c.say)));

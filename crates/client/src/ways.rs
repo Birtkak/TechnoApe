@@ -442,7 +442,7 @@ pub(crate) mod tests {
         assert_eq!(say(Helm { to: Some(1), eta: 50.0, ..helm() }), "Shift: get up", "on the way to a station, or near the end of a trip");
         let shut = |s| say(Helm { to: Some(1), eta: 90.0, boost: Some(Shown { heat: 0.4, red: 0.8, pace: 1.0, shut: Some(s) }), ..helm() });
         assert_eq!([Shut::Rests, Shut::Leaks, Shut::Dry].map(shut), ["The engines cool down", "Mend the coolant leak to boost", "The rest of the fuel is for the landing"]);
-        assert_eq!(say(Helm { dock: Dock::Full, fuel: 10.0, ..helm() }), "M: fly on, or step inside   Shift: get out");
+        assert_eq!(say(Helm { dock: Dock::Full, fuel: 10.0, ..helm() }), "M: fly on, enter station   Shift: get out");
         // (on its last metres to the station's tanks it said "land now", in red: seen 2026-12-26)
         for to in [STATION, Goal::Via(2).code()] {
             let low = Helm { to: Some(to), last: true, fuel: 10.0, ..helm() };
