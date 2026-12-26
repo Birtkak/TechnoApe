@@ -57,8 +57,10 @@ pub enum Why {
     Jammed,
     /// Acid rain stopped it (`acidrain`): it waits for a steel plate.
     Eaten,
-    /// It is joined to an engine that stands still, or has no steam up yet: the engine wants seeing to, not the shaft.
-    Still,
+    /// It is joined to a portable boiler that has no steam up: the boiler wants seeing to, not the shaft.
+    NoSteam,
+    /// Its boiler has steam up and cannot turn all that is on the line.
+    Heavy,
 }
 
 impl Why {
@@ -115,7 +117,8 @@ impl Why {
             (Why::NoEnd, _) => "Needs its other end: set a second belt tunnel in line with up to 7 blocks between".into(),
             (Why::Jammed, _) => "Jammed by the dust storm: put a roof over it".into(),
             (Why::Eaten, _) => "Stopped by acid: right click it with a steel plate in hand".into(),
-            (Why::Still, _) => "Needs its engine to turn: see what the engine needs".into(),
+            (Why::NoSteam, _) => "Needs steam: see what the boiler on its shaft needs".into(),
+            (Why::Heavy, _) => "Needs fewer machines on its shaft or a second boiler".into(),
             (Why::Held, _) => "Waits: a switch tells it to stand still".into(),
         }
     }

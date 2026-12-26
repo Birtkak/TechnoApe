@@ -366,7 +366,7 @@ impl Server {
         match self.does(b) {
             Some(Does::Waits(why @ (Why::Held | Why::Jammed | Why::Eaten), _)) => Some((why, 0)),
             _ if hand_fed(self.world.block(b)).is_some() => self.by_hand(b),
-            Some(Does::Waits(Why::NoShaft, _)) if self.shafts.led(&self.world, b) => Some((Why::Still, 0)),
+            Some(Does::Waits(Why::NoShaft, _)) => Some((self.boiler_lacks(b).unwrap_or(Why::NoShaft), 0)),
             Some(Does::Waits(why, item)) => Some((why, item)),
             Some(Does::Works) => None,
             None => self.by_hand(b),
@@ -392,7 +392,7 @@ impl Server {
                 (Some(Kind::Dynamo { .. }), Some(engine::shaft::Kind::Load { .. })) if engine::multiblocks::of(&self.world, b).is_some() => None,
                 (_, Some(engine::shaft::Kind::Load { .. })) => match self.shafts.led(&self.world, b) {
                     false => Some((Why::NoTurn, 0)),
-                    true => (self.shaft_speed(b) <= 0.0).then_some((Why::Still, 0)),
+                    true => self.boiler_lacks(b).map(|w| (w, 0)),
                 },
                 (Some(Kind::Panel { .. }), _) => self.elec.sunless(k).then_some((Why::NoSun, 0)),
                 _ => None,
@@ -431,6 +431,17 @@ impl Server {
         }
     }
 
+    /// Why the line of the part at `b` stands still, where portable boilers alone turn it: none has steam up, or it is too much for them. None: it
+    /// turns, or something else is on it to turn it (a motor at rest and a mill in calm air lack nothing).
+    fn boiler_lacks(&self, b: Block) -> Option<Why> {
+        let leads = self.shafts.leads(&self.world, b);
+        if self.shaft_speed(b) > 0.0 || leads.is_empty() || !leads.iter().all(|c| hand_fed(self.world.block(*c)).is_some()) {
+            return None;
+        }
+        let steams = |c: &Block| RECIPES.furnace(self.world.block(*c)).is_some_and(|d| self.furnaces.get(&key(*c)).is_some_and(|f| f.working(d, &RECIPES)));
+        Some(if leads.iter().any(steams) { Why::Heavy } else { Why::NoSteam })
+    }
+
     /// What the fire at `b`, with its work in it, lacks to burn; None: it does, or is hot still and lights by itself.
     fn unlit(&self, b: Block, def: &engine::recipes::FurnaceDef, f: &Furnace) -> Option<(Why, u16)> {
         let airless = || def.breathes(&RECIPES) && crate::fire::furnace_breath(&self.world, &self.world.ground(), &self.gas, b) < engine::fire::MIN_O2;
@@ -456,7 +467,7 @@ impl Server {
         let share = self.elec.shares_at(k);
         let powered = |s: Option<f32>| match s {
             // (one a shaft could turn as well, with no cable at it, is a shaft's)
-            Some(s) if s <= 0.0 && engine::shaft::SHAFTS.of(m).is_some() && !self.wired(b) => Waits(Why::NoShaft, 0),
+            Some(s) if s <= 0.0 && engine::shaft::SHAFTS.of(m).is_some() && !self.cabled(b) => Waits(Why::NoShaft, 0),
             Some(s) if s <= 0.0 => Waits(Why::NoPower, 0),
             Some(s) if s < SLOW => Waits(Why::Slow, 0),
             _ => Works,
@@ -597,6 +608,13 @@ impl Server {
         let own = self.drawn_share(b, m);
         self.elec.shares_at(key(b))?;
         Some(if own > 0.0 { (self.cool.drawn.get(&key(b)).copied().unwrap_or(0.0) / own) as f32 } else { 1.0 })
+    }
+
+    /// Whether what touches the machine at `b` could bring it power: a cable or a machine, but none that only takes power and turns on a shaft as
+    /// well (two trip hammers side by side on one line have no wire).
+    fn cabled(&self, b: Block) -> bool {
+        let takes = |m: u16| engine::shaft::SHAFTS.of(m).is_some() && matches!(MACHINES.of(m).map(|r| r.kind), Some(Kind::Use { .. }));
+        engine::pipes::FACES.iter().map(|d| Block { pos: b.pos + *d, ..b }).any(|n| self.elec.machines.contains_key(&key(n)) && !takes(self.world.block(n)))
     }
 
     /// Whether a cable or another machine touches the machine at `b`.

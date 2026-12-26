@@ -28,10 +28,9 @@ fn turn_with(s: &mut Server, b: &[Block]) {
     s.note_shafts(&parts);
 }
 
-/// A machine on a shaft no engine is on asks for one; joined to an engine that stands still, it says so and no longer asks for a shaft. Once the
-/// engine turns neither is said.
+/// A machine on a shaft no engine is on asks for one; joined to a boiler without steam it sends to the boiler. Once the shaft turns neither is said.
 #[test]
-fn a_joined_machine_says_its_engine_stands_still() {
+fn a_joined_machine_asks_for_steam_and_not_for_a_shaft() {
     let (mut s, l) = server_with(1);
     // (a line that is joined, one whose shaft lies across, a gap; a dynamo with a cold boiler)
     let on = [
@@ -54,18 +53,38 @@ fn a_joined_machine_says_its_engine_stands_still() {
     // (the network is reckoned once a second)
     wait(&mut s, 2.0);
     let why = |s: &Server| [2, 5, 7, 9].map(|k| s.stands_still(b[k]).map(|w| w.0));
-    assert_eq!(why(&s), [Some(Why::Still), Some(Why::NoShaft), Some(Why::NoShaft), Some(Why::Still)]);
+    assert_eq!(why(&s), [Some(Why::NoSteam), Some(Why::NoShaft), Some(Why::NoShaft), Some(Why::NoSteam)]);
     // lit: until steam is up its machines still wait for it
     for k in [0, 8] {
         s.furnaces.insert(key(b[k]), Furnace { burn: 100.0, flame: 600.0, heat: 20.0, ..holding(&[(IN, "water bucket", 1), (FUEL, "log", 5)]) });
     }
     wait(&mut s, 0.5);
-    assert_eq!(why(&s), [Some(Why::Still), Some(Why::NoShaft), Some(Why::NoShaft), Some(Why::Still)]);
+    assert_eq!(why(&s), [Some(Why::NoSteam), Some(Why::NoShaft), Some(Why::NoShaft), Some(Why::NoSteam)]);
     for k in [0, 8] {
         s.furnaces.insert(key(b[k]), Furnace { burn: 100.0, flame: 600.0, heat: 400.0, ..holding(&[(IN, "water bucket", 1), (FUEL, "log", 5)]) });
     }
     wait(&mut s, 2.0);
     assert_eq!(why(&s), [None, Some(Why::NoShaft), Some(Why::NoShaft), None]);
+}
+
+/// One boiler with more on its shaft than it can turn: they say so. A line that a motor or a mill turns lacks nothing when it rests.
+#[test]
+fn a_shaft_with_too_much_on_it_says_so() {
+    let (mut s, l) = server_with(1);
+    let mut on = vec![(0, 0, 0, "portable boiler")];
+    on.extend((1..7).map(|i| (i, 0, 0, "trip hammer")));
+    on.extend([(0, 4, 0, "electric motor"), (1, 4, 0, "pump"), (5, 4, 0, "windmill bearing"), (6, 4, 0, "pump")]);
+    let b = machines_at(&mut s, &l[0], &on);
+    turn_with(&mut s, &b);
+    for k in 1..7 {
+        s.furnaces.insert(key(b[k]), holding(&[(IN, "iron ingot", 5)]));
+    }
+    s.furnaces.insert(key(b[0]), Furnace { burn: 100.0, flame: 600.0, heat: 400.0, ..holding(&[(IN, "water bucket", 1), (FUEL, "log", 5)]) });
+    wait(&mut s, 3.0);
+    let why: Vec<_> = b[1..].iter().map(|b| s.stands_still(*b).map(|w| w.0)).collect();
+    assert_eq!(why[..6], [Some(Why::Heavy); 6]);
+    assert!(s.shafts.led(&s.world, b[8]), "the pump is on the motor's line");
+    assert_eq!([why[7], why[9]], [None, None], "at rest");
 }
 
 /// What makes power with no shaft of its own never asks for one, and what only a shaft turns never for a cable.
