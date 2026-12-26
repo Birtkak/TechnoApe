@@ -610,7 +610,7 @@ Moved out of CLAUDE.md (principle 15) so a feature's keys do not touch the file 
   fuel for steel until they turn (gone cold, over a minute, it needs the bow drill again). A trip
   hammer makes steel plates, and beats an iron plate into 8 `iron rivet`s; 4 rivets and 2 steel plates make 2 `boiler plate`, which the
   boiler casing, the steel boiler interface and the pressure tank take. Check: `cargo test -p server bellows`.
-- Glass (ADR 0399): 4 sand and 1 limestone rubble in a bloomery on charcoal give 3 glass (6 s). A solar panel takes silicon too.
+- Glass (ADR 0399): 4 sand and 1 limestone or marble rubble in a bloomery on charcoal give 3 glass (6 s), with 1 shells in its place 2. Shells lie within 2 blocks of water on most banks and beaches, and are washed up again some days after they were taken. A solar panel takes silicon too.
   Check: `cargo test -p engine glass_is`.
 - The wire drawer (ADR 0399), at a workbench (`["PIP", "CSC", "PIP"]`: 2 iron plates, 4 planks, 2 bronze cogs, a wooden shaft): on a shaft as the
   trip hammer; a copper plate in In gives 2 coils of copper wire (4 s at full rate). Three coils over a rubber make 3 copper cable (rubber: strike a knife on a rubber tree's log, R, for a latex every 2 s, the tree kept; the rubber tree grows in the rain forest; two latex in any fire's In cure to a rubber; ADR 0412), one and

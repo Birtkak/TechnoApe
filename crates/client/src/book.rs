@@ -284,6 +284,16 @@ fn way(item: u16) -> (Option<&'static engine::recipes::Recipe>, Option<&'static 
     (grid, if grid.is_some() { None } else { RECIPES.work_making(item) })
 }
 
+/// What may stand beside `w`'s input, any one of them: the partners of all works that make the same of the same input (glass's lime is
+/// limestone, marble or shells), one that lies on the ground first, as the easiest to come by; none when it has no partner.
+fn partners(w: &engine::recipes::Work) -> Option<(Vec<u16>, u16)> {
+    let (first, n) = w.with?;
+    let like = RECIPES.works.iter().filter(|v| v.out.0 == w.out.0 && v.input == w.input && v.machine == w.machine).filter_map(|v| v.with).filter(|v| v.1 == n);
+    let mut any: Vec<u16> = std::iter::once(first).chain(like.map(|v| v.0)).fold(Vec::new(), |mut a, i| { if !a.contains(&i) { a.push(i) } a });
+    any.sort_by_key(|&i| !engine::clutter::CLUTTER.iter().any(|r| r.gives.as_ref().is_some_and(|g| g.0 == ITEMS.name(i))));
+    Some((any, n))
+}
+
 /// Making `item` takes: each thing, count and `held`: grid recipe's, else furnace input, partner, mould. Any-of cells
 /// show the one held, counting all (review: oak and birch are two logs); staying tools count once; found-only: none.
 pub(crate) fn needs(item: u16, held: &dyn Fn(u16) -> u32) -> Vec<(u16, u32, u32)> {
@@ -302,8 +312,12 @@ pub(crate) fn needs(item: u16, held: &dyn Fn(u16) -> u32) -> Vec<(u16, u32, u32)
             }
         }
     } else if let Some(w) = work {
+        let beside = partners(w);
         for (i, n) in w.inputs() {
-            add(&[i], n as u32, false);
+            match &beside {
+                Some((any, k)) if w.with == Some((i, n)) => add(any, *k as u32, false),
+                _ => add(&[i], n as u32, false),
+            }
         }
         if let Some(m) = w.mould {
             add(&[m], 1, true);
@@ -334,8 +348,10 @@ fn live_recipe(item: u16) -> Option<(Vec<u16>, String)> {
         return Some((ids, format!("{}: {ingredients}{}", if r.assembler { "Assembler only" } else if r.bench() { "Workbench" } else { "Inventory" }, if r.out.1 > 1 { format!(" -> {} x {}", r.out.1, ITEMS.name(item)) } else { String::new() })));
     }
     let w = work?;
-    let mut inputs: Vec<u16> = w.inputs().map(|i| i.0).collect();
-    let mut words: Vec<String> = w.inputs().map(|(id, n)| amount(n, ITEMS.name(id))).collect();
+    let beside = partners(w);
+    let any = |i: (u16, u16)| beside.as_ref().filter(|_| w.with == Some(i)).map_or(vec![i.0], |b| b.0.clone());
+    let mut inputs: Vec<u16> = w.inputs().flat_map(&any).collect();
+    let mut words: Vec<String> = w.inputs().map(|i| amount(i.1, &any(i).iter().map(|id| ITEMS.name(*id)).collect::<Vec<_>>().join(" or "))).collect();
     if let Some(id) = w.mould {
         inputs.push(id);
         words.push(format!("keep {}", ITEMS.name(id)));
@@ -1380,9 +1396,9 @@ pub(crate) fn card(b: &Book, p: &mut hud::Paint, key: &str, held: &dyn Fn(u16) -
     };
     // (where its first thing is made, the one whose things the row counts)
     let at = if need.is_empty() || !e.bring.is_empty() { None } else { things(e).0.first().and_then(|i| station(*i)) };
-    // (or where a thing to find lies)
-    let at = at.or_else(|| Some(e.lies.clone()).filter(|l| !done && !l.is_empty()));
     let ready = !need.is_empty() && need.iter().all(|n| n.2 >= n.1);
+    // (or where a thing to find lies: the goal itself, or what making it still lacks)
+    let at = Some(e.lies.clone()).filter(|l| !done && !ready && !l.is_empty()).or(at);
     if ready {
         line = line.replacen("Make", "Ready", 1);
     }
@@ -1994,6 +2010,9 @@ mod tests {
         assert_eq!(station(item("copper ingot")).as_deref(), Some("In a crucible"));
         assert_eq!(needs(item("copper ingot"), &|_| 0), [(item("malachite rubble"), 1, 0)]);
         assert_eq!(station(item("glass")).as_deref(), Some("In a bloomery"));
+        // (any lime does, and what lies on the ground is asked for; where that lies, until all of it is held)
+        let lime = |name: &'static str| needs(item("glass"), &move |i| if i == item(name) { 4 } else { 0 })[1];
+        assert_eq!((lime("sand"), lime("marble rubble"), lime("limestone rubble")), ((item("shells"), 1, 0), (item("marble rubble"), 1, 4), (item("limestone rubble"), 1, 4)));
         assert_eq!(station(item("crucible")).as_deref(), Some("In a campfire"));
         assert_eq!(station(item("iron pick")).as_deref(), Some("At a workbench"));
         assert_eq!(station(item("flint")), None);

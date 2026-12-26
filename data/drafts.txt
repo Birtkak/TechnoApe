@@ -2249,3 +2249,5 @@ data/models/indigenti blue.toml
 data/models/indigenti blue.png
 data/models/indigenti grey.toml
 data/models/indigenti grey.png
+data/models/shells.toml
+data/models/shells.png

@@ -341,7 +341,7 @@ mod tests {
     #[test]
     fn every_recipe_can_be_made_somewhere() {
         // (what is found or made in another way than dug, by a recipe or in a fire)
-        let mut have: HashSet<u16> = ["berries", "cut block", "diamond", "iron pebble", "lead pebble", "nacre", "raw fish", "space-grown crystal", "spent uranium rod", "tin pebble", "wheat grain"].map(id).into();
+        let mut have: HashSet<u16> = ["berries", "cut block", "diamond", "iron pebble", "lead pebble", "nacre", "raw fish", "shells", "space-grown crystal", "spent uranium rod", "tin pebble", "wheat grain"].map(id).into();
         grow(&mut have, &HashSet::new(), &HashMap::new());
         let rows = RECIPES.rows.iter().filter_map(|r| Some((&r.name, r.cells.iter().flatten().find(|any| !any.iter().any(|i| have.contains(i)))?[0])));
         let works = RECIPES.works.iter().filter_map(|w| Some((&w.name, w.inputs().map(|i| i.0).chain(w.mould).chain(w.machine).find(|i| !have.contains(i) && pieces(*i).is_none())?)));
