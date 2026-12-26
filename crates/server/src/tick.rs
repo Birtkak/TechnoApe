@@ -676,6 +676,7 @@ impl Server {
                     Recv::Msg(ToServer::Gesture(g)) => self.clients[i].gesture = g & engine::net::gesture::ALL,
                     Recv::Msg(ToServer::Ping(at)) => self.ping(i, at),
                     Recv::Msg(ToServer::Share(spot)) => self.share(i, spot),
+                    Recv::Msg(ToServer::SharePlan(item)) => self.share_plan(i, item),
                     Recv::Msg(ToServer::Mirror(m)) => self.clients[i].mirror = m.filter(|m| self.exists(m.at)),
                     Recv::Msg(ToServer::Match) => self.match_speed(i),
                     Recv::Msg(ToServer::Steer(h)) => self.steer(i, h),
