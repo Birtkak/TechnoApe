@@ -2521,16 +2521,19 @@ mod tests {
         fast.spawn(d, c.clone(), c0 + DVec3::X * r0 + DVec3::X * 1.02, DQuat::IDENTITY, false);
         fast.list[4].v = fast.list[0].v;
         assert!(alike_to_the_reference(&fast, &w, 30, "all fast") > 1);
-        // a heap: twelve stacks let go at one place and a stack of three
+        // a heap: twelve stacks let go over each other (far enough apart to be solved, the reference pours none) and a stack of three
         let mut heap = Bodies::default();
         for k in 0..3 {
             heap.spawn(d, c.clone(), mid + turn * DVec3::new(2.5, 0.0, 0.0) + up * (k as f64 * 1.01 + 0.52), turn, false);
         }
         for k in 0..12 {
             let rot = turn * DQuat::from_euler(glam::EulerRot::XYZ, k as f64 * 0.7, k as f64 * 0.3, 0.0);
-            loose(&mut heap, BLOCKS.id("stone"), if k % 3 == 0 { DVec3::splat(0.2) } else { DVec3::new(0.3, 0.3, 0.06) }, 3.0, mid - turn * DVec3::X * 1.5 + up * (0.5 + k as f64 * 0.05), rot, turn * DVec3::new((k % 4) as f64 * 0.3 - 0.5, 0.0, 0.0));
+            loose(&mut heap, BLOCKS.id("stone"), if k % 3 == 0 { DVec3::splat(0.2) } else { DVec3::new(0.3, 0.3, 0.06) }, 3.0, mid - turn * DVec3::X * 1.5 + up * (0.5 + k as f64 * 0.2), rot, turn * DVec3::new((k % 4) as f64 * 0.3 - 0.5, 0.0, 0.0));
         }
         alike_to_the_reference(&heap, &w, 240, "a heap");
+        let mut met = heap.clone();
+        run(&mut met, &w, 0.5);
+        assert!(met.contacts_made > 0 && met.out.iter().all(|o| !o), "the heap is solved, not poured");
         // sleepers struck: three cubes at rest, one thrown at them
         let mut struck = Bodies::default();
         for x in [-1.0, 0.0, 1.0] {
