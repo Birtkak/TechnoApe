@@ -285,12 +285,10 @@ impl Server {
         if a.fuel != fuel {
             a.fuel = fuel;
             s.aboard = Some(a);
-            let line = match fuel {
-                Dock::Filling => "Docked on the big ship, tanks filling.".to_string(),
-                Dock::Full => "Docked on the big ship, tanks full. Jump casts off.".into(),
-                _ => format!("Docked on the big ship. {} Jump casts off.", FUEL_THERE[(kind != ship::CHEMICAL) as usize]),
-            };
-            self.tell_aboard(s, Tone::Info, "ship", &line);
+            // (that they fill or are full, and what casts off, stands in the pilot's strip)
+            if fuel == Dock::Dry {
+                self.tell_aboard(s, Tone::Info, "ship", &format!("Docked on the big ship. {} Jump casts off.", FUEL_THERE[(kind != ship::CHEMICAL) as usize]));
+            }
         }
         let Some(Goal::Via(t)) = s.to.map(Goal::of).filter(|_| fuel != Dock::Filling) else { return true };
         // (as asked now: that ship may have given less than was reckoned on)

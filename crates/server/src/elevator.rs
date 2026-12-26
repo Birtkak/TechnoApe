@@ -515,8 +515,7 @@ impl Server {
         let c = &mut self.clients[i];
         c.rides = true;
         self.lifters.rides.push(Ride { rider: c.player.id, at: b, up: 0.0, speed: 0.0, stood: None, down: false, from: c.phys.pos });
-        let high = (t.balance - t.radius) / 1000.0;
-        c.tell(Notice::new(Tone::Info, "elevator", "Going up", format!("{high:.0} km, to the yard in orbit")));
+        c.tell(if c.creative || items::suit_worn(&c.slots).is_some() { Notice::over("elevator") } else { Notice::new(Tone::Care, "elevator", "Up to the yard: no air there", "Bring a space suit to get out") });
         self.rides();
         Ok(())
     }
@@ -532,7 +531,6 @@ impl Server {
         let c = &mut self.clients[i];
         c.rides = true;
         self.lifters.rides.push(Ride { rider: c.player.id, at: b, up: t.balance - t.radius, speed: 0.0, stood: None, down: true, from });
-        c.tell(Notice::new(Tone::Info, "elevator", "Going down", ""));
         self.rides();
         Ok(())
     }

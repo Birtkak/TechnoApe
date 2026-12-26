@@ -9,8 +9,7 @@ use engine::rigid::Rigid;
 use engine::vitals;
 use glam::IVec3;
 
-/// Slower than `TOUCH` m/s nothing is said of it; from `HOLES` on it holes the hull, once more for each `MORE` m/s, and from `HARD` on its engines leak.
-const TOUCH: f64 = 2.0;
+/// From `HOLES` m/s on a rock holes the hull, once more for each `MORE` m/s, and from `HARD` on its engines leak.
 const HOLES: f64 = 6.0;
 const MORE: f64 = 20.0;
 const HARD: f64 = 25.0;
@@ -79,13 +78,9 @@ impl Server {
 
     /// What the rock that ship k struck this tick did to it and those aboard.
     pub(super) fn rock_struck(&mut self, k: usize) {
-        let Some((knock, at)) = self.ships[k].hurts.rock.take().filter(|r| r.0 >= TOUCH) else { return };
+        let Some((knock, at)) = self.ships[k].hurts.rock.take().filter(|r| r.0 >= HOLES) else { return };
         let s = &self.ships[k];
         let Some(b) = self.world.rigid.get(s.body).filter(|_| self.watched(s)) else { return };
-        if knock < HOLES {
-            self.tell_aboard(s, Tone::Info, "rock", "You touched a rock: no damage.");
-            return;
-        }
         let armour = [*dg::SHIELD_ID, *dg::NACRE_ID];
         let far = |c: IVec3| (c - at).as_dvec3().length();
         let wall = |c: &IVec3| b.solid(*c) && !armour.contains(&b.cell(*c)) && !s.hurts.holes.contains(&c.to_array()) && far(*c) < ROUND_IT.0 + knock * ROUND_IT.1;
